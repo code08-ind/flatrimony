@@ -121,3 +121,36 @@ export const EmptyHint = z.discriminatedUnion('code', [
 export type EmptyHint = z.infer<typeof EmptyHint>;
 export const EmptyHints = z.object({ hints: z.array(EmptyHint) });
 export type EmptyHints = z.infer<typeof EmptyHints>;
+
+/**
+ * `POST /v1/swipes` (FR-DISC-06, 08; docs/05 §8.8): a like or a pass on a card from the caller's
+ * deck. A room card names its listing (one swipe per room). A super like needs Move Pass.
+ */
+export const SwipeRequest = z
+  .object({
+    targetUserId: Uuid,
+    listingId: Uuid.optional(),
+    action: z.enum(['like', 'pass', 'super_like']),
+    note: z.string().trim().min(1).max(140).optional(),
+  })
+  .strict();
+export type SwipeRequest = z.infer<typeof SwipeRequest>;
+
+export const SwipeResponse = z.object({
+  matched: z.boolean(),
+  match: z
+    .object({
+      id: Uuid,
+      status: z.enum(['matched', 'chatting', 'met', 'moving_in', 'closed']),
+      listingId: Uuid.nullable(),
+      rishta: RishtaReport,
+    })
+    .optional(),
+  /** Likes left today (FR-DISC-08); passes never count. */
+  remainingLikesToday: z.number().int().nonnegative(),
+});
+export type SwipeResponse = z.infer<typeof SwipeResponse>;
+
+/** `GET /v1/likes/received/count`: likes waiting for the caller's answer (who: Move Pass, v1.1). */
+export const LikesReceivedCount = z.object({ count: z.number().int().nonnegative() });
+export type LikesReceivedCount = z.infer<typeof LikesReceivedCount>;

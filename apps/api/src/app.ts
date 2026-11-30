@@ -62,6 +62,8 @@ import { listingRoutes } from './modules/listings/routes.js';
 import { createEmailProvider, isMockEmailProvider, type EmailProvider } from './lib/email.js';
 import type { DiscoveryRepository } from './modules/discovery/repository.js';
 import { discoveryRoutes } from './modules/discovery/routes.js';
+import type { SwipeRepository } from './modules/discovery/swipes-repository.js';
+import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
 import {
   devEmailOutboxRoutes,
@@ -106,6 +108,8 @@ export interface BuildOptions {
   emailVerificationRepo?: EmailVerificationRepository;
   /** Discovery reads (Postgres in server.ts). Not served without it (or meRepo). */
   discoveryRepo?: DiscoveryRepository;
+  /** Swipes and matches (Postgres in server.ts). Served with discoveryRepo. */
+  swipeRepo?: SwipeRepository;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -172,6 +176,7 @@ export async function buildApp({
   emailVerificationRepo,
   emailProvider,
   discoveryRepo,
+  swipeRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -363,6 +368,13 @@ export async function buildApp({
       ...(listingPhotoStorage ? { listingPhotos: listingPhotoStorage } : {}),
       ...(now ? { now } : {}),
     });
+    if (swipeRepo)
+      await app.register(swipeRoutes, {
+        prefix: '/v1',
+        repo: discoveryRepo,
+        swipes: swipeRepo,
+        ...(now ? { now } : {}),
+      });
   }
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.

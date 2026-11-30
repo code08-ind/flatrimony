@@ -711,6 +711,15 @@ Swipes are per room: `listingId` is required for room cards, and a mutual like o
 
 Errors: `409 swipe.already_swiped`, `403 swipe.daily_limit_reached`, `403 verification.required`, `404` (target not visible), `403 entitlement.required` (super_like note without Move Pass).
 
+Implementation notes (T4.5):
+
+- **Which cards:** a swipe must be on a card of the caller's own deck (`listingId` for room cards, none for person cards), checked again at that moment like every read (swiped, blocked, paused, suspended, women-only, preferences); a member who arrived after the deck was cached gets one fresh deck build first. Anything else, the caller included, is `404` (never `403`: no existence leak). Owners cannot swipe rooms (`422`, `body.listingId`, `mode_not_available`).
+- **Answers:** a like is final; a pass can be answered again after 30 days (FR-DISC-09; the same row is updated and counts from then). Again too early: `409 swipe.already_swiped`. Liking a locked room (FR-DISC-12) while unverified: `403 verification.required`; passing it is fine. A super like, or any note, needs Move Pass: `403 entitlement.required` until payments (v1.1).
+- **Daily limit (FR-DISC-08):** likes since midnight in India, at most `ref.app_config` `discovery.daily_like_limit` (default 50, 1–1000); passes never count; the answer carries `remainingLikesToday`; over the limit: `403 swipe.daily_limit_reached`.
+- **Matches:** two person likes make a person match; a seeker's like on a room plus the owner's like on the seeker's person card, in either order, make a room match for that room (one per room the seeker liked). One transaction per swipe, under an advisory lock per member (the daily limit) and per pair (two members liking each other at the same moment make exactly one match). A new match stores the score and the Rishta report facts and adds a `match.created` notification for both members (ids only; push delivery comes with M5). The answer's `match` carries its id, status, listing and the Rishta report in the caller's language.
+- `Idempotency-Key` (a UUID) is required; a repeat with the same key answers the same. Swipes are limited to 60 a minute per member.
+- `GET /likes/received/count`: members who liked the caller (person card or any room) and are still around, not answered yet, not blocked either way.
+
 ### 8.9 Matches and decisions
 
 | Method | Path | Auth | Description | FR |

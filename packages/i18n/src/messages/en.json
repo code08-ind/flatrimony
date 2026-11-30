@@ -922,6 +922,9 @@
     "listing": {
       "expiring": "Is your room still available?",
       "expired": "Your listing has expired. Tap “Still available” in My Flat to bring it back."
+    },
+    "match": {
+      "created": "It's a Rishta! You have a new match."
     }
   },
   "discover": {

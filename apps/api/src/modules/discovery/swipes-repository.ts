@@ -1,0 +1,227 @@
+/**
+ * Swipes and matches in Postgres (T4.5; FR-DISC-06, 08, 09; docs/05 §8.8, docs/04 §6.5).
+ *
+ * One transaction per swipe, under two advisory locks: one per member (so two of their likes at the
+ * same moment cannot both take the last like of the day) and one per pair (so two members liking
+ * each other at the same moment make exactly one match).
+ *
+ * Who matches with whom:
+ *   * two people who like each other's person cards → a person match;
+ *   * a seeker likes a room, and the room's owner likes the seeker's person card (in either order)
+ *     → a room match tied to that room (FR-DISC-06: per room, so one owner and one seeker can have a
+ *     match for each of the owner's rooms the seeker liked).
+ * A new match notifies both members (rows in public.notifications; push delivery comes with M5).
+ */
+import { sql } from 'kysely';
+import type { RishtaFacts } from '@flatrimony/matching';
+import type { Database } from '../../lib/db.js';
+
+export const DEFAULT_DAILY_LIKE_LIMIT = 50;
+
+export interface SwipeWrite {
+  swiperId: string;
+  targetId: string;
+  listingId: string | null;
+  action: 'like' | 'pass';
+  /** The pair's score and Rishta report facts, stored with a new match. */
+  score: number;
+  breakdown: RishtaFacts;
+}
+
+export type SwipeOutcome =
+  | {
+      status: 'ok';
+      matches: { id: string; status: string; listingId: string | null }[];
+      likesToday: number;
+      limit: number;
+    }
+  | { status: 'already_swiped' }
+  | { status: 'limit_reached'; limit: number };
+
+export interface SwipeRepository {
+  dailyLikeLimit(): Promise<number>;
+  likesToday(swiperId: string): Promise<number>;
+  swipe(write: SwipeWrite): Promise<SwipeOutcome>;
+  /** Likes on the caller (person card or any of their rooms) not answered yet, from people still around. */
+  likesReceivedCount(userId: string): Promise<number>;
+}
+
+/** Midnight in India, today (the daily limit resets then). */
+const IST_MIDNIGHT = sql<Date>`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
+
+export function pgSwipeRepository(db: Database): SwipeRepository {
+  async function dailyLikeLimit(tx: Database = db): Promise<number> {
+    const row = await tx
+      .selectFrom('ref.app_config')
+      .select('value')
+      .where('key', '=', 'discovery.daily_like_limit')
+      .executeTakeFirst();
+    const n = Number(row?.value);
+    // Remote config (FR-DISC-08, FR-ADM-07); anything odd falls back to the PRD's 50.
+    return Number.isInteger(n) && n > 0 && n <= 1000 ? n : DEFAULT_DAILY_LIKE_LIMIT;
+  }
+
+  async function likesToday(swiperId: string, tx: Database = db): Promise<number> {
+    const row = await tx
+      .selectFrom('swipes')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .where('swiper_id', '=', swiperId)
+      .where('action', 'in', ['like', 'super_like'])
+      .where('created_at', '>=', IST_MIDNIGHT)
+      .executeTakeFirstOrThrow();
+    return Number(row.n);
+  }
+
+  return {
+    dailyLikeLimit: () => dailyLikeLimit(),
+    likesToday: (id) => likesToday(id),
+
+    async swipe(w) {
+      return db.transaction().execute(async (tx): Promise<SwipeOutcome> => {
+        const [a, b] =
+          w.swiperId < w.targetId ? [w.swiperId, w.targetId] : [w.targetId, w.swiperId];
+        await sql`select pg_advisory_xact_lock(hashtextextended(${`likes:${w.swiperId}`}, 0))`.execute(
+          tx,
+        );
+        await sql`select pg_advisory_xact_lock(hashtextextended(${`pair:${a}:${b}`}, 0))`.execute(
+          tx,
+        );
+
+        const existing = await tx
+          .selectFrom('swipes')
+          .select([
+            'id',
+            'action',
+            sql<boolean>`created_at > now() - interval '30 days'`.as('recent'),
+          ])
+          .where('swiper_id', '=', w.swiperId)
+          .where('target_id', '=', w.targetId)
+          .where((eb) =>
+            w.listingId === null
+              ? eb('listing_id', 'is', null)
+              : eb('listing_id', '=', w.listingId),
+          )
+          .forUpdate()
+          .executeTakeFirst();
+        // A like is final; a pass can be changed after 30 days (FR-DISC-09).
+        if (existing && (existing.action !== 'pass' || existing.recent))
+          return { status: 'already_swiped' };
+
+        const limit = await dailyLikeLimit(tx);
+        let count = await likesToday(w.swiperId, tx);
+        if (w.action === 'like' && count >= limit) return { status: 'limit_reached', limit };
+
+        if (existing)
+          // The re-swipe counts from now (today's likes; the next 30-day pass window).
+          await tx
+            .updateTable('swipes')
+            .set({ action: w.action, note: null, created_at: sql`now()` })
+            .where('id', '=', existing.id)
+            .execute();
+        else
+          await tx
+            .insertInto('swipes')
+            .values({
+              swiper_id: w.swiperId,
+              target_id: w.targetId,
+              listing_id: w.listingId,
+              action: w.action,
+            })
+            .execute();
+        if (w.action === 'like') count += 1;
+
+        const matches: { id: string; status: string; listingId: string | null }[] = [];
+        if (w.action === 'like') {
+          // Which matches this like completes.
+          const rooms: (string | null)[] = [];
+          if (w.listingId !== null) {
+            // A seeker liked a room: the owner liked the seeker's person card.
+            const back = await tx
+              .selectFrom('swipes')
+              .select('id')
+              .where('swiper_id', '=', w.targetId)
+              .where('target_id', '=', w.swiperId)
+              .where('listing_id', 'is', null)
+              .where('action', 'in', ['like', 'super_like'])
+              .executeTakeFirst();
+            if (back) rooms.push(w.listingId);
+          } else {
+            // A person like: a person like back, and any of the caller's live rooms the target liked.
+            const back = await tx
+              .selectFrom('swipes as s')
+              .leftJoin('listings as l', 'l.id', 's.listing_id')
+              .select(['s.listing_id'])
+              .where('s.swiper_id', '=', w.targetId)
+              .where('s.target_id', '=', w.swiperId)
+              .where('s.action', 'in', ['like', 'super_like'])
+              .where((eb) =>
+                eb.or([
+                  eb('s.listing_id', 'is', null),
+                  eb.and([eb('l.status', '=', 'active'), eb('l.deleted_at', 'is', null)]),
+                ]),
+              )
+              .execute();
+            for (const r of back) rooms.push(r.listing_id);
+          }
+
+          for (const listingId of rooms) {
+            const inserted = await tx
+              .insertInto('matches')
+              .values({
+                user_a: a,
+                user_b: b,
+                kind: listingId === null ? 'person' : 'room',
+                listing_id: listingId,
+                score: w.score,
+                breakdown: JSON.stringify(w.breakdown),
+              })
+              .onConflict((oc) => oc.doNothing())
+              .returning(['id', 'status', 'listing_id'])
+              .executeTakeFirst();
+            if (!inserted) continue; // matched already (an earlier like made it)
+            matches.push({
+              id: inserted.id,
+              status: inserted.status,
+              listingId: inserted.listing_id,
+            });
+            await tx
+              .insertInto('notifications')
+              .values(
+                [a, b].map((userId) => ({
+                  user_id: userId,
+                  type: 'match.created',
+                  title_key: 'notifications.match.created',
+                  // Ids only (never names: those are looked up when the notification is shown).
+                  params: JSON.stringify({ matchId: inserted.id }),
+                  deep_link: `flatrimony://matches/${inserted.id}`,
+                })),
+              )
+              .execute();
+          }
+        }
+        return { status: 'ok', matches, likesToday: count, limit };
+      });
+    },
+
+    async likesReceivedCount(userId) {
+      const { rows } = await sql<{ n: string }>`
+        select count(distinct s.swiper_id) as n
+          from public.swipes s
+          join public.profiles p on p.id = s.swiper_id
+         where s.target_id = ${userId}
+           and s.action in ('like', 'super_like')
+           and p.deleted_at is null and not p.is_paused
+           and coalesce(p.suspended_until <= now(), true)
+           -- not answered yet: no swipe back on that person
+           and not exists (select 1 from public.swipes back
+                            where back.swiper_id = ${userId} and back.target_id = s.swiper_id
+                              and back.listing_id is null)
+           and not exists (select 1 from public.blocks bl
+                            where (bl.blocker_id = ${userId} and bl.blocked_id = s.swiper_id)
+                               or (bl.blocker_id = s.swiper_id and bl.blocked_id = ${userId}))`.execute(
+        db,
+      );
+      return Number(rows[0]?.n ?? 0);
+    },
+  };
+}

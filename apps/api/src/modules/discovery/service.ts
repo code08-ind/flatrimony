@@ -75,10 +75,12 @@ export async function deckItems(
   deps: Deps,
   viewer: ViewerFacts,
   mode: DiscoveryMode,
+  opts: { fresh?: boolean } = {},
 ): Promise<Deck> {
   const params = `${mode}:${(await deps.repo.deckParams(viewer.id)) ?? ''}`;
   const cached = await deps.repo.cachedDeck(viewer.id, mode);
   if (
+    !opts.fresh &&
     cached &&
     cached.paramsHash === params &&
     deps.now() - cached.computedAt.getTime() < DECK_TTL_MS
