@@ -1,0 +1,160 @@
+/**
+ * The Discover calls (docs/05 §8.7–8.8): deck pages, swipes, profile detail and empty hints. Each
+ * answers with parsed data or why not; nothing here decides what the screen shows.
+ */
+import { randomUUID } from 'expo-crypto';
+import { swipeBody, swipeProblem, type SwipeProblem, type SwipeTarget } from '@flatrimony/client';
+import {
+  DeckPage,
+  EmptyHints,
+  ProfileDetail,
+  SwipeResponse,
+  type DeckCard,
+  type DiscoveryMode,
+} from '@flatrimony/shared';
+import { api, NetworkError } from '../api';
+
+type Locale = 'en' | 'hi';
+
+export async function fetchDeck(
+  mode: DiscoveryMode,
+  cursor: string | null,
+  locale: Locale,
+): Promise<
+  { ok: true; page: DeckPage } | { ok: false; status: number | 'network'; body?: unknown }
+> {
+  try {
+    const q = new URLSearchParams({ mode, limit: '20', ...(cursor ? { cursor } : {}) });
+    const res = await api(`/discover/deck?${q.toString()}`, { locale });
+    const parsed = DeckPage.safeParse(res.body);
+    if (res.status !== 200 || !parsed.success)
+      return { ok: false, status: res.status, body: res.body };
+    return { ok: true, page: parsed.data };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, status: 'network' };
+    throw err;
+  }
+}
+
+export type SwipeResult =
+  { ok: true; answer: SwipeResponse } | { ok: false; problem: SwipeProblem };
+
+/**
+ * Idempotency keys per card and answer, kept until the API has answered for sure: a swipe tried
+ * again after a timeout reuses its key, so a like the server already saved comes back as that like
+ * (with its match) and not as "already swiped".
+ */
+const swipeKeys = new Map<string, string>();
+
+/** One swipe. */
+export async function sendSwipe(
+  card: SwipeTarget,
+  action: 'like' | 'pass',
+  locale: Locale,
+): Promise<SwipeResult> {
+  const id = `${cardKeyOf(card)}|${action}`;
+  const key = swipeKeys.get(id) ?? randomUUID();
+  swipeKeys.set(id, key);
+  const result = await post(card, action, locale, key);
+  if (result.ok || result.problem.kind !== 'retry') swipeKeys.delete(id);
+  return result;
+}
+
+async function post(
+  card: SwipeTarget,
+  action: 'like' | 'pass',
+  locale: Locale,
+  key: string,
+): Promise<SwipeResult> {
+  try {
+    const res = await api('/swipes', {
+      method: 'POST',
+      body: swipeBody(card, action),
+      locale,
+      idempotencyKey: key,
+    });
+    const parsed = SwipeResponse.safeParse(res.body);
+    if (res.status === 200 && parsed.success) return { ok: true, answer: parsed.data };
+    return { ok: false, problem: swipeProblem(res.status, res.body) };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, problem: swipeProblem('network') };
+    throw err;
+  }
+}
+
+export async function fetchProfile(
+  userId: string,
+  locale: Locale,
+): Promise<{ ok: true; detail: ProfileDetail } | { ok: false; status: number | 'network' }> {
+  try {
+    const res = await api(`/profiles/${userId}`, { locale });
+    const parsed = ProfileDetail.safeParse(res.body);
+    // A malformed id (400) is a profile that is not there, like 404.
+    if (res.status === 400) return { ok: false, status: 404 };
+    if (res.status !== 200 || !parsed.success) return { ok: false, status: res.status };
+    return { ok: true, detail: parsed.data };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, status: 'network' };
+    throw err;
+  }
+}
+
+export async function fetchHints(mode: DiscoveryMode, locale: Locale): Promise<EmptyHints | null> {
+  try {
+    const res = await api(`/discover/empty-hints?mode=${mode}`, { locale });
+    const parsed = EmptyHints.safeParse(res.body);
+    return res.status === 200 && parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cards the deck has shown, by person (and room), so the detail screen can show the room without
+ * another request (docs/05 has no room detail for seekers yet).
+ */
+const seen = new Map<string, DeckCard>();
+export const rememberCards = (cards: readonly DeckCard[]) => {
+  for (const c of cards) seen.set(c.listing ? `${c.person.id}|${c.listing.id}` : c.person.id, c);
+};
+export const rememberedCard = (userId: string, listingId?: string) =>
+  seen.get(listingId ? `${userId}|${listingId}` : userId);
+
+/** Cards answered on the detail screen: the deck drops them when it is shown again. */
+const answered = new Set<string>();
+const cardKeyOf = (c: SwipeTarget) => `${c.person.id}|${c.listing?.id ?? ''}`;
+export const markAnswered = (card: SwipeTarget) => answered.add(cardKeyOf(card));
+export const swipedElsewhere = (card: DeckCard) => answered.has(cardKeyOf(card));
+
+/** A match made on the detail screen: the deck shows its "It's a Rishta!" when it is back in front. */
+let pending: { card: SwipeTarget; answer: SwipeResponse } | null = null;
+export const setPendingMatch = (card: SwipeTarget, answer: SwipeResponse) => {
+  pending = { card, answer };
+};
+export const takePendingMatch = () => {
+  const p = pending;
+  pending = null;
+  return p;
+};
+
+/** The like limit was hit on the detail screen: the deck shows the limit sheet. */
+let limitPending = false;
+export const setPendingLimit = () => {
+  limitPending = true;
+};
+export const takePendingLimit = () => {
+  const p = limitPending;
+  limitPending = false;
+  return p;
+};
+
+/** Today's like limit as the API enforces it (`GET /config`), or the PRD's 50. */
+export async function dailyLikeLimit(): Promise<number> {
+  try {
+    const res = await api<{ dailyLikeLimit?: unknown }>('/config');
+    const n = Number(res.body?.dailyLikeLimit);
+    return Number.isInteger(n) && n > 0 ? n : 50;
+  } catch {
+    return 50;
+  }
+}
