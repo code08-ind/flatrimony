@@ -236,6 +236,8 @@ test('journey 2: a listing with photos and an in-app video goes live', async ({
     await page.getByRole('button', { name: /^15 / }).click();
     await page.getByTestId('listing-next').click();
     await expect(page.getByRole('heading', { name: ed.money.heading })).toBeVisible();
+    // The URL names the new draft a moment after the step changes: wait for it.
+    await expect(page).toHaveURL(/id=[0-9a-f-]{36}/);
     listingId = /id=([0-9a-f-]{36})/.exec(page.url())?.[1] ?? '';
     expect(listingId).not.toBe('');
   });
