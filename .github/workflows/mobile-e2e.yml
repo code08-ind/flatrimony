@@ -151,6 +151,8 @@ jobs:
             echo "Gallery photos indexed: $(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c room-)"
             adb reverse tcp:54321 tcp:54321
             maestro test e2e/maestro/journey-2.yaml -e API_URL=http://localhost:8080 --format junit --output "$RUNNER_TEMP/maestro/report-2.xml" --debug-output "$RUNNER_TEMP/maestro/debug-2"
+            # Journey 3 browses Discover: journey 2's live room and journey 1's member are its cards.
+            maestro test e2e/maestro/journey-3.yaml -e API_URL=http://localhost:8080 --format junit --output "$RUNNER_TEMP/maestro/report-3.xml" --debug-output "$RUNNER_TEMP/maestro/debug-3"
 
       - name: API log
         if: failure()
