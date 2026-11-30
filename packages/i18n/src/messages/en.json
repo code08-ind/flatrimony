@@ -923,5 +923,22 @@
       "expiring": "Is your room still available?",
       "expired": "Your listing has expired. Tap “Still available” in My Flat to bring it back."
     }
+  },
+  "discover": {
+    "rishta": {
+      "agree": {
+        "bedtime": "Similar bedtimes",
+        "wake_time": "Similar wake-up times",
+        "cleaning": "Same cleaning routine",
+        "smoking": "Agree on smoking",
+        "pets": "Agree on pets",
+        "food": "Same food habits",
+        "cooks_at_home": "Same about cooking at home",
+        "drinking": "Similar about drinking",
+        "guests": "Similar about guests",
+        "parties": "Similar about parties",
+        "work_mode": "Similar work hours"
+      }
+    }
   }
 }

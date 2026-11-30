@@ -18,6 +18,8 @@
   "dependencies": {
     "@fastify/cors": "^11.4.1",
     "@flatrimony/db-types": "workspace:*",
+    "@flatrimony/i18n": "workspace:*",
+    "@flatrimony/matching": "workspace:*",
     "@flatrimony/routing": "workspace:*",
     "@flatrimony/shared": "workspace:*",
     "@supabase/storage-js": "2.119.0",

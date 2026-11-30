@@ -60,6 +60,8 @@ import { mockIntegrityVerifier, type IntegrityVerifier } from './lib/integrity.j
 import { s3VideoStorage, type VideoStorage } from './lib/video-storage.js';
 import { listingRoutes } from './modules/listings/routes.js';
 import { createEmailProvider, isMockEmailProvider, type EmailProvider } from './lib/email.js';
+import type { DiscoveryRepository } from './modules/discovery/repository.js';
+import { discoveryRoutes } from './modules/discovery/routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
 import {
   devEmailOutboxRoutes,
@@ -102,6 +104,8 @@ export interface BuildOptions {
   integrity?: IntegrityVerifier;
   /** Work/college email verification (Postgres in server.ts). Not served without it (or meRepo). */
   emailVerificationRepo?: EmailVerificationRepository;
+  /** Discovery reads (Postgres in server.ts). Not served without it (or meRepo). */
+  discoveryRepo?: DiscoveryRepository;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -167,6 +171,7 @@ export async function buildApp({
   verificationRepo,
   emailVerificationRepo,
   emailProvider,
+  discoveryRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -347,6 +352,17 @@ export async function buildApp({
     });
     if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockEmailProvider(mailer))
       await app.register(devEmailOutboxRoutes, { provider: mailer });
+  }
+
+  // Discovery (T4.4): decks, lists, map pins, empty hints and other members' profiles.
+  if (discoveryRepo) {
+    await app.register(discoveryRoutes, {
+      prefix: '/v1',
+      repo: discoveryRepo,
+      ...(photoStorage ? { photos: photoStorage } : {}),
+      ...(listingPhotoStorage ? { listingPhotos: listingPhotoStorage } : {}),
+      ...(now ? { now } : {}),
+    });
   }
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
