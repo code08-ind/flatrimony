@@ -675,6 +675,17 @@ Behaviour:
 - Signed photo URLs expire in 1 hour; clients refetch the deck page if a URL expires.
 - `mode=rooms` is available to `need_room`; `mode=people` to all intents (owners browse seekers who liked them via likes, and can browse `need_room`/`pair_up` seekers).
 
+Implementation notes (T4.4):
+
+- **Pipeline:** the candidate functions of migration 0017 (hard filters, women-only, blocks, swipes) → deal-breakers, the second women-only check and scores (`packages/matching`, self-ratings for deal-breakers) → ranking (score + small boosts) → a cached, ordered list in `deck_cache` (10 minutes; a change to the member's preferences, habits, importance, scenario answers, areas, commute zone or verification rebuilds it) → pages of cards. Cards swiped since the deck was built are hidden at once; a new room or member joins a cached deck within 10 minutes. Card impressions are not counted yet, so every member who joined in the last 14 days gets the new-member boost.
+- **Who:** a finished Flat Biodata is required (`409 profile.incomplete`); suspended members get `403 account.suspended`; `mode=rooms` is for members looking for a room (`422`, `query.mode`, `mode_not_available` for owners); `mode=people` for everyone.
+- **Cards:** `PublicProfile` (first name, age, category, intent, bio, languages, badges, photos as 1-hour signed URLs (rejected photos never; every photo waits for human moderation until a vendor exists), habits, budget, move-in date, a Passport summary whose v1.1 parts are empty), the room's `ListingSummary` (the ~500 m point, never the pin or address; `trueMonthlyPerPersonInr` = rent + recurring costs), the Rishta report in the caller's language (`Accept-Language`), up to 3 `sharedHabits` (the agreements' labels) and `locked` for gendered rooms shown to unverified viewers. `commuteSummary` is left out until commute minutes per card exist.
+- **Pages:** `limit` 1–50 (default 20); `cursor` is opaque and belongs to one deck (a cursor from a rebuilt deck starts from the top).
+- **List:** the same deck; `areaId` and `maxRentInr` only narrow, rooms only (`422 rooms_only` in people mode); `maxCommuteMin` comes with commute minutes per card.
+- **Map:** rooms in the deck whose ~500 m point lies in `bbox`, at most 200, with rent and score; an inverted box is `422 invalid_bbox`.
+- **Empty hints:** `widen_budget` (a quarter more, rounded to ₹500, at most ₹2,00,000) and `widen_move_in` (a month later), each only when it would bring more candidates, counted by running the same candidate function with the changed preference inside a transaction that is rolled back; `verify_identity` for unverified members; otherwise `check_back_later` (`complete_profile` without a Flat Biodata).
+- **Profile detail:** `404` for the caller themselves (use `/me`), unknown or deleted members, anyone the women-only rule hides, a block either way, and paused or suspended members unless the two share a match.
+
 ### 8.8 Swipes and likes
 
 | Method | Path | Auth | Description | FR |

@@ -88,6 +88,12 @@ importers:
       '@flatrimony/db-types':
         specifier: workspace:*
         version: link:../../packages/db-types
+      '@flatrimony/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
+      '@flatrimony/matching':
+        specifier: workspace:*
+        version: link:../../packages/matching
       '@flatrimony/routing':
         specifier: workspace:*
         version: link:../../packages/routing

@@ -91,6 +91,9 @@ describe('what may pass the proxy at all', () => {
       ['listings', '7d4f3a2e-5b6c-4d7e-8f90-1a2b3c4d5e6f'],
       ['listings', '7d4f3a2e-5b6c-4d7e-8f90-1a2b3c4d5e6f', 'media', 'upload-url'],
       ['me', 'listings'],
+      ['discover', 'list'],
+      ['discover', 'map'],
+      ['profiles', '7d4f3a2e-5b6c-4d7e-8f90-1a2b3c4d5e6f'],
     ])
       expect(precheck('GET', ok, headers({}))).toBeNull();
     for (const bad of [

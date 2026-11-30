@@ -26,6 +26,9 @@ export const ALLOWED_ROOTS = new Set([
   'commute',
   'listings',
   'verifications',
+  // Discovery (T4.4): the web's list and map views (FR-DISC-01) and profile detail.
+  'discover',
+  'profiles',
 ]);
 
 /** The one verifications call the web app makes: the page an email link opens (T3.3). */

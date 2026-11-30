@@ -7,6 +7,7 @@ import { cachedSessionLookup, pgSessionLookup } from './modules/auth/sessions.js
 import { pgMeRepository } from './modules/me/repository.js';
 import { pgVerificationRepository } from './modules/verification/repository.js';
 import { pgEmailVerificationRepository } from './modules/verification/email-repository.js';
+import { pgDiscoveryRepository } from './modules/discovery/repository.js';
 import { pgListingRepository } from './modules/listings/repository.js';
 import { supabasePhotoStorage } from './lib/photo-storage.js';
 import { restrictImageDecoders } from './lib/image.js';
@@ -28,6 +29,7 @@ const app = await buildApp({
         meRepo: pgMeRepository(db),
         verificationRepo: (deps) => pgVerificationRepository(db, deps),
         emailVerificationRepo: pgEmailVerificationRepository(db),
+        discoveryRepo: pgDiscoveryRepository(db),
         listingRepo: (deps) => pgListingRepository(db, deps),
       }
     : {}),
