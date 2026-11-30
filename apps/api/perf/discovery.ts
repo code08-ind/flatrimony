@@ -11,10 +11,11 @@
  * viewer per mode, then signs in a few viewers through the real OTP flow and times
  * `GET /v1/discover/deck` with an empty deck cache (the deck is built) and with a warm one.
  *
- * Runs against the local stack only (DATABASE_URL on localhost), or a staging copy when
- * PERF_ALLOW_STAGING=1 and the database host names staging: never production. Needs the API
- * running (PERF_API_URL, default http://localhost:8080) with the dev SMS outbox, and the Supabase
- * anon key (PERF_SUPABASE_ANON_KEY, or the mobile app's .env.local). Prints no phone numbers,
+ * Runs against the local stack (DATABASE_URL on localhost), or a staging copy when
+ * PERF_ALLOW_STAGING=1 and the database host names staging: never production. The deck phase runs
+ * only when the database, Supabase (SUPABASE_URL) and the API (PERF_API_URL, default
+ * http://localhost:8080) are all local: it uses the dev SMS outbox, so no code is ever texted, and
+ * the Supabase anon key (PERF_SUPABASE_ANON_KEY, or the mobile app's .env.local). Prints no phone numbers,
  * codes or tokens. Set PERF_REPORT to a file path to keep the report.
  */
 import { randomInt } from 'node:crypto';
@@ -33,22 +34,42 @@ const DECK_ROUNDS = Number(process.env.PERF_DECK_ROUNDS ?? 6);
 const TARGET_SQL_MS = 150;
 const TARGET_DECK_MS = 400;
 
-function guard(): void {
-  const host = (() => {
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return '';
+  }
+};
+const isLocal = (url: string) =>
+  ['localhost', '127.0.0.1', '::1', 'host.docker.internal'].includes(hostOf(url));
+
+/**
+ * The database must be local, or a staging copy (PERF_ALLOW_STAGING=1 and a host naming staging).
+ * The deck phase signs viewers in through Supabase Auth and reads codes from the API's dev SMS
+ * outbox, so it runs only when the database, Supabase and the API are all local: nothing is ever
+ * texted to a real number, and the deck cache it empties is the one the API reads.
+ */
+function guard(): { deck: boolean } {
+  // pg also takes the host from the query string (?host=, ?hostaddr=): refuse those outright.
+  const params = (() => {
     try {
-      return new URL(DATABASE_URL).hostname;
+      return new URL(DATABASE_URL).searchParams;
     } catch {
-      return '';
+      return new URLSearchParams();
     }
   })();
-  const local = ['localhost', '127.0.0.1', '::1', 'host.docker.internal'].includes(host);
-  const staging = process.env.PERF_ALLOW_STAGING === '1' && /(^|[.-])staging([.-]|$)/.test(host);
-  if (!local && !staging) {
+  const hostInQuery = params.has('host') || params.has('hostaddr');
+  // A staging copy: one label of the host is exactly "staging" (db.staging.example.com).
+  const staging =
+    process.env.PERF_ALLOW_STAGING === '1' && hostOf(DATABASE_URL).split('.').includes('staging');
+  if (hostInQuery || (!isLocal(DATABASE_URL) && !staging)) {
     console.error(
       'Refusing to run: DATABASE_URL must point at the local stack, or at a staging copy with PERF_ALLOW_STAGING=1.',
     );
     process.exit(2);
   }
+  return { deck: isLocal(DATABASE_URL) && isLocal(SUPABASE_URL) && isLocal(API) };
 }
 
 async function withClient<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
@@ -70,8 +91,11 @@ function stats(samples: number[]) {
 }
 
 const ms = (n: number) => `${n.toFixed(1)} ms`;
+/** No samples is a failure, not a pass. */
+const passes = (x: ReturnType<typeof stats>, target: number) =>
+  x.n > 0 && Number.isFinite(x.p95) && x.p95 <= target;
 const row = (name: string, x: ReturnType<typeof stats>, target: number) =>
-  `| ${name} | ${x.n} | ${ms(x.p50)} | ${ms(x.p95)} | ${ms(x.max)} | ${target} ms | ${x.p95 <= target ? 'pass' : '**fail**'} |`;
+  `| ${name} | ${x.n} | ${ms(x.p50)} | ${ms(x.p95)} | ${ms(x.max)} | ${target} ms | ${passes(x, target) ? 'pass' : '**fail**'} |`;
 
 async function seedIfNeeded(): Promise<void> {
   const count = await withClient(async (c) => {
@@ -165,8 +189,12 @@ async function json(res: Response) {
   return body ?? {};
 }
 
-/** A viewer signed in through the real OTP flow (dev outbox) and onboarded through the API. */
-async function signedInViewer(i: number): Promise<{ id: string; token: string }> {
+/**
+ * A viewer signed in through the real OTP flow (the local dev outbox; see guard) and onboarded
+ * through the API. Tagged `perf_viewer` in its app metadata straight away: cleanup removes viewers
+ * by that tag, never by phone number.
+ */
+async function signedInViewer(i: number, db: pg.Client): Promise<{ id: string; token: string }> {
   const anon = anonKey();
   const phone = `+919999${String(randomInt(0, 1e6)).padStart(6, '0')}`;
   const auth = (path: string, body: object) =>
@@ -185,6 +213,11 @@ async function signedInViewer(i: number): Promise<{ id: string; token: string }>
     access_token: string;
     user: { id: string };
   };
+  await db.query(
+    `update auth.users set raw_app_meta_data = coalesce(raw_app_meta_data, '{}') || '{"perf_viewer": true}'
+      where id = $1`,
+    [session.user.id],
+  );
   const headers = {
     authorization: `Bearer ${session.access_token}`,
     'content-type': 'application/json',
@@ -228,7 +261,9 @@ async function signedInViewer(i: number): Promise<{ id: string; token: string }>
 
 async function measureDeck() {
   const viewers: { id: string; token: string }[] = [];
-  for (let i = 0; i < DECK_VIEWERS; i++) viewers.push(await signedInViewer(i));
+  await withClient(async (c) => {
+    for (let i = 0; i < DECK_VIEWERS; i++) viewers.push(await signedInViewer(i, c));
+  });
   const cold: Record<'rooms' | 'people', number[]> = { rooms: [], people: [] };
   const warm: number[] = [];
   const cards: number[] = [];
@@ -246,7 +281,9 @@ async function measureDeck() {
     return performance.now() - t;
   };
   await withClient(async (c) => {
-    for (const v of viewers) await get(v.token, 'rooms'); // warm-up (connections, JIT)
+    // Warm-up in both modes (connections, plans, JIT), not measured.
+    for (const v of viewers) for (const mode of ['rooms', 'people']) await get(v.token, mode);
+    cards.length = 0;
     for (let round = 0; round < DECK_ROUNDS; round++) {
       for (const v of viewers) {
         for (const mode of ['rooms', 'people'] as const) {
@@ -263,12 +300,14 @@ async function measureDeck() {
     rooms: stats(cold.rooms),
     people: stats(cold.people),
     warm: stats(warm),
-    avgCards: cards.reduce((a, b) => a + b, 0) / cards.length,
+    avgCards: cards.length ? cards.reduce((a, b) => a + b, 0) / cards.length : 0,
   };
 }
 
+const skipped = { n: 0, p50: NaN, p95: NaN, max: NaN };
+
 async function main() {
-  guard();
+  const { deck: deckAllowed } = guard();
   if (process.argv.includes('--cleanup')) {
     await withClient((c) => c.query(sqlFile('discovery-cleanup.sql')));
     console.log('Synthetic discovery data removed.');
@@ -276,7 +315,14 @@ async function main() {
   }
   await seedIfNeeded();
   const sql = await measureSql();
-  const deck = await measureDeck();
+  // A deck-phase failure (an OTP limit, say) still reports the SQL timings, and fails the run.
+  let deckError: string | null = null;
+  const deck = deckAllowed
+    ? await measureDeck().catch((err: unknown) => {
+        deckError = err instanceof Error ? err.message : String(err);
+        return { rooms: skipped, people: skipped, warm: skipped, avgCards: 0 };
+      })
+    : { rooms: skipped, people: skipped, warm: skipped, avgCards: 0 };
   const report = [
     '## Discovery performance (T4.7)',
     '',
@@ -290,14 +336,20 @@ async function main() {
     row('Deck endpoint, people, deck built', deck.people, TARGET_DECK_MS),
     row('Deck endpoint, cached', deck.warm, TARGET_DECK_MS),
     '',
+    deckError
+      ? `Deck endpoint not measured: ${deckError}`
+      : deckAllowed
+        ? `Deck samples: ${DECK_VIEWERS} viewers × ${DECK_ROUNDS} rounds per mode, so each deck p95 rests on few samples; raise PERF_DECK_VIEWERS / PERF_DECK_ROUNDS for a firmer figure.`
+        : 'Deck endpoint not measured: it needs the database, Supabase and the API all local (it signs viewers in through the dev SMS outbox).',
+    '',
     `Candidates per viewer (average): rooms ${sql.rooms.avgRows.toFixed(0)}, people ${sql.people.avgRows.toFixed(0)}. Cards per page (average): ${deck.avgCards.toFixed(1)}.`,
     '',
-    '### Plan: rooms (one viewer)',
+    '### Plan: rooms (one viewer; the function body with the viewer as a literal, so indicative)',
     '```',
     sql.plans.rooms,
     '```',
     '',
-    '### Plan: people (one viewer)',
+    '### Plan: people (one viewer; indicative, as above)',
     '```',
     sql.plans.people,
     '```',
@@ -305,8 +357,9 @@ async function main() {
   console.log(report);
   if (process.env.PERF_REPORT) writeFileSync(process.env.PERF_REPORT, report + '\n');
   const failed =
-    [sql.rooms, sql.people].some((x) => x.p95 > TARGET_SQL_MS) ||
-    [deck.rooms, deck.people, deck.warm].some((x) => x.p95 > TARGET_DECK_MS);
+    [sql.rooms, sql.people].some((x) => !passes(x, TARGET_SQL_MS)) ||
+    deckError !== null ||
+    (deckAllowed && [deck.rooms, deck.people, deck.warm].some((x) => !passes(x, TARGET_DECK_MS)));
   process.exitCode = failed ? 1 : 0;
 }
 

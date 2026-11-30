@@ -8,7 +8,8 @@
 --
 -- One transaction with triggers off (session_replication_role = replica), as the integration
 -- tests seed: the rows are written as the triggers would leave them (biodata completion);
--- location_public and the recurring-cost total are generated columns. Deterministic: setseed() fixes the random numbers.
+-- location_public and the recurring-cost total are generated columns. Deterministic: setseed()
+-- fixes the random numbers.
 
 begin;
 set local session_replication_role = replica;

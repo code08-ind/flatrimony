@@ -4,7 +4,7 @@
 -- 0017_discovery_candidates.test.sql, which runs against the same function.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(10);
+select plan(11);
 
 create function pg_temp.member(id uuid, name text, area smallint) returns void language plpgsql as $$
 begin
@@ -81,6 +81,11 @@ insert into public.blocks (blocker_id, blocked_id)
   values ('00000000-0000-4000-8000-0000000019a0', '00000000-0000-4000-8000-0000000019a3');
 select ok(not pg_temp.sees('00000000-0000-4000-8000-0000000019a0', '00000000-0000-4000-8000-0000000019a3'),
   '10. someone the viewer blocked is out');
+insert into public.blocks (blocker_id, blocked_id)
+  values ('00000000-0000-4000-8000-0000000019a2', '00000000-0000-4000-8000-0000000019a0');
+delete from public.commute_zones where user_id = '00000000-0000-4000-8000-0000000019a0';
+select ok(not pg_temp.sees('00000000-0000-4000-8000-0000000019a0', '00000000-0000-4000-8000-0000000019a2'),
+  '11. someone who blocked the viewer is out (seen without the block: test 5)');
 
 select * from finish();
 rollback;

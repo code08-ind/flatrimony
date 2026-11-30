@@ -3,13 +3,13 @@
 -- At 50,000 members (docs/04 §17) the 0017 version of private.discovery_people took 350–970 ms:
 -- it checked every member with an overlapping budget against the viewer's commute zone with a
 -- spherical (geography) polygon test or a shared-area subquery, row by row. This version returns
--- exactly the same members (checked on the T4.7 data set) in a fraction of the time:
+-- the same members (checked on the T4.7 data set) in a fraction of the time:
 --
 --   * "near" first: members whose commute zone meets the viewer's, found through the zones' GiST
 --     index (bounding boxes) and confirmed with a planar intersection test, plus members sharing a
---     preferred area when either side has no zone yet. The planar test differs from the spherical
---     one by well under a metre over a commute zone's size (a few km in NCR), far below what a
---     zone's own accuracy is;
+--     preferred area when either side has no zone yet. The planar test can only differ from the
+--     spherical one for zones that barely touch (by well under a metre over a commute zone's
+--     size), far below a zone's own accuracy; it is ~2.5x cheaper on large zones;
 --   * the viewer's own swipes and blocks are read once (a few rows) instead of probed per member.
 --
 -- The filters themselves are unchanged (see 0017 for each rule and why).
