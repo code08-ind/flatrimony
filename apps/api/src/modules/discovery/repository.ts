@@ -36,6 +36,8 @@ export interface MemberFacts {
   importance: ImportanceMap;
   scenarios: ScenarioValue[];
   budget: { minInr: number; maxInr: number };
+  /** Who they want to live with (FR-DISC-02: checked both ways, on verified genders only). */
+  flatmateGenderPref: 'any' | 'female_only' | 'male_only';
   moveInFrom: string;
   photos: { id: string; storagePath: string }[];
 }
@@ -98,8 +100,7 @@ export interface DiscoveryRepository {
    * member is not one yet). Checked on every read of a cached deck (cards and map pins alike).
    */
   unavailable(
-    viewerId: string,
-    viewerIsVerifiedWoman: boolean,
+    viewer: { id: string; gender: 'female' | 'male' | 'transgender' | null; pref: string },
     targetIds: readonly string[],
   ): Promise<Set<string>>;
   /** Whether either member blocked the other. */
@@ -200,6 +201,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           'l.work_mode',
           'pr.budget_min_inr',
           'pr.budget_max_inr',
+          'pr.flatmate_gender_pref',
           sql<string>`pr.move_in_from::text`.as('move_in_from'),
         ])
         .where('p.id', 'in', list)
@@ -245,6 +247,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         importance: {},
         scenarios: [],
         budget: { minInr: p.budget_min_inr, maxInr: p.budget_max_inr },
+        flatmateGenderPref: p.flatmate_gender_pref,
         moveInFrom: p.move_in_from,
         photos: [],
       });
@@ -408,16 +411,24 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
       return new Set(rows.map((r) => cardKey({ targetId: r.target_id, listingId: r.listing_id })));
     },
 
-    async unavailable(viewerId, viewerIsVerifiedWoman, targetIds) {
+    async unavailable(viewer, targetIds) {
       if (targetIds.length === 0) return new Set();
       const list = [...new Set(targetIds)];
+      const viewerId = viewer.id;
+      const vGender = viewer.gender;
       const { rows } = await sql<{ id: string }>`
         select p.id from public.profiles p
+          left join public.preferences pr on pr.user_id = p.id
          where p.id in (${sql.join(list)})
            and (p.deleted_at is not null or p.is_paused
                 or coalesce(p.suspended_until > now(), false)
                 or (p.category = 'women_only'
-                    and not (${viewerIsVerifiedWoman} and p.is_identity_verified and p.verified_gender = 'female'))
+                    and not (${vGender === 'female'} and p.is_identity_verified and p.verified_gender = 'female'))
+                -- flatmate preferences both ways (DigiLocker-verified genders only)
+                or (${viewer.pref} = 'female_only' and not (p.is_identity_verified and p.verified_gender = 'female'))
+                or (${viewer.pref} = 'male_only' and not (p.is_identity_verified and p.verified_gender = 'male'))
+                or (pr.flatmate_gender_pref = 'female_only' and ${vGender}::text is distinct from 'female')
+                or (pr.flatmate_gender_pref = 'male_only' and ${vGender}::text is distinct from 'male')
                 or exists (select 1 from public.blocks b
                             where (b.blocker_id = ${viewerId} and b.blocked_id = p.id)
                                or (b.blocker_id = p.id and b.blocked_id = ${viewerId})))

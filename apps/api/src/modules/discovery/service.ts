@@ -136,7 +136,24 @@ export function decodeCursor(cursor: string | undefined, deck: string): number {
 /** Which deck a cursor belongs to: its build time, so a rebuilt deck is a different one. */
 export const deckId = (deck: Pick<Deck, 'builtAt' | 'key'>) => deck.key ?? String(deck.builtAt);
 
-const isVerifiedWoman = (m: MemberFacts) => m.isIdentityVerified && m.verifiedGender === 'female';
+/** A gender counts only when DigiLocker verified it. */
+export const verifiedGenderOf = (m: MemberFacts) =>
+  m.isIdentityVerified ? m.verifiedGender : null;
+
+/**
+ * Flatmate preferences both ways (FR-DISC-02), as the candidate SQL applies them: someone who wants
+ * female (or male) flatmates sees, and is seen by, only members DigiLocker verified as such.
+ */
+export function preferencesAllow(viewer: MemberFacts, other: MemberFacts): boolean {
+  const fits = (pref: MemberFacts['flatmateGenderPref'], gender: MemberFacts['verifiedGender']) =>
+    pref === 'any' ||
+    (pref === 'female_only' && gender === 'female') ||
+    (pref === 'male_only' && gender === 'male');
+  return (
+    fits(viewer.flatmateGenderPref, verifiedGenderOf(other)) &&
+    fits(other.flatmateGenderPref, verifiedGenderOf(viewer))
+  );
+}
 
 /**
  * The deck items the viewer may still be shown now: not swiped since the deck was built, and not a
@@ -152,8 +169,7 @@ export async function liveItems<T extends CachedDeck['items'][number]>(
   const [swiped, gone] = await Promise.all([
     deps.repo.swipedSince(viewer.id, items),
     deps.repo.unavailable(
-      viewer.id,
-      isVerifiedWoman(viewer),
+      { id: viewer.id, gender: verifiedGenderOf(viewer), pref: viewer.flatmateGenderPref },
       items.map((i) => i.targetId),
     ),
   ]);

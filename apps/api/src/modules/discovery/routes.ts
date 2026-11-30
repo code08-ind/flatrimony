@@ -32,6 +32,7 @@ import {
   deckItems,
   deckPage,
   liveItems,
+  preferencesAllow,
   publicProfiles,
   visibleMember,
   type Deps,
@@ -250,8 +251,9 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
       const target = (await deps.repo.members([targetId])).get(targetId);
       if (!target || !visibleMember(viewer, target)) throw notFound();
       if (await deps.repo.blockedEitherWay(viewer.id, targetId)) throw notFound();
-      // Hidden while paused or suspended, except from the people they matched with.
-      const hidden = await deps.repo.isHidden(targetId);
+      // Hidden while paused or suspended, or by a flatmate-gender preference either way (the same
+      // rule as the deck: a link is no way around it), except from the people they matched with.
+      const hidden = (await deps.repo.isHidden(targetId)) || !preferencesAllow(viewer, target);
       if (hidden && !(await deps.repo.shareMatch(viewer.id, targetId))) throw notFound();
       const profile = (await publicProfiles(deps, [target])).get(targetId)!;
       reply.header('cache-control', 'private, no-store');

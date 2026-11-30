@@ -406,6 +406,40 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
     });
   });
 
+  describe('flatmate preferences by link (founder decision 2026-11-30)', () => {
+    it('a preference hides the profile by link too, both ways, except within an open match', async () => {
+      const wantsWomen = await member({ name: 'Leela', gender: 'female', pref: 'female_only' });
+      const viewerMan = await member({ name: 'Arjun', gender: 'male' });
+      // She wants women flatmates: a man cannot open her profile by link.
+      expect((await get(viewerMan, `/profiles/${wantsWomen}`)).statusCode).toBe(404);
+      // A woman can.
+      expect((await get(woman, `/profiles/${wantsWomen}`)).statusCode).toBe(200);
+      // He wants male flatmates: he cannot open a woman's profile either.
+      const wantsMen = await member({ name: 'Karan', gender: 'male', pref: 'male_only' });
+      expect((await get(wantsMen, `/profiles/${woman}`)).statusCode).toBe(404);
+      // An unverified member never fits a gender preference.
+      expect((await get(unverified, `/profiles/${wantsWomen}`)).statusCode).toBe(404);
+      // An open match keeps them visible to each other; a closed one does not.
+      const [a, b] = viewerMan < wantsWomen ? [viewerMan, wantsWomen] : [wantsWomen, viewerMan];
+      await sql`insert into public.matches (user_a, user_b, kind, score, breakdown)
+        values (${a}, ${b}, 'person', 70, '{}')`.execute(db);
+      expect((await get(viewerMan, `/profiles/${wantsWomen}`)).statusCode).toBe(200);
+      await sql`update public.matches set status = 'closed', closed_at = now(), closed_reason = 'unmatched'
+        where user_a = ${a} and user_b = ${b}`.execute(db);
+      expect((await get(viewerMan, `/profiles/${wantsWomen}`)).statusCode).toBe(404);
+    });
+
+    it('a preference changed while a deck is cached applies at once', async () => {
+      const viewerMan = await member({ name: 'Vikram', gender: 'male' });
+      const changer = await member({ name: 'Sara', gender: 'female' });
+      expect((await deck(viewerMan, 'people')).data.map((c) => c.person.id)).toContain(changer);
+      await sql`update public.preferences set flatmate_gender_pref = 'female_only' where user_id = ${changer}`.execute(
+        db,
+      );
+      expect((await deck(viewerMan, 'people')).data.map((c) => c.person.id)).not.toContain(changer);
+    });
+  });
+
   describe('profile detail', () => {
     it('a visible member with a Rishta report; blocked, paused, self and unknown are 404', async () => {
       const ok = await get(woman, `/profiles/${owner}`);
