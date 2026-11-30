@@ -1491,11 +1491,20 @@ The worker's 5-minute tick (`apps/worker/src/tasks/listing-expiry.ts`) reminds o
 - Rooms also check the viewer's flatmate preference against the owner's verified gender, and a "no guests" room against viewers who have guests sometimes or often. People mode checks both members' preferences, overlapping budgets (`int4range`), move-in windows within 30 days (`daterange`), meeting commute zones (or, without both zones, a shared preferred area), and offers only `need_room` and `pair_up` members.
 - Swipes: a room swipe hides that room only; a person swipe hides that person card only; a pass returns after 30 days (FR-DISC-09).
 - Deal-breakers are left to `packages/matching` (self-ratings, one rule everywhere). The "bachelors allowed: no" room rule is not applied (founder decision, docs/07 T4.3).
-- §9's supporting indexes on `preferences` and `profiles` already exist (0004). People mode sorts all eligible profiles by activity before taking 300: fine at launch size, to be checked at 50k profiles (T4.7).
+- §9's supporting indexes on `preferences` and `profiles` already exist (0004). People mode sorts all eligible profiles by activity before taking 300; at 50k profiles that was too slow, and 0019 rewrote it (§15.14).
 
 ### 15.13 One cached deck per mode (T4.4 review, migration file 0018)
 
 `deck_cache`'s key becomes (`user_id`, `mode`), so the rooms and people decks are cached separately (switching tabs no longer rebuilds a deck). `computed_at` is the API's build time, which page cursors name.
+
+### 15.14 Faster people-mode candidates (T4.7, migration file 0019)
+
+At docs/04 §17's sizes (50,000 members, 10,000 listings, 300,000 swipes) the 0017 `private.discovery_people` took 833 ms p95: every member with an overlapping budget was checked against the viewer's commute zone with a spherical (geography) polygon test or a shared-area subquery, then sorted. 0019 returns the same members (checked on the T4.7 data, 12 viewers with 3,800–19,000 eligible members each) at 77 ms p95:
+
+- **Nearby members first**, as one materialized set: members whose commute zone meets the viewer's, found through `commute_zones_zone_idx` (bounding boxes) and confirmed with a planar `st_intersects` on the zones as geometries; plus members sharing a preferred area when either side has no zone. The planar test differs from the spherical one by well under a metre over a commute zone's few kilometres, far below a zone's own accuracy.
+- **The viewer's own swipes and blocks are read once** (a few rows) and checked by hash, instead of probing `swipes` and `blocks` per member.
+
+The rules are unchanged (0017's tests run against the new function; `0019_discovery_people_perf.test.sql` adds the zone, area, swipe and block paths). Rooms mode was already fast (6 ms p95) and is unchanged.
 
 ## 16. Testing the database
 
@@ -1505,7 +1514,7 @@ The worker's 5-minute tick (`apps/worker/src/tasks/listing-expiry.ts`) reminds o
   - Constraints: budgets, dates, match ordering, video-in-app requirement, brokerage = 0.
   - Triggers: max-row limits, location rounding, `last_message_at` updates.
 - **Migration tests:** CI applies all migrations from scratch (`supabase db reset`) and also applies new migrations on top of a snapshot of the previous release schema.
-- **Performance tests:** seed 50,000 synthetic profiles and 10,000 listings in a staging copy; the candidate query must run in < 150 ms p95 with `EXPLAIN (ANALYZE, BUFFERS)` showing index usage.
+- **Performance tests:** seed 50,000 synthetic profiles and 10,000 listings in a staging copy; the candidate query must run in < 150 ms p95 with `EXPLAIN (ANALYZE, BUFFERS)` showing index usage. `pnpm --filter @flatrimony/api perf:discovery` does this on the local stack (or a staging copy with `PERF_ALLOW_STAGING=1`; never production): it seeds `apps/api/perf/discovery-seed.sql` (synthetic members on phones starting 9150, not Indian mobile numbers), times both candidate functions for 200 viewers, prints each mode's plan, times `GET /v1/discover/deck` (NFR-PERF-02) for viewers signed in through the OTP flow, and fails if a p95 misses its target; `--cleanup` removes the data. Results: docs/07 T4.7.
 
 ## 17. Capacity estimates (first year, NCR)
 
