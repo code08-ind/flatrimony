@@ -26,6 +26,8 @@ export interface SwipeWrite {
   /** The pair's score and Rishta report facts, stored with a new match. */
   score: number;
   breakdown: RishtaFacts;
+  /** The swiper's DigiLocker-verified gender (null when not verified): the room's rule, now. */
+  swiperGender: 'female' | 'male' | 'transgender' | null;
 }
 
 export type SwipeOutcome =
@@ -36,7 +38,11 @@ export type SwipeOutcome =
       limit: number;
     }
   | { status: 'already_swiped' }
-  | { status: 'limit_reached'; limit: number };
+  | { status: 'limit_reached'; limit: number }
+  /** The room is not live (paused, deleted, expired, in review) or not the target's, now. */
+  | { status: 'room_unavailable' }
+  /** FR-DISC-12: a gendered room the unverified swiper may only pass. */
+  | { status: 'locked' };
 
 export interface SwipeRepository {
   dailyLikeLimit(): Promise<number>;
@@ -107,6 +113,30 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
         if (existing && (existing.action !== 'pass' || existing.recent))
           return { status: 'already_swiped' };
 
+        if (w.listingId !== null) {
+          // The room as it is now (the deck may be minutes old): live, the target's, and its
+          // gender rule against the swiper's verified gender. Held until commit.
+          const room = await tx
+            .selectFrom('listings as l')
+            .innerJoin('listing_rules as r', 'r.listing_id', 'l.id')
+            .select(['r.gender_rule'])
+            .where('l.id', '=', w.listingId)
+            .where('l.owner_id', '=', w.targetId)
+            .where('l.status', '=', 'active')
+            .where('l.deleted_at', 'is', null)
+            .forShare()
+            .executeTakeFirst();
+          if (!room) return { status: 'room_unavailable' };
+          if (room.gender_rule !== 'any') {
+            const fits =
+              (room.gender_rule === 'female_only' && w.swiperGender === 'female') ||
+              (room.gender_rule === 'male_only' && w.swiperGender === 'male');
+            if (w.swiperGender === null) {
+              if (w.action === 'like') return { status: 'locked' };
+            } else if (!fits) return { status: 'room_unavailable' };
+          }
+        }
+
         const limit = await dailyLikeLimit(tx);
         let count = await likesToday(w.swiperId, tx);
         if (w.action === 'like' && count >= limit) return { status: 'limit_reached', limit };
@@ -160,6 +190,8 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
                   eb.and([eb('l.status', '=', 'active'), eb('l.deleted_at', 'is', null)]),
                 ]),
               )
+              // A stable order: the person match first, then rooms by id.
+              .orderBy(sql`s.listing_id nulls first`)
               .execute();
             for (const r of back) rooms.push(r.listing_id);
           }
@@ -215,7 +247,9 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
            -- not answered yet: no swipe back on that person
            and not exists (select 1 from public.swipes back
                             where back.swiper_id = ${userId} and back.target_id = s.swiper_id
-                              and back.listing_id is null)
+                              and (back.listing_id is null
+                                   -- answering an owner's like with a like on one of their rooms
+                                   or back.action <> 'pass'))
            and not exists (select 1 from public.blocks bl
                             where (bl.blocker_id = ${userId} and bl.blocked_id = s.swiper_id)
                                or (bl.blocker_id = s.swiper_id and bl.blocked_id = ${userId}))`.execute(

@@ -146,6 +146,17 @@ export const SwipeResponse = z.object({
       rishta: RishtaReport,
     })
     .optional(),
+  /** Every match this like made, in a stable order (an owner's like can make one per room). */
+  matches: z
+    .array(
+      z.object({
+        id: Uuid,
+        status: z.enum(['matched', 'chatting', 'met', 'moving_in', 'closed']),
+        listingId: Uuid.nullable(),
+        rishta: RishtaReport,
+      }),
+    )
+    .optional(),
   /** Likes left today (FR-DISC-08); passes never count. */
   remainingLikesToday: z.number().int().nonnegative(),
 });

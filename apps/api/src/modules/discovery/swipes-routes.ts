@@ -13,7 +13,7 @@ import type { Locale } from '@flatrimony/i18n';
 import { LikesReceivedCount, RATE_LIMITS, SwipeRequest, SwipeResponse } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
 import { rishtaReport } from './labels.js';
-import type { DiscoveryRepository } from './repository.js';
+import { cardKey, type DiscoveryRepository } from './repository.js';
 import { asMatchProfile, deckItems, liveItems, type Deps } from './service.js';
 import type { SwipeRepository } from './swipes-repository.js';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
@@ -27,6 +27,9 @@ export interface SwipeRoutesOptions {
 
 const localeOf = (header: string | string[] | undefined): Locale =>
   (Array.isArray(header) ? header[0] : header)?.toLowerCase().startsWith('hi') ? 'hi' : 'en';
+
+/** A swipe on a card missing from the cached deck rebuilds it only if the deck is older than this. */
+const FRESH_AFTER_MS = 60_000;
 
 const notFound = () => new ApiError('not_found', { title: 'This card is not available' });
 
@@ -77,26 +80,24 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
       // The card must be on the caller's deck and still showable now. A member who arrived after
       // the deck was cached gets one fresh build before the answer is "not available".
       const mode = listingId === null ? 'people' : 'rooms';
+      // Already answered: say so (the deck no longer has the card). This card only: a like on one
+      // of an owner's rooms does not answer their others.
+      const card = { targetId: targetUserId, listingId };
+      if ((await deps.repo.swipedSince(viewer.id, [card])).has(cardKey(card)))
+        throw new ApiError('swipe.already_swiped', { title: 'You already answered this card' });
       const find = (items: Awaited<ReturnType<typeof deckItems>>['items']) =>
         items.find((i) => i.targetId === targetUserId && i.listingId === listingId);
+      const first = await deckItems(deps, viewer, mode);
+      // One rebuild at most a minute, and never right after a build (made-up ids cannot force
+      // repeated rebuilds, and the member's paging is not reset each time).
       const item =
-        find((await deckItems(deps, viewer, mode)).items) ??
-        find((await deckItems(deps, viewer, mode, { fresh: true })).items);
+        find(first.items) ??
+        (deps.now() - first.builtAt > FRESH_AFTER_MS
+          ? find((await deckItems(deps, viewer, mode, { fresh: true })).items)
+          : undefined);
       if (!item) throw notFound();
       const [live] = await liveItems(deps, viewer, [item]);
-      if (!live) {
-        // Swiped already (a like, or a pass in the last 30 days) is a conflict, not "gone".
-        const swiped = await deps.repo.swipedSince(viewer.id, [item]);
-        if (swiped.size > 0)
-          throw new ApiError('swipe.already_swiped', { title: 'You already answered this card' });
-        throw notFound();
-      }
-      // FR-DISC-12: a gendered room is locked until the viewer verifies; passing is fine.
-      if (item.locked && action === 'like')
-        throw new ApiError('verification.required', {
-          title: 'Verify to like this room',
-          detail: 'Rooms for women or men only need a DigiLocker-verified gender.',
-        });
+      if (!live) throw notFound();
 
       const target = (await deps.repo.members([targetUserId])).get(targetUserId);
       if (!target) throw notFound();
@@ -108,7 +109,15 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
         action,
         score: facts.score,
         breakdown: facts,
+        swiperGender: viewer.isIdentityVerified ? viewer.verifiedGender : null,
       });
+      if (outcome.status === 'room_unavailable') throw notFound();
+      // FR-DISC-12: a gendered room is locked until the viewer verifies; passing is fine.
+      if (outcome.status === 'locked')
+        throw new ApiError('verification.required', {
+          title: 'Verify to like this room',
+          detail: 'Rooms for women or men only need a DigiLocker-verified gender.',
+        });
       if (outcome.status === 'already_swiped')
         throw new ApiError('swipe.already_swiped', { title: 'You already answered this card' });
       if (outcome.status === 'limit_reached')
@@ -121,14 +130,19 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
       const match = outcome.matches.find((m) => m.listingId === listingId) ?? outcome.matches[0];
       req.log.info({ action, room: listingId !== null, matched: !!match }, 'swipe recorded');
       if (!match) return { matched: false, remainingLikesToday };
+      const locale = localeOf(req.headers['accept-language']);
+      const rishta = rishtaReport(facts, locale);
+      const shown = (m: (typeof outcome.matches)[number]) => ({
+        id: m.id,
+        status: m.status as 'matched',
+        listingId: m.listingId,
+        rishta,
+      });
       return {
         matched: true,
-        match: {
-          id: match.id,
-          status: match.status as 'matched',
-          listingId: match.listingId,
-          rishta: rishtaReport(facts, localeOf(req.headers['accept-language'])),
-        },
+        match: shown(match),
+        // An owner's like can complete a match for each of their rooms the seeker liked.
+        matches: outcome.matches.map(shown),
         remainingLikesToday,
       };
     },

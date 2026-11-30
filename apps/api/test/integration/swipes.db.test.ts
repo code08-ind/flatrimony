@@ -174,8 +174,10 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
     const back = await ok(owner, { targetUserId: seeker, action: 'like' });
     expect(back.match).toMatchObject({ listingId: flat });
 
-    // The other order: the owner likes first.
+    // The other order: the owner likes first (a member who joined since the owner's deck was
+    // built shows up on the next build).
     const seeker2 = await member({ name: 'Devi', gender: 'female' });
+    await sql`delete from public.deck_cache where user_id = ${owner}`.execute(db);
     expect((await ok(owner, { targetUserId: seeker2, action: 'like' })).matched).toBe(false);
     const done = await ok(seeker2, { targetUserId: owner, listingId: flat, action: 'like' });
     expect(done.match).toMatchObject({ listingId: flat });
@@ -183,6 +185,62 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
       kind: string;
     }>`select kind from public.matches where listing_id = ${flat}`.execute(db);
     expect(kinds.rows.map((r) => r.kind)).toEqual(['room', 'room']);
+  });
+
+  it('an owner\u2019s like completes a match for every room the seeker liked, in a stable order', async () => {
+    const owner = await member({ name: 'Tanvi', intent: 'have_room', gender: 'female' });
+    const flats = [await room(owner), await room(owner)].sort();
+    const seeker = await member({ name: 'Usha', gender: 'female' });
+    for (const flat of flats)
+      await ok(seeker, { targetUserId: owner, listingId: flat, action: 'like' });
+    const back = await ok(owner, { targetUserId: seeker, action: 'like' });
+    expect(back.matches!.map((m) => m.listingId)).toEqual(flats);
+    expect(back.match!.listingId).toBe(flats[0]);
+    const n = await sql<{
+      n: string;
+    }>`select count(*) as n from public.notifications where user_id = ${seeker}`.execute(db);
+    expect(Number(n.rows[0]!.n)).toBe(2);
+  });
+
+  it('a room paused after the deck was built cannot be liked (no match on a dead listing)', async () => {
+    const owner = await member({ name: 'Vidya', intent: 'have_room', gender: 'female' });
+    const flat = await room(owner);
+    const seeker = await member({ name: 'Yashi', gender: 'female' });
+    // The seeker's deck is built with the room in it, and the owner already liked the seeker.
+    await app.inject({
+      method: 'GET',
+      url: '/v1/discover/deck?mode=rooms',
+      headers: { authorization: `Bearer ${seeker}.t.t` },
+    });
+    await ok(owner, { targetUserId: seeker, action: 'like' });
+    await sql`update public.listings set status = 'paused' where id = ${flat}`.execute(db);
+    expect(
+      (await swipe(seeker, { targetUserId: owner, listingId: flat, action: 'like' })).statusCode,
+    ).toBe(404);
+    const m = await sql<{
+      n: string;
+    }>`select count(*) as n from public.matches where listing_id = ${flat}`.execute(db);
+    expect(Number(m.rows[0]!.n)).toBe(0);
+  });
+
+  it('a pass answered again after 30 days can complete a match', async () => {
+    const a = await member({ name: 'Zoya', gender: 'female' });
+    const b = await member({ name: 'Amrita', gender: 'female' });
+    await ok(a, { targetUserId: b, action: 'pass' });
+    await ok(b, { targetUserId: a, action: 'like' });
+    await sql`update public.swipes set created_at = now() - interval '31 days' where swiper_id = ${a} and target_id = ${b}`.execute(
+      db,
+    );
+    await sql`delete from public.deck_cache where user_id = ${a}`.execute(db);
+    expect((await ok(a, { targetUserId: b, action: 'like' })).matched).toBe(true);
+  });
+
+  it('answering an already-answered card again says so (409), whatever the key', async () => {
+    const a = await member({ name: 'Bhavna', gender: 'female' });
+    const b = await member({ name: 'Chitra', gender: 'female' });
+    await ok(a, { targetUserId: b, action: 'like' });
+    await sql`delete from public.deck_cache where user_id = ${a}`.execute(db);
+    expect((await swipe(a, { targetUserId: b, action: 'pass' })).statusCode).toBe(409);
   });
 
   it('owners cannot swipe rooms; nobody swipes themselves or a card outside their deck', async () => {
@@ -231,17 +289,44 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
       values ('discovery.daily_like_limit', '2', false, 'test') on conflict (key) do update set value = '2'`.execute(
       db,
     );
-    const a = await member({ name: 'Jaya', gender: 'female' });
-    const others = [];
-    for (const name of ['Kiran', 'Lata', 'Mala', 'Nila'])
-      others.push(await member({ name, gender: 'female' }));
-    expect((await ok(a, { targetUserId: others[0], action: 'like' })).remainingLikesToday).toBe(1);
-    expect((await ok(a, { targetUserId: others[1], action: 'like' })).remainingLikesToday).toBe(0);
-    const over = await swipe(a, { targetUserId: others[2], action: 'like' });
-    expect(over.statusCode).toBe(403);
-    expect(over.json().code).toBe('swipe.daily_limit_reached');
-    expect((await ok(a, { targetUserId: others[3], action: 'pass' })).remainingLikesToday).toBe(0);
-    await sql`delete from ref.app_config where key = 'discovery.daily_like_limit'`.execute(db);
+    try {
+      const a = await member({ name: 'Jaya', gender: 'female' });
+      const others = [];
+      for (const name of ['Kiran', 'Lata', 'Mala', 'Nila'])
+        others.push(await member({ name, gender: 'female' }));
+      expect((await ok(a, { targetUserId: others[0], action: 'like' })).remainingLikesToday).toBe(
+        1,
+      );
+      expect((await ok(a, { targetUserId: others[1], action: 'like' })).remainingLikesToday).toBe(
+        0,
+      );
+      const over = await swipe(a, { targetUserId: others[2], action: 'like' });
+      expect(over.statusCode).toBe(403);
+      expect(over.json().code).toBe('swipe.daily_limit_reached');
+      expect((await ok(a, { targetUserId: others[3], action: 'pass' })).remainingLikesToday).toBe(
+        0,
+      );
+
+      // Two likes at the same moment for the last like of the day: exactly one gets it.
+      const b = await member({ name: 'Ojasvi', gender: 'female' });
+      const targets = [
+        await member({ name: 'Prachi', gender: 'female' }),
+        await member({ name: 'Ruhi', gender: 'female' }),
+      ];
+      const smita = await member({ name: 'Smita', gender: 'female' });
+      await ok(b, { targetUserId: targets[0], action: 'pass' });
+      await sql`update public.swipes set created_at = now() - interval '31 days' where swiper_id = ${b}`.execute(
+        db,
+      );
+      await ok(b, { targetUserId: smita, action: 'like' });
+      await sql`delete from public.deck_cache where user_id = ${b}`.execute(db);
+      const codes = (
+        await Promise.all(targets.map((t) => swipe(b, { targetUserId: t, action: 'like' })))
+      ).map((r) => r.statusCode);
+      expect(codes.sort()).toEqual([200, 403]);
+    } finally {
+      await sql`delete from ref.app_config where key = 'discovery.daily_like_limit'`.execute(db);
+    }
   });
 
   it('a locked room needs verification to like; passing is fine (FR-DISC-12)', async () => {
