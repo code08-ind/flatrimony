@@ -942,6 +942,92 @@
         "parties": "Similar about parties",
         "work_mode": "Similar work hours"
       }
+    },
+    "views": {
+      "deck": "Deck",
+      "list": "List",
+      "rooms": "Rooms",
+      "people": "People",
+      "switchLabel": "Show"
+    },
+    "card": {
+      "match": "{score}% match",
+      "womenOnly": "Women-only space",
+      "allIn": "{amount}/mo all-in",
+      "zeroBrokerage": "Zero brokerage",
+      "walkthrough": "Walkthrough video",
+      "verified": "Verified",
+      "nameAge": "{name}, {age}",
+      "budget": "Budget {min}–{max}",
+      "roomIn": "Room in {bhk} BHK · {area}",
+      "openDetails": "See {name}’s details"
+    },
+    "locked": {
+      "title": "Verify with DigiLocker to unlock",
+      "body": "Rooms for women or men only need a verified gender to like.",
+      "action": "Verify"
+    },
+    "actions": {
+      "like": "Like",
+      "pass": "Pass",
+      "likeLabel": "Like {name}",
+      "passLabel": "Pass on {name}"
+    },
+    "stamps": {
+      "like": "LIKE",
+      "pass": "PASS"
+    },
+    "empty": {
+      "title": "You’ve seen everyone for now",
+      "body": "New rooms and flatmates join every day.",
+      "widenBudget": "Raise your budget to {amount}: up to {count} more",
+      "widenMoveIn": "Move in by {date}: up to {count} more",
+      "addAreas": "Add more areas: up to {count} more",
+      "verify": "Verify with DigiLocker to see rooms for women or men only",
+      "completeProfile": "Finish your Flat Biodata to start discovering",
+      "checkBack": "Check back later: new members join every day",
+      "applied": "Updated. Here are your new cards."
+    },
+    "limit": {
+      "title": "You’ve used today’s {limit} likes",
+      "body": "New likes tonight at midnight.",
+      "biodata": "Meanwhile, finish your Flat Biodata: complete profiles get better matches.",
+      "completeBiodata": "Complete my biodata",
+      "later": "Come back tomorrow"
+    },
+    "match": {
+      "title": "It’s a Rishta!",
+      "body": "You and {name} like each other.",
+      "room": "For the room in {area}",
+      "sayHi": "Say hi to {name}",
+      "keepSwiping": "Keep swiping",
+      "score": "{score}% match"
+    },
+    "detail": {
+      "rishta": "Rishta report",
+      "agreements": "You agree on",
+      "gap": "Biggest difference",
+      "you": "You",
+      "them": "{name}",
+      "room": "The room",
+      "rent": "Rent",
+      "deposit": "Deposit",
+      "allIn": "All-in each month",
+      "available": "Available from",
+      "flatmates": "{current} of {total} flatmates",
+      "lease": "Minimum lease: {months} months",
+      "habits": "Habits",
+      "about": "About",
+      "languages": "Languages",
+      "notFound": "This profile is not available any more.",
+      "back": "Back"
+    },
+    "errors": {
+      "network": "No connection. Try again.",
+      "tooFast": "Slow down a little and try again.",
+      "generic": "Something went wrong. Try again.",
+      "load": "Couldn’t load your cards.",
+      "retry": "Try again"
     }
   }
 }
