@@ -92,6 +92,16 @@ export interface DiscoveryRepository {
     viewerId: string,
     cards: readonly { targetId: string; listingId: string | null }[],
   ): Promise<Set<string>>;
+  /**
+   * Of these members, the ones the viewer may not see right now: deleted, paused or suspended,
+   * blocked either way, or women-only when the viewer is not a DigiLocker-verified woman (or the
+   * member is not one yet). Checked on every read of a cached deck (cards and map pins alike).
+   */
+  unavailable(
+    viewerId: string,
+    viewerIsVerifiedWoman: boolean,
+    targetIds: readonly string[],
+  ): Promise<Set<string>>;
   /** Whether either member blocked the other. */
   blockedEitherWay(a: string, b: string): Promise<boolean>;
   /** Paused or suspended: hidden from discovery and from profile links (except their matches). */
@@ -99,11 +109,7 @@ export interface DiscoveryRepository {
   /** Whether the two share a match (a paused member stays visible to their matches). */
   shareMatch(a: string, b: string): Promise<boolean>;
   cachedDeck(viewerId: string, mode: DiscoveryMode): Promise<CachedDeck | null>;
-  saveDeck(
-    viewerId: string,
-    mode: DiscoveryMode,
-    deck: Omit<CachedDeck, 'computedAt'>,
-  ): Promise<void>;
+  saveDeck(viewerId: string, mode: DiscoveryMode, deck: CachedDeck): Promise<void>;
   /** A cheap fingerprint of what the deck depends on (preferences, habits, verification). */
   deckParams(viewerId: string): Promise<string | null>;
   /**
@@ -402,6 +408,25 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
       return new Set(rows.map((r) => cardKey({ targetId: r.target_id, listingId: r.listing_id })));
     },
 
+    async unavailable(viewerId, viewerIsVerifiedWoman, targetIds) {
+      if (targetIds.length === 0) return new Set();
+      const list = [...new Set(targetIds)];
+      const { rows } = await sql<{ id: string }>`
+        select p.id from public.profiles p
+         where p.id in (${sql.join(list)})
+           and (p.deleted_at is not null or p.is_paused
+                or coalesce(p.suspended_until > now(), false)
+                or (p.category = 'women_only'
+                    and not (${viewerIsVerifiedWoman} and p.is_identity_verified and p.verified_gender = 'female'))
+                or exists (select 1 from public.blocks b
+                            where (b.blocker_id = ${viewerId} and b.blocked_id = p.id)
+                               or (b.blocker_id = p.id and b.blocked_id = ${viewerId})))
+        union
+        select t.id from unnest(${sql.val(list)}::uuid[]) as t(id)
+         where not exists (select 1 from public.profiles p where p.id = t.id)`.execute(db);
+      return new Set(rows.map((r) => r.id));
+    },
+
     async blockedEitherWay(a, b) {
       const row = await db
         .selectFrom('blocks')
@@ -432,6 +457,8 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         .select('id')
         .where('user_a', '=', x)
         .where('user_b', '=', y)
+        // Only an open match keeps a paused or suspended member visible.
+        .where('status', '<>', 'closed')
         .executeTakeFirst();
       return !!row;
     },
@@ -453,7 +480,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
     },
 
     async saveDeck(viewerId, mode, deck) {
-      // One cached deck per member (the table's key): the newest mode wins.
+      // One cached deck per member and mode (migration 0018).
       await db
         .insertInto('deck_cache')
         .values({
@@ -461,14 +488,14 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           mode,
           items: JSON.stringify(deck.items),
           params_hash: deck.paramsHash,
-          computed_at: sql`now()`,
+          // The app's clock, so a cursor made from this build matches the cached copy.
+          computed_at: deck.computedAt,
         })
         .onConflict((oc) =>
-          oc.column('user_id').doUpdateSet({
-            mode,
+          oc.columns(['user_id', 'mode']).doUpdateSet({
             items: JSON.stringify(deck.items),
             params_hash: deck.paramsHash,
-            computed_at: sql`now()`,
+            computed_at: deck.computedAt,
           }),
         )
         .execute();

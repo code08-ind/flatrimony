@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { valueLabel } from '../src/modules/discovery/labels.js';
+import { monthLater } from '../src/modules/discovery/routes.js';
 import {
   decodeCursor,
   deckId,
@@ -8,13 +9,14 @@ import {
 } from '../src/modules/discovery/service.js';
 
 describe('deck cursors', () => {
-  const items = [
-    { targetId: 'a', listingId: null, score: 90, locked: false },
-    { targetId: 'b', listingId: 'l1', score: 80, locked: false },
-  ];
+  const items = { builtAt: 1_700_000_000_000 };
   it('round-trip within the same deck', () => {
     const deck = deckId(items);
     expect(decodeCursor(encodeCursor(1, deck), deck)).toBe(1);
+  });
+  it('a list with other filters, or a rebuilt deck, is another deck', () => {
+    expect(deckId({ builtAt: 1, key: '1|5|' })).not.toBe(deckId({ builtAt: 1, key: '1||' }));
+    expect(deckId({ builtAt: 1 })).not.toBe(deckId({ builtAt: 2 }));
   });
   it('restart from the top for another deck, garbage or a negative offset', () => {
     const deck = deckId(items);
@@ -36,5 +38,14 @@ describe('labels', () => {
   });
   it('dates in India', () => {
     expect(istTodayOf(Date.parse('2026-11-30T20:00:00Z'))).toBe('2026-12-01');
+  });
+});
+
+describe('a month later (empty hints)', () => {
+  it('is a calendar month, clamped to the month end', () => {
+    expect(monthLater('2026-12-31')).toBe('2027-01-31');
+    expect(monthLater('2027-01-31')).toBe('2027-02-28');
+    expect(monthLater('2028-01-31')).toBe('2028-02-29');
+    expect(monthLater('2026-11-15')).toBe('2026-12-15');
   });
 });

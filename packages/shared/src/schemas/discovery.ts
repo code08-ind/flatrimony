@@ -103,7 +103,8 @@ export type ProfileDetail = z.infer<typeof ProfileDetail>;
 
 /**
  * FR-DISC-11: why the deck is empty and a one-tap fix. `estimatedMore` is how many more candidates
- * the change would bring (counted, never guessed).
+ * the change would bring: counted by the real candidate query, never guessed, and an upper bound
+ * (deal-breakers can still remove some; counts stop at 300). Shown as "up to N".
  */
 export const EmptyHint = z.discriminatedUnion('code', [
   z.object({

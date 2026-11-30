@@ -63,11 +63,19 @@ export interface Deps {
 }
 
 /** Ranked, filtered and cached: the deck's order (no card data yet). */
+/** A ranked deck and when it was built (cursors belong to one build). */
+export interface Deck {
+  items: CachedDeck['items'];
+  builtAt: number;
+  /** Cursors belong to one build and one set of list filters. */
+  key?: string;
+}
+
 export async function deckItems(
   deps: Deps,
   viewer: ViewerFacts,
   mode: DiscoveryMode,
-): Promise<CachedDeck['items']> {
+): Promise<Deck> {
   const params = `${mode}:${(await deps.repo.deckParams(viewer.id)) ?? ''}`;
   const cached = await deps.repo.cachedDeck(viewer.id, mode);
   if (
@@ -75,7 +83,7 @@ export async function deckItems(
     cached.paramsHash === params &&
     deps.now() - cached.computedAt.getTime() < DECK_TTL_MS
   )
-    return cached.items;
+    return { items: cached.items, builtAt: cached.computedAt.getTime() };
 
   const candidates = await deps.repo.candidates(viewer.id, mode);
   const people = await deps.repo.members(candidates.map((c) => c.targetId));
@@ -100,8 +108,13 @@ export async function deckItems(
   const items = rankCandidates(scored, new Date(deps.now())).map(
     ({ targetId, listingId, score, locked }) => ({ targetId, listingId, score, locked }),
   );
-  await deps.repo.saveDeck(viewer.id, mode, { paramsHash: params, items });
-  return items;
+  const builtAt = deps.now();
+  await deps.repo.saveDeck(viewer.id, mode, {
+    paramsHash: params,
+    items,
+    computedAt: new Date(builtAt),
+  });
+  return { items, builtAt };
 }
 
 /** Opaque page cursor: the position in the deck and which deck it belongs to. */
@@ -120,9 +133,32 @@ export function decodeCursor(cursor: string | undefined, deck: string): number {
     return 0;
   }
 }
-/** Which deck a cursor belongs to: its order, so a rebuilt deck is a different one. */
-export const deckId = (items: CachedDeck['items']) =>
-  String(items.length) + ':' + items.slice(0, 3).map(cardKey).join(',');
+/** Which deck a cursor belongs to: its build time, so a rebuilt deck is a different one. */
+export const deckId = (deck: Pick<Deck, 'builtAt' | 'key'>) => deck.key ?? String(deck.builtAt);
+
+const isVerifiedWoman = (m: MemberFacts) => m.isIdentityVerified && m.verifiedGender === 'female';
+
+/**
+ * The deck items the viewer may still be shown now: not swiped since the deck was built, and not a
+ * member who since became unavailable (blocked, paused, suspended, deleted, women-only). Two
+ * queries, whatever the number of items.
+ */
+export async function liveItems<T extends CachedDeck['items'][number]>(
+  deps: Deps,
+  viewer: ViewerFacts,
+  items: readonly T[],
+): Promise<T[]> {
+  if (items.length === 0) return [];
+  const [swiped, gone] = await Promise.all([
+    deps.repo.swipedSince(viewer.id, items),
+    deps.repo.unavailable(
+      viewer.id,
+      isVerifiedWoman(viewer),
+      items.map((i) => i.targetId),
+    ),
+  ]);
+  return items.filter((i) => !swiped.has(cardKey(i)) && !gone.has(i.targetId));
+}
 
 async function signed(
   store: PhotoStorage | undefined,
@@ -221,20 +257,20 @@ async function listingSummaries(
   return out;
 }
 
-/** Turns deck items into cards; items whose member or room is gone are dropped. */
+/** Turns deck items into cards (keyed by card); items whose member or room is gone are dropped. */
 export async function hydrate(
   deps: Deps,
   viewer: ViewerFacts,
   items: CachedDeck['items'],
   locale: Locale,
-): Promise<DeckCard[]> {
+): Promise<Map<string, DeckCard>> {
   const people = await deps.repo.members(items.map((i) => i.targetId));
   const rooms = await deps.repo.rooms(items.flatMap((i) => (i.listingId ? [i.listingId] : [])));
   const visible = [...people.values()].filter((m) => visibleMember(viewer, m));
   const profiles = await publicProfiles(deps, visible);
   const summaries = await listingSummaries(deps, [...rooms.values()], locale);
   const me = asMatchProfile(viewer);
-  const cards: DeckCard[] = [];
+  const cards = new Map<string, DeckCard>();
   for (const item of items) {
     const member = people.get(item.targetId);
     const person = profiles.get(item.targetId);
@@ -243,7 +279,7 @@ export async function hydrate(
     if (item.listingId && (!listing || rooms.get(item.listingId)?.ownerId !== item.targetId))
       continue;
     const report = rishtaReport(rishtaFacts(me, asMatchProfile(member)), locale);
-    cards.push({
+    cards.set(cardKey(item), {
       kind: item.listingId ? 'room' : 'person',
       person,
       ...(listing ? { listing } : {}),
@@ -255,32 +291,28 @@ export async function hydrate(
   return cards;
 }
 
-/** A page of the deck: from the cursor on, without cards swiped since the deck was built. */
+/** A page of the deck: from the cursor on, only cards the viewer may still be shown. */
 export async function deckPage(
   deps: Deps,
   viewer: ViewerFacts,
-  items: CachedDeck['items'],
+  deck: Deck,
   opts: { limit: number; cursor?: string; locale: Locale },
 ): Promise<{ cards: DeckCard[]; nextCursor: string | null }> {
-  const deck = deckId(items);
-  let offset = decodeCursor(opts.cursor, deck);
+  const id = deckId(deck);
+  const start = decodeCursor(opts.cursor, id);
+  const remaining = deck.items.slice(start).map((item, i) => ({ ...item, index: start + i }));
+  const live = await liveItems(deps, viewer, remaining);
   const cards: DeckCard[] = [];
-  // Swiped or vanished cards are skipped; read on until the page is full or the deck ends.
-  while (cards.length < opts.limit && offset < items.length) {
-    const slice = items.slice(offset, offset + opts.limit * 2);
-    offset += slice.length;
-    const swiped = await deps.repo.swipedSince(viewer.id, slice);
-    const fresh = slice.filter((i) => !swiped.has(cardKey(i)));
-    for (const card of await hydrate(deps, viewer, fresh, opts.locale)) {
-      if (cards.length < opts.limit) cards.push(card);
-      else {
-        // Full: the next page starts at this card.
-        offset = items.findIndex(
-          (i) => i.targetId === card.person.id && (i.listingId ?? undefined) === card.listing?.id,
-        );
-        break;
-      }
+  let pos = 0;
+  while (cards.length < opts.limit && pos < live.length) {
+    const batch = live.slice(pos, pos + (opts.limit - cards.length));
+    pos += batch.length;
+    const hydrated = await hydrate(deps, viewer, batch, opts.locale);
+    for (const item of batch) {
+      const card = hydrated.get(cardKey(item));
+      if (card) cards.push(card);
     }
   }
-  return { cards, nextCursor: offset < items.length ? encodeCursor(offset, deck) : null };
+  const next = pos < live.length ? live[pos]!.index : null;
+  return { cards, nextCursor: next === null ? null : encodeCursor(next, id) };
 }

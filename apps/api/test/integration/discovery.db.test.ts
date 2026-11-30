@@ -286,7 +286,10 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
     it('rooms are for members looking for one', async () => {
       const res = await get(owner, '/discover/deck?mode=rooms');
       expect(res.statusCode).toBe(422);
-      expect(res.json().errors[0]).toMatchObject({ code: 'mode_not_available' });
+      expect(res.json().errors[0]).toMatchObject({
+        path: 'querystring.mode',
+        code: 'mode_not_available',
+      });
       expect((await get(owner, '/discover/deck?mode=people')).statusCode).toBe(200);
     });
 
@@ -301,18 +304,69 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
     });
   });
 
+  describe('a cached deck is checked again on every read', () => {
+    it('a block, a pause or a switch to women-only hides cards and map pins at once', async () => {
+      const viewer = await member({ name: 'Mira', gender: 'male' });
+      const switcher = await member({ name: 'Rina', intent: 'have_room', gender: 'female' });
+      const theirRoom = await room(switcher);
+      const blocker = await member({ name: 'Uma', gender: 'female' });
+      const pauser = await member({ name: 'Gita', gender: 'female' });
+      const roomsBefore = (await deck(viewer, 'rooms')).data.map((c) => c.listing?.id);
+      expect(roomsBefore).toContain(theirRoom);
+      const peopleBefore = (await deck(viewer, 'people')).data.map((c) => c.person.id);
+      expect(peopleBefore).toEqual(expect.arrayContaining([blocker, pauser]));
+      const box = '/discover/map?mode=rooms&bbox=76.9,28.3,77.3,28.7';
+      expect(MapPins.parse((await get(viewer, box)).json()).pins.map((p) => p.listingId)).toContain(
+        theirRoom,
+      );
+
+      // Within the 10 minutes the deck stays cached.
+      await sql`update public.profiles set category = 'women_only' where id = ${switcher}`.execute(
+        db,
+      );
+      await sql`insert into public.blocks (blocker_id, blocked_id) values (${blocker}, ${viewer})`.execute(
+        db,
+      );
+      await sql`update public.profiles set is_paused = true where id = ${pauser}`.execute(db);
+
+      expect((await deck(viewer, 'rooms')).data.some((c) => c.listing?.id === theirRoom)).toBe(
+        false,
+      );
+      expect(
+        MapPins.parse((await get(viewer, box)).json()).pins.some((p) => p.listingId === theirRoom),
+      ).toBe(false);
+      const peopleAfter = (await deck(viewer, 'people')).data.map((c) => c.person.id);
+      expect(peopleAfter).not.toContain(blocker);
+      expect(peopleAfter).not.toContain(pauser);
+    });
+
+    it('rooms and people keep separate cached decks', async () => {
+      const both = await member({ name: 'Nisha', gender: 'female' });
+      await deck(both, 'rooms');
+      await deck(both, 'people');
+      const rows = await sql<{
+        mode: string;
+      }>`select mode from public.deck_cache where user_id = ${both} order by mode`.execute(db);
+      expect(rows.rows.map((r) => r.mode)).toEqual(['people', 'rooms']);
+    });
+  });
+
   describe('list, map and hints', () => {
     it('the list narrows by area and rent, never widens', async () => {
       const all = DeckPage.parse((await get(woman, '/discover/list?mode=rooms&limit=50')).json());
       const narrow = DeckPage.parse(
         (await get(woman, '/discover/list?mode=rooms&limit=50&maxRentInr=15000')).json(),
       );
-      expect(narrow.data.map((c) => c.listing?.id)).toEqual([cheapRoom]);
+      // Other rooms in a shared local database may match too: check the rule, not the count.
+      expect(narrow.data.map((c) => c.listing?.id)).toContain(cheapRoom);
+      expect(narrow.data.map((c) => c.listing?.id)).not.toContain(baseRoom);
+      expect(narrow.data.every((c) => c.listing!.rentPerPersonInr <= 15000)).toBe(true);
       expect(all.data.length).toBeGreaterThan(narrow.data.length);
       const elsewhere = DeckPage.parse(
         (await get(woman, `/discover/list?mode=rooms&areaId=${otherArea}`)).json(),
       );
-      expect(elsewhere.data).toEqual([]);
+      expect(elsewhere.data.every((c) => c.listing!.area.id === otherArea)).toBe(true);
+      expect(elsewhere.data.map((c) => c.listing?.id)).not.toContain(cheapRoom);
       expect((await get(woman, '/discover/list?mode=people&areaId=1')).statusCode).toBe(422);
     });
 

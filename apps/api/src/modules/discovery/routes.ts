@@ -31,6 +31,7 @@ import {
   asMatchProfile,
   deckItems,
   deckPage,
+  liveItems,
   publicProfiles,
   visibleMember,
   type Deps,
@@ -45,6 +46,13 @@ export interface DiscoveryRoutesOptions {
 
 const localeOf = (header: string | string[] | undefined): Locale =>
   (Array.isArray(header) ? header[0] : header)?.toLowerCase().startsWith('hi') ? 'hi' : 'en';
+
+/** The same day a calendar month later, or the month's last day ("2026-01-31" → "2026-02-28"). */
+export function monthLater(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
 
 const notFound = () => new ApiError('not_found', { title: 'Profile not found' });
 
@@ -72,7 +80,7 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
         title: 'Validation failed',
         errors: [
           {
-            path: 'query.mode',
+            path: 'querystring.mode',
             code: 'mode_not_available',
             message: 'Rooms are for members looking for one',
           },
@@ -86,8 +94,8 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
     async (req, reply) => {
       const viewer = await viewerOf(req.user!.id);
       checkMode(viewer, req.query.mode);
-      const items = await deckItems(deps, viewer, req.query.mode);
-      const page = await deckPage(deps, viewer, items, {
+      const deck = await deckItems(deps, viewer, req.query.mode);
+      const page = await deckPage(deps, viewer, deck, {
         limit: req.query.limit,
         ...(req.query.cursor ? { cursor: req.query.cursor } : {}),
         locale: localeOf(req.headers['accept-language']),
@@ -111,10 +119,15 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
         throw new ApiError('validation.failed', {
           title: 'Validation failed',
           errors: [
-            { path: 'query', code: 'rooms_only', message: 'Area and rent filters are for rooms' },
+            {
+              path: 'querystring',
+              code: 'rooms_only',
+              message: 'Area and rent filters are for rooms',
+            },
           ],
         });
-      let items = await deckItems(deps, viewer, mode);
+      const deck = await deckItems(deps, viewer, mode);
+      let items = deck.items;
       if (areaId !== undefined || maxRentInr !== undefined) {
         // Narrowing only: the same ranked deck, fewer rooms.
         const rooms = await deps.repo.rooms(
@@ -129,11 +142,20 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
           );
         });
       }
-      const page = await deckPage(deps, viewer, items, {
-        limit: req.query.limit,
-        ...(req.query.cursor ? { cursor: req.query.cursor } : {}),
-        locale: localeOf(req.headers['accept-language']),
-      });
+      const page = await deckPage(
+        deps,
+        viewer,
+        {
+          items,
+          builtAt: deck.builtAt,
+          key: `${deck.builtAt}|${areaId ?? ''}|${maxRentInr ?? ''}`,
+        },
+        {
+          limit: req.query.limit,
+          ...(req.query.cursor ? { cursor: req.query.cursor } : {}),
+          locale: localeOf(req.headers['accept-language']),
+        },
+      );
       reply.header('cache-control', 'private, no-store');
       return {
         data: page.cards,
@@ -153,10 +175,15 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
         throw new ApiError('validation.failed', {
           title: 'Validation failed',
           errors: [
-            { path: 'query.bbox', code: 'invalid_bbox', message: 'minLng,minLat,maxLng,maxLat' },
+            {
+              path: 'querystring.bbox',
+              code: 'invalid_bbox',
+              message: 'minLng,minLat,maxLng,maxLat',
+            },
           ],
         });
-      const items = await deckItems(deps, viewer, 'rooms');
+      // The same live checks as the cards: swipes, blocks, pauses, suspensions, women-only.
+      const items = await liveItems(deps, viewer, (await deckItems(deps, viewer, 'rooms')).items);
       const rooms = await deps.repo.rooms(items.flatMap((i) => (i.listingId ? [i.listingId] : [])));
       const pins = [];
       for (const i of items) {
@@ -201,9 +228,7 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
         if (more > 0) hints.push({ code: 'widen_budget', toMaxInr, estimatedMore: more });
       }
       // Move-in window a month later.
-      const end = new Date(`${viewer.moveInTo}T00:00:00Z`);
-      end.setUTCDate(end.getUTCDate() + 30);
-      const toDate = end.toISOString().slice(0, 10);
+      const toDate = monthLater(viewer.moveInTo);
       const later = (await deps.repo.countIf(viewer.id, mode, { moveInTo: toDate })) - now;
       if (later > 0) hints.push({ code: 'widen_move_in', toDate, estimatedMore: later });
       if (!viewer.isIdentityVerified) hints.push({ code: 'verify_identity' });

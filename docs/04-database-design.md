@@ -1493,6 +1493,10 @@ The worker's 5-minute tick (`apps/worker/src/tasks/listing-expiry.ts`) reminds o
 - Deal-breakers are left to `packages/matching` (self-ratings, one rule everywhere). The "bachelors allowed: no" room rule is not applied (founder decision, docs/07 T4.3).
 - §9's supporting indexes on `preferences` and `profiles` already exist (0004). People mode sorts all eligible profiles by activity before taking 300: fine at launch size, to be checked at 50k profiles (T4.7).
 
+### 15.13 One cached deck per mode (T4.4 review, migration file 0018)
+
+`deck_cache`'s key becomes (`user_id`, `mode`), so the rooms and people decks are cached separately (switching tabs no longer rebuilds a deck). `computed_at` is the API's build time, which page cursors name.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:
