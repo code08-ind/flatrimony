@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
+import type { SwipeTarget } from '@flatrimony/client';
 import type { Lifestyle, ProfileDetail } from '@flatrimony/shared';
 import {
   fetchProfile,
   markAnswered,
   rememberedCard,
   sendSwipe,
+  setPendingLimit,
   setPendingMatch,
 } from '../../src/discover/api';
 import { RoundButton } from '../../src/discover/RoundButton';
@@ -48,20 +50,34 @@ export default function ProfileDetailScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+  // A member opened by link (no remembered card) can still be liked or passed: the API checks the
+  // person is in the caller's deck. A room needs its card (docs/05 has no room detail yet).
+  const target: SwipeTarget | undefined =
+    card ??
+    (detail && !params.listing
+      ? { person: { id: params.id, displayName: detail.profile.displayName } }
+      : undefined);
+
   const answer = async (action: 'like' | 'pass') => {
-    if (!card) return;
-    if (action === 'like' && card.locked) return router.push('/profile/verify');
+    if (!target) return;
+    if (action === 'like' && target.locked) return router.push('/profile/verify');
     setBusy(true);
     setError(null);
-    const res = await sendSwipe(card, action, locale);
+    const res = await sendSwipe(target, action, locale);
     setBusy(false);
     if (res.ok || res.problem.kind === 'skip') {
-      markAnswered(card);
-      if (res.ok && res.answer.matched) setPendingMatch(card, res.answer);
+      markAnswered(target);
+      if (res.ok && res.answer.matched) setPendingMatch(target, res.answer);
       return close();
     }
     if (res.problem.kind === 'verify') return router.push('/profile/verify');
-    setError(res.problem.kind === 'limit' ? 'discover.limit.body' : res.problem.message);
+    if (res.problem.kind === 'profile') return router.push('/profile/biodata');
+    // FR-DISC-08: the deck shows the like limit sheet when it is back in front.
+    if (res.problem.kind === 'limit') {
+      setPendingLimit();
+      return close();
+    }
+    setError(res.problem.message);
   };
 
   if (status === 'loading')
@@ -100,7 +116,7 @@ export default function ProfileDetailScreen() {
   return (
     <Screen
       footer={
-        card ? (
+        target ? (
           <View style={styles.actions}>
             {error ? <Notice tone="error" locale={locale} message={t(error)} /> : null}
             <View style={styles.buttons}>
@@ -185,8 +201,12 @@ export default function ProfileDetailScreen() {
               {t('discover.detail.gap')}
             </Text>
             <Text style={[textStyle('body', locale), styles.primary]}>
-              {rishta.biggestGap.label}: {t('discover.detail.you')} {rishta.biggestGap.you} ·{' '}
-              {t('discover.detail.them', { name: profile.displayName })} {rishta.biggestGap.them}
+              {t('discover.detail.gapLine', {
+                label: rishta.biggestGap.label,
+                you: rishta.biggestGap.you,
+                name: profile.displayName,
+                them: rishta.biggestGap.them,
+              })}
             </Text>
           </>
         ) : null}
@@ -240,7 +260,7 @@ export default function ProfileDetailScreen() {
           <Text style={[textStyle('body', locale), styles.primary]}>{profile.bio}</Text>
         </View>
       ) : null}
-      {!card ? (
+      {!target ? (
         <SecondaryButton
           label={t('discover.detail.back')}
           onPress={close}

@@ -8,8 +8,10 @@ import type { DeckCard, DiscoveryMode, EmptyHint, Intent, Preferences } from '@f
 
 /** Fetch the next page when this many cards are left, so swiping never waits (FR-DISC-10). */
 export const PREFETCH_AT = 5;
-/** A card dragged this far (share of the screen width) is a like or a pass when released. */
-export const SWIPE_THRESHOLD = 0.3;
+/** A card dragged this far (share of the screen width) is a like or a pass when released (docs/06 §8.4). */
+export const SWIPE_THRESHOLD = 0.35;
+/** ...or flung faster than this, in px per ms (800 px/s, docs/06 §8.4). */
+export const SWIPE_VELOCITY = 0.8;
 
 /** Members looking for a room start on rooms; owners browse people (docs/05 §8.7). */
 export const defaultMode = (intent: Intent): DiscoveryMode =>
@@ -21,17 +23,30 @@ export const modesFor = (intent: Intent): DiscoveryMode[] =>
 export const shouldPrefetch = (remaining: number, hasMore: boolean, loading: boolean) =>
   hasMore && !loading && remaining <= PREFETCH_AT;
 
-/** A drag's outcome from its horizontal distance and the card's width. */
-export function dragDecision(dx: number, width: number): 'like' | 'pass' | null {
+/**
+ * A drag's outcome from its horizontal distance, the card's width and the release velocity (px per
+ * ms, as PanResponder reports it): past the threshold, or a fling the same way it was dragged.
+ */
+export function dragDecision(dx: number, width: number, vx = 0): 'like' | 'pass' | null {
   if (width <= 0) return null;
   const share = dx / width;
-  if (share >= SWIPE_THRESHOLD) return 'like';
-  if (share <= -SWIPE_THRESHOLD) return 'pass';
+  if (share >= SWIPE_THRESHOLD || (dx > 0 && vx >= SWIPE_VELOCITY)) return 'like';
+  if (share <= -SWIPE_THRESHOLD || (dx < 0 && vx <= -SWIPE_VELOCITY)) return 'pass';
   return null;
 }
 
+/**
+ * What a swipe is about: a deck card, or a member opened by link (no room; docs/05 has no room
+ * detail for seekers yet).
+ */
+export type SwipeTarget = {
+  person: Pick<DeckCard['person'], 'id' | 'displayName'>;
+  listing?: DeckCard['listing'];
+  locked?: boolean;
+};
+
 /** The request body for a card (room cards name their room: one swipe per room, FR-DISC-06). */
-export const swipeBody = (card: DeckCard, action: 'like' | 'pass') => ({
+export const swipeBody = (card: SwipeTarget, action: 'like' | 'pass') => ({
   targetUserId: card.person.id,
   ...(card.listing ? { listingId: card.listing.id } : {}),
   action,
@@ -42,6 +57,8 @@ export type SwipeProblem =
   | { kind: 'limit' }
   /** FR-DISC-12: a locked room; open the verification gate. */
   | { kind: 'verify' }
+  /** The Flat Biodata is not finished: open it. */
+  | { kind: 'profile' }
   /** The card is gone or answered already: drop it quietly and move on. */
   | { kind: 'skip' }
   /** Try the same swipe again (network, server). */
@@ -51,7 +68,9 @@ export function swipeProblem(status: number | 'network', body?: unknown): SwipeP
   const code = (body as { code?: string } | null | undefined)?.code;
   if (status === 403 && code === 'swipe.daily_limit_reached') return { kind: 'limit' };
   if (status === 403 && code === 'verification.required') return { kind: 'verify' };
-  if (status === 404 || status === 409) return { kind: 'skip' };
+  if (status === 409 && code === 'profile.incomplete') return { kind: 'profile' };
+  if (status === 404 || (status === 409 && code === 'swipe.already_swiped'))
+    return { kind: 'skip' };
   if (status === 'network') return { kind: 'retry', message: 'discover.errors.network' };
   if (status === 429) return { kind: 'retry', message: 'discover.errors.tooFast' };
   return { kind: 'retry', message: 'discover.errors.generic' };

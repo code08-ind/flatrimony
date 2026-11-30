@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -18,8 +18,8 @@ import { RoundButton } from './RoundButton';
 
 /**
  * The swipe deck (FR-DISC-01, 06; docs/06 §8.4): the top card follows a horizontal drag, shows a
- * LIKE or PASS stamp, and is liked or passed when let go past 30% of the width (else it springs
- * back). DeckButtons do the same for everyone who cannot or would rather not drag (screen readers,
+ * LIKE or PASS stamp, and is liked or passed when let go past 35% of the width or flung (else it
+ * springs back). DeckButtons do the same for everyone who cannot or would rather not drag (screen readers,
  * switch access). A locked card (FR-DISC-12) can only be passed.
  */
 export interface SwipeDeckHandle {
@@ -31,29 +31,40 @@ export const SwipeDeck = forwardRef<
   SwipeDeckHandle,
   {
     cards: readonly DeckCard[];
-    busy: boolean;
     onSwipe: (card: DeckCard, action: 'like' | 'pass') => void;
     onOpen: (card: DeckCard) => void;
     onVerify: () => void;
   }
->(function SwipeDeck({ cards, busy, onSwipe, onOpen, onVerify }, ref) {
+>(function SwipeDeck({ cards, onSwipe, onOpen, onVerify }, ref) {
   const { t, locale } = useT();
   const { width } = useWindowDimensions();
   const position = useRef(new Animated.ValueXY()).current;
   const [leaving, setLeaving] = useState(false);
+  /** A drag is under way or just ended: the release is not a tap on the card (web). */
+  const dragged = useRef(false);
   const top = cards[0];
   const next = cards[1];
 
+  const springBack = () =>
+    Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
+
+  // A new top card starts in the middle (reset here, not before the old card leaves, so the
+  // answered card never flashes back for a frame).
+  const topKey = top ? `${top.person.id}|${top.listing?.id ?? ''}` : '';
+  useEffect(() => {
+    position.setValue({ x: 0, y: 0 });
+    setLeaving(false);
+  }, [topKey, position]);
+
   const finish = (action: 'like' | 'pass') => {
-    if (!top || leaving || busy) return;
-    if (action === 'like' && top.locked) return onVerify();
+    if (!top || leaving) return springBack();
+    if (action === 'like' && top.locked) {
+      springBack();
+      return onVerify();
+    }
     setLeaving(true);
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      const done = () => {
-        position.setValue({ x: 0, y: 0 });
-        setLeaving(false);
-        onSwipe(top, action);
-      };
+      const done = () => onSwipe(top, action);
       if (reduce) return done();
       Animated.timing(position, {
         toValue: { x: (action === 'like' ? 1.5 : -1.5) * width, y: 0 },
@@ -71,21 +82,29 @@ export const SwipeDeck = forwardRef<
         // Horizontal drags only: vertical ones scroll the card's details.
         onMoveShouldSetPanResponder: (_e, g) =>
           Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderGrant: () => {
+          dragged.current = true;
+        },
         onPanResponderMove: Animated.event([null, { dx: position.x, dy: position.y }], {
           useNativeDriver: false,
         }),
         onPanResponderRelease: (_e, g) => {
-          const decision = dragDecision(g.dx, width);
+          // The click that follows the release on web lands after this; clear the flag after it.
+          setTimeout(() => {
+            dragged.current = false;
+          }, 0);
+          const decision = dragDecision(g.dx, width, g.vx);
           if (decision) finish(decision);
-          else
-            Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
+          else springBack();
         },
-        onPanResponderTerminate: () =>
-          Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start(),
+        onPanResponderTerminate: () => {
+          dragged.current = false;
+          springBack();
+        },
       }),
     // finish reads the current card through closure; rebuild when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [top, width, busy, leaving],
+    [top, width, leaving],
   );
 
   if (!top) return null;
@@ -112,6 +131,7 @@ export const SwipeDeck = forwardRef<
             style={[styles.layer, styles.under]}
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
+            aria-hidden
           >
             <DeckCardView card={next} />
           </View>
@@ -123,7 +143,11 @@ export const SwipeDeck = forwardRef<
             { transform: [{ translateX: position.x }, { translateY: position.y }, { rotate }] },
           ]}
         >
-          <DeckCardView card={top} onOpen={() => onOpen(top)} onVerify={onVerify} />
+          <DeckCardView
+            card={top}
+            onOpen={() => !dragged.current && onOpen(top)}
+            onVerify={onVerify}
+          />
           <Animated.View
             style={[styles.stamp, styles.stampLike, { opacity: likeOpacity }]}
             pointerEvents="none"
@@ -152,11 +176,9 @@ export const SwipeDeck = forwardRef<
  */
 export function DeckButtons({
   card,
-  disabled,
   onAnswer,
 }: {
   card: DeckCard | undefined;
-  disabled: boolean;
   onAnswer: (action: 'like' | 'pass') => void;
 }) {
   const { t } = useT();
@@ -167,14 +189,12 @@ export function DeckButtons({
         testID="deck-pass"
         label={t('discover.actions.passLabel', { name: card.person.displayName })}
         onPress={() => onAnswer('pass')}
-        disabled={disabled}
         icon={<X size={30} color={theme.semantic.match.pass} weight="bold" />}
       />
       <RoundButton
         testID="deck-like"
         label={t('discover.actions.likeLabel', { name: card.person.displayName })}
         onPress={() => onAnswer('like')}
-        disabled={disabled}
         large
         icon={<Heart size={36} color={theme.semantic.match.like} weight="fill" />}
       />

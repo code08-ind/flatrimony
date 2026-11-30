@@ -2,7 +2,7 @@
  * Discover (T4.6; FR-DISC-01, 04, 05, 06, 11, 12) on the app's web build against the real local
  * stack: the rooms deck (a card with match %, all-in cost and shared habits; a locked women-only
  * room), passing with the button, the empty deck with its hints, the people deck, a profile with
- * its Rishta report, a mutual like ending in "It's a Rishta!", and the list view.
+ * its Rishta report, a mutual like ending in "It's a Rishta!", and the list.
  *
  * The viewer signs in and onboards through the API; the other members and the rooms are written
  * straight into the database (triggers off for that transaction), as the API's integration tests
@@ -226,11 +226,25 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
     await shot(page, 'deck');
   });
 
+  await test.step('the list view shows the same cards', async () => {
+    await page.getByRole('radio', { name: d.views.list }).click();
+    const list = page.getByTestId('discover-list');
+    await expect(list).toBeVisible();
+    await expect(list.getByTestId(`deck-card-${owner}`)).toBeVisible();
+    await expect(list.getByTestId(`deck-card-${lockedOwner}`)).toBeVisible();
+    await page.getByRole('radio', { name: d.views.deck }).click();
+  });
+
   await test.step('a women-only room is locked for an unverified viewer (FR-DISC-12)', async () => {
     if (!(await page.getByTestId('deck-card-locked').first().isVisible()))
       await page.getByTestId('deck-pass').click();
     await expect(page.getByText(d.locked.title).first()).toBeVisible();
     await shot(page, 'locked');
+    // Liking it opens DigiLocker verification instead.
+    await page.getByTestId('deck-like').click();
+    await expect(page).toHaveURL(/\/profile\/verify/);
+    await page.goBack();
+    await expect(page.getByTestId('deck-card-locked').first()).toBeVisible();
   });
 
   await test.step('passing the last room: the empty deck with hints', async () => {
@@ -257,6 +271,8 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
     await page.getByTestId('deck-like').click();
     await expect(page.getByTestId('match-sheet')).toBeVisible();
     await expect(page.getByTestId('match-sheet')).toContainText('Rishta!');
+    // The viewer has not verified yet: verify first, then say hi (docs/06 §8.7).
+    await expect(page.getByTestId('match-verify')).toBeVisible();
     await shot(page, 'match');
     await page.getByTestId('match-keep-swiping').click();
     const match = await query(
@@ -264,12 +280,5 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
       [viewer, asha],
     );
     expect(match.rows).toEqual([{ kind: 'person' }]);
-  });
-
-  await test.step('the list view', async () => {
-    await page.getByRole('radio', { name: d.views.list }).click();
-    await expect(
-      page.getByTestId('deck-empty').or(page.getByTestId('discover-list')),
-    ).toBeVisible();
   });
 });

@@ -3,7 +3,7 @@
  * answers with parsed data or why not; nothing here decides what the screen shows.
  */
 import { randomUUID } from 'expo-crypto';
-import { swipeBody, swipeProblem, type SwipeProblem } from '@flatrimony/client';
+import { swipeBody, swipeProblem, type SwipeProblem, type SwipeTarget } from '@flatrimony/client';
 import {
   DeckPage,
   EmptyHints,
@@ -39,12 +39,32 @@ export async function fetchDeck(
 export type SwipeResult =
   { ok: true; answer: SwipeResponse } | { ok: false; problem: SwipeProblem };
 
-/** One swipe. The idempotency key is made once per swipe, so a retried request is answered once. */
+/**
+ * Idempotency keys per card and answer, kept until the API has answered for sure: a swipe tried
+ * again after a timeout reuses its key, so a like the server already saved comes back as that like
+ * (with its match) and not as "already swiped".
+ */
+const swipeKeys = new Map<string, string>();
+
+/** One swipe. */
 export async function sendSwipe(
-  card: DeckCard,
+  card: SwipeTarget,
   action: 'like' | 'pass',
   locale: Locale,
-  key: string = randomUUID(),
+): Promise<SwipeResult> {
+  const id = `${cardKeyOf(card)}|${action}`;
+  const key = swipeKeys.get(id) ?? randomUUID();
+  swipeKeys.set(id, key);
+  const result = await post(card, action, locale, key);
+  if (result.ok || result.problem.kind !== 'retry') swipeKeys.delete(id);
+  return result;
+}
+
+async function post(
+  card: SwipeTarget,
+  action: 'like' | 'pass',
+  locale: Locale,
+  key: string,
 ): Promise<SwipeResult> {
   try {
     const res = await api('/swipes', {
@@ -69,6 +89,8 @@ export async function fetchProfile(
   try {
     const res = await api(`/profiles/${userId}`, { locale });
     const parsed = ProfileDetail.safeParse(res.body);
+    // A malformed id (400) is a profile that is not there, like 404.
+    if (res.status === 400) return { ok: false, status: 404 };
     if (res.status !== 200 || !parsed.success) return { ok: false, status: res.status };
     return { ok: true, detail: parsed.data };
   } catch (err) {
@@ -100,18 +122,29 @@ export const rememberedCard = (userId: string, listingId?: string) =>
 
 /** Cards answered on the detail screen: the deck drops them when it is shown again. */
 const answered = new Set<string>();
-const cardKeyOf = (c: DeckCard) => `${c.person.id}|${c.listing?.id ?? ''}`;
-export const markAnswered = (card: DeckCard) => answered.add(cardKeyOf(card));
+const cardKeyOf = (c: SwipeTarget) => `${c.person.id}|${c.listing?.id ?? ''}`;
+export const markAnswered = (card: SwipeTarget) => answered.add(cardKeyOf(card));
 export const swipedElsewhere = (card: DeckCard) => answered.has(cardKeyOf(card));
 
 /** A match made on the detail screen: the deck shows its "It's a Rishta!" when it is back in front. */
-let pending: { card: DeckCard; answer: SwipeResponse } | null = null;
-export const setPendingMatch = (card: DeckCard, answer: SwipeResponse) => {
+let pending: { card: SwipeTarget; answer: SwipeResponse } | null = null;
+export const setPendingMatch = (card: SwipeTarget, answer: SwipeResponse) => {
   pending = { card, answer };
 };
 export const takePendingMatch = () => {
   const p = pending;
   pending = null;
+  return p;
+};
+
+/** The like limit was hit on the detail screen: the deck shows the limit sheet. */
+let limitPending = false;
+export const setPendingLimit = () => {
+  limitPending = true;
+};
+export const takePendingLimit = () => {
+  const p = limitPending;
+  limitPending = false;
   return p;
 };
 

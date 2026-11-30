@@ -46,11 +46,19 @@ describe('the deck', () => {
     expect(shouldPrefetch(2, true, true)).toBe(false);
   });
 
-  it('a drag past 30% of the width is a like (right) or a pass (left)', () => {
-    expect(dragDecision(120, 400)).toBe('like');
-    expect(dragDecision(-120, 400)).toBe('pass');
-    expect(dragDecision(100, 400)).toBeNull();
+  it('a drag past 35% of the width is a like (right) or a pass (left)', () => {
+    expect(dragDecision(140, 400)).toBe('like');
+    expect(dragDecision(-140, 400)).toBe('pass');
+    expect(dragDecision(120, 400)).toBeNull();
     expect(dragDecision(100, 0)).toBeNull();
+  });
+
+  it('a fling faster than 800 px/s the way it was dragged commits too', () => {
+    expect(dragDecision(40, 400, 0.9)).toBe('like');
+    expect(dragDecision(-40, 400, -0.9)).toBe('pass');
+    expect(dragDecision(40, 400, 0.5)).toBeNull();
+    // Dragged right, flung left: springs back.
+    expect(dragDecision(40, 400, -0.9)).toBeNull();
   });
 
   it('room cards name their room', () => {
@@ -82,6 +90,8 @@ describe('swipe problems', () => {
     [403, { code: 'verification.required' }, { kind: 'verify' }],
     [404, {}, { kind: 'skip' }],
     [409, { code: 'swipe.already_swiped' }, { kind: 'skip' }],
+    [409, { code: 'profile.incomplete' }, { kind: 'profile' }],
+    [409, { code: 'something.else' }, { kind: 'retry', message: 'discover.errors.generic' }],
     ['network', undefined, { kind: 'retry', message: 'discover.errors.network' }],
     [429, {}, { kind: 'retry', message: 'discover.errors.tooFast' }],
     [500, {}, { kind: 'retry', message: 'discover.errors.generic' }],

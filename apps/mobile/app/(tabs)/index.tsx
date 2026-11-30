@@ -1,10 +1,21 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { defaultMode, hintAction, modesFor, type SwipeProblem } from '@flatrimony/client';
+import {
+  defaultMode,
+  hintAction,
+  modesFor,
+  type SwipeProblem,
+  type SwipeTarget,
+} from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { DeckCard, DiscoveryMode, EmptyHint, SwipeResponse } from '@flatrimony/shared';
-import { dailyLikeLimit, fetchHints, takePendingMatch } from '../../src/discover/api';
+import {
+  dailyLikeLimit,
+  fetchHints,
+  takePendingLimit,
+  takePendingMatch,
+} from '../../src/discover/api';
 import { DeckCardView } from '../../src/discover/DeckCardView';
 import { EmptyDeck, LimitSheet, MatchSheet } from '../../src/discover/Sheets';
 import { DeckButtons, SwipeDeck, type SwipeDeckHandle } from '../../src/discover/SwipeDeck';
@@ -31,9 +42,9 @@ export default function DiscoverScreen() {
   const modes = me ? modesFor(me.intent) : (['rooms'] as DiscoveryMode[]);
   const [mode, setMode] = useState<DiscoveryMode>(me ? defaultMode(me.intent) : 'rooms');
   const [view, setView] = useState<View_>('deck');
-  const [matched, setMatched] = useState<{ card: DeckCard; answer: SwipeResponse } | null>(null);
-  const [limitOpen, setLimitOpen] = useState(false);
-  const [likeLimit, setLikeLimit] = useState(50);
+  const [matched, setMatched] = useState<{ card: SwipeTarget; answer: SwipeResponse } | null>(null);
+  /** The like limit sheet, opened once the limit the API enforces is known (FR-DISC-08). */
+  const [likeLimit, setLikeLimit] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
   const [hints, setHints] = useState<EmptyHint[] | null>(null);
   const [applying, setApplying] = useState(false);
@@ -43,10 +54,9 @@ export default function DiscoverScreen() {
     () => ({
       matched: (card: DeckCard, answer: SwipeResponse) => setMatched({ card, answer }),
       problem: (_card: DeckCard, problem: SwipeProblem) => {
-        if (problem.kind === 'limit') {
-          setLimitOpen(true);
-          void dailyLikeLimit().then(setLikeLimit);
-        } else if (problem.kind === 'verify') router.push('/profile/verify');
+        if (problem.kind === 'limit') void dailyLikeLimit().then(setLikeLimit);
+        else if (problem.kind === 'verify') router.push('/profile/verify');
+        else if (problem.kind === 'profile') router.push('/profile/biodata');
         else if (problem.kind === 'retry') setNotice({ tone: 'error', key: problem.message });
       },
     }),
@@ -54,15 +64,39 @@ export default function DiscoverScreen() {
   );
   const deck = useDeck(mode, locale, handlers);
 
-  // Back from a profile (a like there), from verification or from editing preferences.
+  // Back from a profile (a like there), from verification or from editing preferences: drop the
+  // cards answered there, show what happened, and pick up changes to the member's details.
   useFocusEffect(
     useCallback(() => {
       deck.dropAnswered();
       const made = takePendingMatch();
       if (made) setMatched(made);
+      if (takePendingLimit()) void dailyLikeLimit().then(setLikeLimit);
+      void refresh({ quiet: true });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
+
+  // What the deck depends on (verification unlocks or removes gendered rooms, FR-DISC-12; the
+  // preferences and habits decide the cards): when it changes, the deck starts again.
+  const deckInputs = me
+    ? JSON.stringify([
+        me.isIdentityVerified,
+        me.isPaused,
+        me.preferences,
+        me.lifestyle,
+        me.importance,
+        me.anchor,
+      ])
+    : '';
+  const lastInputs = useRef(deckInputs);
+  useEffect(() => {
+    const before = lastInputs.current;
+    lastInputs.current = deckInputs;
+    // The first load of the member's details is not a change.
+    if (before && before !== deckInputs) void deck.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckInputs]);
 
   const empty = deck.status === 'ready' && deck.cards.length === 0 && !deck.hasMore;
   // Hints only when the deck is empty (FR-DISC-11).
@@ -108,12 +142,21 @@ export default function DiscoverScreen() {
     set(saved.me, saved.etag);
     setHints(null);
     setNotice({ tone: 'info', key: 'discover.empty.applied' });
-    void deck.reload();
+    // The new preferences change deckInputs, which reloads the deck.
   };
 
+  const title = (
+    <Text style={textStyle('display', locale)} accessibilityRole="header">
+      {t('tabs.discover')}
+    </Text>
+  );
   const header = (
     <View style={styles.header}>
-      <View style={styles.toggles} accessibilityRole="radiogroup">
+      <View
+        style={styles.toggles}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t('discover.views.viewLabel')}
+      >
         {(['deck', 'list'] as const).map((v) => (
           <ChoiceChip
             key={v}
@@ -125,7 +168,11 @@ export default function DiscoverScreen() {
         ))}
       </View>
       {modes.length > 1 ? (
-        <View style={styles.toggles} accessibilityLabel={t('discover.views.switchLabel')}>
+        <View
+          style={styles.toggles}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t('discover.views.switchLabel')}
+        >
           {modes.map((m) => (
             <ChoiceChip
               key={m}
@@ -171,7 +218,6 @@ export default function DiscoverScreen() {
       <SwipeDeck
         ref={deckRef}
         cards={deck.cards}
-        busy={deck.busy}
         onSwipe={onSwipe}
         onOpen={open}
         onVerify={() => router.push('/profile/verify')}
@@ -187,7 +233,12 @@ export default function DiscoverScreen() {
           contentContainerStyle={styles.listContent}
           data={deck.cards}
           keyExtractor={(c) => `${c.person.id}|${c.listing?.id ?? ''}`}
-          ListHeaderComponent={header}
+          ListHeaderComponent={
+            <View style={styles.header}>
+              {title}
+              {header}
+            </View>
+          }
           renderItem={({ item }) => (
             <DeckCardView
               card={item}
@@ -196,24 +247,27 @@ export default function DiscoverScreen() {
               onVerify={() => router.push('/profile/verify')}
             />
           )}
+          onEndReached={deck.loadMore}
           onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            deck.hasMore ? (
+              <ActivityIndicator
+                color={theme.color.brand.primary}
+                accessibilityLabel={t('state.loading')}
+              />
+            ) : undefined
+          }
           testID="discover-list"
         />
       ) : (
         <Screen
           footer={
             view === 'deck' && deck.status === 'ready' && deck.cards.length > 0 ? (
-              <DeckButtons
-                card={deck.cards[0]}
-                disabled={deck.busy}
-                onAnswer={(a) => deckRef.current?.answer(a)}
-              />
+              <DeckButtons card={deck.cards[0]} onAnswer={(a) => deckRef.current?.answer(a)} />
             ) : undefined
           }
         >
-          <Text style={textStyle('display', locale)} accessibilityRole="header">
-            {t('tabs.discover')}
-          </Text>
+          {title}
           {header}
           {body}
         </Screen>
@@ -221,7 +275,12 @@ export default function DiscoverScreen() {
       <MatchSheet
         card={matched?.card ?? null}
         answer={matched?.answer ?? null}
+        verified={me?.isIdentityVerified ?? false}
         onClose={() => setMatched(null)}
+        onVerify={() => {
+          setMatched(null);
+          router.push('/profile/verify');
+        }}
         onSayHi={() => {
           setMatched(null);
           // Chat arrives with M5; the match is on the Rishtas tab.
@@ -229,11 +288,11 @@ export default function DiscoverScreen() {
         }}
       />
       <LimitSheet
-        open={limitOpen}
-        limit={likeLimit}
-        onClose={() => setLimitOpen(false)}
+        open={likeLimit !== null}
+        limit={likeLimit ?? 0}
+        onClose={() => setLikeLimit(null)}
         onBiodata={() => {
-          setLimitOpen(false);
+          setLikeLimit(null);
           router.push('/profile/biodata');
         }}
       />

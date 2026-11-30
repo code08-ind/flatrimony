@@ -36,7 +36,7 @@ export function DeckCardView({
     <View style={[styles.card, compact && styles.cardCompact]} testID={`deck-card-${person.id}`}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('discover.card.openDetails', { name: person.displayName })}
+        accessibilityLabel={`${t('discover.card.openDetails', { name: person.displayName })}, ${t('discover.card.match', { score: card.rishta.score })}`}
         onPress={onOpen}
         style={[styles.photo, compact && styles.photoCompact]}
       >
@@ -80,6 +80,7 @@ export function DeckCardView({
           <Text
             style={[textStyle(compact ? 'h3' : 'h2', locale), styles.primary]}
             accessibilityRole="header"
+            aria-level={2}
           >
             {name}
           </Text>

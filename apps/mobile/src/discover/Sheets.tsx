@@ -1,21 +1,29 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDate, formatINR } from '@flatrimony/i18n';
-import type { DeckCard, EmptyHint, SwipeResponse } from '@flatrimony/shared';
+import type { SwipeTarget } from '@flatrimony/client';
+import type { EmptyHint, SwipeResponse } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
 import { PrimaryButton, SecondaryButton } from '../ui/buttons';
 import { Clock, Heart, Sparkle } from '../ui/icons';
 
-/** "It's a Rishta!" (FR-DISC-06; design "It's a Rishta"): who, the score and what they share. */
+/**
+ * "It's a Rishta!" (FR-DISC-06; design "It's a Rishta"): who, the score and what they share. A
+ * member who is not verified yet is asked to verify before saying hi (docs/06 §8.7).
+ */
 export function MatchSheet({
   card,
   answer,
+  verified,
   onSayHi,
+  onVerify,
   onClose,
 }: {
-  card: DeckCard | null;
+  card: SwipeTarget | null;
   answer: SwipeResponse | null;
+  verified: boolean;
   onSayHi: () => void;
+  onVerify: () => void;
   onClose: () => void;
 }) {
   const { t, locale } = useT();
@@ -53,12 +61,21 @@ export function MatchSheet({
                 ))}
               </View>
             ) : null}
-            <PrimaryButton
-              testID="match-say-hi"
-              label={t('discover.match.sayHi', { name: card.person.displayName })}
-              onPress={onSayHi}
-              locale={locale}
-            />
+            {verified ? (
+              <PrimaryButton
+                testID="match-say-hi"
+                label={t('discover.match.sayHi', { name: card.person.displayName })}
+                onPress={onSayHi}
+                locale={locale}
+              />
+            ) : (
+              <PrimaryButton
+                testID="match-verify"
+                label={t('discover.match.verifyToSayHi')}
+                onPress={onVerify}
+                locale={locale}
+              />
+            )}
             <SecondaryButton
               testID="match-keep-swiping"
               label={t('discover.match.keepSwiping')}
@@ -88,16 +105,15 @@ export function LimitSheet({
   const { t, locale } = useT();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={styles.backdrop}
-        onPress={onClose}
-        accessibilityLabel={t('discover.limit.later')}
-      >
+      <View style={styles.backdrop}>
+        {/* Tapping outside the sheet closes it; screen readers use "Come back tomorrow". */}
         <Pressable
-          style={[styles.sheet, styles.bottom]}
-          testID="limit-sheet"
-          accessibilityViewIsModal
-        >
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+        <View style={[styles.sheet, styles.bottom]} testID="limit-sheet" accessibilityViewIsModal>
           <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
             {t('discover.limit.title', { limit })}
           </Text>
@@ -122,8 +138,8 @@ export function LimitSheet({
             locale={locale}
             trailingArrow={false}
           />
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 }
