@@ -60,10 +60,10 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
     const row = await tx
       .selectFrom('ref.app_config')
       .select('value')
-      .where('key', '=', 'discovery.daily_like_limit')
+      .where('key', '=', 'daily_like_limit')
       .executeTakeFirst();
     const n = Number(row?.value);
-    // Remote config (FR-DISC-08, FR-ADM-07); anything odd falls back to the PRD's 50.
+    // Remote config `daily_like_limit`, the value GET /v1/config shows (FR-DISC-08, FR-ADM-07); anything odd falls back to the PRD's 50.
     return Number.isInteger(n) && n > 0 && n <= 1000 ? n : DEFAULT_DAILY_LIKE_LIMIT;
   }
 
@@ -124,6 +124,8 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
             .where('l.owner_id', '=', w.targetId)
             .where('l.status', '=', 'active')
             .where('l.deleted_at', 'is', null)
+            // Its week may be over before the expiry job (every 5 minutes) marks it.
+            .where(sql<boolean>`coalesce(l.expires_at > now(), true)`)
             .forShare()
             .executeTakeFirst();
           if (!room) return { status: 'room_unavailable' };

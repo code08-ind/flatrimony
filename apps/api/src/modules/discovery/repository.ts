@@ -360,6 +360,8 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         .where('l.id', 'in', [...new Set(ids)])
         .where('l.status', '=', 'active')
         .where('l.deleted_at', 'is', null)
+        // A room whose week is over is not shown, even before the expiry job marks it.
+        .where(sql<boolean>`coalesce(l.expires_at > now(), true)`)
         .execute();
       for (const r of rows)
         out.set(r.id, {

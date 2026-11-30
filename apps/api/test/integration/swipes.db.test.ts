@@ -136,7 +136,7 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
 
   afterAll(async () => {
     await app?.close();
-    await sql`delete from ref.app_config where key = 'discovery.daily_like_limit'`.execute(db);
+    await sql`update ref.app_config set value = '50' where key = 'daily_like_limit'`.execute(db);
     if (users.length) {
       await sql`delete from public.listings where owner_id in (${sql.join(users)})`.execute(db);
       await sql`delete from auth.users where id in (${sql.join(users)})`.execute(db);
@@ -223,6 +223,23 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
     expect(Number(m.rows[0]!.n)).toBe(0);
   });
 
+  it('a room whose week is over cannot be liked, even before the expiry job marks it', async () => {
+    const owner = await member({ name: 'Kusum', intent: 'have_room', gender: 'female' });
+    const flat = await room(owner);
+    const seeker = await member({ name: 'Lavanya', gender: 'female' });
+    await app.inject({
+      method: 'GET',
+      url: '/v1/discover/deck?mode=rooms',
+      headers: { authorization: `Bearer ${seeker}.t.t` },
+    });
+    await sql`update public.listings set expires_at = now() - interval '1 hour' where id = ${flat}`.execute(
+      db,
+    );
+    expect(
+      (await swipe(seeker, { targetUserId: owner, listingId: flat, action: 'like' })).statusCode,
+    ).toBe(404);
+  });
+
   it('a pass answered again after 30 days can complete a match', async () => {
     const a = await member({ name: 'Zoya', gender: 'female' });
     const b = await member({ name: 'Amrita', gender: 'female' });
@@ -285,10 +302,7 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
   });
 
   it('the daily like limit (remote config); passes never count', async () => {
-    await sql`insert into ref.app_config (key, value, is_public, description)
-      values ('discovery.daily_like_limit', '2', false, 'test') on conflict (key) do update set value = '2'`.execute(
-      db,
-    );
+    await sql`update ref.app_config set value = '2' where key = 'daily_like_limit'`.execute(db);
     try {
       const a = await member({ name: 'Jaya', gender: 'female' });
       const others = [];
@@ -325,7 +339,8 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
       ).map((r) => r.statusCode);
       expect(codes.sort()).toEqual([200, 403]);
     } finally {
-      await sql`delete from ref.app_config where key = 'discovery.daily_like_limit'`.execute(db);
+      // Back to the seeded value (migration 0003).
+      await sql`update ref.app_config set value = '50' where key = 'daily_like_limit'`.execute(db);
     }
   });
 
