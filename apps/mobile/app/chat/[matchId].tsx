@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -20,7 +20,10 @@ import {
   type SendProblem,
 } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
-import type { Message } from '@flatrimony/shared';
+import type { Message, SharingState } from '@flatrimony/shared';
+import { fetchSharing, share } from '../../src/chat/api';
+import { ShareBar } from '../../src/chat/ShareBar';
+import { confirmAction } from '../../src/ui/confirm';
 import { MessageBubble, PendingBubble } from '../../src/chat/MessageBubble';
 import { useChat } from '../../src/chat/useChat';
 import { useMe } from '../../src/me';
@@ -62,6 +65,49 @@ export default function ChatScreen() {
     [],
   );
   const chat = useChat(matchId, myId, locale, handlers);
+
+  // What each member shared (FR-CHAT-03, FR-LST-06): loaded on open, and again whenever a share
+  // note arrives in the chat (the other member shared) or the match changes.
+  const [sharing, setSharing] = useState<SharingState | null>(null);
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const shareNotes = chat.messages.filter((m) => m.kind === 'contact_share').length;
+  // A later answer always wins: a fetch that started before a share never overwrites its result.
+  const sharingSeq = useRef(0);
+  useEffect(() => {
+    const seq = ++sharingSeq.current;
+    void fetchSharing(matchId).then((res) => {
+      if (seq === sharingSeq.current && res.ok) setSharing(res.data);
+    });
+  }, [matchId, shareNotes, chat.match?.status, chat.match?.other.verified]);
+
+  const doShare = async (what: 'contact' | 'address' | 'request') => {
+    const name = chat.match?.other.displayName ?? '';
+    const words: Record<typeof what, readonly [MessageKey, MessageKey]> = {
+      contact: ['chat.share.confirmNumberTitle', 'chat.share.confirmNumberBody'],
+      address: ['chat.share.confirmAddressTitle', 'chat.share.confirmAddressBody'],
+      request: sharing?.address.shared
+        ? ['chat.share.confirmShowTitle', 'chat.share.confirmShowBody']
+        : ['chat.share.confirmRequestTitle', 'chat.share.confirmRequestBody'],
+    } as const;
+    const ok = await confirmAction({
+      title: t(words[what][0], { name }),
+      message: t(words[what][1], { name }),
+      confirmLabel: t('chat.share.confirm'),
+      cancelLabel: t('chat.share.cancel'),
+    });
+    if (!ok) return;
+    setSharingBusy(true);
+    setNotice(null);
+    const seq = ++sharingSeq.current;
+    const res = await share(matchId, what);
+    setSharingBusy(false);
+    if (res.ok) {
+      if (seq === sharingSeq.current) setSharing(res.state);
+      return;
+    }
+    handlers.problem(res.problem);
+    void chat.reload();
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -204,7 +250,11 @@ export default function ChatScreen() {
           keyExtractor={(r) => (r.type === 'message' ? r.message.id : r.pending.clientId)}
           renderItem={({ item }) =>
             item.type === 'message' ? (
-              <MessageBubble message={item.message} me={myId} />
+              <MessageBubble
+                message={item.message}
+                me={myId}
+                otherName={match?.other.displayName ?? ''}
+              />
             ) : (
               <PendingBubble
                 pending={item.pending}
@@ -259,29 +309,45 @@ export default function ChatScreen() {
               ) : null}
             </View>
           ) : (
-            <View style={styles.composer}>
-              <TextInput
-                style={[textStyle('bodyLg', locale), styles.input]}
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={t('chat.placeholder')}
-                placeholderTextColor={theme.color.text.secondary}
-                maxLength={MESSAGE_MAX_CHARS}
-                multiline
-                accessibilityLabel={t('chat.placeholder')}
-                testID="chat-input"
-              />
-              <Pressable
-                onPress={send}
-                disabled={!draft.trim() || !match}
-                accessibilityRole="button"
-                accessibilityLabel={t('chat.sendLabel')}
-                style={[styles.send, (!draft.trim() || !match) && styles.sendOff]}
-                testID="chat-send"
-              >
-                <PaperPlaneRight size={22} color={theme.semantic.action.primary.fg} weight="fill" />
-              </Pressable>
-            </View>
+            <>
+              {sharing && match ? (
+                <ShareBar
+                  state={sharing}
+                  name={match.other.displayName}
+                  busy={sharingBusy}
+                  onShareNumber={() => void doShare('contact')}
+                  onShareAddress={() => void doShare('address')}
+                  onRequestAddress={() => void doShare('request')}
+                />
+              ) : null}
+              <View style={styles.composer}>
+                <TextInput
+                  style={[textStyle('bodyLg', locale), styles.input]}
+                  value={draft}
+                  onChangeText={setDraft}
+                  placeholder={t('chat.placeholder')}
+                  placeholderTextColor={theme.color.text.secondary}
+                  maxLength={MESSAGE_MAX_CHARS}
+                  multiline
+                  accessibilityLabel={t('chat.placeholder')}
+                  testID="chat-input"
+                />
+                <Pressable
+                  onPress={send}
+                  disabled={!draft.trim() || !match}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('chat.sendLabel')}
+                  style={[styles.send, (!draft.trim() || !match) && styles.sendOff]}
+                  testID="chat-send"
+                >
+                  <PaperPlaneRight
+                    size={22}
+                    color={theme.semantic.action.primary.fg}
+                    weight="fill"
+                  />
+                </Pressable>
+              </View>
+            </>
           )}
         </View>
       </KeyboardAvoidingView>

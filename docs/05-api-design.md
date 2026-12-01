@@ -732,6 +732,11 @@ Implementation notes (T4.5):
 
 Decision rules: allowed only after at least one meet-up with `status = completed` or `startsAt < now()` and `accepted`. When both answers are `true` → `status = moving_in` and both receive "Rishta pakka!" notifications. When either is `false` → `status = closed`, `closed_reason = not_interested`; the other user sees a neutral message. Answers are never shown to the other user.
 
+Sharing (T5.4; FR-CHAT-03, FR-LST-06):
+
+- `GET /matches/{matchId}/sharing` → `{ contact: { mine, theirs, numbers }, address: { role, canShare, canRequest, requested, shared, place } }` for either member. `numbers` (both, as `+91 XXXXX XXXXX`) only once both have shared; `place` (the exact address and pin) only once the room match's seeker asked **and** its owner shared, in either order (founder decision 2026-12-02: both sides agree). Both show only while the chat could carry on: open, both members still verified, neither suspended, both accounts still there.
+- `POST /matches/{matchId}/contact-share` ("Share my number"), `POST /matches/{matchId}/address-share` (the room's owner) and `POST /matches/{matchId}/address-request` (the room match's seeker): `201` with the new state, `200` if already done; 20 a minute per member. The same gates as sending (members only and no block, else `404`; open, else `409 match.closed`; both verified, else `403 verification.required` / `verification.other_party_pending`; suspended `403`). Address: the wrong side, or a person match, `409 conflict`; a room without an address, or deleted, `409 listing.incomplete`. Each adds a note to the chat (a `contact_share` message with its event, no text), notifies the other member (`contact.shared`, `address.shared`, `address.requested`), and the two shares are written to the audit log (`pii.share.phone`, `pii.share.address`; ids only). Nothing can be taken back. Notes never count as messages (masking, the new-chat cap). Numbers and addresses never appear in logs.
+
 ### 8.10 Messages
 
 | Method | Path | Auth | Description | FR |

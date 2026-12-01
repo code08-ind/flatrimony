@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'expo-crypto';
 import { sendProblem, type SendProblem } from '@flatrimony/client';
-import { MatchDetail, MatchPage, Message, MessagePage } from '@flatrimony/shared';
+import { MatchDetail, MatchPage, Message, MessagePage, SharingState } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
 
 type Locale = 'en' | 'hi';
@@ -71,3 +71,29 @@ export async function markRead(matchId: string, upToMessageId: string): Promise<
 }
 
 export const newClientIds = () => ({ clientId: randomUUID(), key: randomUUID() });
+
+/** What each member shared in this chat, and what that reveals (FR-CHAT-03, FR-LST-06). */
+export const fetchSharing = (matchId: string) => get(`/matches/${matchId}/sharing`, SharingState);
+
+/** "Share my number", or the owner sharing the flat's address. The new state, or why not. */
+export async function share(
+  matchId: string,
+  what: 'contact' | 'address' | 'request',
+): Promise<{ ok: true; state: SharingState } | { ok: false; problem: SendProblem }> {
+  try {
+    const path = { contact: 'contact-share', address: 'address-share', request: 'address-request' }[
+      what
+    ];
+    const res = await api(`/matches/${matchId}/${path}`, { method: 'POST' });
+    const parsed = SharingState.safeParse(res.body);
+    if ((res.status === 200 || res.status === 201) && parsed.success)
+      return { ok: true, state: parsed.data };
+    const code = (res.body as { code?: string } | null)?.code;
+    if (code === 'listing.incomplete')
+      return { ok: false, problem: { kind: 'failed', message: 'chat.share.noAddress' } };
+    return { ok: false, problem: sendProblem(res.status, res.body) };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, problem: sendProblem('network') };
+    throw err;
+  }
+}

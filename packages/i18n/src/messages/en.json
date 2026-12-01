@@ -925,6 +925,16 @@
     },
     "match": {
       "created": "It's a Rishta! You have a new match."
+    },
+    "message": {
+      "received": "You have a new message."
+    },
+    "contact": {
+      "shared": "Your Rishta shared their number."
+    },
+    "address": {
+      "shared": "The flat's owner shared the address.",
+      "requested": "Your Rishta asked for the flat's address."
     }
   },
   "discover": {
@@ -1089,6 +1099,40 @@
       "network": "No connection. Not sent.",
       "generic": "Something went wrong. Not sent."
     },
-    "viewProfile": "View {name}'s profile"
+    "viewProfile": "View {name}'s profile",
+    "share": {
+      "number": "Share my number",
+      "theirsFirst": "{name} shared their number. Share yours to see both.",
+      "waiting": "You shared · waiting for {name}",
+      "numbers": "{name}: {number}",
+      "call": "Call {name} at {number}",
+      "address": "Share the flat's address",
+      "addressPin": "Exact location on the map",
+      "openMap": "Open {address} in maps",
+      "noAddress": "Add the flat's address in My Flat, then share it.",
+      "confirmNumberTitle": "Share your number with {name}?",
+      "confirmNumberBody": "{name} sees it only once they share theirs too. Once shared, it can't be taken back.",
+      "confirmAddressTitle": "Share the flat's address with {name}?",
+      "confirmAddressBody": "{name} will see the exact address and map pin. Share it when you're ready for a visit. Once shared, it can't be taken back.",
+      "confirm": "Share",
+      "cancel": "Not now",
+      "note": {
+        "youNumber": "You shared your number",
+        "theirNumber": "{name} shared their number",
+        "youAddress": "You shared the flat's address",
+        "theirAddress": "{name} shared the flat's address",
+        "youRequest": "You asked for the flat's address",
+        "theirRequest": "{name} asked for the flat's address"
+      },
+      "requestAddress": "Ask for the address",
+      "requested": "You asked · waiting for {name}",
+      "offered": "{name} offered the address. Show it",
+      "theyAsked": "{name} asked for the address. Share it",
+      "offeredWaiting": "You offered the address · waiting for {name}",
+      "confirmRequestTitle": "Ask {name} for the flat's address?",
+      "confirmRequestBody": "{name} will see that you asked. The exact address shows once they share it.",
+      "confirmShowTitle": "See the flat's exact address?",
+      "confirmShowBody": "{name} will know you looked."
+    }
   }
 }

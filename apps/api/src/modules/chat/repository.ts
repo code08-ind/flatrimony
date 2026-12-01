@@ -424,10 +424,12 @@ export function pgChatRepository(db: Database): ChatRepository {
         if (g.suspended) return { status: 'suspended' as const };
         if (!g.sender_verified || !g.recipient_verified) return { status: 'verification' as const };
 
+        // Messages people wrote: share notes (contact_share) and system messages never count, for
+        // masking or for the new-conversation cap.
         const { rows: counts } = await sql<{ mine: string; theirs: string }>`
           select count(*) filter (where sender_id = ${w.senderId}) as mine,
                  count(*) filter (where sender_id = ${w.recipientId}) as theirs
-            from public.messages where match_id = ${w.matchId} and sender_id is not null`.execute(
+            from public.messages where match_id = ${w.matchId} and sender_id is not null and kind in ('text', 'image')`.execute(
           tx,
         );
         const mine = Number(counts[0]?.mine ?? 0);
@@ -443,9 +445,9 @@ export function pgChatRepository(db: Database): ChatRepository {
                     or (select count(distinct x.match_id) from public.messages x
                           join public.matches m on m.id = x.match_id
                          where ${w.senderId} in (m.user_a, m.user_b)
-                           and x.sender_id is not null and x.sender_id <> ${w.senderId}
+                           and x.sender_id is not null and x.sender_id <> ${w.senderId} and x.kind in ('text', 'image')
                            and exists (select 1 from public.messages y
-                                        where y.match_id = x.match_id and y.sender_id = ${w.senderId}
+                                        where y.match_id = x.match_id and y.sender_id = ${w.senderId} and y.kind in ('text', 'image')
                                           and (y.created_at, y.id) < (x.created_at, x.id))) < ${NEW_ACCOUNT_REPLIES}
                    ) as is_new
               from public.profiles p where p.id = ${w.senderId}`.execute(tx);
@@ -455,10 +457,10 @@ export function pgChatRepository(db: Database): ChatRepository {
               select count(*) as n from public.matches m
                where ${w.senderId} in (m.user_a, m.user_b)
                  and (select x.sender_id from public.messages x
-                       where x.match_id = m.id and x.sender_id is not null
+                       where x.match_id = m.id and x.sender_id is not null and x.kind in ('text', 'image')
                        order by x.created_at, x.id limit 1) = ${w.senderId}
                  and (select min(x.created_at) from public.messages x
-                       where x.match_id = m.id and x.sender_id is not null) >= ${IST_MIDNIGHT}`.execute(
+                       where x.match_id = m.id and x.sender_id is not null and x.kind in ('text', 'image')) >= ${IST_MIDNIGHT}`.execute(
               tx,
             );
             if (Number(started[0]?.n ?? 0) >= limit)
@@ -479,6 +481,7 @@ export function pgChatRepository(db: Database): ChatRepository {
                 .where('sender_id', '=', w.senderId)
                 .where('deleted_at', 'is', null)
                 .where('created_at', '>', sql<Date>`now() - interval '30 minutes'`)
+                .where('kind', '=', 'text')
                 .orderBy('created_at', 'desc')
                 .orderBy('id', 'desc')
                 .limit(3)

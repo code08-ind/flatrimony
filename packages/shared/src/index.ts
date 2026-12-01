@@ -14,3 +14,4 @@ export * from './email.js';
 export * from './schemas/discovery.js';
 export * from './chat.js';
 export * from './schemas/chat.js';
+export * from './schemas/sharing.js';

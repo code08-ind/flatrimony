@@ -58,3 +58,4 @@ export { SpeakerSlash } from 'phosphor-react-native/src/icons/SpeakerSlash';
 export { Checks } from 'phosphor-react-native/src/icons/Checks';
 export { PaperPlaneRight } from 'phosphor-react-native/src/icons/PaperPlaneRight';
 export { ChatsCircle } from 'phosphor-react-native/src/icons/ChatsCircle';
+export { Phone } from 'phosphor-react-native/src/icons/Phone';
