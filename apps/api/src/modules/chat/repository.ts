@@ -468,9 +468,26 @@ export function pgChatRepository(db: Database): ChatRepository {
 
         // FR-CHAT-05: masked until both have written EARLY_MESSAGES each (one member writing alone
         // cannot end it).
-        const check = checkMessage(w.body, {
-          early: mine < EARLY_MESSAGES || theirs < EARLY_MESSAGES,
-        });
+        const early = mine < EARLY_MESSAGES || theirs < EARLY_MESSAGES;
+        // The sender's last few messages (the last 30 minutes), for a number split over messages.
+        const previous = early
+          ? (
+              await tx
+                .selectFrom('messages')
+                .select(['body', 'created_at'])
+                .where('match_id', '=', w.matchId)
+                .where('sender_id', '=', w.senderId)
+                .where('deleted_at', 'is', null)
+                .where('created_at', '>', sql<Date>`now() - interval '30 minutes'`)
+                .orderBy('created_at', 'desc')
+                .orderBy('id', 'desc')
+                .limit(3)
+                .execute()
+            )
+              .reverse()
+              .map((r) => r.body ?? '')
+          : [];
+        const check = checkMessage(w.body, { early, previous });
         const inserted = await tx
           .insertInto('messages')
           .values({

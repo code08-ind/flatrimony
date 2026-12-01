@@ -9,9 +9,9 @@
  */
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { rishtaFacts } from '@flatrimony/matching';
-import type { Locale } from '@flatrimony/i18n';
 import { LikesReceivedCount, RATE_LIMITS, SwipeRequest, SwipeResponse } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
+import { localeOf } from '../../lib/locale.js';
 import { rishtaReport } from './labels.js';
 import { cardKey, type DiscoveryRepository } from './repository.js';
 import { asMatchProfile, deckItems, liveItems, type Deps } from './service.js';
@@ -24,9 +24,6 @@ export interface SwipeRoutesOptions {
   photos?: PhotoStorage;
   now?: () => number;
 }
-
-const localeOf = (header: string | string[] | undefined): Locale =>
-  (Array.isArray(header) ? header[0] : header)?.toLowerCase().startsWith('hi') ? 'hi' : 'en';
 
 /** A swipe on a card missing from the cached deck rebuilds it only if the deck is older than this. */
 const FRESH_AFTER_MS = 60_000;

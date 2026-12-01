@@ -15,6 +15,7 @@ import {
   RATE_LIMITS,
 } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
+import { localeOf } from '../../lib/locale.js';
 import { PlacesUnavailable, type PlacesProvider } from './provider.js';
 
 export interface PlacesRoutesOptions {
@@ -28,13 +29,6 @@ const placesRateLimit = {
     windowMs: RATE_LIMITS.places.windowMs,
   },
 };
-
-const localeOf = (header: string | string[] | undefined) =>
-  String(header ?? '')
-    .toLowerCase()
-    .startsWith('hi')
-    ? ('hi' as const)
-    : ('en' as const);
 
 const unavailable = () =>
   new ApiError('upstream.unavailable', {

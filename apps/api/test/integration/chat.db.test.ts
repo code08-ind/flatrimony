@@ -203,6 +203,15 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
     expect(later).toMatchObject({ body: 'Call me on 98765 43210', masked: false });
   });
 
+  it('a number split over two messages never shows whole', async () => {
+    const a = await member('Kusum');
+    const b = await member('Lalit');
+    const m = await match(a, b);
+    await send(a, m, 'my number is 98765');
+    const second = Message.parse((await send(a, m, '43210')).json());
+    expect(second).toMatchObject({ body: '•••', masked: true });
+  });
+
   it('scam words warn the recipient only and record a broker signal without the text', async () => {
     const a = await member('Ravi');
     const b = await member('Sonal');
@@ -421,6 +430,23 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
       them: fromB.rishta.biggestGap!.you,
     });
     expect(fromA.rishta.biggestGap!.you).not.toBe(fromA.rishta.biggestGap!.them);
+  });
+
+  it("the Rishta report speaks the caller's language", async () => {
+    const a = await member('Hiral');
+    const b = await member('Indu');
+    const m = await match(a, b, a);
+    const hi = MatchDetail.parse(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/matches/${m}`,
+          headers: headers(a, { 'accept-language': 'en;q=0.5, hi;q=0.9' }),
+        })
+      ).json(),
+    );
+    expect(hi.rishta.agreements[0]!.label).toBe('सोने का समय मिलता-जुलता');
+    expect(hi.rishta.biggestGap).toMatchObject({ label: 'सफ़ाई', you: 'रोज़' });
   });
 
   it('messages page newest first with a cursor', async () => {

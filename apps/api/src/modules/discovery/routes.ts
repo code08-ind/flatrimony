@@ -11,7 +11,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { rishtaFacts } from '@flatrimony/matching';
-import type { Locale } from '@flatrimony/i18n';
 import {
   DeckPage,
   DeckQuery,
@@ -25,6 +24,7 @@ import {
 } from '@flatrimony/shared';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
 import { ApiError } from '../../plugins/errors.js';
+import { localeOf } from '../../lib/locale.js';
 import { rishtaReport } from './labels.js';
 import type { DiscoveryRepository, ViewerFacts } from './repository.js';
 import {
@@ -44,9 +44,6 @@ export interface DiscoveryRoutesOptions {
   listingPhotos?: PhotoStorage;
   now?: () => number;
 }
-
-const localeOf = (header: string | string[] | undefined): Locale =>
-  (Array.isArray(header) ? header[0] : header)?.toLowerCase().startsWith('hi') ? 'hi' : 'en';
 
 /** The same day a calendar month later, or the month's last day ("2026-01-31" → "2026-02-28"). */
 export function monthLater(isoDate: string): string {
