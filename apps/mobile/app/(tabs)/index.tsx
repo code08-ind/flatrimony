@@ -328,9 +328,10 @@ export default function DiscoverScreen() {
           router.push('/profile/verify');
         }}
         onSayHi={() => {
+          const matchId = matched?.answer.match?.id;
           setMatched(null);
-          // Chat arrives with M5; the match is on the Rishtas tab.
-          router.push('/rishtas');
+          if (matchId) router.push({ pathname: '/chat/[matchId]', params: { matchId } });
+          else router.push('/rishtas');
         }}
       />
       <LimitSheet
