@@ -5,13 +5,16 @@
 -- only read, through RLS and Realtime. Differences from the §6.6 sketch:
 --   * a system message (kind 'system') has no sender and every other kind has one (checked when
 --     written; sender_id becomes null later only when that account is deleted);
---   * the sender is one of the match's two members;
+--   * the sender is one of the match's two members, and members write only in an open match;
 --   * a deleted message stays as a tombstone (body and metadata wiped by trigger), so the other
---     member's app sees the deletion live instead of the message silently staying on screen;
---   * members read a match's messages only while it is open: unmatching ends the chat for both
---     (FR-CHAT-07); the API keeps closed chats for moderation for 90 days, then a job deletes them;
---   * receipts never go back in time: delivered_at and read_at are not before created_at, and a
---     read message was delivered.
+--     member's app sees the deletion live instead of the message silently staying on screen; what
+--     it said is kept in private.message_tombstones for moderation (a report can still see it),
+--     never readable by a client, and purged with the chat;
+--   * members read a match's messages only while it is open: unmatching or blocking ends the chat
+--     for both (FR-CHAT-06, 07); closed chats are kept for moderation and purged by a job (docs/04
+--     §12: 90 days after an unmatch, 12 months after any other close);
+--   * receipts are set once and never move: delivered_at and read_at are not before created_at,
+--     and a read message was delivered.
 
 create table public.messages (
   id           uuid primary key default gen_random_uuid(),
@@ -32,9 +35,10 @@ create table public.messages (
   deleted_at   timestamptz,
   unique (match_id, client_id),
   constraint messages_body_len_chk check (body is null or char_length(body) between 1 and 2000),
-  -- A live text message has a body that is not blank; a tombstone has none.
+  -- A live text message has something visible in its body (not only spaces, line breaks or
+  -- invisible characters such as zero-width spaces); a tombstone has none.
   constraint messages_body_chk check (
-    deleted_at is not null or kind <> 'text' or (body is not null and btrim(body) <> '')),
+    deleted_at is not null or kind <> 'text' or (body is not null and body ~ '[^[:space:][:cntrl:]\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u2064\u3000\ufeff]')),
   constraint messages_tombstone_chk check (deleted_at is null or (body is null and metadata = '{}')),
   constraint messages_metadata_chk check (jsonb_typeof(metadata) = 'object'),
   constraint messages_delivered_chk check (delivered_at is null or delivered_at >= created_at),
@@ -48,6 +52,26 @@ create index messages_sender_idx on public.messages (sender_id, created_at desc)
   where sender_id is not null;
 -- Unread counts per match.
 create index messages_unread_idx on public.messages (match_id) where read_at is null and deleted_at is null;
+
+-- What deleted messages said, for moderation only: RLS on, no grants (the API's reviewers read
+-- it). Its rows go with the match (cascade) and with the chat purge.
+create table private.message_tombstones (
+  message_id  uuid primary key,
+  match_id    uuid not null references public.matches(id) on delete cascade,
+  sender_id   uuid references public.profiles(id) on delete set null,
+  body        text,
+  metadata    jsonb not null,
+  created_at  timestamptz not null,
+  deleted_at  timestamptz not null
+);
+create index message_tombstones_match_idx on private.message_tombstones (match_id);
+create index message_tombstones_sender_idx on private.message_tombstones (sender_id)
+  where sender_id is not null;
+alter table private.message_tombstones enable row level security;
+revoke all on private.message_tombstones from public, anon, authenticated;
+
+-- The chat purge (docs/04 §12) finds closed matches by when they closed.
+create index matches_closed_at_idx on public.matches (closed_at) where status = 'closed';
 
 -- ---------------------------------------------------------------------------
 -- Consistency triggers
@@ -72,19 +96,37 @@ begin
       raise exception 'not_match_member' using errcode = '23514',
         detail = 'Only the two members of a match can write in its chat';
     end if;
+    if new.sender_id is not null and exists (
+      select 1 from public.matches m where m.id = new.match_id and m.status = 'closed') then
+      raise exception 'match_closed' using errcode = '23514',
+        detail = 'A closed match''s chat takes no new messages';
+    end if;
   else
     if new.match_id is distinct from old.match_id or new.kind is distinct from old.kind
        or new.client_id is distinct from old.client_id or new.created_at is distinct from old.created_at
-       -- The sender only ever goes away (account deletion), never changes.
-       or (new.sender_id is distinct from old.sender_id and new.sender_id is not null) then
+       -- The sender only ever goes away, and only with their account (the foreign key's set null).
+       or (new.sender_id is distinct from old.sender_id and (new.sender_id is not null
+           or exists (select 1 from public.profiles p where p.id = old.sender_id))) then
       raise exception 'message_immutable' using errcode = '23514',
         detail = 'A message keeps its match, sender, kind, client id and time';
     end if;
-    if old.deleted_at is not null and new.deleted_at is null then
+    if old.deleted_at is not null and new.deleted_at is distinct from old.deleted_at then
       raise exception 'message_immutable' using errcode = '23514',
-        detail = 'A deleted message stays deleted';
+        detail = 'A deleted message stays deleted, as of when it was deleted';
     end if;
-    -- Deleting wipes the content: only a tombstone remains.
+    -- Receipts are set once and never move (delivered, then read).
+    if (old.delivered_at is not null and new.delivered_at is distinct from old.delivered_at)
+       or (old.read_at is not null and new.read_at is distinct from old.read_at) then
+      raise exception 'message_receipt' using errcode = '23514',
+        detail = 'A receipt is set once and never moves';
+    end if;
+    -- Deleting wipes the content: only a tombstone remains for the members. What it said is kept
+    -- privately for moderation (a report after the deletion can still see it).
+    if new.deleted_at is not null and old.deleted_at is null then
+      insert into private.message_tombstones (message_id, match_id, sender_id, body, metadata, created_at, deleted_at)
+      values (old.id, old.match_id, old.sender_id, old.body, old.metadata, old.created_at, new.deleted_at)
+      on conflict (message_id) do nothing;
+    end if;
     if new.deleted_at is not null then
       new.body := null;
       new.metadata := '{}';
@@ -108,7 +150,9 @@ begin
   update public.matches
      set last_message_at = greatest(coalesce(last_message_at, new.created_at), new.created_at),
          status = case when status = 'matched' and new.kind = 'text' then 'chatting' else status end
-   where id = new.match_id;
+   where id = new.match_id
+     -- A closed match's place in the chat list stays where it was.
+     and status <> 'closed';
   return null;
 end $$;
 revoke execute on function private.messages_after_insert() from public, anon, authenticated;

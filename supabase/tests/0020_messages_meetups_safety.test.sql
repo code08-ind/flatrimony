@@ -1,7 +1,7 @@
 -- pgTAP: messages, meet-ups and safety (T5.1, migrations 0020–0021).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(58);
 
 -- a1 and b2 are matched (e1); c3 is matched with b2 (e2); a1 is in neither of c3's.
 insert into auth.users (id, aud, role, phone) values
@@ -43,6 +43,14 @@ select throws_ok($$insert into public.messages (match_id, sender_id, body, clien
   values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020a1', '   ', gen_random_uuid())$$,
   '23514', null, '8. a text message is not blank');
 select throws_ok($$insert into public.messages (match_id, sender_id, body, client_id)
+  values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020a1',
+          chr(9) || chr(10) || chr(160) || chr(8203) || chr(12288), gen_random_uuid())$$,
+  '23514', null, '8b. nor only line breaks, tabs and invisible characters');
+select lives_ok($$insert into public.messages (match_id, sender_id, body, client_id)
+  values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020a1',
+          chr(10) || '🙂' || chr(10), gen_random_uuid())$$,
+  '8c. an emoji is something to say');
+select throws_ok($$insert into public.messages (match_id, sender_id, body, client_id)
   values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020a1', repeat('a', 2001), gen_random_uuid())$$,
   '23514', null, '9. at most 2,000 characters (FR-CHAT-02)');
 select throws_ok($$insert into public.messages (match_id, sender_id, body, client_id)
@@ -52,6 +60,8 @@ select throws_ok($$update public.messages set read_at = now() where id = '000000
   '23514', null, '11. a message is read only after it was delivered');
 select lives_ok($$update public.messages set delivered_at = now(), read_at = now()
   where id = '00000000-0000-4000-8000-0000000020f1'$$, '12. delivered, then read');
+select throws_ok($$update public.messages set read_at = null where id = '00000000-0000-4000-8000-0000000020f1'$$,
+  '23514', 'message_receipt', '12b. a receipt is never taken back');
 select throws_ok($$update public.messages set sender_id = '00000000-0000-4000-8000-0000000020b2'
   where id = '00000000-0000-4000-8000-0000000020f1'$$,
   '23514', 'message_immutable', '13. a message keeps its sender');
@@ -83,8 +93,23 @@ select throws_ok($$insert into public.meetups (match_id, proposed_by, starts_at,
   '23514', null, '19. a meet-up names its place');
 select throws_ok($$update public.meetups set status = 'accepted' where id = '00000000-0000-4000-8000-0000000020d1'$$,
   '23514', null, '20. an answer has its time');
-select lives_ok($$update public.meetups set status = 'accepted', responded_at = now()
-  where id = '00000000-0000-4000-8000-0000000020d1'$$, '21. accepted');
+select throws_ok($$update public.meetups set status = 'accepted', responded_at = now(),
+    responded_by = '00000000-0000-4000-8000-0000000020a1'
+  where id = '00000000-0000-4000-8000-0000000020d1'$$,
+  '23514', null, '21a. the proposer does not answer their own proposal');
+select lives_ok($$update public.meetups set status = 'accepted', responded_at = now(),
+    responded_by = '00000000-0000-4000-8000-0000000020b2'
+  where id = '00000000-0000-4000-8000-0000000020d1'$$, '21. the other member accepts');
+select throws_ok($$update public.meetups set status = 'proposed', responded_at = null, responded_by = null
+  where id = '00000000-0000-4000-8000-0000000020d1'$$,
+  '23514', 'meetup_status', '21b. an answered meet-up does not go back to proposed');
+select throws_ok($$insert into public.meetups (match_id, proposed_by, starts_at, place_name)
+  values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020a1', now() - interval '1 day', 'Cafe')$$,
+  '23514', 'meetup_proposal', '21c. a meet-up is proposed for a time ahead');
+select throws_ok($$insert into public.meetups (match_id, proposed_by, starts_at, place_name, is_flat_visit, place_location)
+  values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020a1', now() + interval '1 day',
+          'The flat', true, extensions.st_point(77.0891, 28.4951)::extensions.geography)$$,
+  '23514', null, '21d. a flat visit never carries the flat''s exact point (FR-LST-06)');
 select throws_ok($$update public.meetups set proposed_by = '00000000-0000-4000-8000-0000000020b2'
   where id = '00000000-0000-4000-8000-0000000020d1'$$,
   '23514', 'meetup_immutable', '22. a meet-up keeps its proposer');
@@ -98,6 +123,11 @@ select throws_ok($$update public.meetups set checked_in_by =
 insert into public.meetups (id, match_id, proposed_by, starts_at, place_name)
   values ('00000000-0000-4000-8000-0000000020d2', '00000000-0000-4000-8000-0000000020e2',
           '00000000-0000-4000-8000-0000000020c3', now() + interval '1 day', 'Metro station');
+select throws_ok($$update public.meetups set checked_in_by = array['00000000-0000-4000-8000-0000000020c3']::uuid[]
+  where id = '00000000-0000-4000-8000-0000000020d2'$$,
+  '23514', 'meetup_check_in', '24b. no check-in before the meet-up is accepted');
+select is((select body from private.message_tombstones where message_id = '00000000-0000-4000-8000-0000000020f1'),
+  'Hi Meera!', '24c. a deleted message''s text is kept privately for moderation');
 
 -- Trusted contacts ---------------------------------------------------------------
 create function pg_temp.contact(owner uuid, name text) returns void language sql as $$
@@ -138,6 +168,9 @@ update public.safety_sessions set ended_at = now() where id = '00000000-0000-400
 select throws_ok($$insert into private.safety_location_points (session_id, recorded_at, location)
   values ('00000000-0000-4000-8000-0000000020aa', now() + interval '1 second', extensions.st_point(77.09, 28.50)::extensions.geography)$$,
   '23514', 'safety_session_over', '34. never after it ended ("I''m safe")');
+select throws_ok($$update private.safety_location_points set location = extensions.st_point(77.2, 28.6)::extensions.geography
+  where session_id = '00000000-0000-4000-8000-0000000020aa'$$,
+  '23514', 'safety_point_immutable', '34b. a recorded point is never changed');
 select throws_ok($$update public.safety_sessions set ended_at = null where id = '00000000-0000-4000-8000-0000000020aa'$$,
   '23514', 'safety_session_immutable', '35. an ended session stays ended');
 
@@ -145,7 +178,7 @@ select throws_ok($$update public.safety_sessions set ended_at = null where id = 
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000020a1"}';
 select is((select array_agg(body order by created_at) filter (where body is not null) from public.messages),
-  array['Hi Asha'], '36. a member reads their match''s messages, never another match''s');
+  array[chr(10) || '🙂' || chr(10), 'Hi Asha'], '36. a member reads their match''s messages, never another match''s');
 select is((select count(*)::int from public.messages where deleted_at is not null), 1,
   '37. a deleted message reaches them as a tombstone');
 select is((select array_agg(id) from public.meetups),
@@ -156,6 +189,8 @@ select throws_ok($$select count(*) from public.safety_sessions$$, '42501', null,
   '40. safety sessions stay with the API');
 select throws_ok($$select count(*) from private.safety_location_points$$, '42501', null,
   '41. location points are never readable by a client');
+select throws_ok($$select count(*) from private.message_tombstones$$, '42501', null,
+  '41b. nor what deleted messages said');
 reset role;
 
 -- Unmatching ends the chat for both (FR-CHAT-07): the messages stay for moderation, unseen.
@@ -166,7 +201,15 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000020b2"}';
 select is((select array_agg(body) from public.messages), array['Hi from Riya'],
   '42. after unmatching, that chat is gone for both; the other match''s stays');
+select is((select array_agg(id) from public.meetups), array['00000000-0000-4000-8000-0000000020d2']::uuid[],
+  '42b. and so are its meet-ups (where and when they meet)');
 reset role;
+select throws_ok($$insert into public.messages (match_id, sender_id, body, client_id)
+  values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020b2', 'Still there?', gen_random_uuid())$$,
+  '23514', 'match_closed', '42c. a closed match''s chat takes no new messages');
+select throws_ok($$insert into public.meetups (match_id, proposed_by, starts_at, place_name)
+  values ('00000000-0000-4000-8000-0000000020e1', '00000000-0000-4000-8000-0000000020b2', now() + interval '1 day', 'Cafe')$$,
+  '23514', 'match_closed', '42d. nor new meet-ups');
 
 select ok((select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n on n.oid = c.relnamespace
            where n.nspname = 'public' and c.relname in ('messages', 'meetups', 'trusted_contacts', 'safety_sessions')),

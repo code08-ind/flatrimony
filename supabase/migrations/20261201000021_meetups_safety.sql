@@ -8,8 +8,14 @@
 -- The API writes all of it. Members read their matches' meet-ups (RLS, Realtime); trusted contacts,
 -- sessions and points never reach a client directly: the API serves them, and the public share page
 -- is opened with a token whose SHA-256 is all that is stored. Differences from the §6.7 sketch:
---   * a meet-up is proposed by one of the match's members, keeps its match and proposer, and its
---     check-ins are by members only; an answered meet-up (accepted or declined) has its answer time;
+--   * a meet-up is proposed by one of the match's members for a time ahead, keeps its match and
+--     proposer, and is answered by the other member (who and when are recorded); its status moves
+--     only forward (proposed → accepted, declined or cancelled; accepted → cancelled or completed),
+--     and check-ins (by members, once each) happen only on an accepted one;
+--   * a flat visit has no point: the flat's exact location is shared only through the audited
+--     address share (FR-LST-06), never through the meet-up;
+--   * members read a match's meet-ups only while it is open (an unmatch or a block hides them,
+--     FR-CHAT-06, 07), as for its messages;
 --   * a trusted contact's phone is AES-256-GCM in the API (docs/04 §13: version 1 ‖ iv ‖ data ‖ tag),
 --     its name is display text, and a member has at most 3 (trigger, FR-SAFE-01);
 --   * a session's token hash is a SHA-256 (32 bytes); it ends after it starts and lasts at most
@@ -28,14 +34,21 @@ create table public.meetups (
   is_flat_visit  boolean not null default false,
   status         public.meetup_status not null default 'proposed',
   responded_at   timestamptz,
+  -- The member who accepted or declined: never the proposer.
+  responded_by   uuid references public.profiles(id) on delete set null,
   -- v1.1 check-in: who said they arrived.
   checked_in_by  uuid[] not null default '{}',
   created_at     timestamptz not null default now(),
   constraint meetups_place_name_chk check (
     char_length(place_name) between 1 and 120 and public.is_display_text(place_name)),
-  -- Accepted or declined: the other member answered, at that time.
+  -- Proposed: not answered yet. Accepted or declined: answered, at that time.
   constraint meetups_responded_chk check (
-    status not in ('accepted', 'declined') or responded_at is not null),
+    (status = 'proposed' and responded_at is null and responded_by is null)
+    or (status in ('accepted', 'declined') and responded_at is not null)
+    or status in ('cancelled', 'completed')),
+  constraint meetups_responder_chk check (responded_by is null or responded_by <> proposed_by),
+  -- A flat visit's place is the flat: its exact point is shared only by the address share.
+  constraint meetups_flat_visit_chk check (not is_flat_visit or place_location is null),
   constraint meetups_responded_after_chk check (responded_at is null or responded_at >= created_at),
   constraint meetups_checked_in_chk check (
     cardinality(checked_in_by) <= 2 and array_position(checked_in_by, null) is null)
@@ -44,8 +57,10 @@ create index meetups_match_idx on public.meetups (match_id, starts_at desc);
 -- Reminders 24 h and 1 h before (FR-MEET-02) and "Still interested?" after (FR-MEET-03).
 create index meetups_upcoming_idx on public.meetups (starts_at) where status = 'accepted';
 create index meetups_proposed_by_idx on public.meetups (proposed_by);
+create index meetups_responded_by_idx on public.meetups (responded_by) where responded_by is not null;
 
--- Proposed by a member; check-ins by members; a meet-up keeps its match and proposer.
+-- Proposed by a member for a time ahead and answered by the other; statuses move forward only;
+-- check-ins by members, once each, on an accepted meet-up; a meet-up keeps its match and proposer.
 create or replace function private.check_meetup() returns trigger
 language plpgsql
 security definer
@@ -65,6 +80,36 @@ begin
   if new.proposed_by is distinct from a and new.proposed_by is distinct from b then
     raise exception 'not_match_member' using errcode = '23514',
       detail = 'Only the two members of a match can propose a meet-up in it';
+  end if;
+  if tg_op = 'INSERT' and (new.status <> 'proposed' or new.starts_at <= now()) then
+    raise exception 'meetup_proposal' using errcode = '23514',
+      detail = 'A meet-up starts as a proposal for a time ahead';
+  end if;
+  if tg_op = 'INSERT' and exists (
+    select 1 from public.matches m where m.id = new.match_id and m.status = 'closed') then
+    raise exception 'match_closed' using errcode = '23514',
+      detail = 'A closed match takes no new meet-ups';
+  end if;
+  if tg_op = 'UPDATE' and new.status is distinct from old.status and not (
+       (old.status = 'proposed' and new.status in ('accepted', 'declined', 'cancelled'))
+    or (old.status = 'accepted' and new.status in ('cancelled', 'completed'))) then
+    raise exception 'meetup_status' using errcode = '23514',
+      detail = 'A meet-up moves from proposed to accepted, declined or cancelled, then to cancelled or completed';
+  end if;
+  -- An answer names who gave it (the column becomes null only if that account is deleted later).
+  if tg_op = 'UPDATE' and new.status is distinct from old.status
+     and new.status in ('accepted', 'declined') and new.responded_by is null then
+    raise exception 'meetup_answer' using errcode = '23514',
+      detail = 'An accepted or declined meet-up names who answered';
+  end if;
+  if new.responded_by is not null and new.responded_by is distinct from a
+     and new.responded_by is distinct from b then
+    raise exception 'not_match_member' using errcode = '23514',
+      detail = 'Only the other member of the match answers a meet-up';
+  end if;
+  if cardinality(new.checked_in_by) > 0 and new.status not in ('accepted', 'completed') then
+    raise exception 'meetup_check_in' using errcode = '23514',
+      detail = 'Check-ins happen on an accepted meet-up';
   end if;
   if exists (select 1 from unnest(new.checked_in_by) u where u is distinct from a and u is distinct from b)
      or cardinality(new.checked_in_by) <> (select count(distinct u) from unnest(new.checked_in_by) u) then
@@ -86,7 +131,8 @@ grant select on public.meetups to authenticated;
 create policy meetups_select_member on public.meetups for select to authenticated
   using (exists (
     select 1 from public.matches m
-     where m.id = meetups.match_id and public.uid() in (m.user_a, m.user_b)));
+     where m.id = meetups.match_id and public.uid() in (m.user_a, m.user_b)
+       and m.status <> 'closed'));
 
 -- ---------------------------------------------------------------------------
 -- Trusted contacts (FR-SAFE-01)
@@ -115,7 +161,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform 1 from public.profiles p where p.id = new.user_id for update;
+  perform 1 from public.profiles p where p.id = new.user_id for no key update;
   if (select count(*) from public.trusted_contacts t
        where t.user_id = new.user_id and t.id <> new.id) >= 3 then
     raise exception 'trusted_contacts_limit' using errcode = '23514',
@@ -176,9 +222,16 @@ begin
     raise exception 'not_match_member' using errcode = '23514',
       detail = 'A safety session can only name a meet-up of the member''s own match';
   end if;
-  if tg_op = 'UPDATE' and old.ended_at is not null and new.ended_at is distinct from old.ended_at then
+  if tg_op = 'INSERT' and new.meetup_id is not null and exists (
+    select 1 from public.meetups mu join public.matches m on m.id = mu.match_id
+     where mu.id = new.meetup_id and m.status = 'closed') then
+    raise exception 'match_closed' using errcode = '23514',
+      detail = 'A safety session cannot start for a closed match''s meet-up';
+  end if;
+  if tg_op = 'UPDATE' and old.ended_at is not null and (new.ended_at is distinct from old.ended_at
+                                                        or new.expires_at is distinct from old.expires_at) then
     raise exception 'safety_session_immutable' using errcode = '23514',
-      detail = 'An ended session stays ended';
+      detail = 'An ended session stays ended, as it was';
   end if;
   return new;
 end $$;
@@ -205,16 +258,22 @@ create table private.safety_location_points (
 alter table private.safety_location_points enable row level security;
 revoke all on private.safety_location_points from public, anon, authenticated;
 
--- Points are added only while the session is live (not ended, not expired).
+-- Points are added only while the session is live (not ended, not expired), recorded during it (a
+-- few minutes' slack for a phone's batch), and never changed afterwards.
 create or replace function private.check_safety_point() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE' then
+    raise exception 'safety_point_immutable' using errcode = '23514',
+      detail = 'A recorded location point is never changed';
+  end if;
   if not exists (
     select 1 from public.safety_sessions s
-     where s.id = new.session_id and s.ended_at is null and s.expires_at > now()) then
+     where s.id = new.session_id and s.ended_at is null and s.expires_at > now()
+       and new.recorded_at between s.started_at - interval '5 minutes' and now() + interval '1 minute') then
     raise exception 'safety_session_over' using errcode = '23514',
       detail = 'Location points are only recorded during a live session';
   end if;
@@ -223,7 +282,7 @@ end $$;
 revoke execute on function private.check_safety_point() from public, anon, authenticated;
 
 create trigger safety_points_live
-  before insert on private.safety_location_points
+  before insert or update on private.safety_location_points
   for each row execute function private.check_safety_point();
 
 -- ---------------------------------------------------------------------------

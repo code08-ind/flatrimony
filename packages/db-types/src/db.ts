@@ -310,6 +310,7 @@ export interface Meetups {
   place_name: string;
   proposed_by: string;
   responded_at: Timestamp | null;
+  responded_by: string | null;
   starts_at: Timestamp;
   status: Generated<MeetupStatus>;
 }
@@ -414,6 +415,16 @@ export interface PrivateListingFlags {
   listing_id: string;
   resolved_at: Timestamp | null;
   weight: number;
+}
+
+export interface PrivateMessageTombstones {
+  body: string | null;
+  created_at: Timestamp;
+  deleted_at: Timestamp;
+  match_id: string;
+  message_id: string;
+  metadata: Json;
+  sender_id: string | null;
 }
 
 export interface PrivateSafetyLocationPoints {
@@ -605,6 +616,7 @@ export interface DB {
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
+  'private.message_tombstones': PrivateMessageTombstones;
   'private.safety_location_points': PrivateSafetyLocationPoints;
   'private.user_contact': PrivateUserContact;
   profile_photos: ProfilePhotos;
