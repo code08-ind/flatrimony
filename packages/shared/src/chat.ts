@@ -40,9 +40,60 @@ const PHONE = new RegExp(
   String.raw`(?<!\d)(?:(?:\+\s*)?9\s*1${SEP}0?|0)${SEP}[1-9](?:${SEP}\d){9}(?!\d)|(?<!\d)[6-9](?:${SEP}\d){9}(?!\d)`,
   'g',
 );
-// A number spelled out word by word ("nine eight seven six…", "double five"): 7 words or more.
-const SPELLED_NUMBER =
-  /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/gi;
+// A number spelled out, word by word or mixed with digits: English ("nine eight seven…", "double
+// five"), Hinglish ("nau aath saat…") and Hindi ("नौ आठ सात…"). Eight tokens or more, at least two
+// of them words (all digits is PHONE's job). Lookarounds instead of \b: \b knows no Devanagari.
+const NUMBER_WORDS = [
+  'zero',
+  'oh',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'double',
+  'triple',
+  'shunya',
+  'ek',
+  'do',
+  'teen',
+  'tin',
+  'char',
+  'chaar',
+  'paanch',
+  'panch',
+  'chhe',
+  'chhah',
+  'che',
+  'saat',
+  'sat',
+  'aath',
+  'ath',
+  'nau',
+  'शून्य',
+  'एक',
+  'दो',
+  'तीन',
+  'चार',
+  'पांच',
+  'पाँच',
+  'छह',
+  'छः',
+  'सात',
+  'आठ',
+  'नौ',
+];
+const NUMBER_TOKEN = String.raw`(?<![\p{L}\p{M}\p{N}])(?:\d{1,5}|${NUMBER_WORDS.join('|')})(?![\p{L}\p{M}\p{N}])`;
+const SPELLED_NUMBER = new RegExp(
+  String.raw`${NUMBER_TOKEN}(?:[\s,.-]*${NUMBER_TOKEN}){7,}`,
+  'giu',
+);
+const fewNumberWords = (match: string) =>
+  match.split(/[\s,.-]+/u).filter((t) => t && !/^\d+$/.test(t)).length < 2;
 // UPI IDs: name@handle, where the handle is a known UPI app or bank handle (an "@" between words,
 // like "me@night", is not one; an email has a domain with a dot and is matched first).
 const UPI_HANDLES = [
@@ -216,10 +267,15 @@ const isAmountRange = (match: string) => {
 
 /**
  * Checks one message. `early` is true until both members have each written EARLY_MESSAGES messages
- * in the chat (system messages do not count), so one member writing alone cannot end it. The patterns are linear enough for the 2,000-character
- * limit (a few ms at worst); keep that limit if they change.
+ * in the chat (system messages do not count), so one member writing alone cannot end it.
+ * `previous` is the sender's last few messages in the chat (oldest first), to catch a number split
+ * over messages. The patterns are linear enough for the 2,000-character limit (a few ms at worst);
+ * keep that limit if they change.
  */
-export function checkMessage(text: string, { early }: { early: boolean }): ContentCheck {
+export function checkMessage(
+  text: string,
+  { early, previous = [] }: { early: boolean; previous?: readonly string[] },
+): ContentCheck {
   const reasons = new Set<ContentReason>();
   let body = text;
   // Matched on a copy with ASCII digits, replaced in the text at the same places.
@@ -238,6 +294,22 @@ export function checkMessage(text: string, { early }: { early: boolean }): Conte
     body = out + body.slice(last);
     copy = outCopy + copy.slice(last);
   };
+  // A number split over messages ("98765" … "43210"): the digits the sender's recent messages end
+  // with, joined with this message's first digits, make a phone number. This message's part is
+  // hidden, so the whole number never shows.
+  const hideSplitNumber = () => {
+    const tail = previous
+      .map((p) => /(\d[\d\s.()\/_-]{0,15})\s*$/.exec(asciiDigits(p))?.[1]?.replace(/\D/g, '') ?? '')
+      .join('');
+    const run = /\d(?:[\s.()\/_-]*\d)*/.exec(copy);
+    if (!tail || !run) return;
+    const digits = run[0].replace(/\D/g, '');
+    if (digits.length >= 10 || (tail.endsWith('000') && digits.endsWith('000'))) return;
+    if (!/(?:91|0)?[6-9]\d{9}$/.test(tail + digits) || (tail + digits).length > 13) return;
+    reasons.add('phone');
+    body = body.slice(0, run.index) + MASK + body.slice(run.index + run[0].length);
+    copy = copy.slice(0, run.index) + MASK + copy.slice(run.index + run[0].length);
+  };
   if (early) {
     // Emails before UPI (an email is not a UPI ID), links next (an email's domain is not a link).
     hide(EMAIL, 'email');
@@ -246,7 +318,8 @@ export function checkMessage(text: string, { early }: { early: boolean }): Conte
     hide(LINK, 'link');
     hide(HANDLE, 'link');
     hide(PHONE, 'phone', isAmountRange);
-    hide(SPELLED_NUMBER, 'phone');
+    hide(SPELLED_NUMBER, 'phone', fewNumberWords);
+    if (previous.length > 0) hideSplitNumber();
   } else if (new RegExp(UPI.source, 'i').test(copy)) {
     // A payment ask later in a chat is still flagged (not hidden: by then it is the members' call).
     reasons.add('upi');

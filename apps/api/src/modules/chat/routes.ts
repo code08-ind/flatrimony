@@ -15,7 +15,6 @@
  */
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import type { Locale } from '@flatrimony/i18n';
 import type { RishtaFacts } from '@flatrimony/matching';
 import {
   MatchDetail,
@@ -31,6 +30,7 @@ import {
   type MatchSummary,
 } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
+import { localeOf } from '../../lib/locale.js';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
 import { rishtaReport } from '../discovery/labels.js';
 import type { ChatRepository, MatchRow, MessageRow } from './repository.js';
@@ -42,9 +42,6 @@ export interface ChatRoutesOptions {
 }
 
 const MatchParams = z.object({ matchId: z.uuid() }).strict();
-
-const localeOf = (header: string | string[] | undefined): Locale =>
-  (Array.isArray(header) ? header[0] : header)?.toLowerCase().startsWith('hi') ? 'hi' : 'en';
 
 const notFound = () => new ApiError('not_found', { title: 'This chat is not available' });
 
