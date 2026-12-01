@@ -367,6 +367,15 @@ export interface PrivateBannedIdentities {
   reason: string;
 }
 
+export interface PrivateBrokerSignals {
+  created_at: Generated<Timestamp>;
+  details: Generated<Json>;
+  id: Generated<string>;
+  signal: string;
+  user_id: string;
+  weight: number;
+}
+
 export interface PrivateEmailVerifications {
   /**
    * HMAC-SHA-256(HASH_PEPPER, "email:" || normalised address). Never the address itself.
@@ -612,6 +621,7 @@ export interface DB {
   preference_areas: PreferenceAreas;
   preferences: Preferences;
   'private.banned_identities': PrivateBannedIdentities;
+  'private.broker_signals': PrivateBrokerSignals;
   'private.email_verifications': PrivateEmailVerifications;
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;
