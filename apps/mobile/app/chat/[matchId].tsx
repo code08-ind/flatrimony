@@ -20,8 +20,19 @@ import {
   type SendProblem,
 } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
-import type { Message, SharingState } from '@flatrimony/shared';
-import { fetchSharing, share } from '../../src/chat/api';
+import type { DecisionState, Meetup, Message, SharingState } from '@flatrimony/shared';
+import { activeMeetup } from '@flatrimony/client';
+import {
+  cancelMeetup,
+  fetchDecision,
+  fetchMeetups,
+  fetchSharing,
+  proposeMeetup,
+  respondMeetup,
+  sendDecision,
+  share,
+} from '../../src/chat/api';
+import { DecisionCard, MeetupCard, MeetupPlanner } from '../../src/chat/Meetups';
 import { ShareBar } from '../../src/chat/ShareBar';
 import { confirmAction } from '../../src/ui/confirm';
 import { MessageBubble, PendingBubble } from '../../src/chat/MessageBubble';
@@ -30,7 +41,7 @@ import { useMe } from '../../src/me';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
-import { PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
+import { CalendarBlank, PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 import { useSecureScreen } from '../../src/ui/useSecureScreen';
 
@@ -79,6 +90,56 @@ export default function ChatScreen() {
       if (seq === sharingSeq.current && res.ok) setSharing(res.data);
     });
   }, [matchId, shareNotes, chat.match?.status, chat.match?.other.verified]);
+
+  // Pehli Mulaqat (FR-MEET-01..03): the match's meet-ups and "Still interested?", loaded on open and
+  // again whenever a meet-up or system note arrives or the match changes.
+  const [meetups, setMeetups] = useState<Meetup[]>([]);
+  const [decision, setDecision] = useState<DecisionState | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [planProblem, setPlanProblem] = useState<MessageKey | null>(null);
+  const [meetupBusy, setMeetupBusy] = useState(false);
+  // A new planner each time it opens (no stale time or place from the last opening).
+  const [planKey, setPlanKey] = useState(0);
+  // "Suggest another time": the proposal to decline once the new plan is sent (not before).
+  const [suggestFor, setSuggestFor] = useState<string | null>(null);
+  const openPlanner = (declineFirst: string | null = null) => {
+    setPlanProblem(null);
+    setSuggestFor(declineFirst);
+    setPlanKey((k) => k + 1);
+    setPlanning(true);
+  };
+  /** Runs a meet-up action with the buttons held, never leaving them stuck if it throws. */
+  const withBusy = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    setMeetupBusy(true);
+    try {
+      return await work();
+    } catch {
+      setNotice('chat.errors.generic');
+      return undefined;
+    } finally {
+      setMeetupBusy(false);
+    }
+  };
+  const meetupNotes = chat.messages.filter(
+    (m) => m.kind === 'meetup' || m.kind === 'system',
+  ).length;
+  const meetupSeq = useRef(0);
+  const loadMeetups = useCallback(async () => {
+    const seq = ++meetupSeq.current;
+    const [list, dec] = await Promise.all([fetchMeetups(matchId), fetchDecision(matchId)]);
+    if (seq !== meetupSeq.current) return;
+    if (list.ok) setMeetups(list.data.data);
+    if (dec.ok) setDecision(dec.data);
+  }, [matchId]);
+  useEffect(() => {
+    void loadMeetups();
+  }, [loadMeetups, meetupNotes, chat.match?.status]);
+
+  const afterMeetupChange = (res: { ok: boolean; problem?: MessageKey }) => {
+    void loadMeetups();
+    void chat.reload();
+    if (!res.ok && res.problem) setNotice(res.problem);
+  };
 
   const doShare = async (what: 'contact' | 'address' | 'request') => {
     const name = chat.match?.other.displayName ?? '';
@@ -249,7 +310,30 @@ export default function ChatScreen() {
           data={rows}
           keyExtractor={(r) => (r.type === 'message' ? r.message.id : r.pending.clientId)}
           renderItem={({ item }) =>
-            item.type === 'message' ? (
+            item.type === 'message' &&
+            item.message.kind === 'meetup' &&
+            item.message.metadata.event === 'proposed' &&
+            meetups.some((mu) => mu.id === item.message.metadata.meetupId) ? (
+              <MeetupCard
+                meetup={meetups.find((mu) => mu.id === item.message.metadata.meetupId)!}
+                me={myId}
+                name={match?.other.displayName ?? ''}
+                busy={meetupBusy}
+                onAnswer={(accept) =>
+                  void withBusy(async () =>
+                    afterMeetupChange(
+                      await respondMeetup(String(item.message.metadata.meetupId), accept),
+                    ),
+                  )
+                }
+                onSuggest={() => openPlanner(String(item.message.metadata.meetupId))}
+                onCancel={() =>
+                  void withBusy(async () =>
+                    afterMeetupChange(await cancelMeetup(String(item.message.metadata.meetupId))),
+                  )
+                }
+              />
+            ) : item.type === 'message' ? (
               <MessageBubble
                 message={item.message}
                 me={myId}
@@ -310,6 +394,34 @@ export default function ChatScreen() {
             </View>
           ) : (
             <>
+              {match && decision && (decision.open || match.status === 'moving_in') ? (
+                <DecisionCard
+                  name={match.other.displayName}
+                  mine={decision.mine}
+                  pakka={match.status === 'moving_in'}
+                  busy={meetupBusy}
+                  onAnswer={(yes) =>
+                    void withBusy(async () => afterMeetupChange(await sendDecision(matchId, yes)))
+                  }
+                />
+              ) : null}
+              {match &&
+              !activeMeetup(meetups, new Date()) &&
+              match.status !== 'moving_in' &&
+              // One question at a time: "Still interested?" first, then plan another if wanted.
+              !(decision?.open && decision.mine === null) ? (
+                <Pressable
+                  style={styles.planChip}
+                  onPress={() => openPlanner()}
+                  accessibilityRole="button"
+                  testID="meetup-plan"
+                >
+                  <CalendarBlank size={18} color={theme.color.brand.primary} />
+                  <Text style={[textStyle('label', locale), styles.primary]}>
+                    {t('meetup.plan')}
+                  </Text>
+                </Pressable>
+              ) : null}
               {sharing && match ? (
                 <ShareBar
                   state={sharing}
@@ -351,6 +463,29 @@ export default function ChatScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+      <MeetupPlanner
+        key={planKey}
+        open={planning}
+        roomMatch={match?.kind === 'room'}
+        busy={meetupBusy}
+        problem={planProblem}
+        onClose={() => setPlanning(false)}
+        onPropose={(plan) =>
+          void withBusy(async () => {
+            // "Suggest another time": decline the old proposal only now, with the new plan ready.
+            if (suggestFor) {
+              const declined = await respondMeetup(suggestFor, false);
+              if (!declined.ok) return setPlanProblem(declined.problem);
+              setSuggestFor(null);
+            }
+            const res = await proposeMeetup(matchId, plan);
+            if (!res.ok) return setPlanProblem(res.problem);
+            setPlanning(false);
+            void loadMeetups();
+            void chat.reload();
+          })
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -447,6 +582,18 @@ const styles = StyleSheet.create({
   },
   sendOff: { opacity: 0.4 },
   blocker: { gap: theme.space['2'], paddingVertical: theme.space['2'] },
+  planChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: theme.space['2'],
+    minHeight: 48,
+    paddingHorizontal: theme.space['3'],
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.color.brand.primary,
+    backgroundColor: theme.color.bg.surface,
+  },
   primary: { color: theme.color.text.primary },
   muted: { color: theme.color.text.secondary },
   center: { textAlign: 'center', marginTop: theme.space['6'] },

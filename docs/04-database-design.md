@@ -1528,6 +1528,10 @@ The rules are unchanged (0017's tests run against the new function; `0019_discov
 
 `public.address_requests` (the room match's seeker asked) and `public.address_shares` (the room's owner shared), one row each per match and room, checked by triggers (the right side of the room match's own room); the API shows the exact address only when both exist (FR-LST-06, founder decision 2026-12-02). Both API-only (RLS on, no grants). `private.audit_log` as §6.9 sketches it, with `actor_role` one of user, moderator, admin, system, `action` a dotted lower-case name (≤ 64), `metadata` an object of at most 2 KB with ids and event names only, `ip_hash` a 32-byte HMAC. **Append-only even for the table's owner** (the API's role owns it, so revokes do not bind it): triggers refuse every update, every truncate, and deletes unless the account purge sets `app.audit_purge = 'on'` in its transaction. Number shares use the existing `contact_shares`; numbers are read from `auth.users` only once both members shared.
 
+### 15.19 Meet-up reminders and completion (T5.5, migration file 0025)
+
+`meetups` gains `reminded_day_at`, `reminded_hour_at` and `completed_at` (set exactly when `status = 'completed'`), with partial indexes for the worker's reminder and stale-proposal scans; each worker step records itself in the same statement that does it. The meet-up trigger now lets through an update whose match is already gone: deleting an account removes its matches and their meet-ups and sets `responded_by` to null on the way, which 0021's trigger refused (so such an account could not be deleted).
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:

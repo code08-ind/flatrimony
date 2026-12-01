@@ -1,5 +1,5 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatTime } from '@flatrimony/i18n';
+import { formatTime, type MessageKey } from '@flatrimony/i18n';
 import { receiptOf, type PendingMessage, type Receipt } from '@flatrimony/client';
 import type { Message } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
@@ -22,9 +22,33 @@ export function MessageBubble({
   otherName: string;
 }) {
   const { t, locale } = useT();
+  // Pehli Mulaqat changes and system events: notes in the middle (a proposal itself is a card,
+  // drawn by the chat screen).
+  const event = typeof message.metadata.event === 'string' ? message.metadata.event : '';
+  if (message.kind === 'meetup' || (message.kind === 'system' && event)) {
+    const mine = message.senderId === me;
+    const keys: Record<string, MessageKey> = {
+      proposed: mine ? 'meetup.note.youProposed' : 'meetup.note.theyProposed',
+      accepted: mine ? 'meetup.note.youAccepted' : 'meetup.note.theyAccepted',
+      declined: mine ? 'meetup.note.youDeclined' : 'meetup.note.theyDeclined',
+      cancelled: mine ? 'meetup.note.youCancelled' : 'meetup.note.theyCancelled',
+      meetup_unanswered: 'meetup.note.unanswered',
+      decision_open: 'meetup.note.decisionOpen',
+      rishta_pakka: 'meetup.note.rishtaPakka',
+    };
+    const key = keys[event];
+    if (key)
+      return (
+        <Text
+          style={[textStyle('caption', locale), styles.system]}
+          testID={`message-${message.id}`}
+        >
+          {t(key, { name: otherName })}
+        </Text>
+      );
+  }
   // A share (FR-CHAT-03, FR-LST-06): a note in the middle, never a bubble.
   if (message.kind === 'contact_share') {
-    const event = message.metadata.event;
     const mine = message.senderId === me;
     const key =
       event === 'address_shared'

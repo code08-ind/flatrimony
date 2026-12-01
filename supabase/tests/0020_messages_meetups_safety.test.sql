@@ -1,7 +1,7 @@
 -- pgTAP: messages, meet-ups and safety (T5.1, migrations 0020–0021).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(61);
+select plan(62);
 
 -- a1 and b2 are matched (e1); c3 is matched with b2 (e2); a1 is in neither of c3's.
 insert into auth.users (id, aud, role, phone) values
@@ -226,6 +226,11 @@ select ok(not has_column_privilege('authenticated', 'public.messages', 'is_flagg
   '46. never whether it was flagged (the sender must not learn which words trip the filter)');
 select ok(not has_column_privilege('authenticated', 'public.messages', 'client_id', 'select'),
   '47. nor the sending app''s idempotency key');
+
+-- 0025: deleting an account that answered a meet-up removes it cleanly (the match and its
+-- meet-ups go; the trigger lets the cascade's responded_by update through).
+select lives_ok($$delete from auth.users where id = '00000000-0000-4000-8000-0000000020b2'$$,
+  '48. an account that answered a meet-up can be deleted');
 
 select * from finish();
 rollback;

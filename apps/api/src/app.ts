@@ -67,6 +67,8 @@ import type { ChatRepository } from './modules/chat/repository.js';
 import { chatRoutes } from './modules/chat/routes.js';
 import type { SharingRepository } from './modules/chat/sharing-repository.js';
 import { sharingRoutes } from './modules/chat/sharing-routes.js';
+import type { MeetupsRepository } from './modules/chat/meetups-repository.js';
+import { meetupsRoutes } from './modules/chat/meetups-routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
 import {
@@ -118,6 +120,8 @@ export interface BuildOptions {
   chatRepo?: ChatRepository;
   /** Sharing numbers and addresses in a chat (Postgres in server.ts), with the field cipher. */
   sharingRepo?: (deps: { cipher: FieldCipher }) => SharingRepository;
+  /** Meet-ups and "Still interested?" (Postgres in server.ts). */
+  meetupsRepo?: MeetupsRepository;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -187,6 +191,7 @@ export async function buildApp({
   swipeRepo,
   chatRepo,
   sharingRepo,
+  meetupsRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -398,6 +403,14 @@ export async function buildApp({
   // Sharing a number or the flat's address in a chat (T5.4).
   if (sharingRepo)
     await app.register(sharingRoutes, { prefix: '/v1', repo: sharingRepo({ cipher }) });
+
+  // Pehli Mulaqat: meet-ups and "Still interested?" (T5.5).
+  if (meetupsRepo)
+    await app.register(meetupsRoutes, {
+      prefix: '/v1',
+      repo: meetupsRepo,
+      ...(now ? { now } : {}),
+    });
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
   if (listingRepo) {

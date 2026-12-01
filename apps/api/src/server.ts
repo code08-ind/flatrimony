@@ -11,6 +11,7 @@ import { pgDiscoveryRepository } from './modules/discovery/repository.js';
 import { pgSwipeRepository } from './modules/discovery/swipes-repository.js';
 import { pgChatRepository } from './modules/chat/repository.js';
 import { pgSharingRepository } from './modules/chat/sharing-repository.js';
+import { pgMeetupsRepository } from './modules/chat/meetups-repository.js';
 import { pgListingRepository } from './modules/listings/repository.js';
 import { supabasePhotoStorage } from './lib/photo-storage.js';
 import { restrictImageDecoders } from './lib/image.js';
@@ -36,6 +37,7 @@ const app = await buildApp({
         swipeRepo: pgSwipeRepository(db),
         chatRepo: pgChatRepository(db),
         sharingRepo: (deps) => pgSharingRepository(db, deps),
+        meetupsRepo: pgMeetupsRepository(db),
         listingRepo: (deps) => pgListingRepository(db, deps),
       }
     : {}),
