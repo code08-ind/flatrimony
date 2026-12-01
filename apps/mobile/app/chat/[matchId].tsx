@@ -20,8 +20,19 @@ import {
   type SendProblem,
 } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
-import type { Message, SharingState } from '@flatrimony/shared';
-import { fetchSharing, share } from '../../src/chat/api';
+import type { DecisionState, Meetup, Message, SharingState } from '@flatrimony/shared';
+import { activeMeetup } from '@flatrimony/client';
+import {
+  cancelMeetup,
+  fetchDecision,
+  fetchMeetups,
+  fetchSharing,
+  proposeMeetup,
+  respondMeetup,
+  sendDecision,
+  share,
+} from '../../src/chat/api';
+import { DecisionCard, MeetupCard, MeetupPlanner } from '../../src/chat/Meetups';
 import { ShareBar } from '../../src/chat/ShareBar';
 import { confirmAction } from '../../src/ui/confirm';
 import { MessageBubble, PendingBubble } from '../../src/chat/MessageBubble';
@@ -30,7 +41,7 @@ import { useMe } from '../../src/me';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
-import { PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
+import { CalendarBlank, PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 import { useSecureScreen } from '../../src/ui/useSecureScreen';
 
@@ -79,6 +90,34 @@ export default function ChatScreen() {
       if (seq === sharingSeq.current && res.ok) setSharing(res.data);
     });
   }, [matchId, shareNotes, chat.match?.status, chat.match?.other.verified]);
+
+  // Pehli Mulaqat (FR-MEET-01..03): the match's meet-ups and "Still interested?", loaded on open and
+  // again whenever a meet-up or system note arrives or the match changes.
+  const [meetups, setMeetups] = useState<Meetup[]>([]);
+  const [decision, setDecision] = useState<DecisionState | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [planProblem, setPlanProblem] = useState<MessageKey | null>(null);
+  const [meetupBusy, setMeetupBusy] = useState(false);
+  const meetupNotes = chat.messages.filter(
+    (m) => m.kind === 'meetup' || m.kind === 'system',
+  ).length;
+  const meetupSeq = useRef(0);
+  const loadMeetups = useCallback(async () => {
+    const seq = ++meetupSeq.current;
+    const [list, dec] = await Promise.all([fetchMeetups(matchId), fetchDecision(matchId)]);
+    if (seq !== meetupSeq.current) return;
+    if (list.ok) setMeetups(list.data.data);
+    if (dec.ok) setDecision(dec.data);
+  }, [matchId]);
+  useEffect(() => {
+    void loadMeetups();
+  }, [loadMeetups, meetupNotes, chat.match?.status]);
+
+  const afterMeetupChange = (res: { ok: boolean; problem?: MessageKey }) => {
+    void loadMeetups();
+    void chat.reload();
+    if (!res.ok && res.problem) setNotice(res.problem);
+  };
 
   const doShare = async (what: 'contact' | 'address' | 'request') => {
     const name = chat.match?.other.displayName ?? '';
@@ -249,7 +288,43 @@ export default function ChatScreen() {
           data={rows}
           keyExtractor={(r) => (r.type === 'message' ? r.message.id : r.pending.clientId)}
           renderItem={({ item }) =>
-            item.type === 'message' ? (
+            item.type === 'message' &&
+            item.message.kind === 'meetup' &&
+            item.message.metadata.event === 'proposed' &&
+            meetups.some((mu) => mu.id === item.message.metadata.meetupId) ? (
+              <MeetupCard
+                meetup={meetups.find((mu) => mu.id === item.message.metadata.meetupId)!}
+                me={myId}
+                name={match?.other.displayName ?? ''}
+                busy={meetupBusy}
+                onAnswer={(accept) => {
+                  setMeetupBusy(true);
+                  void respondMeetup(String(item.message.metadata.meetupId), accept).then((res) => {
+                    setMeetupBusy(false);
+                    afterMeetupChange(res);
+                  });
+                }}
+                onSuggest={() => {
+                  // "Suggest another time": decline this one, then plan a new one.
+                  setMeetupBusy(true);
+                  void respondMeetup(String(item.message.metadata.meetupId), false).then((res) => {
+                    setMeetupBusy(false);
+                    afterMeetupChange(res);
+                    if (res.ok) {
+                      setPlanProblem(null);
+                      setPlanning(true);
+                    }
+                  });
+                }}
+                onCancel={() => {
+                  setMeetupBusy(true);
+                  void cancelMeetup(String(item.message.metadata.meetupId)).then((res) => {
+                    setMeetupBusy(false);
+                    afterMeetupChange(res);
+                  });
+                }}
+              />
+            ) : item.type === 'message' ? (
               <MessageBubble
                 message={item.message}
                 me={myId}
@@ -310,6 +385,41 @@ export default function ChatScreen() {
             </View>
           ) : (
             <>
+              {match && decision && (decision.open || match.status === 'moving_in') ? (
+                <DecisionCard
+                  name={match.other.displayName}
+                  mine={decision.mine}
+                  pakka={match.status === 'moving_in'}
+                  busy={meetupBusy}
+                  onAnswer={(yes) => {
+                    setMeetupBusy(true);
+                    void sendDecision(matchId, yes).then((res) => {
+                      setMeetupBusy(false);
+                      afterMeetupChange(res);
+                    });
+                  }}
+                />
+              ) : null}
+              {match &&
+              !activeMeetup(meetups, new Date()) &&
+              match.status !== 'moving_in' &&
+              // One question at a time: "Still interested?" first, then plan another if wanted.
+              !(decision?.open && decision.mine === null) ? (
+                <Pressable
+                  style={styles.planChip}
+                  onPress={() => {
+                    setPlanProblem(null);
+                    setPlanning(true);
+                  }}
+                  accessibilityRole="button"
+                  testID="meetup-plan"
+                >
+                  <CalendarBlank size={18} color={theme.color.brand.primary} />
+                  <Text style={[textStyle('label', locale), styles.primary]}>
+                    {t('meetup.plan')}
+                  </Text>
+                </Pressable>
+              ) : null}
               {sharing && match ? (
                 <ShareBar
                   state={sharing}
@@ -351,6 +461,23 @@ export default function ChatScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+      <MeetupPlanner
+        open={planning}
+        roomMatch={match?.kind === 'room'}
+        busy={meetupBusy}
+        problem={planProblem}
+        onClose={() => setPlanning(false)}
+        onPropose={(plan) => {
+          setMeetupBusy(true);
+          void proposeMeetup(matchId, plan).then((res) => {
+            setMeetupBusy(false);
+            if (!res.ok) return setPlanProblem(res.problem);
+            setPlanning(false);
+            void loadMeetups();
+            void chat.reload();
+          });
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -447,6 +574,18 @@ const styles = StyleSheet.create({
   },
   sendOff: { opacity: 0.4 },
   blocker: { gap: theme.space['2'], paddingVertical: theme.space['2'] },
+  planChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: theme.space['2'],
+    minHeight: 48,
+    paddingHorizontal: theme.space['3'],
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.color.brand.primary,
+    backgroundColor: theme.color.bg.surface,
+  },
   primary: { color: theme.color.text.primary },
   muted: { color: theme.color.text.secondary },
   center: { textAlign: 'center', marginTop: theme.space['6'] },

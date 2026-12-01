@@ -3,8 +3,19 @@
  * receipts. Each answers with parsed data or why not; nothing here decides what the screen shows.
  */
 import { randomUUID } from 'expo-crypto';
-import { sendProblem, type SendProblem } from '@flatrimony/client';
-import { MatchDetail, MatchPage, Message, MessagePage, SharingState } from '@flatrimony/shared';
+import { meetupProblem, sendProblem, type SendProblem } from '@flatrimony/client';
+import type { MessageKey } from '@flatrimony/i18n';
+import {
+  DecisionState,
+  MatchDetail,
+  MatchPage,
+  Meetup,
+  MeetupList,
+  Message,
+  MessagePage,
+  SharingState,
+  type ProposeMeetupRequest,
+} from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
 
 type Locale = 'en' | 'hi';
@@ -97,3 +108,43 @@ export async function share(
     throw err;
   }
 }
+
+/** The match's meet-ups, newest first (FR-MEET-01). */
+export const fetchMeetups = (matchId: string) => get(`/matches/${matchId}/meetups`, MeetupList);
+
+/** "Still interested?": open, and the caller's own answer (FR-MEET-03). */
+export const fetchDecision = (matchId: string) =>
+  get(`/matches/${matchId}/decision`, DecisionState);
+
+type Write<T> = { ok: true; data: T } | { ok: false; problem: MessageKey };
+
+async function write<T>(
+  path: string,
+  body: unknown,
+  schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } },
+  idempotent = false,
+): Promise<Write<T>> {
+  try {
+    const res = await api(path, {
+      method: 'POST',
+      ...(body !== undefined ? { body } : {}),
+      ...(idempotent ? { idempotencyKey: randomUUID() } : {}),
+    });
+    const parsed = schema.safeParse(res.body);
+    if ((res.status === 200 || res.status === 201) && parsed.success)
+      return { ok: true, data: parsed.data };
+    return { ok: false, problem: meetupProblem(res.status, res.body) };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, problem: meetupProblem('network') };
+    throw err;
+  }
+}
+
+export const proposeMeetup = (matchId: string, body: ProposeMeetupRequest) =>
+  write(`/matches/${matchId}/meetups`, body, Meetup);
+export const respondMeetup = (meetupId: string, accept: boolean) =>
+  write(`/meetups/${meetupId}/respond`, { response: accept ? 'accept' : 'decline' }, Meetup);
+export const cancelMeetup = (meetupId: string) =>
+  write(`/meetups/${meetupId}/cancel`, undefined, Meetup);
+export const sendDecision = (matchId: string, stillInterested: boolean) =>
+  write(`/matches/${matchId}/decision`, { stillInterested }, DecisionState, true);

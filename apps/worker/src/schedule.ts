@@ -13,6 +13,7 @@ import { supabaseStorage } from './storage.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
 import { emailLinkPurge } from './tasks/email-links.js';
+import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
 export function routingFor(env: WorkerEnv): RoutingConfig {
@@ -37,6 +38,13 @@ export function tasksFor(env: WorkerEnv): {
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
   else skipped.push('photos.sweep-uploads');
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
-  const tick: Task[] = [listingExpiryReminders(), listingExpiry()];
+  // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
+  const tick: Task[] = [
+    listingExpiryReminders(),
+    listingExpiry(),
+    meetupReminders(),
+    staleProposals(),
+    meetupCompletion(),
+  ];
   return { tasks: { tick, daily }, skipped };
 }

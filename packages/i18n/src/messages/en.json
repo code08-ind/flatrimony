@@ -924,7 +924,10 @@
       "expired": "Your listing has expired. Tap “Still available” in My Flat to bring it back."
     },
     "match": {
-      "created": "It's a Rishta! You have a new match."
+      "created": "It's a Rishta! You have a new match.",
+      "decisionOpen": "How did your Pehli Mulaqat go?",
+      "rishtaPakka": "Rishta pakka! You both want to live together.",
+      "ended": "This Rishta has ended."
     },
     "message": {
       "received": "You have a new message."
@@ -935,6 +938,14 @@
     "address": {
       "shared": "The flat's owner shared the address.",
       "requested": "Your Rishta asked for the flat's address."
+    },
+    "meetup": {
+      "proposed": "Your Rishta proposed a Pehli Mulaqat.",
+      "accepted": "Your Pehli Mulaqat is on.",
+      "declined": "Your Pehli Mulaqat was declined.",
+      "cancelled": "Your Pehli Mulaqat was cancelled.",
+      "reminderDay": "Your Pehli Mulaqat is tomorrow.",
+      "reminderHour": "Your Pehli Mulaqat starts in an hour."
     }
   },
   "discover": {
@@ -1133,6 +1144,65 @@
       "confirmRequestBody": "{name} will see that you asked. The exact address shows once they share it.",
       "confirmShowTitle": "See the flat's exact address?",
       "confirmShowBody": "{name} will know you looked."
+    }
+  },
+  "meetup": {
+    "title": "Pehli Mulaqat",
+    "flatVisit": "Flat visit",
+    "plan": "Plan Pehli Mulaqat",
+    "planTitle": "Plan your Pehli Mulaqat",
+    "day": "Day",
+    "time": "Time",
+    "earlier": "15 minutes earlier",
+    "later": "15 minutes later",
+    "place": "Where",
+    "placePlaceholder": "A café, a metro station, a public place",
+    "flatToggle": "Visit the flat instead",
+    "theFlat": "The flat",
+    "propose": "Send the plan",
+    "cancelPlan": "Not now",
+    "safety": "Meet in a public place first. Never pay a token or deposit before visiting the flat.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "suggest": "Suggest another time",
+    "cancel": "Cancel the meet-up",
+    "waiting": "Waiting for {name}",
+    "status": {
+      "proposed": "Proposed",
+      "accepted": "On",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "completed": "Done"
+    },
+    "when": "{date} at {time}",
+    "note": {
+      "youProposed": "You proposed a Pehli Mulaqat",
+      "theyProposed": "{name} proposed a Pehli Mulaqat",
+      "youAccepted": "You accepted the Pehli Mulaqat",
+      "theyAccepted": "{name} accepted the Pehli Mulaqat",
+      "youDeclined": "You declined the Pehli Mulaqat",
+      "theyDeclined": "{name} declined the Pehli Mulaqat",
+      "youCancelled": "You cancelled the Pehli Mulaqat",
+      "theyCancelled": "{name} cancelled the Pehli Mulaqat",
+      "unanswered": "The Pehli Mulaqat wasn't answered in time. Plan another?",
+      "decisionOpen": "How did your Pehli Mulaqat go?",
+      "rishtaPakka": "Rishta pakka! You both want to live together. 🏠"
+    },
+    "decision": {
+      "question": "Still interested in living with {name}?",
+      "yes": "Yes, let's do it",
+      "no": "No, not for me",
+      "private": "{name} won't see your answer.",
+      "waiting": "Thanks. We'll let you know when {name} answers.",
+      "pakka": "Rishta pakka! 🏠"
+    },
+    "errors": {
+      "tooSoon": "Pick a time at least an hour ahead.",
+      "tooFar": "Pick a time within the next 30 days.",
+      "activeExists": "There's already a Pehli Mulaqat planned. Answer or cancel it first.",
+      "decisionNotOpen": "You can answer after your Pehli Mulaqat.",
+      "changed": "This meet-up changed meanwhile. Here's the latest.",
+      "invalid": "Add where you'll meet."
     }
   }
 }

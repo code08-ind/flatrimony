@@ -316,6 +316,7 @@ export interface Matches {
 
 export interface Meetups {
   checked_in_by: Generated<string[]>;
+  completed_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   is_flat_visit: Generated<boolean>;
@@ -323,6 +324,8 @@ export interface Meetups {
   place_location: string | null;
   place_name: string;
   proposed_by: string;
+  reminded_day_at: Timestamp | null;
+  reminded_hour_at: Timestamp | null;
   responded_at: Timestamp | null;
   responded_by: string | null;
   starts_at: Timestamp;

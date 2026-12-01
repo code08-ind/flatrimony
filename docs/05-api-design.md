@@ -782,6 +782,13 @@ Implementation notes (T5.2):
 
 Rules: `startsAt` must be at least 1 hour in the future and within 30 days; one active proposal per match at a time; system messages are posted in the chat for each state change.
 
+Implementation notes (T5.5):
+
+- **Who and when:** members only (else `404`, also with a block); writing needs an open match and both members verified (`409 match.closed`, `403 verification.required` / `verification.other_party_pending`, suspended `403`); 20 writes a minute. `startsAt` at least 1 hour ahead and within 30 days (`422 meetup.invalid_time`). One active meet-up per match: a proposal, or an accepted one still ahead (`409 meetup.active_exists`). A flat visit (`isFlatVisit`) is for room matches only and never carries a point (the address share shows the flat, FR-LST-06; `422`); a `placeLocation` must be in Delhi NCR (`422 outside_ncr`). The place name goes through the chat's content checks (contact details are hidden).
+- **Answers:** only the other member accepts or declines, while it is a proposal and still ahead; either member cancels a proposal or an accepted meet-up before it starts; anything else is `409 conflict`. "Suggest another time" in the app is a decline followed by a new proposal. Each change adds a note to the chat (a `meetup` message with the meet-up id and the event) and notifies the other member (`meetup.proposed`, `.accepted`, `.declined`, `.cancelled`).
+- **The worker** (every 5 minutes): reminders to both members 24 hours and 1 hour before an accepted meet-up (`meetup.reminder_day`, `meetup.reminder_hour`; a meet-up less than a day ahead gets only the hour's); a proposal whose time came unanswered is cancelled with a note; 2 hours after an accepted meet-up starts it is `completed`, the match moves to `met`, and both are asked "Still interested?" (`match.decision_open`, a note in the chat).
+- **"Still interested?"** (`GET/POST /matches/{matchId}/decision`, `Idempotency-Key`): open once a meet-up is completed (or accepted and past) in an open match (`409 match.decision_not_open` otherwise). `GET` answers `{ open, mine }`: never the other member's answer. Answering again the same way is `200`, the other way `409 conflict`. Two yeses: the match is `moving_in` ("Rishta pakka", a note and a notification for both). A no: the match closes (`not_interested`), and the other member is told only that the Rishta ended (`match.ended`).
+
 ### 8.12 Safety
 
 | Method | Path | Auth | Description | FR |
