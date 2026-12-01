@@ -148,7 +148,7 @@ Ticket IDs (`FLT-n`) are assigned when GitHub Issues are created; until then tas
 
 | ID | Task | FR | Status |
 | --- | --- | --- | --- |
-| T5.1 | Migrations 0008–0009 (messages, meetups, safety) + realtime publication | DB §6.6–6.7 | Not started |
+| T5.1 | Migrations 0008–0009 (messages, meetups, safety) + realtime publication | DB §6.6–6.7 | Done — PR in this change: migration files 0020 (messages) and 0021 (meet-ups, trusted contacts, safety sessions, location points), docs/04 §15.15. Messages: system messages only without a sender, senders are match members, deletions leave tombstones (content wiped, the other app sees it live), receipts only move forward, the first text message makes the match `chatting`; members read a match's chat only while it is open (unmatching ends it for both, FR-CHAT-07; kept for moderation until the 90-day purge job). Meet-ups proposed and checked into by members only. At most 3 trusted contacts (encrypted phone). Safety sessions ≤ 3 h with a SHA-256 share token; location points only during a live session. RLS on all five tables; clients read their matches' messages and meet-ups only; Realtime carries `messages` and `meetups`, never safety data. 44 new pgTAP tests (431 in all); database types regenerated. **Later:** the 90-day chat purge and `safety.purge` jobs (T5.2/T5.6) |
 | T5.2 | Messages endpoints + content checks + new-conversation cap | FR-CHAT-01..05 | Not started |
 | T5.3 | Chat UI with realtime, receipts, warning bubbles, FLAG_SECURE | FR-CHAT-02, 05, 08 | Not started |
 | T5.4 | Contact and address share flows | FR-CHAT-03, FR-LST-06 | Not started |

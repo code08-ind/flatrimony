@@ -61,8 +61,9 @@ select is(
   array['authenticated:public.anchors:SELECT', 'authenticated:public.consents:SELECT',
         'authenticated:public.contact_shares:SELECT', 'authenticated:public.lifestyle:SELECT',
         'authenticated:public.match_decisions:SELECT', 'authenticated:public.matches:SELECT',
+        'authenticated:public.meetups:SELECT', 'authenticated:public.messages:SELECT',
         'authenticated:public.preferences:SELECT', 'authenticated:public.profiles:SELECT'],
-  'clients hold exactly these grants in public/private: SELECT on their own-row tables (consents from 0008; matches, own decisions and contact shares from 0016)');
+  'clients hold exactly these grants in public/private: SELECT on their own-row tables (consents from 0008; matches, own decisions and contact shares from 0016; their matches'' messages and meet-ups from 0020–0021)');
 
 select schema_privs_are('private', 'anon', '{}', 'anon has no privileges on schema private');
 select schema_privs_are('private', 'authenticated', '{}', 'authenticated has no privileges on schema private');
