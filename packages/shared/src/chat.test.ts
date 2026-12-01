@@ -156,3 +156,47 @@ describe('scam and broker phrases (FR-CHAT-05)', () => {
       expect(checkMessage(text, { early: false }).flagged).toBe(false);
   });
 });
+
+describe('numbers written to dodge the mask', () => {
+  it.each([
+    'nau aath saat chhe paanch char teen do ek shunya',
+    'नौ आठ सात छह पांच चार तीन दो एक शून्य',
+    '9 eight 7 six 5 four 3 two 1 zero',
+    'mera number nine 8 seven 6 five 4 three 2 one 0 hai',
+  ])('%s → masked', (text) => {
+    const c = checkMessage(text, { early: true });
+    expect(c.masked).toBe(true);
+    expect(c.reasons).toContain('phone');
+  });
+
+  it('leaves counting and ordinary Hinglish alone', () => {
+    for (const text of [
+      'ek do din mein bata dunga',
+      'kar do please, teen baje milte hain',
+      'two or three flatmates, one room',
+      'Rooms 1 2 3 are taken',
+    ])
+      expect(checkMessage(text, { early: true }).masked).toBe(false);
+  });
+
+  it('a number split over messages: the part that completes it is hidden', () => {
+    expect(checkMessage('43210', { early: true, previous: ['my no is 98765'] })).toMatchObject({
+      body: '•••',
+      masked: true,
+    });
+    expect(checkMessage('3210 call me', { early: true, previous: ['987', 'then 654'] }).body).toBe(
+      '••• call me',
+    );
+    expect(checkMessage('+91 98765', { early: true, previous: [] }).masked).toBe(false);
+  });
+
+  it('does not join amounts or unrelated numbers', () => {
+    for (const [prev, text] of [
+      ['Rent 18000', 'Deposit 36000'],
+      ['Budget 98000', '12000 for bills'],
+      ['Flat 1203', 'Tower 4'],
+      ['I am 27', 'moving on 15 Dec'],
+    ] as const)
+      expect(checkMessage(text, { early: true, previous: [prev] }).masked).toBe(false);
+  });
+});
