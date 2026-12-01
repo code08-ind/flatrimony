@@ -1032,5 +1032,63 @@
       "load": "Couldn’t load your cards.",
       "retry": "Try again"
     }
+  },
+  "rishtas": {
+    "newRishtas": "New Rishtas",
+    "chats": "Chats",
+    "emptyTitle": "No Rishtas yet",
+    "emptyBody": "When you and someone like each other, they show up here.",
+    "sayHi": "Say hi to {name}",
+    "you": "You: {text}",
+    "update": "Update in this chat",
+    "unread": "{count, plural, one {# new message} other {# new messages}}",
+    "openChat": "Open your chat with {name}",
+    "loadError": "Couldn't load your Rishtas. Pull down to try again.",
+    "warning": "Careful: check this message"
+  },
+  "chat": {
+    "back": "Back",
+    "match": "{score}% match",
+    "status": {
+      "matched": "New Rishta",
+      "chatting": "Chatting",
+      "met": "Met",
+      "moving_in": "Rishta pakka",
+      "closed": "Ended"
+    },
+    "placeholder": "Write a message",
+    "sendLabel": "Send message",
+    "sending": "Sending…",
+    "failed": "Not sent. Tap to try again.",
+    "receipt": {
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read"
+    },
+    "warning": "Never pay a token or deposit before visiting the flat. Report if someone asks.",
+    "masked": "Contact details stay hidden until you have both chatted a little.",
+    "deleted": "This message was deleted",
+    "empty": "You and {name} like each other. Say hi!",
+    "timeline": "Chat first, then meet in a public place. Everyone here is verified with DigiLocker.",
+    "secure": "Screenshots are off in chats and profiles, to keep everyone's details private.",
+    "verified": "Verified",
+    "loadError": "Couldn't load this chat.",
+    "retry": "Try again",
+    "blocker": {
+      "verify": "Verify with DigiLocker to start chatting.",
+      "verifyButton": "Verify with DigiLocker",
+      "otherPending": "{name} hasn't verified yet. Chat opens once you're both verified.",
+      "closed": "This chat has ended."
+    },
+    "errors": {
+      "gone": "This chat is no longer available.",
+      "newChatLimit": "That's all the new chats for today. Reply to your other chats, or start this one tomorrow.",
+      "suspended": "Your account is suspended, so you can't send messages.",
+      "invalid": "Write something to send.",
+      "tooFast": "You're sending too fast. Wait a moment.",
+      "network": "No connection. Not sent.",
+      "generic": "Something went wrong. Not sent."
+    },
+    "viewProfile": "View {name}'s profile"
   }
 }

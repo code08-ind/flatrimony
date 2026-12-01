@@ -759,6 +759,7 @@ Implementation notes (T5.2):
 - **Notifications:** one unread `message.received` per chat at a time (ids only; push delivery comes with T5.7).
 - **Limits of masking:** it is a speed bump, not a wall (a number can still be described in other ways); flagged messages, broker signals, reports and moderation (T5.8, M6) are the backstop.
 - **Language:** the Rishta report and other words follow `Accept-Language`, read with its weights (`en;q=0.5, hi;q=0.9` is Hindi), the same way in every module.
+- **The sender's `clientId`** comes back on their own messages only (null for the other member's), so the app can settle a message whose send answer was lost.
 - **Cursors** keep Postgres' microsecond timestamps, so paging never skips or repeats messages written in the same millisecond.
 
 `GET /matches` (T5.2): `status=active` (default) or `closed`; newest chat first (`lastMessageAt`, never-written matches last, then `createdAt`); each item has the other member (name, main photo, verified), the room for a room match, the last message (none for closed chats), the unread count and `chatBlocker` (`verification.required`, `verification.other_party_pending`, `match.closed` or null). Matches with a block either way are left out. `GET /matches/{matchId}` adds the Rishta report from match time, read from the caller's side (its biggest gap's "you" is the caller).

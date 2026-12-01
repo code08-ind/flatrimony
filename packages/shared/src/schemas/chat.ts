@@ -27,6 +27,8 @@ export const Message = z
     warning: z.boolean(),
     /** To the sender only: contact details were hidden (FR-CHAT-03). */
     masked: z.boolean(),
+    /** To the sender only: the app's id for the message, to settle its pending copy. */
+    clientId: Uuid.nullable(),
   })
   .strict();
 export type Message = z.infer<typeof Message>;

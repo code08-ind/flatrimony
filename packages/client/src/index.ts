@@ -14,3 +14,4 @@ export * from './email-verification.js';
 export * from './walkthrough.js';
 export * from './listing-editor.js';
 export * from './discover.js';
+export * from './chat.js';

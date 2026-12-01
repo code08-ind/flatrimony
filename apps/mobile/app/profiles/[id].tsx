@@ -19,6 +19,7 @@ import { BackButton, SecondaryButton } from '../../src/ui/buttons';
 import { Heart, SealCheck, X } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 import { Screen } from '../../src/ui/Screen';
+import { useSecureScreen } from '../../src/ui/useSecureScreen';
 
 /**
  * A member's profile and room (FR-DISC-05; design "Room detail · Rishta report"): photos, the Rishta
@@ -27,6 +28,8 @@ import { Screen } from '../../src/ui/Screen';
  */
 export default function ProfileDetailScreen() {
   const { t, locale } = useT();
+  // Screenshots off on other members' profiles (FR-CHAT-08).
+  useSecureScreen();
   const params = useLocalSearchParams<{ id: string; listing?: string }>();
   const card = rememberedCard(params.id, params.listing);
   const [detail, setDetail] = useState<ProfileDetail | null>(null);

@@ -1,0 +1,387 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  blockerNotice,
+  MESSAGE_MAX_CHARS,
+  type PendingMessage,
+  type SendProblem,
+} from '@flatrimony/client';
+import type { MessageKey } from '@flatrimony/i18n';
+import type { Message } from '@flatrimony/shared';
+import { MessageBubble, PendingBubble } from '../../src/chat/MessageBubble';
+import { useChat } from '../../src/chat/useChat';
+import { useMe } from '../../src/me';
+import { textStyle, theme } from '../../src/theme';
+import { useT } from '../../src/useT';
+import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
+import { PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
+import { Notice } from '../../src/ui/Notice';
+import { useSecureScreen } from '../../src/ui/useSecureScreen';
+
+type Row = { type: 'message'; message: Message } | { type: 'pending'; pending: PendingMessage };
+
+/**
+ * A chat (T5.3; FR-CHAT-01, 02, 05, 08; docs/06 §8.9): the header with the other member (verified
+ * badge, match %, status), a first-time "chat, then meet in public" note, the messages newest at
+ * the bottom with receipts and warnings, and the composer, or why the caller cannot write yet
+ * (verify, waiting for the other member to verify, chat ended). Screenshots are off (Android).
+ */
+export default function ChatScreen() {
+  const { t, locale } = useT();
+  const { matchId } = useLocalSearchParams<{ matchId: string }>();
+  const { me } = useMe();
+  const myId = me?.id ?? '';
+  const [draft, setDraft] = useState('');
+  const [notice, setNotice] = useState<MessageKey | null>(null);
+  const submitting = useRef(false);
+  const secure = useSecureScreen();
+
+  const handlers = useMemo(
+    () => ({
+      problem: (p: SendProblem) => {
+        if (p.kind === 'verify') return router.push('/profile/verify');
+        // A changed match (ended, the other member no longer verified) shows as the banner in
+        // place of the composer once the match reloads; only "gone" needs words here.
+        if (p.kind === 'reload' && p.message !== 'chat.errors.gone') return;
+        setNotice(p.message);
+      },
+    }),
+    [],
+  );
+  const chat = useChat(matchId, myId, locale, handlers);
+
+  useFocusEffect(
+    useCallback(() => {
+      chat.setFocused(true);
+      return () => chat.setFocused(false);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chat.setFocused]),
+  );
+
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/rishtas'));
+  const rows: Row[] = [
+    ...chat.pending.map((p) => ({ type: 'pending' as const, pending: p })),
+    ...chat.messages.map((m) => ({ type: 'message' as const, message: m })),
+  ];
+
+  if (chat.status === 'loading' && !chat.match)
+    return (
+      <SafeAreaView style={styles.safe}>
+        <ActivityIndicator
+          color={theme.color.brand.primary}
+          accessibilityLabel={t('state.loading')}
+        />
+      </SafeAreaView>
+    );
+  if (chat.status === 'gone' || (chat.status === 'error' && !chat.match))
+    return (
+      <SafeAreaView style={[styles.safe, styles.padded]}>
+        <BackButton label={t('chat.back')} onPress={close} />
+        <Notice
+          tone={chat.status === 'gone' ? 'info' : 'error'}
+          locale={locale}
+          message={t(chat.status === 'gone' ? 'chat.errors.gone' : 'chat.loadError')}
+        />
+        {chat.status === 'error' ? (
+          <SecondaryButton
+            label={t('chat.retry')}
+            onPress={() => void chat.reload()}
+            locale={locale}
+            trailingArrow={false}
+          />
+        ) : null}
+      </SafeAreaView>
+    );
+
+  const match = chat.match;
+  const blocker = match ? blockerNotice(match.chatBlocker) : null;
+  const send = () => {
+    const body = draft.trim();
+    // Two taps in the same instant read the same draft: send it once.
+    if (!body || submitting.current) return;
+    submitting.current = true;
+    setTimeout(() => {
+      submitting.current = false;
+    }, 300);
+    setNotice(null);
+    setDraft('');
+    chat.send(body);
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.header}>
+          <BackButton label={t('chat.back')} onPress={close} />
+          {match ? (
+            <Pressable
+              style={styles.who}
+              // The name inside is the screen's heading; the row opens the profile.
+              accessible={false}
+              onPress={() =>
+                router.push({ pathname: '/profiles/[id]', params: { id: match.other.id } })
+              }
+              testID="chat-header"
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.viewProfile', { name: match.other.displayName })}
+                onPress={() =>
+                  router.push({ pathname: '/profiles/[id]', params: { id: match.other.id } })
+                }
+                hitSlop={4}
+              >
+                <Avatar
+                  name={match.other.displayName}
+                  url={match.other.photoUrl}
+                  verified={match.other.verified}
+                />
+              </Pressable>
+              <View style={styles.whoText}>
+                <View style={styles.nameRow}>
+                  <Text
+                    style={[textStyle('h3', locale), styles.primary]}
+                    numberOfLines={1}
+                    accessibilityRole="header"
+                  >
+                    {match.other.displayName}
+                  </Text>
+                  {match.other.verified ? (
+                    <View accessible accessibilityLabel={t('chat.verified')}>
+                      <SealCheck
+                        size={18}
+                        color={theme.semantic.status.verified.fg}
+                        weight="fill"
+                      />
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={[textStyle('caption', locale), styles.muted]}>
+                  {t('chat.match', { score: match.rishta.score })} ·{' '}
+                  {t(`chat.status.${match.status}`)}
+                </Text>
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {secure.firstTime ? (
+          <Pressable
+            onPress={secure.dismiss}
+            style={styles.banner}
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.secure')}
+            testID="chat-secure-note"
+          >
+            <ShieldCheck size={18} color={theme.color.brand.primary} />
+            <Text style={[textStyle('caption', locale), styles.primary, styles.flexShrink]}>
+              {t('chat.secure')}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <FlatList
+          style={styles.flex}
+          contentContainerStyle={styles.list}
+          inverted
+          data={rows}
+          keyExtractor={(r) => (r.type === 'message' ? r.message.id : r.pending.clientId)}
+          renderItem={({ item }) =>
+            item.type === 'message' ? (
+              <MessageBubble message={item.message} me={myId} />
+            ) : (
+              <PendingBubble
+                pending={item.pending}
+                onRetry={() => {
+                  setNotice(null);
+                  chat.retry(item.pending.clientId);
+                }}
+              />
+            )
+          }
+          onEndReached={() => chat.hasOlder && void chat.loadOlder()}
+          onEndReachedThreshold={0.3}
+          ListFooterComponent={
+            <View style={styles.timeline}>
+              <ShieldCheck size={18} color={theme.semantic.status.verified.fg} />
+              <Text style={[textStyle('caption', locale), styles.muted, styles.flexShrink]}>
+                {t('chat.timeline')}
+              </Text>
+            </View>
+          }
+          ListEmptyComponent={
+            match && !blocker ? (
+              <View>
+                <Text style={[textStyle('body', locale), styles.muted, styles.center]}>
+                  {t('chat.empty', { name: match.other.displayName })}
+                </Text>
+              </View>
+            ) : undefined
+          }
+          testID="chat-messages"
+        />
+
+        <View style={styles.footer}>
+          {notice ? (
+            <Notice
+              tone="error"
+              locale={locale}
+              message={t(notice, { name: match?.other.displayName ?? '' })}
+            />
+          ) : null}
+          {blocker && match ? (
+            <View style={styles.blocker} testID="chat-blocker">
+              <Text style={[textStyle('body', locale), styles.primary]}>
+                {t(blocker, { name: match.other.displayName })}
+              </Text>
+              {match.chatBlocker === 'verification.required' ? (
+                <PrimaryButton
+                  label={t('chat.blocker.verifyButton')}
+                  onPress={() => router.push('/profile/verify')}
+                  locale={locale}
+                />
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.composer}>
+              <TextInput
+                style={[textStyle('bodyLg', locale), styles.input]}
+                value={draft}
+                onChangeText={setDraft}
+                placeholder={t('chat.placeholder')}
+                placeholderTextColor={theme.color.text.secondary}
+                maxLength={MESSAGE_MAX_CHARS}
+                multiline
+                accessibilityLabel={t('chat.placeholder')}
+                testID="chat-input"
+              />
+              <Pressable
+                onPress={send}
+                disabled={!draft.trim() || !match}
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.sendLabel')}
+                style={[styles.send, (!draft.trim() || !match) && styles.sendOff]}
+                testID="chat-send"
+              >
+                <PaperPlaneRight size={22} color={theme.semantic.action.primary.fg} weight="fill" />
+              </Pressable>
+            </View>
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function Avatar({ name, url, verified }: { name: string; url: string | null; verified: boolean }) {
+  return (
+    <View style={[styles.avatar, verified && styles.avatarVerified]}>
+      {url ? (
+        <Image source={{ uri: url }} style={styles.avatarImage} accessibilityIgnoresInvertColors />
+      ) : (
+        <Text style={[textStyle('h3', 'en'), styles.primary]}>{name.slice(0, 1)}</Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.color.bg.app },
+  padded: { padding: theme.layout.screenPaddingMobile, gap: theme.space['4'] },
+  flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space['3'],
+    paddingHorizontal: theme.layout.screenPaddingMobile,
+    paddingVertical: theme.space['2'],
+    borderBottomWidth: 1,
+    borderBottomColor: theme.color.border.default,
+    backgroundColor: theme.color.bg.surface,
+  },
+  who: { flexDirection: 'row', alignItems: 'center', gap: theme.space['3'], flex: 1 },
+  whoText: { flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.color.brand.primarySubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarVerified: { borderWidth: 2, borderColor: theme.semantic.status.verified.fg },
+  avatarImage: { width: '100%', height: '100%' },
+  banner: {
+    flexDirection: 'row',
+    gap: theme.space['2'],
+    alignItems: 'center',
+    margin: theme.space['3'],
+    padding: theme.space['3'],
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.color.brand.primarySubtle,
+  },
+  list: { paddingHorizontal: theme.layout.screenPaddingMobile, paddingVertical: theme.space['3'] },
+  timeline: {
+    flexDirection: 'row',
+    gap: theme.space['2'],
+    alignItems: 'center',
+    alignSelf: 'center',
+    padding: theme.space['3'],
+    marginBottom: theme.space['3'],
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.semantic.status.verified.bg,
+  },
+  footer: {
+    paddingHorizontal: theme.layout.screenPaddingMobile,
+    paddingVertical: theme.space['2'],
+    gap: theme.space['2'],
+    borderTopWidth: 1,
+    borderTopColor: theme.color.border.default,
+    backgroundColor: theme.color.bg.surface,
+  },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: theme.space['2'] },
+  input: {
+    flex: 1,
+    minHeight: 48,
+    maxHeight: 140,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: theme.color.border.default,
+    paddingHorizontal: theme.space['3'],
+    paddingVertical: theme.space['2'],
+    color: theme.color.text.primary,
+    backgroundColor: theme.color.bg.app,
+  },
+  send: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.color.brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendOff: { opacity: 0.4 },
+  blocker: { gap: theme.space['2'], paddingVertical: theme.space['2'] },
+  primary: { color: theme.color.text.primary },
+  muted: { color: theme.color.text.secondary },
+  center: { textAlign: 'center', marginTop: theme.space['6'] },
+});
