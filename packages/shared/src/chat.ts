@@ -299,9 +299,9 @@ export function checkMessage(
   // hidden, so the whole number never shows.
   const hideSplitNumber = () => {
     const tail = previous
-      .map((p) => /(\d[\d\s.()\/_-]{0,15})\s*$/.exec(asciiDigits(p))?.[1]?.replace(/\D/g, '') ?? '')
+      .map((p) => /(\d[\d\s.()/_-]{0,15})\s*$/.exec(asciiDigits(p))?.[1]?.replace(/\D/g, '') ?? '')
       .join('');
-    const run = /\d(?:[\s.()\/_-]*\d)*/.exec(copy);
+    const run = /\d(?:[\s.()/_-]*\d)*/.exec(copy);
     if (!tail || !run) return;
     const digits = run[0].replace(/\D/g, '');
     if (digits.length >= 10 || (tail.endsWith('000') && digits.endsWith('000'))) return;
