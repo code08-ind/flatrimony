@@ -273,6 +273,7 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
       (await app.inject({ method: 'GET', url: '/v1/matches', headers: headers(me) })).json(),
     );
     expect(page.data.map((m) => m.id)).toEqual([newer, older, quiet]);
+    expect(page.data[0]!.lastMessage!.warning).toBe(false);
     expect(page.data[0]).toMatchObject({
       other: { id: z, displayName: 'Jaya' },
       lastMessage: { body: 'second' },
@@ -326,6 +327,46 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
         db,
       );
     }
+  });
+
+  it('messages others start do not count as replies: a new account stays capped', async () => {
+    await sql`update ref.app_config set value = '1' where key = 'new_account_daily_conversations'`.execute(
+      db,
+    );
+    try {
+      const fresh = await member('Pari', { newAccount: true });
+      const strangers = await Promise.all(['Sa', 'Ta', 'Va', 'Wa'].map((n) => member(n)));
+      const ms = await Promise.all(strangers.map((o) => match(fresh, o)));
+      // Two others write first: answering them is fine, but they are not replies to her.
+      await send(strangers[0]!, ms[0]!, 'hi Pari');
+      await send(strangers[1]!, ms[1]!, 'hi Pari');
+      expect((await send(fresh, ms[2]!, 'hello')).statusCode).toBe(201);
+      expect((await send(fresh, ms[3]!, 'hello')).json().code).toBe(
+        'message.new_conversation_limit',
+      );
+    } finally {
+      await sql`update ref.app_config set value = '10' where key = 'new_account_daily_conversations'`.execute(
+        db,
+      );
+    }
+  });
+
+  it('a client id is one message: other text, or the other member, under it is refused', async () => {
+    const a = await member('Rekha');
+    const b = await member('Sudha');
+    const m = await match(a, b);
+    const clientId = randomUUID();
+    expect((await send(a, m, 'hello', clientId)).statusCode).toBe(201);
+    const other = await send(a, m, 'something else', clientId);
+    expect(other.statusCode).toBe(409);
+    expect(other.json().code).toBe('idempotency.key_reused');
+    expect((await send(b, m, 'hello', clientId)).json().code).toBe('idempotency.key_reused');
+    // The same text again (masked or not) is the same message.
+    const masked = randomUUID();
+    const first = Message.parse((await send(a, m, 'call 98765 43210', masked)).json());
+    const again = await send(a, m, 'call 98765 43210', masked);
+    expect(again.statusCode).toBe(200);
+    expect(Message.parse(again.json()).id).toBe(first.id);
   });
 
   it('one unread "new message" notification per chat', async () => {

@@ -30,12 +30,98 @@ export interface ContentCheck {
   reasons: ContentReason[];
 }
 
-// Indian mobile numbers, however they are written: +91 / 91 / 0 prefixes, spaces, dots, dashes and
-// brackets between digits ("98765 43210", "+91-98765-43210", "9 8 7 6 5 4 3 2 1 0").
-const PHONE = /(?:\+?\s*9\s*1[\s.()-]*|\b0[\s.()-]*)?(?<!\d)[6-9](?:[\s.()-]*\d){9}(?!\d)/g;
-// UPI IDs: name@handle with a known payments handle (okaxis, ybl, paytm, upi…) or any short handle
-// without a dot (emails have a domain with a dot).
-const UPI = /\b[a-z0-9][a-z0-9._-]{1,63}@(?:[a-z]{2,20})\b(?!\.[a-z])/gi;
+// Separators people put between the digits of a number. A comma counts only straight between
+// digits ("98765,43210"), so a list of amounts ("9000, 12000") is not a number.
+const SEP = String.raw`(?:[\s.()\/_-]|,(?=\d))*`;
+// Phone numbers, however they are written: a mobile (6–9 and 9 more digits), with or without +91,
+// 91 or 0 in front, and any landline written with its 0 or +91 (STD code and number, 10 digits).
+// The leading lookbehind sits before the prefix, so "+919876543210" and "098765 43210" match too.
+const PHONE = new RegExp(
+  String.raw`(?<!\d)(?:(?:\+\s*)?9\s*1${SEP}0?|0)${SEP}[1-9](?:${SEP}\d){9}(?!\d)|(?<!\d)[6-9](?:${SEP}\d){9}(?!\d)`,
+  'g',
+);
+// A number spelled out word by word ("nine eight seven six…", "double five"): 7 words or more.
+const SPELLED_NUMBER =
+  /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple)\b[\s,.-]*){7,}/gi;
+// UPI IDs: name@handle, where the handle is a known UPI app or bank handle (an "@" between words,
+// like "me@night", is not one; an email has a domain with a dot and is matched first).
+const UPI_HANDLES = [
+  'upi',
+  'ybl',
+  'ibl',
+  'axl',
+  'apl',
+  'yapl',
+  'rapl',
+  'paytm',
+  'pthdfc',
+  'ptsbi',
+  'ptaxis',
+  'ptyes',
+  'okaxis',
+  'okhdfcbank',
+  'okicici',
+  'oksbi',
+  'axisbank',
+  'axisb',
+  'hdfcbank',
+  'icici',
+  'sbi',
+  'kotak',
+  'kmbl',
+  'pnb',
+  'boi',
+  'barodampay',
+  'idfcbank',
+  'idfcfirst',
+  'idbi',
+  'yesbank',
+  'yesg',
+  'ikwik',
+  'freecharge',
+  'jupiteraxis',
+  'fbl',
+  'federal',
+  'indus',
+  'unionbank',
+  'cnrb',
+  'dbs',
+  'rbl',
+  'waaxis',
+  'wahdfcbank',
+  'wasbi',
+  'waicici',
+  'superyes',
+  'naviaxis',
+  'abfspay',
+  'timecosmos',
+  'airtel',
+  'jio',
+  'allbank',
+  'aubank',
+  'kbl',
+  'kvb',
+  'cub',
+  'sib',
+  'equitas',
+  'fino',
+  'mahb',
+  'uco',
+  'centralbank',
+  'psb',
+  'dcb',
+  'hsbc',
+  'scb',
+  'citi',
+  'slice',
+  'postbank',
+  'indianbank',
+  'iob',
+];
+const UPI = new RegExp(
+  String.raw`\b[a-z0-9][a-z0-9._-]{1,63}@(?:${UPI_HANDLES.join('|')})\b(?!\.[a-z])`,
+  'gi',
+);
 const EMAIL = /\b[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
 // Links: a scheme, www., or a domain on a common top-level domain (wa.me, bit.ly, t.me…).
 const LINK =
@@ -55,6 +141,13 @@ const SCAM_PHRASES: RegExp[] = [
   // Hindi (Devanagari)
   /टोकन|एडवांस|ब्रोकर|ब्रोकरेज|दलाल|दलाली|कमीशन|कमिशन|पहले\s*पैसे|बुकिंग\s*(?:फीस|चार्ज)/,
 ];
+// An honest "no brokerage" is not a broker: denied broker words are taken out before matching.
+const DENIED_BROKERAGE = [
+  /\b(?:no|zero|without|bina|nil|free\s*of|0)\s*(?:brokerage|brokrage|broker|brokers|dalali|dalal|commission)\b/g,
+  /\b(?:brokerage|brokrage|broker|dalali|commission)\s*(?:free|nahi|nahin|nil|not\s*required|nahi\s*hai)\b/g,
+  /(?:बिना|नो|ज़ीरो|जीरो|कोई)\s*(?:ब्रोकरेज|ब्रोकर|दलाली|दलाल|कमीशन)(?:\s*नहीं)?/g,
+  /(?:ब्रोकरेज|ब्रोकर|दलाली|कमीशन)\s*(?:नहीं|नही|फ्री)/g,
+];
 
 const normalise = (s: string) =>
   s
@@ -63,31 +156,62 @@ const normalise = (s: string) =>
     .replace(/[_\-–—.,:;!?'"`*~]+/g, ' ')
     .replace(/\s+/g, ' ');
 
-/** True when the text uses a scam or broker phrase. */
+/** True when the text uses a scam or broker phrase (an honest "no brokerage" does not count). */
 export const hasScamPhrase = (text: string): boolean => {
-  const n = normalise(text);
+  let n = normalise(text);
+  for (const re of DENIED_BROKERAGE) n = n.replace(re, ' ');
   return SCAM_PHRASES.some((re) => re.test(n));
 };
 
+// Devanagari (०–९) and full-width (０–９) digits, as ASCII digits: one character for one, so a
+// match's position in the copy is its position in the text.
+const DEVANAGARI_ZERO = 0x0966;
+const FULLWIDTH_ZERO = 0xff10;
+const asciiDigits = (s: string) =>
+  [...s]
+    .map((ch) => {
+      const c = ch.charCodeAt(0);
+      if (ch.length === 1 && c >= DEVANAGARI_ZERO && c <= DEVANAGARI_ZERO + 9)
+        return String(c - DEVANAGARI_ZERO);
+      if (ch.length === 1 && c >= FULLWIDTH_ZERO && c <= FULLWIDTH_ZERO + 9)
+        return String(c - FULLWIDTH_ZERO);
+      return ch;
+    })
+    .join('');
+
 /**
  * Checks one message. `early` is true while the chat has fewer than EARLY_MESSAGES messages before
- * this one (system messages do not count).
+ * this one (system messages do not count). The patterns are linear enough for the 2,000-character
+ * limit (a few ms at worst); keep that limit if they change.
  */
 export function checkMessage(text: string, { early }: { early: boolean }): ContentCheck {
   const reasons = new Set<ContentReason>();
   let body = text;
+  // Matched on a copy with ASCII digits, replaced in the text at the same places.
+  let copy = asciiDigits(text);
   const hide = (re: RegExp, reason: ContentReason) => {
-    body = body.replace(re, () => {
+    let out = '';
+    let outCopy = '';
+    let last = 0;
+    for (const m of copy.matchAll(re)) {
       reasons.add(reason);
-      return MASK;
-    });
+      out += body.slice(last, m.index) + MASK;
+      outCopy += copy.slice(last, m.index) + MASK;
+      last = m.index + m[0].length;
+    }
+    body = out + body.slice(last);
+    copy = outCopy + copy.slice(last);
   };
   if (early) {
-    // Emails before UPI (an email is not a UPI ID), links last (an email's domain is not a link).
+    // Emails before UPI (an email is not a UPI ID), links next (an email's domain is not a link).
     hide(EMAIL, 'email');
     hide(UPI, 'upi');
     hide(LINK, 'link');
     hide(PHONE, 'phone');
+    hide(SPELLED_NUMBER, 'phone');
+  } else if (new RegExp(UPI.source, 'i').test(copy)) {
+    // A payment ask later in a chat is still flagged (not hidden: by then it is the members' call).
+    reasons.add('upi');
   }
   if (hasScamPhrase(text)) reasons.add('scam_phrase');
   return {

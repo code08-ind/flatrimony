@@ -88,6 +88,8 @@ export const MatchSummary = z
         kind: MessageKind,
         body: z.string().nullable(),
         deleted: z.boolean(),
+        /** The recipient's scam warning, as on the message (FR-CHAT-05). */
+        warning: z.boolean(),
         createdAt: IsoDateTime,
       })
       .strict()

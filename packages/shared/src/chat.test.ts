@@ -8,6 +8,17 @@ describe('masking contact details early in a chat (FR-CHAT-03, 05)', () => {
     ['my no. +91-98765-43210', 'phone'],
     ['9 8 7 6 5 4 3 2 1 0', 'phone'],
     ['(0)98765-43210', 'phone'],
+    ['call +919876543210', 'phone'],
+    ['919876543210', 'phone'],
+    ['098765 43210', 'phone'],
+    ['98765/43210', 'phone'],
+    ['98765,43210', 'phone'],
+    ['98765_43210', 'phone'],
+    ['०९८७६५४३२१० पर कॉल करें', 'phone'],
+    ['nine eight seven six five four three two one zero', 'phone'],
+    ['office 080 2345 6789', 'phone'],
+    ['+91 80 2345 6789', 'phone'],
+    ['pay meera@okhdfcbank', 'upi'],
     ['pay meera.s@okaxis please', 'upi'],
     ['UPI: 9876543210@ybl', 'upi'],
     ['mail me at meera@example.com', 'email'],
@@ -39,6 +50,10 @@ describe('masking contact details early in a chat (FR-CHAT-03, 05)', () => {
       'Flat 1203, tower B, sector 62',
       'I wake up at 7 and sleep by 11',
       'Budget ₹12,000–₹15,000',
+      'Rent 9000, 12000 with bills',
+      'Pin code 122002, sector 29',
+      'ping me@night',
+      'see you at 5pm@home',
     ])
       expect(checkMessage(text, { early: true })).toMatchObject({ body: text, masked: false });
   });
@@ -69,8 +84,27 @@ describe('scam and broker phrases (FR-CHAT-05)', () => {
     );
   });
 
-  it('the word "brokerage" is flagged even when denied: a warning is cheap, a scam is not', () => {
-    expect(checkMessage('No brokerage here?', { early: false }).flagged).toBe(true);
+  it('an honest "no brokerage" is not a broker', () => {
+    for (const text of [
+      'No brokerage, direct owner',
+      'Zero brokerage flat',
+      'without broker, I am the tenant',
+      'brokerage free',
+      'bina dalali',
+      'कोई ब्रोकरेज नहीं',
+    ])
+      expect(checkMessage(text, { early: false }).flagged).toBe(false);
+    expect(
+      checkMessage('No brokerage but pay the advance token today', { early: false }).flagged,
+    ).toBe(true);
+  });
+
+  it('a UPI ID later in a chat is flagged, not hidden', () => {
+    expect(checkMessage('pay me at meera@ybl', { early: false })).toMatchObject({
+      body: 'pay me at meera@ybl',
+      masked: false,
+      flagged: true,
+    });
   });
 
   it('a UPI ID early is a payment ask: flagged as well as masked', () => {

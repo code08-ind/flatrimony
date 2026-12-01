@@ -138,6 +138,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
             kind: m.lastMessage.kind as Message['kind'],
             body: m.lastMessage.deleted ? null : m.lastMessage.body,
             deleted: m.lastMessage.deleted,
+            warning: !m.lastMessage.deleted && m.lastMessage.warning,
             createdAt: m.lastMessage.createdAt.toISOString(),
           },
     unreadCount: m.status === 'closed' ? 0 : m.unreadCount,
@@ -177,7 +178,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       let after: { at: string | null; created: string; id: string } | undefined;
       if (cursor) {
         const [at, created, id] = parseCursor(cursor, 3) as [string, string, string];
-        if (!UUID.test(id)) validDate('');
+        if (!UUID.test(id))
+          throw new ApiError('validation.failed', {
+            title: 'Validation failed',
+            errors: [{ path: 'query.cursor', code: 'invalid', message: 'Unknown cursor' }],
+          });
         after = { at: at === '' ? null : validDate(at), created: validDate(created), id };
       }
       const rows = await repo.matches(req.user!.id, {
@@ -236,7 +241,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       let before: { at: string; id: string } | undefined;
       if (cursor) {
         const [at, id] = parseCursor(cursor, 2) as [string, string];
-        if (!UUID.test(id)) validDate('');
+        if (!UUID.test(id))
+          throw new ApiError('validation.failed', {
+            title: 'Validation failed',
+            errors: [{ path: 'query.cursor', code: 'invalid', message: 'Unknown cursor' }],
+          });
         before = { at: validDate(at), id };
       }
       // The caller's app now has the other member's messages: "delivered" (FR-CHAT-02).
@@ -321,6 +330,19 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       }
       if (outcome.status === 'closed')
         throw new ApiError('match.closed', { title: 'This chat has ended' });
+      if (outcome.status === 'not_found') throw notFound();
+      if (outcome.status === 'suspended')
+        throw new ApiError('account.suspended', { title: 'Account suspended' });
+      if (outcome.status === 'verification')
+        throw new ApiError('verification.other_party_pending', {
+          title: 'Waiting for them to verify',
+          detail: 'Chat opens once both of you are verified with DigiLocker.',
+        });
+      if (outcome.status === 'client_id_reused')
+        throw new ApiError('idempotency.key_reused', {
+          title: 'This message id was already used',
+          detail: 'Send the new message with a new clientId.',
+        });
       if (outcome.status === 'conversation_limit')
         throw new ApiError('message.new_conversation_limit', {
           title: 'That is all the new chats for today',

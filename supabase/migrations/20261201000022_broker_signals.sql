@@ -23,3 +23,8 @@ create index broker_signals_user_idx on private.broker_signals (user_id, created
 
 alter table private.broker_signals enable row level security;
 revoke all on private.broker_signals from public, anon, authenticated;
+
+-- The chat pages newest first by (created_at, id) (T5.2 review): one index serves the order and the
+-- cursor, replacing 0020's (match_id, created_at desc).
+create index messages_match_page_idx on public.messages (match_id, created_at desc, id desc);
+drop index public.messages_match_created_idx;
