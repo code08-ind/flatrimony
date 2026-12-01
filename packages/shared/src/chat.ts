@@ -2,9 +2,9 @@
  * Chat content checks (FR-CHAT-03, 05; docs/05 §8.10): what the API does to a message before it is
  * stored.
  *
- *   * In a chat's first 5 messages, phone numbers, UPI IDs, email addresses and links are masked
- *     (numbers stay hidden until both share them, FR-CHAT-03; scammers move people off the app
- *     early). The sender is told that something was hidden.
+ *   * Until both members have written 5 messages each, phone numbers, UPI IDs, email addresses,
+ *     links and social handles are masked (numbers stay hidden until both share them, FR-CHAT-03;
+ *     scammers move people off the app early). The sender is told that something was hidden.
  *   * Scam and broker phrases ("advance token", "pay to reserve", "brokerage", "visit charges"…, in
  *     English, Hindi and Hinglish) and a UPI ID in those first messages flag the message: the
  *     recipient sees a warning and a broker signal is recorded. Flagging never blocks the message
@@ -13,7 +13,7 @@
  * Plain functions with no I/O, so the API, the apps and the tests share one rule.
  */
 
-/** Messages at the start of a chat whose contact details are masked (FR-CHAT-05). */
+/** Contact details stay masked until both members have written this many messages (FR-CHAT-05). */
 export const EARLY_MESSAGES = 5;
 export const MASK = '•••';
 
@@ -123,19 +123,33 @@ const UPI = new RegExp(
   'gi',
 );
 const EMAIL = /\b[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi;
-// Links: a scheme, www., or a domain on a common top-level domain (wa.me, bit.ly, t.me…).
+// An email written to dodge filters: "rahul [at] gmail [dot] com".
+const SPELLED_EMAIL =
+  /\b[a-z0-9._-]+\s*[[(]\s*at\s*[\])]\s*[a-z0-9-]+\s*[[(]\s*dot\s*[\])]\s*[a-z]{2,}\b/gi;
+// Links: a scheme, www., or a domain on a common top-level domain (wa.me, bit.ly, t.me…). The
+// top-level domain must be lower case, so a missing space after a full stop ("good.Me too",
+// "Bangalore.In March") is not a link.
 const LINK =
-  /\b(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(?:com|in|me|ly|co|link|app|io|net|org|xyz|site|online|gl)(?:\/\S*)?\b/gi;
+  /\b(?:[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.)\S+|\b[A-Za-z0-9-]+\.(?:com|in|me|ly|co|link|app|io|net|org|xyz|site|online|gl)(?:\/\S*)?\b/g;
+// Social handles: "@flatdealsgurgaon", "insta pe @priya.flats", "ig: priya_flats".
+const HANDLE =
+  /(?<![\w.@])@[a-z0-9._]{3,30}\b|\b(?:ig|insta(?:gram)?|snap(?:chat)?|telegram|tg)\s*(?::|pe|par|id|handle)\s*@?[a-z0-9._]{3,30}\b/gi;
 
 // Scam and broker phrases. Matched on a normalised copy (lower case, separators collapsed), so
 // "Advance-Token", "advance  token" and "ADVANCE TOKEN" all count.
 const SCAM_PHRASES: RegExp[] = [
-  /\badvance\s*(?:token|payment|amount|money|rent|bhejo|de\s*do|dena)\b/,
-  /\btoken\s*(?:amount|money|advance|de\s*do|dena|bhejo|pay)\b/,
+  // ("advance rent" alone is ordinary: owners do ask for a month in advance at move-in.)
+  /\badvance\s*(?:token|payment|amount|money|bhejo|bhej\s*do|bhejna|de\s*do|dena|transfer)\b/,
+  /\btoken\s*(?:amount|money|advance|de\s*do|dena|bhejo|bhej\s*do|bhejna|pay|transfer)\b/,
+  /\b(?:paise|paisa|amount|payment|money)\s*(?:bhejo|bhej\s*do|bhejna|bhej\s*dena|transfer\s*karo|daal\s*do)\b/,
+  /\b(?:gpay|google\s*pay|phonepe|phone\s*pe|paytm|upi)\s*(?:kar\s*do|kardo|karo|kar\s*dena|karna|pe\s*bhejo|me\s*bhejo)\b/,
+  /\btransfer\s*(?:rs\s*|₹\s*|inr\s*)?\d/,
+  /\bqr\s*(?:code)?\b.*\b(?:pay|payment|scan)\b|\bscan\s*(?:kar\w*|and|karke)?\s*(?:pay|payment)\b/,
+  /\b(?:booking|block|reserve|hold)\s*(?:karne\s*)?ke\s*liye\s*(?:rs\s*|₹\s*)?\d/,
   /\bpay\s*(?:to|for|before)\s*(?:reserve|book|block|hold|visit|confirm)/,
   /\b(?:booking|blocking|reservation|registration|visit(?:ing)?)\s*(?:fee|fees|charge|charges|amount)\b/,
-  /\bbrok(?:er|erage|rage)\b|\bdala+l(?:i)?\b|\bcommis+ion\b/,
-  /\b(?:send|transfer)\s*(?:the\s*)?(?:money|amount|payment|deposit)\b/,
+  /\bbrok(?:er|erage|rage)\b|\bdala+l(?:i)?\b|\bcom+is+ion\b/,
+  /\b(?:send|transfer)\s*(?:me\s*)?(?:the\s*)?(?:money|amount|payment|deposit)\b/,
   /\b(?:pay|send|transfer)\s*(?:on|via|by|through)?\s*(?:upi|gpay|google\s*pay|phonepe|paytm)\b/,
   /\bdeposit\s*(?:first|before|pehle)\b|\bpehle\s*(?:payment|paise|deposit)\b/,
   // Hindi (Devanagari)
@@ -144,15 +158,28 @@ const SCAM_PHRASES: RegExp[] = [
 // An honest "no brokerage" is not a broker: denied broker words are taken out before matching.
 const DENIED_BROKERAGE = [
   /\b(?:no|zero|without|bina|nil|free\s*of|0)\s*(?:brokerage|brokrage|broker|brokers|dalali|dalal|commission)\b/g,
+  /\b(?:not|never|na)\s*(?:a\s*|an\s*)?(?:broker|dalal|agent)\b/g,
   /\b(?:brokerage|brokrage|broker|dalali|commission)\s*(?:free|nahi|nahin|nil|not\s*required|nahi\s*hai)\b/g,
   /(?:बिना|नो|ज़ीरो|जीरो|कोई)\s*(?:ब्रोकरेज|ब्रोकर|दलाली|दलाल|कमीशन)(?:\s*नहीं)?/g,
   /(?:ब्रोकरेज|ब्रोकर|दलाली|कमीशन)\s*(?:नहीं|नही|फ्री)/g,
 ];
 
+// Invisible characters people slip into words and numbers to dodge filters (zero-width spaces and
+// joiners, soft hyphens, direction marks and overrides, the BOM).
+const INVISIBLE = new Set([
+  0x00ad, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e,
+  0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff,
+]);
+const withoutInvisible = (s: string) =>
+  [...s].filter((ch) => !INVISIBLE.has(ch.charCodeAt(0))).join('');
+
 const normalise = (s: string) =>
-  s
+  withoutInvisible(s)
     .normalize('NFKC')
     .toLowerCase()
+    // "br0kerage", "c0mmission": digits standing in for letters inside a word.
+    .replace(/(?<=[a-z])0(?=[a-z])/g, 'o')
+    .replace(/(?<=[a-z])1(?=[a-z])/g, 'i')
     .replace(/[_\-–—.,:;!?'"`*~]+/g, ' ')
     .replace(/\s+/g, ' ');
 
@@ -175,13 +202,21 @@ const asciiDigits = (s: string) =>
         return String(c - DEVANAGARI_ZERO);
       if (ch.length === 1 && c >= FULLWIDTH_ZERO && c <= FULLWIDTH_ZERO + 9)
         return String(c - FULLWIDTH_ZERO);
+      // An invisible character between digits is a separator ("98765<zero-width space>43210").
+      if (INVISIBLE.has(c)) return ' ';
       return ch;
     })
     .join('');
 
+/** "75000-80000", "60000 - 90000": two round amounts, not a phone number. */
+const isAmountRange = (match: string) => {
+  const groups = match.split(/[^0-9]+/).filter(Boolean);
+  return groups.length === 2 && groups.every((g) => g.length >= 4 && g.endsWith('000'));
+};
+
 /**
- * Checks one message. `early` is true while the chat has fewer than EARLY_MESSAGES messages before
- * this one (system messages do not count). The patterns are linear enough for the 2,000-character
+ * Checks one message. `early` is true until both members have each written EARLY_MESSAGES messages
+ * in the chat (system messages do not count), so one member writing alone cannot end it. The patterns are linear enough for the 2,000-character
  * limit (a few ms at worst); keep that limit if they change.
  */
 export function checkMessage(text: string, { early }: { early: boolean }): ContentCheck {
@@ -189,11 +224,12 @@ export function checkMessage(text: string, { early }: { early: boolean }): Conte
   let body = text;
   // Matched on a copy with ASCII digits, replaced in the text at the same places.
   let copy = asciiDigits(text);
-  const hide = (re: RegExp, reason: ContentReason) => {
+  const hide = (re: RegExp, reason: ContentReason, keep?: (match: string) => boolean) => {
     let out = '';
     let outCopy = '';
     let last = 0;
     for (const m of copy.matchAll(re)) {
+      if (keep?.(m[0])) continue;
       reasons.add(reason);
       out += body.slice(last, m.index) + MASK;
       outCopy += copy.slice(last, m.index) + MASK;
@@ -205,9 +241,11 @@ export function checkMessage(text: string, { early }: { early: boolean }): Conte
   if (early) {
     // Emails before UPI (an email is not a UPI ID), links next (an email's domain is not a link).
     hide(EMAIL, 'email');
+    hide(SPELLED_EMAIL, 'email');
     hide(UPI, 'upi');
     hide(LINK, 'link');
-    hide(PHONE, 'phone');
+    hide(HANDLE, 'link');
+    hide(PHONE, 'phone', isAmountRange);
     hide(SPELLED_NUMBER, 'phone');
   } else if (new RegExp(UPI.source, 'i').test(copy)) {
     // A payment ask later in a chat is still flagged (not hidden: by then it is the members' call).

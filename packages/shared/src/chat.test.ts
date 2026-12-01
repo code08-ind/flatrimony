@@ -19,6 +19,13 @@ describe('masking contact details early in a chat (FR-CHAT-03, 05)', () => {
     ['office 080 2345 6789', 'phone'],
     ['+91 80 2345 6789', 'phone'],
     ['pay meera@okhdfcbank', 'upi'],
+    ['98765​43210', 'phone'],
+    ['９８７６５４３２１０', 'phone'],
+    ['0124-4567890', 'phone'],
+    ['follow @flatdealsgurgaon', 'link'],
+    ['insta pe @priya.flats', 'link'],
+    ['ig: priya_flats', 'link'],
+    ['rahul [at] gmail [dot] com', 'email'],
     ['pay meera.s@okaxis please', 'upi'],
     ['UPI: 9876543210@ybl', 'upi'],
     ['mail me at meera@example.com', 'email'],
@@ -54,6 +61,10 @@ describe('masking contact details early in a chat (FR-CHAT-03, 05)', () => {
       'Pin code 122002, sector 29',
       'ping me@night',
       'see you at 5pm@home',
+      'Budget 75000-80000',
+      'Deposit 60000 - 90000',
+      'Sounds good.Me too',
+      'Moving from Bangalore.In March',
     ])
       expect(checkMessage(text, { early: true })).toMatchObject({ body: text, masked: false });
   });
@@ -73,6 +84,19 @@ describe('scam and broker phrases (FR-CHAT-05)', () => {
     'पहले टोकन दे दो',
     'ब्रोकरेज लगेगा',
     'ADVANCE-TOKEN needed',
+    'token bhej do',
+    'advance bhej do',
+    '5000 paise bhejo',
+    'booking ke liye 2000 lagenge',
+    'gpay kar do',
+    'phonepe karo',
+    'paytm kardo',
+    'send me money',
+    'transfer 5000 to my account',
+    'QR code bhejta hu scan karke pay karo',
+    'comission lagega',
+    'br0kerage applies',
+    'bro​kerage applies',
   ])('%s → flagged', (text) => {
     expect(hasScamPhrase(text)).toBe(true);
     expect(checkMessage(text, { early: false }).flagged).toBe(true);
@@ -126,6 +150,8 @@ describe('scam and broker phrases (FR-CHAT-05)', () => {
       'Can I see the room on Saturday?',
       'Do you cook at home?',
       'I have a token from the society for the gym',
+      'Owner wants 1 month advance rent',
+      'I am not a broker, just looking for a flatmate',
     ])
       expect(checkMessage(text, { early: false }).flagged).toBe(false);
   });

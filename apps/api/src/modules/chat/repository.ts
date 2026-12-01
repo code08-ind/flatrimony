@@ -420,13 +420,15 @@ export function pgChatRepository(db: Database): ChatRepository {
         if (g.suspended) return { status: 'suspended' as const };
         if (!g.sender_verified || !g.recipient_verified) return { status: 'verification' as const };
 
-        const before = await tx
-          .selectFrom('messages')
-          .select((eb) => eb.fn.countAll<string>().as('n'))
-          .where('match_id', '=', w.matchId)
-          .where('sender_id', 'is not', null)
-          .executeTakeFirstOrThrow();
-        const earlier = Number(before.n);
+        const { rows: counts } = await sql<{ mine: string; theirs: string }>`
+          select count(*) filter (where sender_id = ${w.senderId}) as mine,
+                 count(*) filter (where sender_id = ${w.recipientId}) as theirs
+            from public.messages where match_id = ${w.matchId} and sender_id is not null`.execute(
+          tx,
+        );
+        const mine = Number(counts[0]?.mine ?? 0);
+        const theirs = Number(counts[0]?.theirs ?? 0);
+        const earlier = mine + theirs;
 
         // FR-CHAT-04: starting a conversation (the first message of a chat) is capped per day for
         // new accounts (< 3 days old, or replies received in fewer than 2 chats).
@@ -460,7 +462,11 @@ export function pgChatRepository(db: Database): ChatRepository {
           }
         }
 
-        const check = checkMessage(w.body, { early: earlier < EARLY_MESSAGES });
+        // FR-CHAT-05: masked until both have written EARLY_MESSAGES each (one member writing alone
+        // cannot end it).
+        const check = checkMessage(w.body, {
+          early: mine < EARLY_MESSAGES || theirs < EARLY_MESSAGES,
+        });
         const inserted = await tx
           .insertInto('messages')
           .values({

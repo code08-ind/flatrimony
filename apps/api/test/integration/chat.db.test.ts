@@ -179,7 +179,7 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
     ).toBe(404);
   });
 
-  it('contact details are masked in the first 5 messages, later left alone (FR-CHAT-03, 05)', async () => {
+  it('contact details are masked until both have written 5 messages (FR-CHAT-03, 05)', async () => {
     const a = await member('Anu');
     const b = await member('Bina');
     const m = await match(a, b);
@@ -190,7 +190,11 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
     expect(masked.masked).toBe(true);
     const seen = (await list(b, m)).data[0]!;
     expect(seen).toMatchObject({ body: 'Call me on ••• or mail •••', masked: false });
-    for (let i = 0; i < 4; i += 1) await send(i % 2 ? a : b, m, `message ${i}`);
+    // One member writing alone does not end it: still masked after Anu's own 5.
+    for (let i = 0; i < 4; i += 1) await send(a, m, `message ${i}`);
+    expect(Message.parse((await send(a, m, 'call 98765 43210')).json()).masked).toBe(true);
+    // Both have written 5 (Anu 6 by now, Bina 5): later messages are left as written.
+    for (let i = 0; i < 5; i += 1) await send(b, m, `reply ${i}`);
     const later = Message.parse((await send(a, m, 'Call me on 98765 43210')).json());
     expect(later).toMatchObject({ body: 'Call me on 98765 43210', masked: false });
   });
@@ -386,7 +390,15 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
     const a = await member('Uma');
     const b = await member('Vani');
     const m = await match(a, b);
-    for (const body of ['   ', `${String.fromCharCode(8203)}${String.fromCharCode(160)}`])
+    for (const body of [
+      '   ',
+      `${String.fromCharCode(8203)}${String.fromCharCode(160)}`,
+      String.fromCharCode(0x3164),
+      String.fromCharCode(0x2800),
+      String.fromCharCode(0x00ad),
+      String.fromCharCode(0x0301),
+      `hi ${String.fromCharCode(0x202e)}olleh`,
+    ])
       expect((await send(a, m, body)).statusCode).toBe(422);
   });
 

@@ -87,6 +87,16 @@ function asCaller(breakdown: unknown, callerId: string): RishtaFacts {
   };
 }
 
+// Characters that render as nothing although Unicode calls them letters or symbols (Hangul and
+// Braille blanks); text made only of these, marks and format characters has nothing to read.
+const BLANK_LOOKALIKES = new Set([0x115f, 0x1160, 0x3164, 0xffa0, 0x2800]);
+const hasVisibleText = (s: string) =>
+  [...s].some(
+    (ch) => /[\p{L}\p{N}\p{S}\p{P}]/u.test(ch) && !BLANK_LOOKALIKES.has(ch.codePointAt(0)!),
+  );
+// Direction overrides reorder what the reader sees (a spoofing trick): never stored.
+const BIDI_OVERRIDE = /[\u202a-\u202e\u2066-\u2069]/u;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, opts) => {
@@ -304,7 +314,14 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
           detail: 'Chat opens once both of you are verified with DigiLocker.',
         });
       const body = req.body.body;
-      if (body.trim() === '')
+      if (BIDI_OVERRIDE.test(body))
+        throw new ApiError('validation.failed', {
+          title: 'Validation failed',
+          errors: [
+            { path: 'body.body', code: 'invalid', message: 'Remove text direction controls' },
+          ],
+        });
+      if (!hasVisibleText(body))
         throw new ApiError('validation.failed', {
           title: 'Validation failed',
           errors: [{ path: 'body.body', code: 'too_small', message: 'Write something first' }],
