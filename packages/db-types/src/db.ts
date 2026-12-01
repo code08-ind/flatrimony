@@ -70,6 +70,10 @@ export type MatchStatus = 'chatting' | 'closed' | 'matched' | 'met' | 'moving_in
 
 export type MediaKind = 'photo' | 'walkthrough_video';
 
+export type MeetupStatus = 'accepted' | 'cancelled' | 'completed' | 'declined' | 'proposed';
+
+export type MessageKind = 'contact_share' | 'image' | 'meetup' | 'system' | 'text';
+
 export type ModerationStatus = 'approved' | 'pending' | 'rejected';
 
 export type PetAttitude = 'have' | 'love' | 'no' | 'ok';
@@ -79,6 +83,8 @@ export type Platform = 'android' | 'ios' | 'web';
 export type ProductCode = 'listing_boost_7d' | 'move_pass_30d';
 
 export type RoomType = 'private' | 'shared';
+
+export type SafetySessionType = 'sos' | 'visit';
 
 export type SmokingHabit = 'no' | 'outside_only' | 'yes';
 
@@ -294,6 +300,36 @@ export interface Matches {
   user_b: string;
 }
 
+export interface Meetups {
+  checked_in_by: Generated<string[]>;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  is_flat_visit: Generated<boolean>;
+  match_id: string;
+  place_location: string | null;
+  place_name: string;
+  proposed_by: string;
+  responded_at: Timestamp | null;
+  responded_by: string | null;
+  starts_at: Timestamp;
+  status: Generated<MeetupStatus>;
+}
+
+export interface Messages {
+  body: string | null;
+  client_id: string;
+  created_at: Generated<Timestamp>;
+  deleted_at: Timestamp | null;
+  delivered_at: Timestamp | null;
+  id: Generated<string>;
+  is_flagged: Generated<boolean>;
+  kind: Generated<MessageKind>;
+  match_id: string;
+  metadata: Generated<Json>;
+  read_at: Timestamp | null;
+  sender_id: string | null;
+}
+
 export interface Notifications {
   created_at: Generated<Timestamp>;
   deep_link: string | null;
@@ -379,6 +415,23 @@ export interface PrivateListingFlags {
   listing_id: string;
   resolved_at: Timestamp | null;
   weight: number;
+}
+
+export interface PrivateMessageTombstones {
+  body: string | null;
+  created_at: Timestamp;
+  deleted_at: Timestamp;
+  match_id: string;
+  message_id: string;
+  metadata: Json;
+  sender_id: string | null;
+}
+
+export interface PrivateSafetyLocationPoints {
+  accuracy_m: number | null;
+  location: string;
+  recorded_at: Timestamp;
+  session_id: string;
 }
 
 export interface PrivateUserContact {
@@ -473,6 +526,17 @@ export interface RefScenarioQuestions {
   sort_order: Generated<number>;
 }
 
+export interface SafetySessions {
+  ended_at: Timestamp | null;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  meetup_id: string | null;
+  share_token_hash: Buffer;
+  started_at: Generated<Timestamp>;
+  type: SafetySessionType;
+  user_id: string;
+}
+
 export interface ScenarioAnswers {
   answered_at: Generated<Timestamp>;
   option_id: string;
@@ -499,6 +563,15 @@ export interface Swipes {
   note: string | null;
   swiper_id: string;
   target_id: string;
+}
+
+export interface TrustedContacts {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  name: string;
+  phone_enc: Buffer;
+  phone_last4: string;
+  user_id: string;
 }
 
 export interface Verifications {
@@ -533,6 +606,8 @@ export interface DB {
   listings: Listings;
   match_decisions: MatchDecisions;
   matches: Matches;
+  meetups: Meetups;
+  messages: Messages;
   notifications: Notifications;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
@@ -541,6 +616,8 @@ export interface DB {
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
+  'private.message_tombstones': PrivateMessageTombstones;
+  'private.safety_location_points': PrivateSafetyLocationPoints;
   'private.user_contact': PrivateUserContact;
   profile_photos: ProfilePhotos;
   profiles: Profiles;
@@ -549,9 +626,11 @@ export interface DB {
   'ref.habit_tags': RefHabitTags;
   'ref.products': RefProducts;
   'ref.scenario_questions': RefScenarioQuestions;
+  safety_sessions: SafetySessions;
   scenario_answers: ScenarioAnswers;
   'supabase_migrations.schema_migrations': SupabaseMigrationsSchemaMigrations;
   'supabase_migrations.seed_files': SupabaseMigrationsSeedFiles;
   swipes: Swipes;
+  trusted_contacts: TrustedContacts;
   verifications: Verifications;
 }

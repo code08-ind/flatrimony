@@ -1506,6 +1506,16 @@ At docs/04 §17's sizes (50,000 members, 10,000 listings, 300,000 swipes) the 00
 
 The rules are unchanged (0017's tests run against the new function; `0019_discovery_people_perf.test.sql` adds the zone, area, swipe and block paths). Rooms mode was already fast (6 ms p95) and is unchanged.
 
+### 15.15 Messages, meet-ups and safety (T5.1, migration files 0020–0021)
+
+§6.6–6.7 as the API's tables (it writes everything; it checks verification, the new-conversation cap and the keywords). Differences from the sketch:
+
+- **Messages:** a `system` message has no sender and every other kind has one, a member of the match, writing only while the match is open (trigger). A message keeps its match, sender, kind, client id and time; its sender becomes null only with their account. A text message has something visible (not only spaces, line breaks or invisible characters). Deleting leaves a **tombstone**: the trigger wipes `body` and `metadata` and the row stays readable, so the other member's app sees the deletion live; what it said is copied to `private.message_tombstones` (no client access) so a report made afterwards still shows it, and it goes with the chat's purge. A deletion and the receipts are set once and never move (read only once delivered). §8.5's trigger sets `last_message_at` and moves `matched` to `chatting` on the first text message, never for a closed match. Members read a match's messages **only while it is open**: unmatching or blocking ends the chat for both (FR-CHAT-06, 07); the rows stay for moderation until the purge job (§12: 90 days after an unmatch, 12 months after any other close; `matches_closed_at_idx` serves it).
+- **Meet-ups:** proposed by a member, for a time ahead, in an open match; answered by the other member (`responded_by`, `responded_at`); statuses move forward only (proposed → accepted, declined or cancelled; accepted → cancelled or completed); check-ins by members, once each, on an accepted meet-up. A **flat visit has no point**: the flat's exact location is shared only by the audited address share (FR-LST-06). Members read a match's meet-ups only while it is open, as its messages.
+- **Trusted contacts:** at most 3 per member (trigger, with the member's row locked `for no key update` so two adds cannot both pass); `name` is display text (≤ 60); `phone_enc` has §13's AES-GCM layout (version 1).
+- **Safety sessions:** `share_token_hash` is exactly 32 bytes (SHA-256); a session ends after it starts and lasts at most 3 hours; it keeps its member, token and start, and an ended session stays as it ended; a visit session's meet-up is one of the member's own open matches'. **Location points** (`private`) are accepted only while their session is live, recorded during it (5 minutes' slack for a phone's batch), and never changed; `safety.purge` (T5.6) deletes them.
+- **Access:** RLS on all six tables (the private ones too); clients read only their open matches' messages and meet-ups. Realtime carries `messages` and `meetups`; trusted contacts and safety data never reach a client directly (the API serves them, and the public share page is opened by token). Purges and cascades send Realtime only the row's random id.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:
