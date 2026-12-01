@@ -63,6 +63,8 @@ import { createEmailProvider, isMockEmailProvider, type EmailProvider } from './
 import type { DiscoveryRepository } from './modules/discovery/repository.js';
 import { discoveryRoutes } from './modules/discovery/routes.js';
 import type { SwipeRepository } from './modules/discovery/swipes-repository.js';
+import type { ChatRepository } from './modules/chat/repository.js';
+import { chatRoutes } from './modules/chat/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
 import {
@@ -110,6 +112,8 @@ export interface BuildOptions {
   discoveryRepo?: DiscoveryRepository;
   /** Swipes and matches (Postgres in server.ts). Served with discoveryRepo. */
   swipeRepo?: SwipeRepository;
+  /** Matches and messages (Postgres in server.ts). */
+  chatRepo?: ChatRepository;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -177,6 +181,7 @@ export async function buildApp({
   emailProvider,
   discoveryRepo,
   swipeRepo,
+  chatRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -376,6 +381,14 @@ export async function buildApp({
         ...(now ? { now } : {}),
       });
   }
+
+  // Matches and messages (T5.2).
+  if (chatRepo)
+    await app.register(chatRoutes, {
+      prefix: '/v1',
+      repo: chatRepo,
+      ...(photoStorage ? { photos: photoStorage } : {}),
+    });
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
   if (listingRepo) {

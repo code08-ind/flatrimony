@@ -207,7 +207,9 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
                 kind: listingId === null ? 'person' : 'room',
                 listing_id: listingId,
                 score: w.score,
-                breakdown: JSON.stringify(w.breakdown),
+                // Whose "you" the report's biggest gap is (the swiper's): the chat shows it the
+                // right way round to each member (T5.2).
+                breakdown: JSON.stringify({ ...w.breakdown, youId: w.swiperId }),
               })
               .onConflict((oc) => oc.doNothing())
               .returning(['id', 'status', 'listing_id'])

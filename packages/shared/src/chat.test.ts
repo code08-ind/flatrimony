@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { checkMessage, hasScamPhrase, MASK } from './chat.js';
+
+describe('masking contact details early in a chat (FR-CHAT-03, 05)', () => {
+  it.each([
+    ['call me on 9876543210', 'phone'],
+    ['+91 98765 43210 is my number', 'phone'],
+    ['my no. +91-98765-43210', 'phone'],
+    ['9 8 7 6 5 4 3 2 1 0', 'phone'],
+    ['(0)98765-43210', 'phone'],
+    ['pay meera.s@okaxis please', 'upi'],
+    ['UPI: 9876543210@ybl', 'upi'],
+    ['mail me at meera@example.com', 'email'],
+    ['see https://example.com/flat', 'link'],
+    ['www.flatdeals.in has more', 'link'],
+    ['msg me on wa.me/919876543210', 'link'],
+  ])('%s → masked (%s)', (text, reason) => {
+    const c = checkMessage(text, { early: true });
+    expect(c.masked).toBe(true);
+    expect(c.body).toContain(MASK);
+    expect(c.reasons).toContain(reason);
+    expect(c.body).not.toMatch(/\d{5}/);
+  });
+
+  it('later messages are left as written', () => {
+    const c = checkMessage('call me on 9876543210', { early: false });
+    expect(c).toEqual({
+      body: 'call me on 9876543210',
+      masked: false,
+      flagged: false,
+      reasons: [],
+    });
+  });
+
+  it('leaves ordinary numbers alone: rent, dates, times, flat numbers', () => {
+    for (const text of [
+      'Rent is 18000, deposit 36000',
+      'Can we meet on 15/12 at 6:30?',
+      'Flat 1203, tower B, sector 62',
+      'I wake up at 7 and sleep by 11',
+      'Budget ₹12,000–₹15,000',
+    ])
+      expect(checkMessage(text, { early: true })).toMatchObject({ body: text, masked: false });
+  });
+});
+
+describe('scam and broker phrases (FR-CHAT-05)', () => {
+  it.each([
+    'Please pay the advance token to block the room',
+    'Send token amount first',
+    'pay to reserve the room today',
+    'There are visit charges of 500',
+    'Brokerage is one month rent',
+    'dalali lagegi',
+    'Pay on GPay before the visit',
+    'Transfer the deposit first',
+    'advance bhejo',
+    'पहले टोकन दे दो',
+    'ब्रोकरेज लगेगा',
+    'ADVANCE-TOKEN needed',
+  ])('%s → flagged', (text) => {
+    expect(hasScamPhrase(text)).toBe(true);
+    expect(checkMessage(text, { early: false }).flagged).toBe(true);
+  });
+
+  it('a plain question is not flagged', () => {
+    expect(checkMessage('Is the room still available for Dec 1?', { early: true }).flagged).toBe(
+      false,
+    );
+  });
+
+  it('the word "brokerage" is flagged even when denied: a warning is cheap, a scam is not', () => {
+    expect(checkMessage('No brokerage here?', { early: false }).flagged).toBe(true);
+  });
+
+  it('a UPI ID early is a payment ask: flagged as well as masked', () => {
+    const c = checkMessage('my upi is meera@okaxis', { early: true });
+    expect(c).toMatchObject({ flagged: true, masked: true });
+  });
+
+  it('an email early is masked but not a scam signal', () => {
+    expect(checkMessage('meera@example.com', { early: true })).toMatchObject({
+      masked: true,
+      flagged: false,
+      reasons: ['email'],
+    });
+  });
+
+  it('never flags ordinary flat talk', () => {
+    for (const text of [
+      'The deposit is two months rent, paid at move-in',
+      'Can I see the room on Saturday?',
+      'Do you cook at home?',
+      'I have a token from the society for the gym',
+    ])
+      expect(checkMessage(text, { early: false }).flagged).toBe(false);
+  });
+});

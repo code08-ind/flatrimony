@@ -749,6 +749,18 @@ Decision rules: allowed only after at least one meet-up with `status = completed
 
 Response `201` → `Message`. Server pipeline: authorise → both verified (`403 verification.required` / `verification.other_party_pending`) → match not closed → rate limits (new-conversation cap) → content checks (length, phone numbers/UPI IDs/URLs in first 5 messages are masked and flagged, scam keywords) → insert (unique `match_id, client_id`) → push notification to recipient. Realtime delivers the row to both clients.
 
+Implementation notes (T5.2):
+
+- **Who:** only the match's two members; anyone else, an unknown match, or a match with a block either way is `404` (never `403`: no existence leak). A closed match's messages are `404` too: unmatching ends the chat for both (FR-CHAT-07); sending to it is `409 match.closed`. A suspended member reads but cannot send (`403 account.suspended`).
+- **Sending** (`Idempotency-Key` required; 30 a minute per member): caller verified, else `403 verification.required`; the other member verified, else `403 verification.other_party_pending` (FR-CHAT-01). `201` for a new message; the same `clientId` again answers `200` with the message already sent. A body with nothing visible (only spaces or invisible characters) is `422`.
+- **New-conversation cap (FR-CHAT-04):** an account under 3 days old, or with replies in fewer than 2 chats, can send the first message of at most `ref.app_config` `new_account_daily_conversations` chats (default 10) since midnight in India; over it: `429 message.new_conversation_limit`. Replies, and further messages in a chat already started, are never capped. One transaction per send under a lock per sender.
+- **Content checks (FR-CHAT-03, 05; `@flatrimony/shared` `checkMessage`):** in a chat's first 5 messages, phone numbers, UPI IDs, emails and links are replaced by `•••` and the sender's copy says `masked: true`. Scam and broker phrases (English, Hindi, Hinglish), and a UPI ID in those first messages, flag the message: the recipient's copy says `warning: true` (never the sender's), and a broker signal is recorded (`private.broker_signals`: ids and the rule, never the text). Logs carry ids and outcomes only.
+- **Receipts (FR-CHAT-02):** fetching the first page marks the other member's messages delivered; `POST /read` marks them read up to and including the given message (`{ read: n }`; a message of another chat is `404`). A deleted message comes back as a tombstone (`deleted: true`, no body).
+- **Notifications:** one unread `message.received` per chat at a time (ids only; push delivery comes with T5.7).
+- **Cursors** keep Postgres' microsecond timestamps, so paging never skips or repeats messages written in the same millisecond.
+
+`GET /matches` (T5.2): `status=active` (default) or `closed`; newest chat first (`lastMessageAt`, never-written matches last, then `createdAt`); each item has the other member (name, main photo, verified), the room for a room match, the last message (none for closed chats), the unread count and `chatBlocker` (`verification.required`, `verification.other_party_pending`, `match.closed` or null). Matches with a block either way are left out. `GET /matches/{matchId}` adds the Rishta report from match time, read from the caller's side (its biggest gap's "you" is the caller).
+
 ### 8.11 Meet-ups (Pehli Mulaqat)
 
 | Method | Path | Auth | Description | FR |

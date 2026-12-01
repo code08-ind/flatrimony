@@ -1516,6 +1516,10 @@ The rules are unchanged (0017's tests run against the new function; `0019_discov
 - **Safety sessions:** `share_token_hash` is exactly 32 bytes (SHA-256); a session ends after it starts and lasts at most 3 hours; it keeps its member, token and start, and an ended session stays as it ended; a visit session's meet-up is one of the member's own open matches'. **Location points** (`private`) are accepted only while their session is live, recorded during it (5 minutes' slack for a phone's batch), and never changed; `safety.purge` (T5.6) deletes them.
 - **Access:** RLS on all six tables (the private ones too); clients read only their open matches' messages and meet-ups. Realtime carries `messages` and `meetups`; trusted contacts and safety data never reach a client directly (the API serves them, and the public share page is opened by token). Purges and cascades send Realtime only the row's random id.
 
+### 15.16 Broker signals (T5.2, migration file 0022)
+
+`private.broker_signals` as §6.9 sketches it, written by the API (chat scam words and payment asks, FR-CHAT-05) and later the worker: `weight` 1–100, `details` a JSON object of at most 2 KB holding ids and the rule that fired, never message text or phone numbers. RLS on, no client grants. A match's `breakdown` now also records `youId` (the member whose like made the match), so the chat shows the Rishta report's biggest gap from each member's side.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:
