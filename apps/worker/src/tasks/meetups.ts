@@ -38,6 +38,13 @@ export function meetupReminders(batch = BATCH): Task {
                and mu.starts_at > now()
                and mu.starts_at <= now() + ${sql.lit(window)}::interval
                and mu.${sql.ref(column)} is null
+               ${
+                 column === 'reminded_day_at'
+                   ? // "Tomorrow" only for a meet-up agreed at least a day ahead; one accepted later
+                     // gets just the hour's reminder (FR-MEET-02, no wrong claims).
+                     sql`and mu.responded_at <= mu.starts_at - interval '23 hours'`
+                   : sql``
+               }
              order by mu.starts_at
              limit ${batch}
              for update of mu skip locked
@@ -61,6 +68,11 @@ export function meetupReminders(batch = BATCH): Task {
               from marked
               join public.matches m on m.id = marked.match_id
               cross join lateral (values (m.user_a), (m.user_b)) as u(id)
+              join public.profiles p on p.id = u.id and p.deleted_at is null
+             -- Nobody is reminded of a meet-up with someone blocked either way.
+             where not exists (select 1 from public.blocks b
+                                where (b.blocker_id = m.user_a and b.blocked_id = m.user_b)
+                                   or (b.blocker_id = m.user_b and b.blocked_id = m.user_a))
             returning 1
           )
           select count(*) as n from marked`.execute(db);
@@ -122,12 +134,17 @@ export function meetupCompletion(batch = BATCH): Task {
           returning mu.id, mu.match_id
         ),
         open as (
-          -- Only matches still going: a closed match is not asked anything.
+          -- The first meet-up of a match still going: it moves to "met" and both are asked once.
+          -- A later meet-up (already "met", or answered) asks nothing again; a closed or blocked
+          -- match is asked nothing.
           update public.matches m
-             set status = case when m.status in ('matched', 'chatting') then 'met'::public.match_status
-                               else m.status end
+             set status = 'met'::public.match_status
             from (select distinct match_id from completed) c
-           where m.id = c.match_id and m.status in ('matched', 'chatting', 'met')
+           where m.id = c.match_id and m.status in ('matched', 'chatting')
+             and not exists (select 1 from public.match_decisions d where d.match_id = m.id)
+             and not exists (select 1 from public.blocks b
+                              where (b.blocker_id = m.user_a and b.blocked_id = m.user_b)
+                                 or (b.blocker_id = m.user_b and b.blocked_id = m.user_a))
           returning m.id, m.user_a, m.user_b
         ),
         noted as (
@@ -141,6 +158,7 @@ export function meetupCompletion(batch = BATCH): Task {
           select u.id, 'match.decision_open', 'notifications.match.decisionOpen',
                  jsonb_build_object('matchId', o.id), 'flatrimony://matches/' || o.id
             from open o cross join lateral (values (o.user_a), (o.user_b)) as u(id)
+            join public.profiles p on p.id = u.id and p.deleted_at is null
           returning 1
         )
         select count(*) as n from completed`.execute(db);

@@ -231,7 +231,7 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
         if (input.isFlatVisit && m!.kind !== 'room') return { status: 'not_room' as const };
         const active = await sql<{ n: string }>`select count(*) as n from public.meetups
           where match_id = ${matchId}
-            and (status = 'proposed' or (status = 'accepted' and starts_at > now()))`.execute(tx);
+            and status in ('proposed', 'accepted') and starts_at > now()`.execute(tx);
         if (Number(active.rows[0]?.n ?? 0) > 0) return { status: 'active_exists' as const };
         const point = input.placeLocation
           ? sql`extensions.st_point(${input.placeLocation.lng}, ${input.placeLocation.lat})::extensions.geography`
@@ -255,7 +255,9 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
           date(mu.starts_at) <= new Date()
         )
           return { status: 'not_open' as const };
-        await tx
+        // Guarded in the statement itself, on the database's clock: the worker may have cancelled
+        // an unanswered proposal at its start time meanwhile (it does not take the match lock).
+        const answered = await tx
           .updateTable('meetups')
           .set({
             status: accept ? 'accepted' : 'declined',
@@ -263,7 +265,10 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
             responded_by: callerId,
           })
           .where('id', '=', meetupId)
-          .execute();
+          .where('status', '=', 'proposed')
+          .where('starts_at', '>', sql<Date>`now()`)
+          .executeTakeFirst();
+        if (Number(answered.numUpdatedRows) === 0) return { status: 'not_open' as const };
         await note(tx, mu.match_id, callerId, meetupId, accept ? 'accepted' : 'declined');
         await notify(tx, [m.other_id], mu.match_id, accept ? 'meetup.accepted' : 'meetup.declined');
         return { status: 'ok' as const, meetup: toMeetup((await meetupById(tx, meetupId))!) };
@@ -274,11 +279,14 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
       return change(meetupId, callerId, async (tx, mu, m) => {
         if (!['proposed', 'accepted'].includes(mu.status) || date(mu.starts_at) <= new Date())
           return { status: 'not_open' as const };
-        await tx
+        const cancelled = await tx
           .updateTable('meetups')
           .set({ status: 'cancelled' })
           .where('id', '=', meetupId)
-          .execute();
+          .where('status', 'in', ['proposed', 'accepted'])
+          .where('starts_at', '>', sql<Date>`now()`)
+          .executeTakeFirst();
+        if (Number(cancelled.numUpdatedRows) === 0) return { status: 'not_open' as const };
         await note(tx, mu.match_id, callerId, meetupId, 'cancelled');
         await notify(tx, [m.other_id], mu.match_id, 'meetup.cancelled');
         return { status: 'ok' as const, meetup: toMeetup((await meetupById(tx, meetupId))!) };
@@ -301,6 +309,28 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
     async decide(matchId, callerId, stillInterested) {
       return db.transaction().execute(async (tx) => {
         const m = await load(tx, matchId, callerId, true);
+        if (!m || m.blocked) return { status: 'not_found' as const };
+        // The same answer again is answered the same way, whatever happened since (the match moved
+        // in, or closed); another answer is refused.
+        const already = await tx
+          .selectFrom('match_decisions')
+          .select('still_interested')
+          .where('match_id', '=', matchId)
+          .where('user_id', '=', callerId)
+          .executeTakeFirst();
+        if (already) {
+          if (already.still_interested !== stillInterested) return { status: 'answered' as const };
+          return {
+            status: 'ok' as const,
+            created: false,
+            result:
+              m.status === 'moving_in'
+                ? ('moving_in' as const)
+                : m.status === 'closed'
+                  ? ('closed' as const)
+                  : ('waiting' as const),
+          };
+        }
         const stop = gate(m);
         if (stop) return stop;
         const { rows } = await sql<{ happened: boolean }>`
@@ -332,7 +362,8 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
               status: 'closed',
               closed_at: sql`now()`,
               closed_reason: 'not_interested',
-              closed_by: callerId,
+              // Never who said no (the other member can read the match row).
+              closed_by: null,
             })
             .where('id', '=', matchId)
             .execute();

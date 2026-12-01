@@ -11,40 +11,54 @@ export const STEP_MINUTES = 15;
 /** Days offered as chips in the planner (the API allows up to 30). */
 export const PLANNER_DAYS = 14;
 
-/** The first time the planner suggests: two hours ahead, on a quarter hour, between 8 am and 9 pm. */
+// The planner thinks in India time (IST, +05:30 all year), as its labels do, whatever the
+// device's own zone: a shifted copy is read with the UTC getters.
+const IST_MS = 5.5 * 3_600_000;
+const ist = (d: Date) => new Date(d.getTime() + IST_MS);
+const fromIst = (shifted: Date) => new Date(shifted.getTime() - IST_MS);
+const istDay = (d: Date) => {
+  const s = ist(d);
+  return `${s.getUTCFullYear()}-${s.getUTCMonth()}-${s.getUTCDate()}`;
+};
+
+/** The first time the planner suggests: two hours ahead, on a quarter hour, 8 am to 9 pm IST. */
 export function defaultStart(now: Date): Date {
-  const d = new Date(now.getTime() + 2 * 3_600_000);
-  d.setSeconds(0, 0);
-  d.setMinutes(Math.ceil(d.getMinutes() / STEP_MINUTES) * STEP_MINUTES);
-  if (d.getHours() < 8) d.setHours(10, 0);
-  if (d.getHours() >= 21) {
-    d.setDate(d.getDate() + 1);
-    d.setHours(10, 0);
+  const s = ist(new Date(now.getTime() + 2 * 3_600_000));
+  s.setUTCSeconds(0, 0);
+  s.setUTCMinutes(Math.ceil(s.getUTCMinutes() / STEP_MINUTES) * STEP_MINUTES);
+  if (s.getUTCHours() < 8) s.setUTCHours(10, 0);
+  if (s.getUTCHours() >= 21) {
+    s.setUTCDate(s.getUTCDate() + 1);
+    s.setUTCHours(10, 0);
   }
-  return d;
+  return fromIst(s);
 }
 
-/** The planner's day chips: today and the next days, at midnight local time. */
+/** The planner's day chips: today and the next days, each at midnight IST. */
 export function plannerDays(now: Date, count = PLANNER_DAYS): Date[] {
   return Array.from({ length: count }, (_, i) => {
-    const d = new Date(now);
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + i);
-    return d;
+    const s = ist(now);
+    s.setUTCHours(0, 0, 0, 0);
+    s.setUTCDate(s.getUTCDate() + i);
+    return fromIst(s);
   });
 }
 
-/** The same time of day on another day. */
+/** The same time of day (IST) on another day. */
 export function onDay(day: Date, time: Date): Date {
-  const d = new Date(day);
-  d.setHours(time.getHours(), time.getMinutes(), 0, 0);
-  return d;
+  const s = ist(day);
+  const t = ist(time);
+  s.setUTCHours(t.getUTCHours(), t.getUTCMinutes(), 0, 0);
+  return fromIst(s);
 }
 
-/** Moves a time by whole steps, staying on its day. */
+/** Two instants on the same day in India. */
+export const sameIstDay = (a: Date, b: Date) => istDay(a) === istDay(b);
+
+/** Moves a time by whole steps, staying on its day (IST); unchanged at the day's edge. */
 export function stepTime(time: Date, steps: number): Date {
   const d = new Date(time.getTime() + steps * STEP_MINUTES * 60_000);
-  return d.getDate() === time.getDate() ? d : time;
+  return sameIstDay(d, time) ? d : time;
 }
 
 /** Why a start time cannot be proposed, or null (the API's rule: an hour ahead, within 30 days). */
@@ -55,10 +69,10 @@ export function startProblem(at: Date, now: Date): MessageKey | null {
   return null;
 }
 
-/** The meet-up that blocks a new proposal: one proposed, or accepted and still ahead. */
+/** The meet-up that blocks a new proposal: one proposed or accepted, still ahead (as the API). */
 export const activeMeetup = (list: readonly Meetup[], now: Date): Meetup | undefined =>
   list.find(
-    (m) => m.status === 'proposed' || (m.status === 'accepted' && new Date(m.startsAt) > now),
+    (m) => (m.status === 'proposed' || m.status === 'accepted') && new Date(m.startsAt) > now,
   );
 
 export type MeetupAction = 'answer' | 'waiting' | 'cancel' | 'none';
@@ -77,7 +91,7 @@ export function meetupProblem(status: number | 'network', body?: unknown): Messa
   const code = (body as { code?: string } | null | undefined)?.code;
   switch (code) {
     case 'meetup.invalid_time':
-      return 'meetup.errors.tooSoon';
+      return 'meetup.errors.time';
     case 'meetup.active_exists':
       return 'meetup.errors.activeExists';
     case 'match.decision_not_open':
@@ -92,6 +106,11 @@ export function meetupProblem(status: number | 'network', body?: unknown): Messa
       return 'meetup.errors.changed';
   }
   if (status === 'network') return 'chat.errors.network';
-  if (status === 422) return 'meetup.errors.invalid';
+  if (status === 422) {
+    const field = (body as { errors?: { code?: string }[] } | null | undefined)?.errors?.[0]?.code;
+    if (field === 'outside_ncr') return 'meetup.errors.outsideNcr';
+    if (field === 'not_room_match') return 'meetup.errors.notRoom';
+    return 'meetup.errors.invalid';
+  }
   return 'chat.errors.generic';
 }

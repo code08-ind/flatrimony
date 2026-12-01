@@ -98,6 +98,28 @@ export default function ChatScreen() {
   const [planning, setPlanning] = useState(false);
   const [planProblem, setPlanProblem] = useState<MessageKey | null>(null);
   const [meetupBusy, setMeetupBusy] = useState(false);
+  // A new planner each time it opens (no stale time or place from the last opening).
+  const [planKey, setPlanKey] = useState(0);
+  // "Suggest another time": the proposal to decline once the new plan is sent (not before).
+  const [suggestFor, setSuggestFor] = useState<string | null>(null);
+  const openPlanner = (declineFirst: string | null = null) => {
+    setPlanProblem(null);
+    setSuggestFor(declineFirst);
+    setPlanKey((k) => k + 1);
+    setPlanning(true);
+  };
+  /** Runs a meet-up action with the buttons held, never leaving them stuck if it throws. */
+  const withBusy = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    setMeetupBusy(true);
+    try {
+      return await work();
+    } catch {
+      setNotice('chat.errors.generic');
+      return undefined;
+    } finally {
+      setMeetupBusy(false);
+    }
+  };
   const meetupNotes = chat.messages.filter(
     (m) => m.kind === 'meetup' || m.kind === 'system',
   ).length;
@@ -297,32 +319,19 @@ export default function ChatScreen() {
                 me={myId}
                 name={match?.other.displayName ?? ''}
                 busy={meetupBusy}
-                onAnswer={(accept) => {
-                  setMeetupBusy(true);
-                  void respondMeetup(String(item.message.metadata.meetupId), accept).then((res) => {
-                    setMeetupBusy(false);
-                    afterMeetupChange(res);
-                  });
-                }}
-                onSuggest={() => {
-                  // "Suggest another time": decline this one, then plan a new one.
-                  setMeetupBusy(true);
-                  void respondMeetup(String(item.message.metadata.meetupId), false).then((res) => {
-                    setMeetupBusy(false);
-                    afterMeetupChange(res);
-                    if (res.ok) {
-                      setPlanProblem(null);
-                      setPlanning(true);
-                    }
-                  });
-                }}
-                onCancel={() => {
-                  setMeetupBusy(true);
-                  void cancelMeetup(String(item.message.metadata.meetupId)).then((res) => {
-                    setMeetupBusy(false);
-                    afterMeetupChange(res);
-                  });
-                }}
+                onAnswer={(accept) =>
+                  void withBusy(async () =>
+                    afterMeetupChange(
+                      await respondMeetup(String(item.message.metadata.meetupId), accept),
+                    ),
+                  )
+                }
+                onSuggest={() => openPlanner(String(item.message.metadata.meetupId))}
+                onCancel={() =>
+                  void withBusy(async () =>
+                    afterMeetupChange(await cancelMeetup(String(item.message.metadata.meetupId))),
+                  )
+                }
               />
             ) : item.type === 'message' ? (
               <MessageBubble
@@ -391,13 +400,9 @@ export default function ChatScreen() {
                   mine={decision.mine}
                   pakka={match.status === 'moving_in'}
                   busy={meetupBusy}
-                  onAnswer={(yes) => {
-                    setMeetupBusy(true);
-                    void sendDecision(matchId, yes).then((res) => {
-                      setMeetupBusy(false);
-                      afterMeetupChange(res);
-                    });
-                  }}
+                  onAnswer={(yes) =>
+                    void withBusy(async () => afterMeetupChange(await sendDecision(matchId, yes)))
+                  }
                 />
               ) : null}
               {match &&
@@ -407,10 +412,7 @@ export default function ChatScreen() {
               !(decision?.open && decision.mine === null) ? (
                 <Pressable
                   style={styles.planChip}
-                  onPress={() => {
-                    setPlanProblem(null);
-                    setPlanning(true);
-                  }}
+                  onPress={() => openPlanner()}
                   accessibilityRole="button"
                   testID="meetup-plan"
                 >
@@ -462,21 +464,27 @@ export default function ChatScreen() {
         </View>
       </KeyboardAvoidingView>
       <MeetupPlanner
+        key={planKey}
         open={planning}
         roomMatch={match?.kind === 'room'}
         busy={meetupBusy}
         problem={planProblem}
         onClose={() => setPlanning(false)}
-        onPropose={(plan) => {
-          setMeetupBusy(true);
-          void proposeMeetup(matchId, plan).then((res) => {
-            setMeetupBusy(false);
+        onPropose={(plan) =>
+          void withBusy(async () => {
+            // "Suggest another time": decline the old proposal only now, with the new plan ready.
+            if (suggestFor) {
+              const declined = await respondMeetup(suggestFor, false);
+              if (!declined.ok) return setPlanProblem(declined.problem);
+              setSuggestFor(null);
+            }
+            const res = await proposeMeetup(matchId, plan);
             if (!res.ok) return setPlanProblem(res.problem);
             setPlanning(false);
             void loadMeetups();
             void chat.reload();
-          });
-        }}
+          })
+        }
       />
     </SafeAreaView>
   );

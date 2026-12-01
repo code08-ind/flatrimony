@@ -31,25 +31,26 @@ const meetup = (over: Partial<Meetup> = {}): Meetup => ({
 });
 
 describe('the planner', () => {
-  it('suggests two hours ahead on a quarter hour, never at night', () => {
-    const d = defaultStart(at('2026-12-02T10:07:00'));
-    expect([d.getHours(), d.getMinutes()]).toEqual([12, 15]);
-    const late = defaultStart(at('2026-12-02T20:30:00'));
-    expect([late.getDate(), late.getHours(), late.getMinutes()]).toEqual([3, 10, 0]);
+  // Times in IST (+05:30) whatever the machine's zone: 04:37Z is 10:07 in India.
+  it('suggests two hours ahead on a quarter hour (IST), never at night', () => {
+    expect(defaultStart(at('2026-12-02T04:37:00Z')).toISOString()).toBe('2026-12-02T06:45:00.000Z');
+    // 8:30 pm in India: tomorrow at 10 am IST.
+    expect(defaultStart(at('2026-12-02T15:00:00Z')).toISOString()).toBe('2026-12-03T04:30:00.000Z');
   });
 
-  it('offers 14 days from today', () => {
-    const days = plannerDays(at('2026-12-02T10:00:00'));
+  it('offers 14 days from today, each at midnight IST', () => {
+    const days = plannerDays(at('2026-12-02T04:30:00Z'));
     expect(days).toHaveLength(14);
-    expect(days[0]!.getDate()).toBe(2);
-    expect(days[13]!.getDate()).toBe(15);
+    expect(days[0]!.toISOString()).toBe('2026-12-01T18:30:00.000Z');
+    expect(days[13]!.toISOString()).toBe('2026-12-14T18:30:00.000Z');
   });
 
-  it('moves the time in 15-minute steps within the day', () => {
-    const t = at('2026-12-02T12:00:00');
-    expect(stepTime(t, 1).getMinutes()).toBe(15);
-    expect(stepTime(at('2026-12-02T23:50:00'), 1).getDate()).toBe(2);
-    expect(onDay(at('2026-12-05T00:00:00'), t).getDate()).toBe(5);
+  it('moves the time in 15-minute steps within the day (IST)', () => {
+    const t = at('2026-12-02T06:30:00Z'); // 12:00 IST
+    expect(stepTime(t, 1).toISOString()).toBe('2026-12-02T06:45:00.000Z');
+    const lastStep = at('2026-12-02T18:20:00Z'); // 23:50 IST
+    expect(stepTime(lastStep, 1)).toBe(lastStep);
+    expect(onDay(at('2026-12-04T18:30:00Z'), t).toISOString()).toBe('2026-12-05T06:30:00.000Z');
   });
 
   it('an hour ahead at least, 30 days at most', () => {
@@ -73,6 +74,8 @@ describe('meet-up cards', () => {
 
   it('one active meet-up at a time', () => {
     expect(activeMeetup([meetup({ status: 'cancelled' }), meetup()], now)?.status).toBe('proposed');
+    // A proposal whose time passed unanswered no longer blocks a new one.
+    expect(activeMeetup([meetup({ startsAt: '2026-12-01T10:00:00Z' })], now)).toBeUndefined();
     expect(
       activeMeetup([meetup({ status: 'accepted', startsAt: '2026-12-01T10:00:00Z' })], now),
     ).toBeUndefined();
@@ -80,7 +83,10 @@ describe('meet-up cards', () => {
 
   it('API errors name what to tell the member', () => {
     expect(meetupProblem(409, { code: 'meetup.active_exists' })).toBe('meetup.errors.activeExists');
-    expect(meetupProblem(422, { code: 'meetup.invalid_time' })).toBe('meetup.errors.tooSoon');
+    expect(meetupProblem(422, { code: 'meetup.invalid_time' })).toBe('meetup.errors.time');
+    expect(
+      meetupProblem(422, { code: 'validation.failed', errors: [{ code: 'outside_ncr' }] }),
+    ).toBe('meetup.errors.outsideNcr');
     expect(meetupProblem(409, { code: 'conflict' })).toBe('meetup.errors.changed');
     expect(meetupProblem('network')).toBe('chat.errors.network');
   });

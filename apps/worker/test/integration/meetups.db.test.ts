@@ -107,6 +107,37 @@ describe.skipIf(!URL)('meet-up reminders and completion (Postgres)', () => {
     expect(await notes(a, 'meetup.reminder_day')).toBe(0);
   });
 
+  it('accepted only hours ahead: no "tomorrow" reminder, just the hour\'s', async () => {
+    const { match, a, b } = await pair();
+    const id = await meetup(match, a, b, 5);
+    // Accepted 5 hours before it starts (the helper's answer was 2 days ago).
+    await sql`update public.meetups set responded_at = starts_at - interval '5 hours' where id = ${id}`.execute(
+      db,
+    );
+    await meetupReminders().run(ctx());
+    expect(await notes(a, 'meetup.reminder_day')).toBe(0);
+  });
+
+  it('nobody is reminded of a meet-up with someone blocked', async () => {
+    const { match, a, b } = await pair();
+    await meetup(match, a, b, 0.5);
+    await sql`insert into public.blocks (blocker_id, blocked_id) values (${b}, ${a})`.execute(db);
+    await meetupReminders().run(ctx());
+    expect([
+      await notes(a, 'meetup.reminder_hour'),
+      await notes(b, 'meetup.reminder_hour'),
+    ]).toEqual([0, 0]);
+  });
+
+  it('a later meet-up does not ask "Still interested?" again', async () => {
+    const { match, a, b } = await pair();
+    await meetup(match, a, b, -5);
+    await meetupCompletion().run(ctx());
+    await meetup(match, a, b, -3);
+    await meetupCompletion().run(ctx());
+    expect(await notes(a, 'match.decision_open')).toBe(1);
+  });
+
   it('a proposal nobody answered in time is cancelled, with a note', async () => {
     const { match, a, b } = await pair();
     const id = await meetup(match, a, b, -1, 'proposed');

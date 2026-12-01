@@ -14,6 +14,7 @@ import {
   meetupActions,
   onDay,
   plannerDays,
+  sameIstDay,
   startProblem,
   stepTime,
 } from '@flatrimony/client';
@@ -78,7 +79,7 @@ export function MeetupPlanner({
                 <ChoiceChip
                   key={d.toISOString()}
                   label={formatDate(d, locale)}
-                  selected={d.getDate() === start.getDate() && d.getMonth() === start.getMonth()}
+                  selected={sameIstDay(d, start)}
                   onPress={() => setStart(onDay(d, start))}
                   locale={locale}
                 />
@@ -90,6 +91,9 @@ export function MeetupPlanner({
               <Pressable
                 style={styles.stepButton}
                 onPress={() => setStart(stepTime(start, -1))}
+                // At the day's edge the time does not move: say so to screen readers.
+                disabled={stepTime(start, -1) === start}
+                accessibilityState={{ disabled: stepTime(start, -1) === start }}
                 accessibilityRole="button"
                 accessibilityLabel={t('meetup.earlier')}
                 testID="meetup-earlier"
@@ -106,6 +110,9 @@ export function MeetupPlanner({
               <Pressable
                 style={styles.stepButton}
                 onPress={() => setStart(stepTime(start, 1))}
+                // At the day's edge the time does not move: say so to screen readers.
+                disabled={stepTime(start, 1) === start}
+                accessibilityState={{ disabled: stepTime(start, 1) === start }}
                 accessibilityRole="button"
                 accessibilityLabel={t('meetup.later')}
                 testID="meetup-later"

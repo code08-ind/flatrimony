@@ -121,6 +121,17 @@ export const meetupsRoutes: FastifyPluginAsyncZod<MeetupsRoutesOptions> = async 
           placeLocation.lng > b.maxLng)
       )
         throw invalid('body.placeLocation', 'outside_ncr', 'Pick a place in Delhi NCR');
+      // A place name is one line of visible text (the database's display-text rule): no line breaks,
+      // tabs, invisible or direction-control characters, and not only blank-looking ones.
+      if (
+        /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(placeName) ||
+        ![...placeName].some(
+          (ch) =>
+            /[\p{L}\p{N}\p{S}\p{P}]/u.test(ch) &&
+            ![0x115f, 0x1160, 0x3164, 0xffa0, 0x2800].includes(ch.codePointAt(0)!),
+        )
+      )
+        throw invalid('body.placeName', 'invalid', 'Write the place on one line');
       // The place name is free text the other member reads: contact details are hidden, as in chat.
       const name = checkMessage(placeName, { early: true }).body;
       const outcome = await repo.propose(req.params.matchId, req.user!.id, {

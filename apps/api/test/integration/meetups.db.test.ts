@@ -175,6 +175,13 @@ describe.skipIf(!url)('meet-ups and "Still interested?" (Postgres)', () => {
       ).json(),
     );
     expect(masked.placeName).toBe('Call ••• at the gate');
+    await act(a, masked.id, 'cancel');
+    for (const placeName of [
+      'Cafe\nat the gate',
+      `Cafe${String.fromCharCode(8203)}`,
+      String.fromCharCode(0x3164),
+    ])
+      expect((await propose(a, m, { startsAt: inHours(6), placeName })).statusCode).toBe(422);
   });
 
   it('gates: outsiders 404, both verified', async () => {
@@ -214,6 +221,8 @@ describe.skipIf(!url)('meet-ups and "Still interested?" (Postgres)', () => {
       where type = 'match.rishta_pakka' and params ->> 'matchId' = ${m}`.execute(db);
     expect(Number(pakka.rows[0]!.n)).toBe(2);
     expect((await decision(a, m)).open).toBe(false);
+    // The same answer again, after the match moved in: answered the same way.
+    expect((await decide(a, m, true)).statusCode).toBe(200);
   });
 
   it('a no closes the match politely; nobody is told who said it', async () => {
@@ -226,9 +235,12 @@ describe.skipIf(!url)('meet-ups and "Still interested?" (Postgres)', () => {
     await act(b, mu.id, 'respond', { response: 'accept' });
     await happened(mu.id);
     expect((await decide(b, m, false)).statusCode).toBe(201);
-    const closed = await sql<{ status: string; reason: string }>`
-      select status, closed_reason as reason from public.matches where id = ${m}`.execute(db);
-    expect(closed.rows[0]).toEqual({ status: 'closed', reason: 'not_interested' });
+    const closed = await sql<{ status: string; reason: string; by: string | null }>`
+      select status, closed_reason as reason, closed_by as by from public.matches where id = ${m}`.execute(
+      db,
+    );
+    // Never who said no: the other member can read the match row.
+    expect(closed.rows[0]).toEqual({ status: 'closed', reason: 'not_interested', by: null });
     expect((await decide(a, m, true)).json().code).toBe('match.closed');
     const ended = await sql<{ params: unknown }>`select params from public.notifications
       where user_id = ${a} and type = 'match.ended'`.execute(db);

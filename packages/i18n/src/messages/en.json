@@ -1202,7 +1202,10 @@
       "activeExists": "There's already a Pehli Mulaqat planned. Answer or cancel it first.",
       "decisionNotOpen": "You can answer after your Pehli Mulaqat.",
       "changed": "This meet-up changed meanwhile. Here's the latest.",
-      "invalid": "Add where you'll meet."
+      "invalid": "Add where you'll meet.",
+      "time": "Pick a time at least an hour ahead and within 30 days.",
+      "outsideNcr": "Pick a place in Delhi NCR.",
+      "notRoom": "Flat visits are for room matches."
     }
   }
 }
