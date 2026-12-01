@@ -21,6 +21,7 @@
 | Next milestone | M4 — Discovery and Matching (T4.1 matching package done, #58; T4.2 tables done, #59; T4.3 candidate SQL done, #60; T4.4 discovery endpoints done, #61; T4.5 swipes done, #62; T4.6 deck UI done on Android, #63; T4.7 performance done locally, #64; Android E2E checkpoint passed, #65: M4 done in code); the real DigiLocker provider waits on T0.7, the email vendor on the founder |
 | Biggest risk right now | External dependencies with lead time: DLT SMS registration, DigiLocker provider onboarding, Razorpay KYC, Play developer account |
 | Decisions pending | ADR-0007 (custom domains), ADR-0008 (metro/transit commute data), ADR-0012 (Android billing), name clearance, Google Places key and map tile host (T2.8), commute approximation speeds (T2.9) |
+| Reminder | **On or after 5 Dec 2026:** override `cross-spawn` to the patched 7.1.x and remove `GHSA-ghv9-86vm-4v8m` from `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` (Windows-only advisory in dev tooling, ignored until the fix passes the 7-day release-age rule; founder decision 2026-12-01) |
 
 ## 2. Phases and milestones
 
