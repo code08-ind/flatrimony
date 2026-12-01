@@ -732,6 +732,11 @@ Implementation notes (T4.5):
 
 Decision rules: allowed only after at least one meet-up with `status = completed` or `startsAt < now()` and `accepted`. When both answers are `true` → `status = moving_in` and both receive "Rishta pakka!" notifications. When either is `false` → `status = closed`, `closed_reason = not_interested`; the other user sees a neutral message. Answers are never shown to the other user.
 
+Sharing (T5.4; FR-CHAT-03, FR-LST-06):
+
+- `GET /matches/{matchId}/sharing` → `{ contact: { mine, theirs, numbers }, address: { canShare, shared, place } }` for either member. `numbers` (both, as `+91 XXXXX XXXXX`) only once both have shared and while the chat is open; `place` (the exact address and pin) only once the room's owner shared it and while the chat is open.
+- `POST /matches/{matchId}/contact-share` ("Share my number") and `POST /matches/{matchId}/address-share` (the room's owner, in that room's match): `201` with the new state, `200` if already shared. The same gates as sending (members only and no block, else `404`; open, else `409 match.closed`; both verified, else `403 verification.required` / `verification.other_party_pending`; suspended `403`). Address: someone other than the room's owner, or a person match, `409 conflict`; a room without an address `409 listing.incomplete`. Each share adds a note to the chat (a `contact_share` message: the event, no text), notifies the other member (`contact.shared`, `address.shared`) and is written to the audit log (`pii.share.phone`, `pii.share.address`; ids only). A share cannot be taken back. Numbers and addresses never appear in logs.
+
 ### 8.10 Messages
 
 | Method | Path | Auth | Description | FR |

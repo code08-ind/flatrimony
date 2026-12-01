@@ -1089,6 +1089,29 @@
       "network": "No connection. Not sent.",
       "generic": "Something went wrong. Not sent."
     },
-    "viewProfile": "View {name}'s profile"
+    "viewProfile": "View {name}'s profile",
+    "share": {
+      "number": "Share my number",
+      "theirsFirst": "{name} shared their number. Share yours to see both.",
+      "waiting": "You shared · waiting for {name}",
+      "numbers": "{name}: {number}",
+      "call": "Call {name} at {number}",
+      "address": "Share the flat's address",
+      "addressPin": "Exact location on the map",
+      "openMap": "Open {address} in maps",
+      "noAddress": "Add the flat's address in My Flat, then share it.",
+      "confirmNumberTitle": "Share your number with {name}?",
+      "confirmNumberBody": "{name} sees it only once they share theirs too. Once shared, it can't be taken back.",
+      "confirmAddressTitle": "Share the flat's address with {name}?",
+      "confirmAddressBody": "{name} will see the exact address and map pin. Share it when you're ready for a visit. Once shared, it can't be taken back.",
+      "confirm": "Share",
+      "cancel": "Not now",
+      "note": {
+        "youNumber": "You shared your number",
+        "theirNumber": "{name} shared their number",
+        "youAddress": "You shared the flat's address",
+        "theirAddress": "{name} shared the flat's address"
+      }
+    }
   }
 }

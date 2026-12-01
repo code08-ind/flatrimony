@@ -107,6 +107,13 @@ export type VerifiedGender = 'female' | 'male' | 'transgender';
 
 export type WorkMode = 'hybrid' | 'night_shift' | 'office' | 'student' | 'wfh';
 
+export interface AddressShares {
+  listing_id: string;
+  match_id: string;
+  shared_at: Generated<Timestamp>;
+  shared_by: string;
+}
+
 export interface Anchors {
   kind: AnchorKind;
   label: string;
@@ -357,6 +364,18 @@ export interface Preferences {
   user_id: string;
 }
 
+export interface PrivateAuditLog {
+  action: string;
+  actor_id: string | null;
+  actor_role: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<Int8>;
+  ip_hash: Buffer | null;
+  metadata: Generated<Json>;
+  target_id: string | null;
+  target_type: string | null;
+}
+
 export interface PrivateBannedIdentities {
   created_at: Generated<Timestamp>;
   created_by: string | null;
@@ -600,6 +619,7 @@ export interface Verifications {
 }
 
 export interface DB {
+  address_shares: AddressShares;
   anchors: Anchors;
   blocks: Blocks;
   commute_zones: CommuteZones;
@@ -620,6 +640,7 @@ export interface DB {
   notifications: Notifications;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
+  'private.audit_log': PrivateAuditLog;
   'private.banned_identities': PrivateBannedIdentities;
   'private.broker_signals': PrivateBrokerSignals;
   'private.email_verifications': PrivateEmailVerifications;

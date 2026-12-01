@@ -12,8 +12,34 @@ import { Check, Checks, Clock, LockSimple, WarningCircle } from '../ui/icons';
  * a receipt tick. A message with scam or broker words carries the yellow warning for its recipient
  * (the API says which); one whose contact details were hidden tells its sender why.
  */
-export function MessageBubble({ message, me }: { message: Message; me: string }) {
+export function MessageBubble({
+  message,
+  me,
+  otherName,
+}: {
+  message: Message;
+  me: string;
+  otherName: string;
+}) {
   const { t, locale } = useT();
+  // A share (FR-CHAT-03, FR-LST-06): a note in the middle, never a bubble.
+  if (message.kind === 'contact_share') {
+    const event = message.metadata.event;
+    const mine = message.senderId === me;
+    const key =
+      event === 'address_shared'
+        ? mine
+          ? 'chat.share.note.youAddress'
+          : 'chat.share.note.theirAddress'
+        : mine
+          ? 'chat.share.note.youNumber'
+          : 'chat.share.note.theirNumber';
+    return (
+      <Text style={[textStyle('caption', locale), styles.system]} testID={`message-${message.id}`}>
+        {t(key, { name: otherName })}
+      </Text>
+    );
+  }
   if (message.kind === 'system' || message.senderId === null)
     return (
       <Text style={[textStyle('caption', locale), styles.system]} testID={`message-${message.id}`}>

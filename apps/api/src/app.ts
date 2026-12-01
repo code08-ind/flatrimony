@@ -65,6 +65,8 @@ import { discoveryRoutes } from './modules/discovery/routes.js';
 import type { SwipeRepository } from './modules/discovery/swipes-repository.js';
 import type { ChatRepository } from './modules/chat/repository.js';
 import { chatRoutes } from './modules/chat/routes.js';
+import type { SharingRepository } from './modules/chat/sharing-repository.js';
+import { sharingRoutes } from './modules/chat/sharing-routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
 import {
@@ -114,6 +116,8 @@ export interface BuildOptions {
   swipeRepo?: SwipeRepository;
   /** Matches and messages (Postgres in server.ts). */
   chatRepo?: ChatRepository;
+  /** Sharing numbers and addresses in a chat (Postgres in server.ts), with the field cipher. */
+  sharingRepo?: (deps: { cipher: FieldCipher }) => SharingRepository;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -182,6 +186,7 @@ export async function buildApp({
   discoveryRepo,
   swipeRepo,
   chatRepo,
+  sharingRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -389,6 +394,10 @@ export async function buildApp({
       repo: chatRepo,
       ...(photoStorage ? { photos: photoStorage } : {}),
     });
+
+  // Sharing a number or the flat's address in a chat (T5.4).
+  if (sharingRepo)
+    await app.register(sharingRoutes, { prefix: '/v1', repo: sharingRepo({ cipher }) });
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
   if (listingRepo) {

@@ -1524,6 +1524,10 @@ The rules are unchanged (0017's tests run against the new function; `0019_discov
 
 0020 granted members SELECT on every column of their chats' messages. Two columns are the API's own: `is_flagged` (the scam/broker hit: the recipient sees a warning, the sender never learns which words trip the filter) and `client_id` (the sending app's idempotency key, returned by the API to the sender only). Members now hold column grants on the other columns, for PostgREST and Realtime alike; RLS still picks the rows.
 
+### 15.18 Address shares and the audit log (T5.4, migration file 0024)
+
+`public.address_shares` as §6.9 sketches it: a share is for the room match's own room, by that room's owner (trigger), API-only (RLS on, no grants). `private.audit_log` as sketched, with `actor_role` one of user, moderator, admin, system, `action` a dotted lower-case name (≤ 64), `metadata` an object of at most 2 KB with ids and event names only, `ip_hash` a 32-byte HMAC; append-only (a trigger refuses updates; rows go only with an account purge). Number shares use the existing `contact_shares`; numbers are read from `auth.users` only once both members shared.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:
