@@ -11,6 +11,7 @@ import {
 import type { MessageKey } from '@flatrimony/i18n';
 import type { DeckCard, DiscoveryMode, EmptyHint, SwipeResponse } from '@flatrimony/shared';
 import {
+  commuteZoneStatus,
   dailyLikeLimit,
   fetchHints,
   takePendingLimit,
@@ -99,6 +100,39 @@ export default function DiscoverScreen() {
   }, [deckInputs]);
 
   const empty = deck.status === 'ready' && deck.cards.length === 0 && !deck.hasMore;
+
+  // A new office's commute zone is drawn in the background (T2.9, the worker): until it is ready
+  // the deck can be empty for that reason alone. Say so instead of "seen everyone", check every
+  // 5 s (for up to 10 minutes) and build the deck again once the zone is there.
+  const [zoneDrawing, setZoneDrawing] = useState(false);
+  useEffect(() => {
+    if (!empty) {
+      setZoneDrawing(false);
+      return;
+    }
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    let waited = false;
+    const check = async () => {
+      const status = await commuteZoneStatus();
+      if (!live) return;
+      if (status === 'computing' && tries++ < 120) {
+        waited = true;
+        setZoneDrawing(true);
+        timer = setTimeout(() => void check(), 5000);
+        return;
+      }
+      setZoneDrawing(false);
+      if (waited && status === 'ready') void deck.reload();
+    };
+    void check();
+    return () => {
+      live = false;
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empty, mode]);
   // Hints only when the deck is empty (FR-DISC-11).
   useFocusEffect(
     useCallback(() => {
@@ -212,7 +246,19 @@ export default function DiscoverScreen() {
       </View>
     );
   else if (empty)
-    body = <EmptyDeck hints={hints} busy={applying} onHint={(h) => void applyHint(h)} />;
+    body = zoneDrawing ? (
+      <View style={styles.centered} testID="deck-zone-drawing">
+        <ActivityIndicator color={theme.color.brand.primary} />
+        <Text style={[textStyle('h2', locale), styles.center]} accessibilityRole="header">
+          {t('discover.empty.zoneTitle')}
+        </Text>
+        <Text style={[textStyle('body', locale), styles.muted, styles.center]}>
+          {t('discover.empty.zoneBody')}
+        </Text>
+      </View>
+    ) : (
+      <EmptyDeck hints={hints} busy={applying} onHint={(h) => void applyHint(h)} />
+    );
   else if (view === 'deck')
     body = (
       <SwipeDeck
@@ -304,6 +350,8 @@ const styles = StyleSheet.create({
   header: { gap: theme.space['3'] },
   toggles: { flexDirection: 'row', gap: theme.space['2'], flexWrap: 'wrap' },
   centered: { gap: theme.space['3'] },
+  center: { textAlign: 'center' },
+  muted: { color: theme.color.text.secondary },
   list: { flex: 1, backgroundColor: theme.color.bg.app },
   listContent: {
     paddingHorizontal: theme.layout.screenPaddingMobile,

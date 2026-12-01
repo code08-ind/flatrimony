@@ -64,8 +64,8 @@ jobs:
           -x studio,imgproxy,vector,logflare,edge-runtime,mailpit,supavisor,realtime,postgres-meta
       - name: Local keys for the API and the app (from the running stack)
         run: pnpm dev:secrets
-      - name: Build the API and the app's packages
-        run: pnpm turbo run build --filter=@flatrimony/api... --filter=@flatrimony/mobile^...
+      - name: Build the API, the worker and the app's packages
+        run: pnpm turbo run build --filter=@flatrimony/api... --filter=@flatrimony/worker... --filter=@flatrimony/mobile^...
       - name: Start the API
         working-directory: apps/api
         run: |
@@ -76,6 +76,12 @@ jobs:
           done
           cat "$RUNNER_TEMP/api.log"
           exit 1
+      # The worker draws commute zones (commute.compute, T2.9) for the offices the journeys pick; in
+      # production Cloud Run runs it on a schedule. Here it drains the queue every few seconds.
+      - name: Run the worker in the background
+        working-directory: apps/worker
+        run: |
+          nohup bash -c 'while true; do node --env-file=.env.local dist/main.js drain; sleep 3; done' >> "$RUNNER_TEMP/worker.log" 2>&1 &
 
       - name: Build the release APK for the local stack
         working-directory: apps/mobile
@@ -130,7 +136,7 @@ jobs:
           PY
           ls -la "$RUNNER_TEMP/photos"
 
-      - name: Journeys 1 and 2 (Maestro on an Android emulator)
+      - name: Journeys 1 to 3 (Maestro on an Android emulator)
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -157,6 +163,9 @@ jobs:
       - name: API log
         if: failure()
         run: tail -n 200 "$RUNNER_TEMP/api.log" || true
+      - name: Worker log
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/worker.log" || true
       # Artifact storage is at its quota on this account, so the evidence goes to the job log.
       - name: Failure evidence (screen at the failing step, app logs)
         if: failure()

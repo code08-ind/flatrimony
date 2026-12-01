@@ -139,10 +139,11 @@ env:
     visible: Discover
     timeout: 20000
 
-# Discover: the rooms deck, Meera's room first
+# Discover: the rooms deck, Meera's room first. The office's commute zone is drawn by the worker
+# in the background; meanwhile Discover says so and builds the deck once it is ready.
 - extendedWaitUntil:
     visible: '.*% match'
-    timeout: 30000
+    timeout: 90000
 - assertVisible: 'Meera, \d+'
 - assertVisible: '.*all-in.*'
 

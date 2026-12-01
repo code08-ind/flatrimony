@@ -5,6 +5,7 @@
 import { randomUUID } from 'expo-crypto';
 import { swipeBody, swipeProblem, type SwipeProblem, type SwipeTarget } from '@flatrimony/client';
 import {
+  CommuteZone,
   DeckPage,
   EmptyHints,
   ProfileDetail,
@@ -147,6 +148,20 @@ export const takePendingLimit = () => {
   limitPending = false;
   return p;
 };
+
+/**
+ * Where the member's commute zone is (T2.9): a new office's zone is drawn in the background, and
+ * until it is the deck can be empty. `null` when it cannot be told (offline, an error).
+ */
+export async function commuteZoneStatus(): Promise<CommuteZone['status'] | null> {
+  try {
+    const res = await api('/me/commute-zone');
+    const parsed = CommuteZone.safeParse(res.body);
+    return res.status === 200 && parsed.success ? parsed.data.status : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Today's like limit as the API enforces it (`GET /config`), or the PRD's 50. */
 export async function dailyLikeLimit(): Promise<number> {

@@ -987,7 +987,9 @@
       "verify": "Verify with DigiLocker to see rooms for women or men only",
       "completeProfile": "Finish your Flat Biodata to start discovering",
       "checkBack": "Check back later.",
-      "applied": "Updated. Here are your new cards."
+      "applied": "Updated. Here are your new cards.",
+      "zoneTitle": "Drawing your commute area…",
+      "zoneBody": "Rooms and flatmates within your commute show up here in a moment."
     },
     "limit": {
       "title": "You’ve used today’s {limit} likes",
