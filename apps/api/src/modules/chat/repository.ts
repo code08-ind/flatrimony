@@ -56,6 +56,7 @@ export interface MessageRow {
   deliveredAt: Date | null;
   readAt: Date | null;
   deletedAt: Date | null;
+  clientId: string;
   /** created_at at microsecond precision, for cursors. */
   cursorAt: string;
 }
@@ -120,6 +121,7 @@ const messageColumns = [
   'delivered_at',
   'read_at',
   'deleted_at',
+  'client_id',
 ] as const;
 
 type MessageRecord = {
@@ -134,6 +136,7 @@ type MessageRecord = {
   delivered_at: Date | string | null;
   read_at: Date | string | null;
   deleted_at: Date | string | null;
+  client_id: string;
   cursor_at: string;
 };
 
@@ -155,6 +158,7 @@ const toMessage = (r: MessageRecord): MessageRow => ({
   deliveredAt: dateOrNull(r.delivered_at),
   readAt: dateOrNull(r.read_at),
   deletedAt: dateOrNull(r.deleted_at),
+  clientId: r.client_id,
   cursorAt: r.cursor_at,
 });
 

@@ -27,6 +27,7 @@ const msg = (id: string, createdAt: string, over: Partial<Message> = {}): Messag
   deleted: false,
   warning: false,
   masked: false,
+  clientId: null,
   ...over,
 });
 
@@ -38,6 +39,13 @@ describe('messages', () => {
     const merged = mergeMessages([a], [b, readA]);
     expect(merged.map((m) => m.id)).toEqual([b.id, a.id]);
     expect(merged[1]!.readAt).toBe('y');
+  });
+
+  it('a late, older copy never takes a receipt back', () => {
+    const read = msg('a1', '1', { deliveredAt: 't', readAt: 't' });
+    const stale = msg('a1', '1', { deliveredAt: 't' });
+    expect(mergeMessages([read], [stale])[0]!.readAt).toBe('t');
+    expect(mergeMessages([stale], [read])[0]!.readAt).toBe('t');
   });
 
   it('receipts: sent, delivered, read', () => {

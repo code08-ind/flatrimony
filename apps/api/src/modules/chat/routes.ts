@@ -174,6 +174,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       deleted,
       warning: !deleted && r.isFlagged && r.senderId !== null && r.senderId !== callerId,
       masked: !deleted && masked === true && r.senderId === callerId,
+      clientId: r.senderId === callerId ? r.clientId : null,
     };
   }
 

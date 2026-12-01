@@ -1520,6 +1520,10 @@ The rules are unchanged (0017's tests run against the new function; `0019_discov
 
 `private.broker_signals` as §6.9 sketches it, written by the API (chat scam words and payment asks, FR-CHAT-05) and later the worker: `weight` 1–100, `details` a JSON object of at most 2 KB holding ids and the rule that fired, never message text or phone numbers. RLS on, no client grants. A match's `breakdown` now also records `youId` (the member whose like made the match), so the chat shows the Rishta report's biggest gap from each member's side.
 
+### 15.17 What members may read of a message (T5.3, migration file 0023)
+
+0020 granted members SELECT on every column of their chats' messages. Two columns are the API's own: `is_flagged` (the scam/broker hit: the recipient sees a warning, the sender never learns which words trip the filter) and `client_id` (the sending app's idempotency key, returned by the API to the sender only). Members now hold column grants on the other columns, for PostgREST and Realtime alike; RLS still picks the rows.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:

@@ -117,7 +117,11 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
     const again = await send(asha, m, 'Hi Meera! Is the room still free?', clientId);
     expect(again.statusCode).toBe(200);
     expect(Message.parse(again.json()).id).toBe(msg.id);
-    expect((await list(meera, m)).data).toHaveLength(1);
+    expect(msg.clientId).toBe(clientId);
+    const seen = await list(meera, m);
+    expect(seen.data).toHaveLength(1);
+    // Only the sender learns the client id (it settles their app's pending copy).
+    expect(seen.data[0]!.clientId).toBeNull();
     const status = await sql<{
       status: string;
     }>`select status from public.matches where id = ${m}`.execute(db);

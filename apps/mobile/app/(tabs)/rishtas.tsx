@@ -164,6 +164,8 @@ function ChatRow({ match, me, onPress }: { match: MatchSummary; me: string; onPr
       accessibilityLabel={[
         t('rishtas.openChat', { name: match.other.displayName }),
         unread ? t('rishtas.unread', { count: match.unreadCount }) : null,
+        // The row's label replaces its children for screen readers: say what they show.
+        match.lastMessage?.warning ? t('rishtas.warning') : line,
       ]
         .filter(Boolean)
         .join(', ')}
@@ -207,7 +209,7 @@ function ChatRow({ match, me, onPress }: { match: MatchSummary; me: string; onPr
             </Text>
           )}
           {unread ? (
-            <View style={styles.badge}>
+            <View style={styles.badge} testID={`rishta-unread-${match.other.id}`}>
               <Text style={[textStyle('label', locale), styles.badgeText]}>
                 {match.unreadCount}
               </Text>

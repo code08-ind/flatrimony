@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatTime } from '@flatrimony/i18n';
 import { receiptOf, type PendingMessage, type Receipt } from '@flatrimony/client';
 import type { Message } from '@flatrimony/shared';
@@ -69,7 +69,7 @@ export function PendingBubble({
         disabled={!failed}
         onPress={onRetry}
         accessibilityRole={failed ? 'button' : undefined}
-        accessibilityLabel={failed ? t('chat.failed') : t('chat.sending')}
+        accessibilityLabel={`${pending.body}. ${failed ? t('chat.failed') : t('chat.sending')}`}
         style={[styles.bubble, styles.mine, failed && styles.failedBubble]}
       >
         <Text style={[textStyle('bodyLg', locale), styles.text]}>{pending.body}</Text>
@@ -107,6 +107,9 @@ function Meta({ time, receipt }: { time: string; receipt: Receipt | null }) {
   );
 }
 
+// react-native-web only: native Text already breaks long words.
+const WRAP_ANYWHERE = (Platform.OS === 'web' ? { wordBreak: 'break-word' } : {}) as object;
+
 const styles = StyleSheet.create({
   row: { maxWidth: '82%', gap: theme.space['1'], marginVertical: theme.space['1'] },
   rowMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
@@ -127,7 +130,8 @@ const styles = StyleSheet.create({
     ...theme.elevation['1'],
   },
   failedBubble: { borderWidth: 1, borderColor: theme.semantic.status.error.fg },
-  text: { color: theme.color.text.primary },
+  // A long unbroken run (a pasted link) wraps instead of running off the screen.
+  text: { color: theme.color.text.primary, flexShrink: 1, ...WRAP_ANYWHERE },
   deleted: { color: theme.color.text.secondary, fontStyle: 'italic' },
   meta: {
     flexDirection: 'row',

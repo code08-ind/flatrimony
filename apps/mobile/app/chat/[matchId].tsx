@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -46,12 +46,16 @@ export default function ChatScreen() {
   const myId = me?.id ?? '';
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<MessageKey | null>(null);
+  const submitting = useRef(false);
   const secure = useSecureScreen();
 
   const handlers = useMemo(
     () => ({
       problem: (p: SendProblem) => {
         if (p.kind === 'verify') return router.push('/profile/verify');
+        // A changed match (ended, the other member no longer verified) shows as the banner in
+        // place of the composer once the match reloads; only "gone" needs words here.
+        if (p.kind === 'reload' && p.message !== 'chat.errors.gone') return;
         setNotice(p.message);
       },
     }),
@@ -106,7 +110,12 @@ export default function ChatScreen() {
   const blocker = match ? blockerNotice(match.chatBlocker) : null;
   const send = () => {
     const body = draft.trim();
-    if (!body) return;
+    // Two taps in the same instant read the same draft: send it once.
+    if (!body || submitting.current) return;
+    submitting.current = true;
+    setTimeout(() => {
+      submitting.current = false;
+    }, 300);
     setNotice(null);
     setDraft('');
     chat.send(body);
@@ -123,21 +132,34 @@ export default function ChatScreen() {
           {match ? (
             <Pressable
               style={styles.who}
-              accessibilityRole="button"
-              accessibilityLabel={match.other.displayName}
+              // The name inside is the screen's heading; the row opens the profile.
+              accessible={false}
               onPress={() =>
                 router.push({ pathname: '/profiles/[id]', params: { id: match.other.id } })
               }
               testID="chat-header"
             >
-              <Avatar
-                name={match.other.displayName}
-                url={match.other.photoUrl}
-                verified={match.other.verified}
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.viewProfile', { name: match.other.displayName })}
+                onPress={() =>
+                  router.push({ pathname: '/profiles/[id]', params: { id: match.other.id } })
+                }
+                hitSlop={4}
+              >
+                <Avatar
+                  name={match.other.displayName}
+                  url={match.other.photoUrl}
+                  verified={match.other.verified}
+                />
+              </Pressable>
               <View style={styles.whoText}>
                 <View style={styles.nameRow}>
-                  <Text style={[textStyle('h3', locale), styles.primary]} numberOfLines={1}>
+                  <Text
+                    style={[textStyle('h3', locale), styles.primary]}
+                    numberOfLines={1}
+                    accessibilityRole="header"
+                  >
                     {match.other.displayName}
                   </Text>
                   {match.other.verified ? (
@@ -160,7 +182,13 @@ export default function ChatScreen() {
         </View>
 
         {secure.firstTime ? (
-          <Pressable onPress={secure.dismiss} style={styles.banner} testID="chat-secure-note">
+          <Pressable
+            onPress={secure.dismiss}
+            style={styles.banner}
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.secure')}
+            testID="chat-secure-note"
+          >
             <ShieldCheck size={18} color={theme.color.brand.primary} />
             <Text style={[textStyle('caption', locale), styles.primary, styles.flexShrink]}>
               {t('chat.secure')}
@@ -180,7 +208,10 @@ export default function ChatScreen() {
             ) : (
               <PendingBubble
                 pending={item.pending}
-                onRetry={() => chat.retry(item.pending.clientId)}
+                onRetry={() => {
+                  setNotice(null);
+                  chat.retry(item.pending.clientId);
+                }}
               />
             )
           }
@@ -196,8 +227,7 @@ export default function ChatScreen() {
           }
           ListEmptyComponent={
             match && !blocker ? (
-              // An inverted list flips its empty view too: flip it back.
-              <View style={styles.unflip}>
+              <View>
                 <Text style={[textStyle('body', locale), styles.muted, styles.center]}>
                   {t('chat.empty', { name: match.other.displayName })}
                 </Text>
@@ -208,7 +238,13 @@ export default function ChatScreen() {
         />
 
         <View style={styles.footer}>
-          {notice ? <Notice tone="error" locale={locale} message={t(notice)} /> : null}
+          {notice ? (
+            <Notice
+              tone="error"
+              locale={locale}
+              message={t(notice, { name: match?.other.displayName ?? '' })}
+            />
+          ) : null}
           {blocker && match ? (
             <View style={styles.blocker} testID="chat-blocker">
               <Text style={[textStyle('body', locale), styles.primary]}>
@@ -348,5 +384,4 @@ const styles = StyleSheet.create({
   primary: { color: theme.color.text.primary },
   muted: { color: theme.color.text.secondary },
   center: { textAlign: 'center', marginTop: theme.space['6'] },
-  unflip: { transform: [{ scaleY: -1 }] },
 });

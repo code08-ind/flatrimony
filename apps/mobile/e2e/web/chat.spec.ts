@@ -239,7 +239,7 @@ test('chat: the Rishtas tab, a warning, sending with masking, receipts and a liv
     const row = page.getByTestId(`rishta-chat-${meera}`);
     await expect(row).toBeVisible();
     await expect(row).toContainText(r.warning);
-    await expect(row).toContainText('2');
+    await expect(page.getByTestId(`rishta-unread-${meera}`)).toHaveText('2');
     await shot(page, 'rishtas');
   });
 
@@ -279,6 +279,38 @@ test('chat: the Rishtas tab, a warning, sending with masking, receipts and a liv
   await test.step('a reply arrives without a refresh', async () => {
     await say(withMeera, meera, 'Great, see you at the cafe');
     await expect(page.getByText('Great, see you at the cafe')).toBeVisible({ timeout: 15_000 });
+  });
+
+  await test.step('the other member losing verification mid-chat: the banner, not a crash', async () => {
+    await query(
+      `update public.profiles set is_identity_verified = false, verified_gender = null where id = $1`,
+      [meera],
+    );
+    await page.getByTestId('chat-input').fill('Are you still there?');
+    await page.getByTestId('chat-send').click();
+    await expect(page.getByTestId('chat-blocker')).toContainText(
+      c.blocker.otherPending.replace('{name}', 'Meera'),
+      { timeout: 15_000 },
+    );
+    // Verified again (test data has no identity record: written with triggers off, as seeded).
+    await seed([
+      [
+        `update public.profiles set is_identity_verified = true, verified_gender = 'female' where id = $1`,
+        [meera],
+      ],
+    ]);
+  });
+
+  await test.step('an ended chat says so (FR-CHAT-07)', async () => {
+    await query(
+      `update public.matches set status = 'closed', closed_at = now(), closed_reason = 'unmatched', closed_by = $2
+        where id = $1`,
+      [withMeera, meera],
+    );
+    await page.goto(`/chat/${withMeera}`);
+    await expect(page.getByTestId('chat-blocker')).toContainText(c.blocker.closed);
+    await expect(page.getByTestId('chat-header')).toContainText('Meera');
+    await expect(page.getByText('Great, see you at the cafe')).toHaveCount(0);
   });
 
   await test.step('a chat with someone not verified yet waits for them', async () => {

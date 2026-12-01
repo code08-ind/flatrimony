@@ -4,26 +4,28 @@
  * (`firstTime` is true once per install). Web and iPhone browsers cannot block screenshots: the
  * hook does nothing there.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as ScreenCapture from 'expo-screen-capture';
 import { storage } from '../storage';
 
 const SEEN_KEY = 'flatrimony.secureScreenSeen';
-const TAG = 'flatrimony-private-screen';
 
 export function useSecureScreen(): { firstTime: boolean; dismiss: () => void } {
   const [firstTime, setFirstTime] = useState(false);
+  // A tag per screen: expo-screen-capture allows screenshots again only when no tag is left, so a
+  // chat losing focus to a profile opened from it never lifts the profile's protection.
+  const tag = useRef(`flatrimony-private-${Math.random().toString(36).slice(2)}`).current;
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'android') return;
-      void ScreenCapture.preventScreenCaptureAsync(TAG).catch(() => undefined);
+      void ScreenCapture.preventScreenCaptureAsync(tag).catch(() => undefined);
       return () => {
-        void ScreenCapture.allowScreenCaptureAsync(TAG).catch(() => undefined);
+        void ScreenCapture.allowScreenCaptureAsync(tag).catch(() => undefined);
       };
-    }, []),
+    }, [tag]),
   );
 
   useEffect(() => {

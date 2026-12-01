@@ -21,16 +21,23 @@ export type Receipt = 'sending' | 'failed' | 'sent' | 'delivered' | 'read';
 export const receiptOf = (m: Message): Receipt =>
   m.readAt ? 'read' : m.deliveredAt ? 'delivered' : 'sent';
 
+/** How far a copy of a message has got: answers can arrive out of order. */
+const progress = (m: Message) => (m.deleted ? 3 : m.readAt ? 2 : m.deliveredAt ? 1 : 0);
+
 /**
- * Messages newest first, one per id: a newer copy of a message (a receipt, a deletion) replaces
- * the older one, wherever it came from (a page, a send's answer, a refresh).
+ * Messages newest first, one per id. Of two copies of a message (a page, a send's answer, a
+ * refresh), the one further along wins (deleted, then read, then delivered), so a late answer
+ * never takes a receipt back; on a tie the incoming copy wins.
  */
 export function mergeMessages(
   current: readonly Message[],
   incoming: readonly Message[],
 ): Message[] {
   const byId = new Map(current.map((m) => [m.id, m]));
-  for (const m of incoming) byId.set(m.id, m);
+  for (const m of incoming) {
+    const had = byId.get(m.id);
+    if (!had || progress(m) >= progress(had)) byId.set(m.id, m);
+  }
   return [...byId.values()].sort(
     (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
   );

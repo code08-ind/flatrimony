@@ -1044,7 +1044,7 @@
     "unread": "{count, plural, one {# new message} other {# new messages}}",
     "openChat": "Open your chat with {name}",
     "loadError": "Couldn't load your Rishtas. Pull down to try again.",
-    "warning": "Careful: payment request"
+    "warning": "Careful: check this message"
   },
   "chat": {
     "back": "Back",
@@ -1057,7 +1057,6 @@
       "closed": "Ended"
     },
     "placeholder": "Write a message",
-    "send": "Send",
     "sendLabel": "Send message",
     "sending": "Sending…",
     "failed": "Not sent. Tap to try again.",
@@ -1075,7 +1074,6 @@
     "verified": "Verified",
     "loadError": "Couldn't load this chat.",
     "retry": "Try again",
-    "older": "Load earlier messages",
     "blocker": {
       "verify": "Verify with DigiLocker to start chatting.",
       "verifyButton": "Verify with DigiLocker",
@@ -1090,6 +1088,7 @@
       "tooFast": "You're sending too fast. Wait a moment.",
       "network": "No connection. Not sent.",
       "generic": "Something went wrong. Not sent."
-    }
+    },
+    "viewProfile": "View {name}'s profile"
   }
 }
