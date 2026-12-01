@@ -78,10 +78,13 @@ export const fetchSharing = (matchId: string) => get(`/matches/${matchId}/sharin
 /** "Share my number", or the owner sharing the flat's address. The new state, or why not. */
 export async function share(
   matchId: string,
-  what: 'contact' | 'address',
+  what: 'contact' | 'address' | 'request',
 ): Promise<{ ok: true; state: SharingState } | { ok: false; problem: SendProblem }> {
   try {
-    const res = await api(`/matches/${matchId}/${what}-share`, { method: 'POST' });
+    const path = { contact: 'contact-share', address: 'address-share', request: 'address-request' }[
+      what
+    ];
+    const res = await api(`/matches/${matchId}/${path}`, { method: 'POST' });
     const parsed = SharingState.safeParse(res.body);
     if ((res.status === 200 || res.status === 201) && parsed.success)
       return { ok: true, state: parsed.data };

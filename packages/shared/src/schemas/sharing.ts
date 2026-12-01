@@ -20,10 +20,17 @@ export const SharingState = z
       .strict(),
     address: z
       .object({
-        /** The caller owns this room match's room and may share its address. */
+        /** The caller's side in a room match (null for a person match, or once the room is gone). */
+        role: z.enum(['owner', 'seeker']).nullable(),
+        /** The caller owns this room match's room and has not shared its address yet. */
         canShare: z.boolean(),
+        /** The caller is this room match's seeker and has not asked for the address yet. */
+        canRequest: z.boolean(),
+        /** The seeker asked. */
+        requested: z.boolean(),
+        /** The owner shared. */
         shared: z.boolean(),
-        /** The exact address and pin, once the owner shared them (FR-LST-06). */
+        /** The exact address and pin, once both agreed: asked and shared (FR-LST-06). */
         place: z.object({ address: z.string().nullable(), location: LatLng }).strict().nullable(),
       })
       .strict(),

@@ -71,8 +71,12 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
   const as = (user: string) => ({ authorization: `Bearer ${user}.t.t` });
   const get = async (user: string, m: string) =>
     app.inject({ method: 'GET', url: `/v1/matches/${m}/sharing`, headers: as(user) });
-  const share = (user: string, m: string, what: 'contact' | 'address') =>
-    app.inject({ method: 'POST', url: `/v1/matches/${m}/${what}-share`, headers: as(user) });
+  const share = (user: string, m: string, what: 'contact' | 'address' | 'address-request') =>
+    app.inject({
+      method: 'POST',
+      url: `/v1/matches/${m}/${what === 'address-request' ? 'address-request' : `${what}-share`}`,
+      headers: as(user),
+    });
 
   beforeAll(async () => {
     db = createDatabase(url!);
@@ -142,6 +146,28 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
     expect(JSON.stringify(audit.rows)).not.toContain(asha.phone.slice(2));
   });
 
+  it('numbers hide again when a member is no longer verified or is suspended', async () => {
+    const a = await member('Lata');
+    const b = await member('Mira');
+    const m = await match(a.id, b.id);
+    await share(a.id, m, 'contact');
+    await share(b.id, m, 'contact');
+    expect(SharingState.parse((await get(a.id, m)).json()).contact.numbers).not.toBeNull();
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`update public.profiles set is_identity_verified = false, verified_gender = null where id = ${b.id}`.execute(
+        tx,
+      );
+    });
+    expect(SharingState.parse((await get(a.id, m)).json()).contact.numbers).toBeNull();
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`update public.profiles set is_identity_verified = true, verified_gender = 'female',
+        suspended_until = now() + interval '1 day' where id = ${b.id}`.execute(tx);
+    });
+    expect(SharingState.parse((await get(a.id, m)).json()).contact.numbers).toBeNull();
+  });
+
   it('gates: outsiders and blocks 404, verification, ended chats', async () => {
     const a = await member('Isha');
     const b = await member('Neha');
@@ -173,14 +199,35 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
     const r = await room(owner.id, 'Flat 1203, Tower B, DLF Phase 2, Gurugram');
     const m = await match(owner.id, seeker.id, r);
     const before = SharingState.parse((await get(seeker.id, m)).json()).address;
-    expect(before).toEqual({ canShare: false, shared: false, place: null });
+    expect(before).toEqual({
+      role: 'seeker',
+      canShare: false,
+      canRequest: true,
+      requested: false,
+      shared: false,
+      place: null,
+    });
     expect(SharingState.parse((await get(owner.id, m)).json()).address.canShare).toBe(true);
     // The seeker cannot share someone else's address.
     expect((await share(seeker.id, m, 'address')).statusCode).toBe(409);
     expect((await share(owner.id, m, 'address')).statusCode).toBe(201);
+    // Offered, not yet asked for: nobody sees the exact place (FR-LST-06: both sides agree).
+    const offered = SharingState.parse((await get(seeker.id, m)).json()).address;
+    expect(offered).toMatchObject({
+      shared: true,
+      requested: false,
+      canRequest: true,
+      place: null,
+    });
+    // The owner cannot ask for their own room's address.
+    expect((await share(owner.id, m, 'address-request')).statusCode).toBe(409);
+    expect((await share(seeker.id, m, 'address-request')).statusCode).toBe(201);
     const after = SharingState.parse((await get(seeker.id, m)).json()).address;
     expect(after).toEqual({
+      role: 'seeker',
       canShare: false,
+      canRequest: false,
+      requested: true,
       shared: true,
       place: {
         address: 'Flat 1203, Tower B, DLF Phase 2, Gurugram',
@@ -191,6 +238,39 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
       action: string;
     }>`select action from private.audit_log where target_id = ${m}`.execute(db);
     expect(audit.rows.map((x) => x.action)).toEqual(['pii.share.address']);
+  });
+
+  it('the seeker can ask first; the place shows once the owner shares', async () => {
+    const owner = await member('Gita');
+    const seeker = await member('Hema');
+    const r = await room(owner.id, 'House 7, Sector 62, Noida');
+    const m = await match(owner.id, seeker.id, r);
+    expect((await share(seeker.id, m, 'address-request')).statusCode).toBe(201);
+    expect(SharingState.parse((await get(owner.id, m)).json()).address).toMatchObject({
+      role: 'owner',
+      requested: true,
+      canShare: true,
+      place: null,
+    });
+    await share(owner.id, m, 'address');
+    expect(SharingState.parse((await get(owner.id, m)).json()).address.place?.address).toBe(
+      'House 7, Sector 62, Noida',
+    );
+    const notes = await sql<{
+      event: string;
+    }>`select metadata ->> 'event' as event from public.messages
+      where match_id = ${m} and kind = 'contact_share' order by created_at`.execute(db);
+    expect(notes.rows.map((n) => n.event)).toEqual(['address_requested', 'address_shared']);
+  });
+
+  it('share notes never count as messages (masking and the new-chat cap)', async () => {
+    const a = await member('Jaya');
+    const b = await member('Kiran');
+    const m = await match(a.id, b.id);
+    await share(a.id, m, 'contact');
+    const counted = await sql<{ n: string }>`select count(*) as n from public.messages
+      where match_id = ${m} and sender_id is not null and kind in ('text', 'image')`.execute(db);
+    expect(Number(counted.rows[0]!.n)).toBe(0);
   });
 
   it('no address to share: a person match, or a room without one', async () => {

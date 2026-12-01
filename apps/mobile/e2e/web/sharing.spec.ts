@@ -221,15 +221,28 @@ test("sharing: the flat's address, and numbers once both shared", async ({ page 
     localStorage.setItem('flatrimony.auth', value);
   }, JSON.stringify(session));
 
-  await test.step("the owner shares the flat's exact address", async () => {
+  await test.step('the owner offers the address; it shows once Asha asks (FR-LST-06)', async () => {
     await page.goto(`/chat/${m}`);
     await page.getByTestId('share-address').click();
-    await expect(page.getByTestId('share-address-place')).toContainText('Tower B, Flat 1203');
+    await expect(page.getByTestId('share-address-waiting')).toContainText(
+      s.offeredWaiting.replace('{name}', 'Asha'),
+    );
     await expect(page.getByText(s.note.youAddress)).toBeVisible();
-    const rows = await query('select shared_by from public.address_shares where match_id = $1', [
-      m,
-    ]);
-    expect(rows.rows).toEqual([{ shared_by: viewer }]);
+    await expect(page.getByTestId('share-address-place')).toHaveCount(0);
+    // Asha asks (both sides have now agreed).
+    await query(
+      'insert into public.address_requests (match_id, listing_id, requested_by) values ($1, $2, $3)',
+      [m, listingId, asha],
+    );
+    await query(
+      `insert into public.messages (match_id, sender_id, kind, metadata, client_id)
+       values ($1, $2, 'contact_share', '{"event": "address_requested"}', gen_random_uuid())`,
+      [m, asha],
+    );
+    await expect(page.getByTestId('share-address-place')).toContainText('Tower B, Flat 1203', {
+      timeout: 15_000,
+    });
+    await expect(page.getByText(s.note.theirRequest.replace('{name}', 'Asha'))).toBeVisible();
   });
 
   await test.step('"Share my number" waits for the other member', async () => {

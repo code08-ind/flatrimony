@@ -1,7 +1,7 @@
 -- pgTAP: address shares and the audit log (T5.4, migration 0024).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(15);
 
 -- o1 owns a room; s2 matched for it (room match e1); x3 is matched with o1 as people (e2).
 insert into auth.users (id, aud, role, phone) values
@@ -45,6 +45,25 @@ select throws_ok($$insert into private.audit_log (actor_role, action) values ('u
   '23514', null, '6. actions are dotted lower-case names');
 select throws_ok($$insert into private.audit_log (actor_role, action) values ('robot', 'pii.view.address')$$,
   '23514', null, '7. actors are users, staff or the system');
+
+select lives_ok($$insert into public.address_requests (match_id, listing_id, requested_by)
+  values ('00000000-0000-4000-8000-0000000024e1', '00000000-0000-4000-8000-00000000240f',
+          '00000000-0000-4000-8000-0000000024b2')$$,
+  '10. the room match''s seeker asks for the address');
+select throws_ok($$update public.address_requests set requested_by = '00000000-0000-4000-8000-0000000024a1'$$,
+  '23514', 'address_request_member', '11. the owner never asks for their own room''s address');
+select throws_ok($$insert into public.address_requests (match_id, listing_id, requested_by)
+  values ('00000000-0000-4000-8000-0000000024e2', '00000000-0000-4000-8000-00000000240f',
+          '00000000-0000-4000-8000-0000000024c3')$$,
+  '23514', 'address_request_member', '12. nor anyone in another match');
+select throws_ok($$delete from private.audit_log$$, '23514', 'audit_log_append_only',
+  '13. audit rows are not deleted, even by the table''s owner');
+select throws_ok($$truncate private.audit_log$$, '23514', 'audit_log_append_only',
+  '14. nor truncated');
+set local app.audit_purge = 'on';
+select lives_ok($$delete from private.audit_log where actor_id = '00000000-0000-4000-8000-0000000024a1'$$,
+  '15. the account purge (with its flag) removes a member''s rows');
+reset app.audit_purge;
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000024b2"}';

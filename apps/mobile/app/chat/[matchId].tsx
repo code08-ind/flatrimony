@@ -71,34 +71,40 @@ export default function ChatScreen() {
   const [sharing, setSharing] = useState<SharingState | null>(null);
   const [sharingBusy, setSharingBusy] = useState(false);
   const shareNotes = chat.messages.filter((m) => m.kind === 'contact_share').length;
+  // A later answer always wins: a fetch that started before a share never overwrites its result.
+  const sharingSeq = useRef(0);
   useEffect(() => {
-    let live = true;
-    void fetchSharing(matchId).then((res) => live && res.ok && setSharing(res.data));
-    return () => {
-      live = false;
-    };
-  }, [matchId, shareNotes, chat.match?.status]);
+    const seq = ++sharingSeq.current;
+    void fetchSharing(matchId).then((res) => {
+      if (seq === sharingSeq.current && res.ok) setSharing(res.data);
+    });
+  }, [matchId, shareNotes, chat.match?.status, chat.match?.other.verified]);
 
-  const doShare = async (what: 'contact' | 'address') => {
+  const doShare = async (what: 'contact' | 'address' | 'request') => {
     const name = chat.match?.other.displayName ?? '';
+    const words: Record<typeof what, readonly [MessageKey, MessageKey]> = {
+      contact: ['chat.share.confirmNumberTitle', 'chat.share.confirmNumberBody'],
+      address: ['chat.share.confirmAddressTitle', 'chat.share.confirmAddressBody'],
+      request: sharing?.address.shared
+        ? ['chat.share.confirmShowTitle', 'chat.share.confirmShowBody']
+        : ['chat.share.confirmRequestTitle', 'chat.share.confirmRequestBody'],
+    } as const;
     const ok = await confirmAction({
-      title: t(
-        what === 'contact' ? 'chat.share.confirmNumberTitle' : 'chat.share.confirmAddressTitle',
-        { name },
-      ),
-      message: t(
-        what === 'contact' ? 'chat.share.confirmNumberBody' : 'chat.share.confirmAddressBody',
-        { name },
-      ),
+      title: t(words[what][0], { name }),
+      message: t(words[what][1], { name }),
       confirmLabel: t('chat.share.confirm'),
       cancelLabel: t('chat.share.cancel'),
     });
     if (!ok) return;
     setSharingBusy(true);
     setNotice(null);
+    const seq = ++sharingSeq.current;
     const res = await share(matchId, what);
     setSharingBusy(false);
-    if (res.ok) return setSharing(res.state);
+    if (res.ok) {
+      if (seq === sharingSeq.current) setSharing(res.state);
+      return;
+    }
     handlers.problem(res.problem);
     void chat.reload();
   };
@@ -311,6 +317,7 @@ export default function ChatScreen() {
                   busy={sharingBusy}
                   onShareNumber={() => void doShare('contact')}
                   onShareAddress={() => void doShare('address')}
+                  onRequestAddress={() => void doShare('request')}
                 />
               ) : null}
               <View style={styles.composer}>

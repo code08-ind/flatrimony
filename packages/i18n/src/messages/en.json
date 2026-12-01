@@ -925,6 +925,16 @@
     },
     "match": {
       "created": "It's a Rishta! You have a new match."
+    },
+    "message": {
+      "received": "You have a new message."
+    },
+    "contact": {
+      "shared": "Your Rishta shared their number."
+    },
+    "address": {
+      "shared": "The flat's owner shared the address.",
+      "requested": "Your Rishta asked for the flat's address."
     }
   },
   "discover": {
@@ -1110,8 +1120,19 @@
         "youNumber": "You shared your number",
         "theirNumber": "{name} shared their number",
         "youAddress": "You shared the flat's address",
-        "theirAddress": "{name} shared the flat's address"
-      }
+        "theirAddress": "{name} shared the flat's address",
+        "youRequest": "You asked for the flat's address",
+        "theirRequest": "{name} asked for the flat's address"
+      },
+      "requestAddress": "Ask for the address",
+      "requested": "You asked · waiting for {name}",
+      "offered": "{name} offered the address. Show it",
+      "theyAsked": "{name} asked for the address. Share it",
+      "offeredWaiting": "You offered the address · waiting for {name}",
+      "confirmRequestTitle": "Ask {name} for the flat's address?",
+      "confirmRequestBody": "{name} will see that you asked. The exact address shows once they share it.",
+      "confirmShowTitle": "See the flat's exact address?",
+      "confirmShowBody": "{name} will know you looked."
     }
   }
 }

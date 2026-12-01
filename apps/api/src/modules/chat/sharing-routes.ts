@@ -3,6 +3,7 @@
  *   GET  /v1/matches/{matchId}/sharing         what each member shared, and what that reveals
  *   POST /v1/matches/{matchId}/contact-share   "Share my number" (both numbers once both shared)
  *   POST /v1/matches/{matchId}/address-share   the room's owner shares its exact address and pin
+ *   POST /v1/matches/{matchId}/address-request the room match's seeker asks for it (both needed)
  *
  * Members only (404 otherwise, and with a block either way); sharing needs an open chat and both
  * members DigiLocker-verified, like sending a message. Logs carry ids and outcomes only, never a
@@ -44,6 +45,11 @@ function refuse(outcome: Exclude<ShareOutcome, { status: 'ok' }>): never {
         title: 'Only the room’s owner shares its address',
         detail: 'The address is shared by the owner of this match’s room.',
       });
+    case 'not_seeker':
+      throw new ApiError('conflict', {
+        title: 'Only the room match’s seeker asks for the address',
+        detail: 'The owner shares the address; the seeker asks for it.',
+      });
     case 'no_address':
       throw new ApiError('listing.incomplete', {
         title: 'Add the flat’s address first',
@@ -73,11 +79,14 @@ export const sharingRoutes: FastifyPluginAsyncZod<SharingRoutesOptions> = async 
   for (const [path, share, event] of [
     ['/matches/:matchId/contact-share', repo.shareNumber, 'number'],
     ['/matches/:matchId/address-share', repo.shareAddress, 'address'],
+    ['/matches/:matchId/address-request', repo.requestAddress, 'address_request'],
   ] as const) {
     app.post(
       path,
       {
         onRequest: app.requireUser,
+        // Each share takes the match's lock: a client hammering it is stopped early.
+        config: { rateLimit: { bucket: 'sharing', limit: 20, windowMs: 60_000 } },
         schema: { params: MatchParams, response: { 200: SharingState, 201: SharingState } },
       },
       async (req, reply) => {

@@ -31,9 +31,24 @@ export function MessageBubble({
         ? mine
           ? 'chat.share.note.youAddress'
           : 'chat.share.note.theirAddress'
-        : mine
-          ? 'chat.share.note.youNumber'
-          : 'chat.share.note.theirNumber';
+        : event === 'address_requested'
+          ? mine
+            ? 'chat.share.note.youRequest'
+            : 'chat.share.note.theirRequest'
+          : event === 'number_shared'
+            ? mine
+              ? 'chat.share.note.youNumber'
+              : 'chat.share.note.theirNumber'
+            : null;
+    if (key === null)
+      return (
+        <Text
+          style={[textStyle('caption', locale), styles.system]}
+          testID={`message-${message.id}`}
+        >
+          {t('rishtas.update')}
+        </Text>
+      );
     return (
       <Text style={[textStyle('caption', locale), styles.system]} testID={`message-${message.id}`}>
         {t(key, { name: otherName })}

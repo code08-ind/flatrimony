@@ -107,6 +107,13 @@ export type VerifiedGender = 'female' | 'male' | 'transgender';
 
 export type WorkMode = 'hybrid' | 'night_shift' | 'office' | 'student' | 'wfh';
 
+export interface AddressRequests {
+  listing_id: string;
+  match_id: string;
+  requested_at: Generated<Timestamp>;
+  requested_by: string;
+}
+
 export interface AddressShares {
   listing_id: string;
   match_id: string;
@@ -619,6 +626,7 @@ export interface Verifications {
 }
 
 export interface DB {
+  address_requests: AddressRequests;
   address_shares: AddressShares;
   anchors: Anchors;
   blocks: Blocks;

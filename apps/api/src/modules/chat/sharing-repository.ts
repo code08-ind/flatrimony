@@ -4,8 +4,9 @@
  *
  *   * Numbers: each member taps "Share my number" (public.contact_shares); both numbers are read
  *     from auth.users only once both have tapped.
- *   * Address: in a room match, the room's owner shares its exact address and pin with that match
- *     (public.address_shares); the address is decrypted only for its two members.
+ *   * Address: in a room match, the seeker asks for it (public.address_requests) and the room's
+ *     owner shares it (public.address_shares), in either order; the exact address and pin are
+ *     decrypted for the two members only once both have (FR-LST-06: both sides agree).
  *
  * Each share is one transaction: the match row is locked, the gates are checked again (open,
  * no block, both verified, not suspended), the share is recorded once, a note is added to the
@@ -19,7 +20,12 @@ import type { FieldCipher } from '../../lib/field-crypto.js';
 export interface SharingRow {
   contact: { mine: boolean; theirs: boolean; numbers: { mine: string; theirs: string } | null };
   address: {
+    role: 'owner' | 'seeker' | null;
+    /** The caller owns the room and has not shared it yet. */
     canShare: boolean;
+    /** The caller is the room match's seeker and has not asked yet. */
+    canRequest: boolean;
+    requested: boolean;
     shared: boolean;
     place: { address: string | null; location: { lat: number; lng: number } } | null;
   };
@@ -34,6 +40,8 @@ export type ShareOutcome =
   | { status: 'verification_other' }
   /** Not this member's room to share, or not a room match. */
   | { status: 'not_owner' }
+  /** The owner asked for their own room's address, or not a room match. */
+  | { status: 'not_seeker' }
   /** The room has no address yet (or was deleted). */
   | { status: 'no_address' };
 
@@ -42,6 +50,7 @@ export interface SharingRepository {
   state(matchId: string, callerId: string): Promise<SharingRow | null>;
   shareNumber(matchId: string, callerId: string): Promise<ShareOutcome>;
   shareAddress(matchId: string, callerId: string): Promise<ShareOutcome>;
+  requestAddress(matchId: string, callerId: string): Promise<ShareOutcome>;
 }
 
 /** "919876543210" (auth.users) → "+91 98765 43210". */
@@ -68,6 +77,7 @@ export function pgSharingRepository(
       caller_verified: boolean;
       caller_suspended: boolean;
       other_verified: boolean;
+      other_usable: boolean;
     }>`
       select m.id, m.kind, m.status, m.listing_id,
              case when m.user_a = ${callerId} then m.user_b else m.user_a end as other_id,
@@ -76,7 +86,8 @@ export function pgSharingRepository(
                          or (b.blocker_id = m.user_b and b.blocked_id = m.user_a)) as blocked,
              me.is_identity_verified as caller_verified,
              coalesce(me.suspended_until > now(), false) as caller_suspended,
-             o.is_identity_verified as other_verified
+             o.is_identity_verified as other_verified,
+             (o.deleted_at is null and coalesce(o.suspended_until <= now(), true)) as other_usable
         from public.matches m
         join public.profiles me on me.id = ${callerId} and me.deleted_at is null
         join public.profiles o
@@ -147,18 +158,33 @@ export function pgSharingRepository(
         .select('user_id')
         .where('match_id', '=', matchId)
         .execute();
+      // What was shared shows only while the chat could carry on: open, both still verified, neither
+      // suspended, the other member's account still there (the same gates as writing).
+      const usable =
+        m.status !== 'closed' &&
+        m.caller_verified &&
+        m.other_verified &&
+        !m.caller_suspended &&
+        m.other_usable;
       const mine = shares.some((s) => s.user_id === callerId);
       const theirs = shares.some((s) => s.user_id === m.other_id);
       // Numbers only for an open chat both members shared in (FR-CHAT-03).
       let numbers: SharingRow['contact']['numbers'] = null;
-      if (mine && theirs && m.status !== 'closed') {
+      if (mine && theirs && usable) {
         const { rows } = await sql<{ id: string; phone: string | null }>`
           select id, phone from auth.users where id in (${callerId}, ${m.other_id})`.execute(db);
         const phoneOf = (id: string) => displayPhone(rows.find((r) => r.id === id)?.phone ?? null);
         numbers = { mine: phoneOf(callerId), theirs: phoneOf(m.other_id) };
       }
 
-      let address: SharingRow['address'] = { canShare: false, shared: false, place: null };
+      let address: SharingRow['address'] = {
+        role: null,
+        canShare: false,
+        canRequest: false,
+        requested: false,
+        shared: false,
+        place: null,
+      };
       if (m.kind === 'room' && m.listing_id) {
         const { rows } = await sql<{
           owner_id: string;
@@ -166,30 +192,35 @@ export function pgSharingRepository(
           lat: number;
           lng: number;
           shared: boolean;
+          requested: boolean;
         }>`
           select l.owner_id, l.address_enc,
                  extensions.st_y(l.location_exact::extensions.geometry) as lat,
                  extensions.st_x(l.location_exact::extensions.geometry) as lng,
                  exists (select 1 from public.address_shares a
-                          where a.match_id = ${matchId} and a.listing_id = l.id) as shared
+                          where a.match_id = ${matchId} and a.listing_id = l.id) as shared,
+                 exists (select 1 from public.address_requests q
+                          where q.match_id = ${matchId} and q.listing_id = l.id) as requested
             from public.listings l
            where l.id = ${m.listing_id} and l.deleted_at is null`.execute(db);
         const l = rows[0];
         if (l) {
-          const open = m.status !== 'closed';
+          const open = usable;
+          const owner = l.owner_id === callerId;
+          const agreed = l.shared && l.requested && open;
           address = {
-            canShare: open && l.owner_id === callerId && l.address_enc !== null,
+            role: owner ? 'owner' : 'seeker',
+            canShare: open && owner && !l.shared && l.address_enc !== null,
+            canRequest: open && !owner && !l.requested,
+            requested: l.requested,
             shared: l.shared,
-            // FR-LST-06: the exact place only once shared, and only while the chat is open.
-            place:
-              l.shared && open
-                ? {
-                    address: l.address_enc
-                      ? deps.cipher.decrypt(l.address_enc, m.listing_id)
-                      : null,
-                    location: { lat: Number(l.lat), lng: Number(l.lng) },
-                  }
-                : null,
+            // FR-LST-06: the exact place only once both agreed (asked and shared), while open.
+            place: agreed
+              ? {
+                  address: l.address_enc ? deps.cipher.decrypt(l.address_enc, m.listing_id) : null,
+                  location: { lat: Number(l.lat), lng: Number(l.lng) },
+                }
+              : null,
           };
         }
       }
@@ -220,14 +251,16 @@ export function pgSharingRepository(
         const m = await load(tx, matchId, callerId, true);
         const stop = gate(m);
         if (stop) return stop;
-        if (m!.kind !== 'room' || !m!.listing_id) return { status: 'not_owner' as const };
+        if (m!.kind !== 'room') return { status: 'not_owner' as const };
+        // A room match whose room was deleted (listing_id set null, or soft-deleted) has no address.
+        if (!m!.listing_id) return { status: 'no_address' as const };
         const listing = await tx
           .selectFrom('listings')
-          .select(['owner_id', 'address_enc'])
+          .select(['owner_id', 'address_enc', 'deleted_at'])
           .where('id', '=', m!.listing_id)
-          .where('deleted_at', 'is', null)
           .executeTakeFirst();
         if (!listing || listing.owner_id !== callerId) return { status: 'not_owner' as const };
+        if (listing.deleted_at !== null) return { status: 'no_address' as const };
         if (!listing.address_enc) return { status: 'no_address' as const };
         const inserted = await tx
           .insertInto('address_shares')
@@ -239,6 +272,33 @@ export function pgSharingRepository(
         await note(tx, matchId, callerId, 'address_shared');
         await notify(tx, m!.other_id, matchId, 'address.shared');
         await audit(tx, callerId, 'pii.share.address', matchId);
+        return { status: 'ok' as const, created: true };
+      });
+    },
+
+    async requestAddress(matchId, callerId) {
+      return db.transaction().execute(async (tx) => {
+        const m = await load(tx, matchId, callerId, true);
+        const stop = gate(m);
+        if (stop) return stop;
+        if (m!.kind !== 'room' || !m!.listing_id) return { status: 'not_seeker' as const };
+        const listing = await tx
+          .selectFrom('listings')
+          .select('owner_id')
+          .where('id', '=', m!.listing_id)
+          .where('deleted_at', 'is', null)
+          .executeTakeFirst();
+        if (!listing) return { status: 'not_found' as const };
+        if (listing.owner_id === callerId) return { status: 'not_seeker' as const };
+        const inserted = await tx
+          .insertInto('address_requests')
+          .values({ match_id: matchId, listing_id: m!.listing_id, requested_by: callerId })
+          .onConflict((oc) => oc.doNothing())
+          .returning('match_id')
+          .executeTakeFirst();
+        if (!inserted) return { status: 'ok' as const, created: false };
+        await note(tx, matchId, callerId, 'address_requested');
+        await notify(tx, m!.other_id, matchId, 'address.requested');
         return { status: 'ok' as const, created: true };
       });
     },
