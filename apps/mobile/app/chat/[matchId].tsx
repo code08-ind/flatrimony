@@ -33,6 +33,7 @@ import {
   share,
 } from '../../src/chat/api';
 import { DecisionCard, MeetupCard, MeetupPlanner } from '../../src/chat/Meetups';
+import { ChatActions } from '../../src/moderation/ChatActions';
 import { fetchContacts } from '../../src/safety/api';
 import { useSafety } from '../../src/safety/SafetyProvider';
 import { ShareBar } from '../../src/chat/ShareBar';
@@ -312,6 +313,16 @@ export default function ChatScreen() {
                 </Text>
               </View>
             </Pressable>
+          ) : null}
+          {match ? (
+            // Report, block, unmatch (T5.8; FR-CHAT-06, 07): from the chat header.
+            <ChatActions
+              matchId={match.id}
+              otherId={match.other.id}
+              name={match.other.displayName}
+              open={match.status !== 'closed'}
+              onEnded={() => router.replace('/rishtas')}
+            />
           ) : null}
         </View>
 

@@ -1307,5 +1307,48 @@
     "saved": "Saved.",
     "error": "We couldn't save that. Try again.",
     "pushOff": "Notifications on this phone need the app's push setup, which is coming soon. Everything shows here in the app meanwhile."
+  },
+  "moderation": {
+    "menu": "More options for {name}",
+    "report": "Report {name}",
+    "block": "Block {name}",
+    "unmatch": "Unmatch",
+    "close": "Close",
+    "reportTitle": "Report {name}",
+    "reportIntro": "What happened? Your report is private: {name} is not told who reported them.",
+    "reasons": {
+      "fake_profile": "Fake profile",
+      "broker": "A broker or agent",
+      "scam_payment": "Asked for money or a token",
+      "harassment": "Harassment or abuse",
+      "threat_safety": "Threats, or I feel unsafe",
+      "sexual_content": "Sexual messages or photos",
+      "discrimination": "Discrimination",
+      "spam": "Spam",
+      "other": "Something else"
+    },
+    "details": "Anything else? (optional)",
+    "alsoBlock": "Also block {name}",
+    "send": "Send report",
+    "pickReason": "Choose what happened.",
+    "sent": "Thanks for telling us. We'll look into it.",
+    "danger": "If you are in danger, call 112.",
+    "blockTitle": "Block {name}?",
+    "blockBody": "You won't see each other anywhere on Flatrimony, and this chat ends. {name} is not told.",
+    "blockConfirm": "Block",
+    "unmatchTitle": "Unmatch {name}?",
+    "unmatchBody": "The chat ends for both of you. {name} is told only that the Rishta ended.",
+    "unmatchConfirm": "Unmatch",
+    "error": "That didn't work. Try again.",
+    "blocked": {
+      "title": "Blocked members",
+      "empty": "You haven't blocked anyone.",
+      "unblock": "Unblock {name}",
+      "unblockTitle": "Unblock {name}?",
+      "unblockBody": "You may see each other again in Discover. Your old chat stays closed.",
+      "unblockConfirm": "Unblock",
+      "since": "Blocked on {date}"
+    },
+    "blockFailed": "Your report was sent, but {name} isn't blocked yet. Try blocking again."
   }
 }

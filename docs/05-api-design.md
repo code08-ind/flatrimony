@@ -826,6 +826,14 @@ Implementation notes (T5.6):
 | GET | `/me/blocks` | user | Blocked users list | FR-CHAT-06 |
 | POST | `/me/appeals` | user | Appeal a moderation action `{ actionId, message }` | Section 9 PRD |
 
+Implementation notes (T5.8):
+
+- **Who can be reported or blocked:** only what the member could have come across: a member they share a match with (any status), swiped on, or have on a card in their deck; a live listing they could see in discovery (women-only rooms for DigiLocker-verified women only, no block either way), or one they swiped or matched on; a message the other member sent in one of their chats. Anything else, oneself and one's own messages are `404` (the same as an unknown id, so nothing confirms an account exists).
+- **Reports** (`POST /reports`, `Idempotency-Key` required, 10 a day): `{ targetType: user | listing | message, targetId, reason, details? (≤ 1000), matchId? }` → `201 { reportId }`, or `200` with the open report's id when the same target is reported again (a more serious reason moves it up the queue; every call counts towards the daily 10). `matchId` (the chat it was reported from) must be the reporter's own, with that member; the API also finds it itself (a message's chat, the pair's match), and that chat's messages stay for moderators while the report is open. Two reports of the same target at once make one. Priority 1 for `harassment` and `threat_safety`, 2 for `scam_payment`, `broker` and `sexual_content`. `GET /me/reports` → `{ data: [{ id, targetType, reason, status: open | in_review | closed, outcome: action_taken | no_action | null, createdAt }] }`: never what was done. The reported member is never told.
+- **Blocks:** `POST /blocks { userId }` → `201` (`200` if already blocked): both are hidden from each other everywhere (discovery, chat, sharing, meet-ups) and any match between them closes (`blocked`); the blocked member is not told. `DELETE /blocks/{userId}` → `204` (`404` if not blocked); the match stays closed. `GET /me/blocks` → `{ data: [{ userId, displayName, blockedAt }] }`.
+- **Unmatch** (`POST /matches/{matchId}/unmatch`): either member, `200 { status: "closed" }` (again: `200`, nothing more); a blocked match or a stranger is `404`. The other member gets `match.ended` ("This Rishta has ended"), never who ended it or why. The chat is purged 90 days later.
+- **The app:** the chat header's ⋯ menu (Report, Block, Unmatch); a report picks a reason (harassment and threats also say "If you are in danger, call 112"), takes optional details and blocks too by default (if the block does not go through, the sheet says so and offers it again); Profile → Blocked members, with Unblock. A block after an unmatch keeps the chat as long as any blocked chat. When a chat closes (block or unmatch), its notifications are marked read for both, so none opens a chat that is gone.
+
 ### 8.14 Notifications and devices
 
 | Method | Path | Auth | Description | FR |
