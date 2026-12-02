@@ -40,6 +40,11 @@ const config: ExpoConfig = {
   platforms: ['android', 'web'],
   android: {
     package: APP_ENV === 'production' ? 'in.flatrimony.app' : `in.flatrimony.app.${APP_ENV}`,
+    // Firebase's client config for push (FCM, T5.7). It holds a Google API key, so it never goes
+    // in the repo: EAS builds get it from the GOOGLE_SERVICES_JSON file variable (`eas env`).
+    ...(process.env.GOOGLE_SERVICES_JSON
+      ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
+      : {}),
   },
   runtimeVersion: { policy: 'fingerprint' },
   plugins: [
