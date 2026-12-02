@@ -170,10 +170,27 @@ env:
 - extendedWaitUntil:
     visible: { id: deck-like }
     timeout: 10000
+# The emulator now and then drops a synthetic swipe (no like reaches the API and the card stays):
+# swipe again while Meera's card is still there, up to three times.
 - swipe:
     start: 15%, 45%
     end: 90%, 45%
     duration: 500
+- repeat:
+    times: 2
+    while:
+      visible: { id: deck-like }
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - runFlow:
+          when:
+            visible: { id: deck-like }
+          commands:
+            - swipe:
+                start: 15%, 45%
+                end: 90%, 45%
+                duration: 500
 - extendedWaitUntil:
     visible: { id: deck-empty }
     timeout: 15000
