@@ -3,8 +3,9 @@
  * badge (on sign-in, when the app comes back, every minute while open, and after reading), push
  * registration, and opening the right screen when a push is tapped.
  *
- * Push needs the EAS project id (the Expo account, T1.12, Blocked): without it there is no push
- * token, so registration is skipped and the centre in the app is where notifications show.
+ * Push needs the EAS project id (app.config.ts), Firebase's client config in the build
+ * (`google-services.json`) and the FCM key on Expo; until a staging or production build has them,
+ * registration is skipped and the centre in the app is where notifications show.
  * Push tokens are never logged.
  */
 import {
@@ -23,6 +24,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { routeFor } from '@flatrimony/client';
 import { useSession } from '../auth/session';
+import { config } from '../config';
 import { fetchUnread, markRead, putDevice } from './api';
 
 export interface NotificationsState {
@@ -67,7 +69,9 @@ async function channels() {
 
 /** Asks for permission (Android 13+) and registers this phone's push token; false if none. */
 async function registerPush(): Promise<boolean> {
-  if (Platform.OS !== 'android' || !projectId) return false;
+  // Staging and production builds only: local builds (the Android E2E runs too) have no Firebase
+  // config to get a token with, and the permission dialog would stop the journeys.
+  if (Platform.OS !== 'android' || !projectId || config.appEnv === 'local') return false;
   try {
     await channels();
     const current = await Notifications.getPermissionsAsync();
