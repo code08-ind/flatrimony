@@ -59,3 +59,6 @@ export { Checks } from 'phosphor-react-native/src/icons/Checks';
 export { PaperPlaneRight } from 'phosphor-react-native/src/icons/PaperPlaneRight';
 export { ChatsCircle } from 'phosphor-react-native/src/icons/ChatsCircle';
 export { Phone } from 'phosphor-react-native/src/icons/Phone';
+export { ShareNetwork } from 'phosphor-react-native/src/icons/ShareNetwork';
+export { Siren } from 'phosphor-react-native/src/icons/Siren';
+export { UserPlus } from 'phosphor-react-native/src/icons/UserPlus';

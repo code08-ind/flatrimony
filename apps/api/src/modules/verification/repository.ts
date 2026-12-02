@@ -12,7 +12,7 @@
 import { sql } from 'kysely';
 import type { Verification, VerificationFailureCode } from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
-import type { FieldCipher } from '../../lib/field-crypto.js';
+import type { FieldCipher } from '@flatrimony/field-crypto';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import { lockAndTouch, recomputeCompletion } from '../me/repository.js';
 import { decideOutcome, looksLikeAadhaar } from './outcome.js';

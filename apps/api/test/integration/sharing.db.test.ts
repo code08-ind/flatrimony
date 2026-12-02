@@ -13,7 +13,7 @@ import { SharingState } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { createFieldCipher } from '../../src/lib/field-crypto.js';
+import { createFieldCipher } from '@flatrimony/field-crypto';
 import { displayPhone, pgSharingRepository } from '../../src/modules/chat/sharing-repository.js';
 
 const url = process.env.DATABASE_URL;

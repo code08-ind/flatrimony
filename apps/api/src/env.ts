@@ -4,7 +4,7 @@
  * none are ever committed (see .env.example).
  */
 import { z } from 'zod';
-import { parseFieldKey } from './lib/field-crypto.js';
+import { parseFieldKey } from '@flatrimony/field-crypto';
 import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 
 const csv = z

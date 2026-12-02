@@ -21,6 +21,13 @@ const Env = z
      * approximation until it is configured (the daily refresh then redraws them).
      */
     ROUTING_URL: z.url().optional(),
+    /**
+     * Retrying texts to trusted contacts (T5.6) needs the API's field key (the numbers and the
+     * links' tokens are encrypted with it) and the web app's origin (the share page). Without both
+     * the retries are skipped (the API's own first try still goes out).
+     */
+    FIELD_ENCRYPTION_KEY: z.string().min(1).optional(),
+    WEB_APP_URL: z.url().optional(),
     /** Cloud Run sets these for jobs; they name the worker in job locks. */
     CLOUD_RUN_EXECUTION: z.string().optional(),
     CLOUD_RUN_TASK_INDEX: z.string().optional(),

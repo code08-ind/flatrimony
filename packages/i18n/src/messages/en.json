@@ -30,7 +30,64 @@
     "commuteMinutes": "{minutes, plural, one {# min} other {# min}} to your office"
   },
   "safety": {
-    "emergencyNumber": "Emergency: call 112"
+    "emergencyNumber": "Emergency: call 112",
+    "title": "Safety",
+    "contacts": {
+      "title": "Trusted contacts",
+      "intro": "Up to 3 people who get a link to your live location when you share it, and an alert if you send an SOS.",
+      "notice": "We text them only when you share your location or send an SOS.",
+      "empty": "No trusted contacts yet.",
+      "add": "Add a trusted contact",
+      "name": "Name",
+      "phone": "Mobile number",
+      "save": "Add contact",
+      "remove": "Remove {name}",
+      "ending": "Number ending {last4}",
+      "full": "You have 3 trusted contacts. Remove one to add another.",
+      "invalidPhone": "Enter a 10-digit Indian mobile number.",
+      "invalidName": "Enter a name.",
+      "error": "We couldn't save that. Try again.",
+      "duplicate": "This number is already one of your trusted contacts.",
+      "own": "Add someone else: this is your own number."
+    },
+    "share": {
+      "start": "Share live location",
+      "confirmTitle": "Share your live location?",
+      "confirmBody": "{names} get a link to your live location during this visit. It stops after 3 hours, or when you tap I'm safe.",
+      "confirm": "Start sharing",
+      "needContacts": "Add a trusted contact first",
+      "banner": "Sharing live location · ends {time}",
+      "safe": "I'm safe",
+      "sendLink": "Send the link yourself",
+      "notReached": "We couldn't reach {name}. Call 112 if you need help.",
+      "locationOff": "Location is off. Turn it on so your contacts can see where you are.",
+      "ended": "Sharing has ended.",
+      "error": "We couldn't start sharing. Try again, or call 112 if you need help."
+    },
+    "sos": {
+      "hold": "Hold for SOS",
+      "holdHint": "Hold for 2 seconds to alert your trusted contacts.",
+      "menu": "Send SOS now",
+      "sending": "Sending SOS…",
+      "sentTo": "Alert sent to {names}",
+      "noContacts": "You have no trusted contacts yet. Call 112 now if you are in danger.",
+      "call": "Call 112",
+      "failed": "We couldn't send the alert. Call 112 now.",
+      "done": "Back to the app"
+    },
+    "page": {
+      "title": "{name} is sharing their location with you",
+      "sosTitle": "{name} sent an SOS",
+      "last": "Last location, {time}",
+      "noLocation": "No location yet. It appears here once their phone sends it.",
+      "openMap": "Open in Google Maps",
+      "meetup": "Meeting at {place}, {time}",
+      "ends": "Sharing ends at {time}",
+      "ended": "This safety link has ended",
+      "endedBody": "They stopped sharing, or the time ran out.",
+      "call": "If you are worried, call 112.",
+      "refresh": "This page updates every 30 seconds."
+    }
   },
   "state": {
     "loading": "Loading…",
@@ -946,6 +1003,9 @@
       "cancelled": "Your Pehli Mulaqat was cancelled.",
       "reminderDay": "Your Pehli Mulaqat is tomorrow.",
       "reminderHour": "Your Pehli Mulaqat starts in an hour."
+    },
+    "safety": {
+      "sessionStarted": "Safety sharing is on"
     }
   },
   "discover": {
@@ -1206,6 +1266,12 @@
       "time": "Pick a time at least an hour ahead and within 30 days.",
       "outsideNcr": "Pick a place in Delhi NCR.",
       "notRoom": "Flat visits are for room matches."
+    }
+  },
+  "sms": {
+    "safety": {
+      "visit": "Flatrimony: {name} is meeting someone about a flat and is sharing their live location with you: {url} If they need help, call 112.",
+      "sos": "Flatrimony SOS: {name} needs help. Their location: {url} If you cannot reach them, call 112."
     }
   }
 }

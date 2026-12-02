@@ -15,6 +15,7 @@ import {
   onDay,
   plannerDays,
   sameIstDay,
+  canShareFor,
   startProblem,
   stepTime,
 } from '@flatrimony/client';
@@ -191,6 +192,8 @@ export function MeetupCard({
   onAnswer,
   onSuggest,
   onCancel,
+  onShareLocation,
+  sharing = false,
 }: {
   meetup: Meetup;
   me: string;
@@ -199,6 +202,10 @@ export function MeetupCard({
   onAnswer: (accept: boolean) => void;
   onSuggest: () => void;
   onCancel: () => void;
+  /** Starts safety sharing for this meet-up (T5.6; offered around its time). */
+  onShareLocation?: () => void;
+  /** Safety sharing is live already. */
+  sharing?: boolean;
 }) {
   const { t, locale } = useT();
   const actions = meetupActions(meetup, me, new Date());
@@ -267,6 +274,17 @@ export function MeetupCard({
             {t('meetup.waiting', { name })}
           </Text>
         </View>
+      ) : null}
+      {onShareLocation && !sharing && canShareFor(meetup, Date.now()) ? (
+        <SecondaryButton
+          label={t('safety.share.start')}
+          onPress={onShareLocation}
+          disabled={busy}
+          locale={locale}
+          icon={<ShieldCheck size={22} color={theme.semantic.action.secondary.fg} />}
+          trailingArrow={false}
+          testID="meetup-share-location"
+        />
       ) : null}
       {actions.includes('cancel') ? (
         <SecondaryButton

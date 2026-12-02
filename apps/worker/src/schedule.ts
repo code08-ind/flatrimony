@@ -14,6 +14,8 @@ import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
 import { emailLinkPurge } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
+import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
+import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
 export function routingFor(env: WorkerEnv): RoutingConfig {
@@ -45,6 +47,21 @@ export function tasksFor(env: WorkerEnv): {
     meetupReminders(),
     staleProposals(),
     meetupCompletion(),
+    // Safety (T5.6): retry texts first (while their session is live), then end and purge.
+    // Never the mock in production: it would mark texts sent that nobody received.
+    ...(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL && env.APP_ENV !== 'production'
+      ? [
+          safetyAlertRetries({
+            cipher: createFieldCipher(parseFieldKey(env.FIELD_ENCRYPTION_KEY)),
+            // Only the mock exists until the SMS vendor's DLT registration (T0.6).
+            texter: mockSafetyTexter(),
+            webAppUrl: env.WEB_APP_URL,
+          }),
+        ]
+      : []),
+    safetyPurge(),
   ];
+  if (!(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL) || env.APP_ENV === 'production')
+    skipped.push('safety.alerts');
   return { tasks: { tick, daily }, skipped };
 }

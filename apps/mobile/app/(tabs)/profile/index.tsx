@@ -185,8 +185,37 @@ export default function ProfileTab() {
 
       <EmailBadgeRow />
 
+      <SafetyRow />
+
       <PauseRow />
     </Screen>
+  );
+}
+
+/** Safety: trusted contacts and SOS (T5.6; docs/06 §5.1: "safety contacts" under Profile). */
+function SafetyRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="safety-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('safety.contacts.title')}. ${t('safety.contacts.notice')}`}
+      onPress={() => router.push('/profile/safety')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <ShieldCheck size={22} color={theme.color.brand.primary} />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('safety.contacts.title')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('safety.contacts.notice')}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
   );
 }
 

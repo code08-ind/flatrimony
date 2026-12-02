@@ -21,7 +21,7 @@ import {
 } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { DecisionState, Meetup, Message, SharingState } from '@flatrimony/shared';
-import { activeMeetup } from '@flatrimony/client';
+import { activeMeetup, joinNames } from '@flatrimony/client';
 import {
   cancelMeetup,
   fetchDecision,
@@ -33,6 +33,8 @@ import {
   share,
 } from '../../src/chat/api';
 import { DecisionCard, MeetupCard, MeetupPlanner } from '../../src/chat/Meetups';
+import { fetchContacts } from '../../src/safety/api';
+import { useSafety } from '../../src/safety/SafetyProvider';
 import { ShareBar } from '../../src/chat/ShareBar';
 import { confirmAction } from '../../src/ui/confirm';
 import { MessageBubble, PendingBubble } from '../../src/chat/MessageBubble';
@@ -109,6 +111,31 @@ export default function ChatScreen() {
     setPlanning(true);
   };
   /** Runs a meet-up action with the buttons held, never leaving them stuck if it throws. */
+  const safety = useSafety();
+  /**
+   * "Share live location" on a meet-up (T5.6; FR-SAFE-02): needs a trusted contact (else the
+   * contacts screen opens), asks first naming who gets the link, then starts sharing.
+   */
+  const shareLocation = async (meetupId: string) => {
+    const contacts = await fetchContacts();
+    if (!contacts.ok) return setNotice('safety.share.error');
+    if (contacts.data.data.length === 0) return router.push('/profile/safety');
+    const yes = await confirmAction({
+      title: t('safety.share.confirmTitle'),
+      message: t('safety.share.confirmBody', {
+        names: joinNames(
+          contacts.data.data.map((c) => c.name),
+          locale,
+        ),
+      }),
+      confirmLabel: t('safety.share.confirm'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (!yes) return;
+    const r = await safety.start(meetupId);
+    if (!r.ok) setNotice(r.problem);
+  };
+
   const withBusy = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
     setMeetupBusy(true);
     try {
@@ -327,6 +354,10 @@ export default function ChatScreen() {
                   )
                 }
                 onSuggest={() => openPlanner(String(item.message.metadata.meetupId))}
+                sharing={!!safety.session}
+                onShareLocation={() =>
+                  void withBusy(() => shareLocation(String(item.message.metadata.meetupId)))
+                }
                 onCancel={() =>
                   void withBusy(async () =>
                     afterMeetupChange(await cancelMeetup(String(item.message.metadata.meetupId))),

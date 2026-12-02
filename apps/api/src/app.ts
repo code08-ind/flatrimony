@@ -22,7 +22,16 @@ import {
 import { genReqId } from './plugins/request-id.js';
 import { healthRoutes, v1SystemRoutes } from './modules/system/routes.js';
 import { devSmsOutboxRoutes, sendSmsHookRoutes } from './modules/auth-hooks/routes.js';
-import { createSmsProvider, isMockSmsProvider, type SmsProvider } from './lib/sms.js';
+import {
+  createSmsProvider,
+  isMockSafetyTexter,
+  isMockSmsProvider,
+  mockSafetyTexter,
+  type SafetyTexter,
+  type SmsProvider,
+} from './lib/sms.js';
+import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js';
+import type { SafetyRepository } from './modules/safety/repository.js';
 import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
 import { memoryBansRepository, type BansRepository } from './modules/auth/bans.js';
@@ -35,7 +44,7 @@ import {
   ephemeralFieldKey,
   parseFieldKey,
   type FieldCipher,
-} from './lib/field-crypto.js';
+} from '@flatrimony/field-crypto';
 import type { IdentifierHasher } from './lib/hashing.js';
 import { devDigiLockerRoutes } from './modules/verification/dev-routes.js';
 import {
@@ -122,6 +131,10 @@ export interface BuildOptions {
   sharingRepo?: (deps: { cipher: FieldCipher }) => SharingRepository;
   /** Meet-ups and "Still interested?" (Postgres in server.ts). */
   meetupsRepo?: MeetupsRepository;
+  /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
+  safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
+  /** Texts to trusted contacts (default: the mock; the vendor waits on DLT, T0.6). */
+  safetyTexter?: SafetyTexter;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -192,6 +205,8 @@ export async function buildApp({
   chatRepo,
   sharingRepo,
   meetupsRepo,
+  safetyRepo,
+  safetyTexter,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -411,6 +426,19 @@ export async function buildApp({
       repo: meetupsRepo,
       ...(now ? { now } : {}),
     });
+
+  // Safety: trusted contacts, live location sharing, SOS and the contacts' page (T5.6).
+  if (safetyRepo) {
+    const texter = safetyTexter ?? mockSafetyTexter();
+    await app.register(safetyRoutes, {
+      prefix: '/v1',
+      repo: safetyRepo({ cipher }),
+      texter,
+      webAppUrl: env.WEB_APP_URL ?? 'http://localhost:3000',
+    });
+    if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockSafetyTexter(texter))
+      await app.register(devSafetyOutboxRoutes, { texter });
+  }
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
   if (listingRepo) {

@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../lib/db.js';
-import type { FieldCipher } from '../../lib/field-crypto.js';
+import type { FieldCipher } from '@flatrimony/field-crypto';
 
 export interface SharingRow {
   contact: { mine: boolean; theirs: boolean; numbers: { mine: string; theirs: string } | null };

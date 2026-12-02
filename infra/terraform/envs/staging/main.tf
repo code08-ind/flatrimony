@@ -120,7 +120,8 @@ resource "google_secret_manager_secret" "secrets" {
 
 locals {
   # Least privilege (docs/03 §4): the worker reads only the secrets it uses.
-  worker_secret_ids = ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY"]
+  # FIELD_ENCRYPTION_KEY: retrying texts to trusted contacts (T5.6) decrypts their numbers and links.
+  worker_secret_ids = ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"]
   # The web app's server holds no database or service-role access, only the proxy secret.
   web_secret_ids = ["WEB_PROXY_SECRET"]
   secret_access = concat(
@@ -301,6 +302,24 @@ resource "google_cloud_run_v2_job" "worker" {
               secret  = google_secret_manager_secret.secrets["SUPABASE_SERVICE_ROLE_KEY"].secret_id
               version = "latest"
             }
+          }
+        }
+        # Safety text retries (T5.6): the field key and the share page's origin. Without both the
+        # worker skips the retries (the API's first try still goes out).
+        env {
+          name = "FIELD_ENCRYPTION_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.secrets["FIELD_ENCRYPTION_KEY"].secret_id
+              version = "latest"
+            }
+          }
+        }
+        dynamic "env" {
+          for_each = var.web_app_url != "" ? [var.web_app_url] : []
+          content {
+            name  = "WEB_APP_URL"
+            value = env.value
           }
         }
       }

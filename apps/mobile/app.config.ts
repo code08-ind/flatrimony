@@ -58,6 +58,17 @@ const config: ExpoConfig = {
       },
     ],
     'expo-video',
+    // Safety sharing (T5.6; FR-SAFE-02): location while the app is open only. Background location
+    // needs Play's declaration and its own review (docs/07 T5.6), so it stays off.
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'Flatrimony shares your location with your trusted contacts while you share it during a visit, or send an SOS.',
+        isAndroidBackgroundLocationEnabled: false,
+        isAndroidForegroundServiceEnabled: false,
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {

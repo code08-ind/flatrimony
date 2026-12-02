@@ -1,0 +1,22 @@
+/* The trusted contacts' page (T5.6; docs/06 §8.11): plain and calm; 112 always in reach. */
+
+.safety-page h1 {
+  font-size: clamp(24px, 4vw, 30px);
+  line-height: 1.25;
+  font-weight: var(--font-weight-extrabold);
+  margin: 0;
+}
+
+.safety-page p {
+  margin: 0;
+}
+
+.safety-sos h1 {
+  color: var(--color-danger);
+}
+
+.btn-danger {
+  background: var(--color-danger);
+  color: var(--color-white);
+  text-decoration: none;
+}

@@ -61,3 +61,9 @@ variable "supabase_url" {
   type        = string
   default     = ""
 }
+
+variable "web_app_url" {
+  description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety text retries."
+  type        = string
+  default     = ""
+}

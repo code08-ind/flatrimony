@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Verification, VerificationFailureCode } from '@flatrimony/shared';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
-import { createFieldCipher, parseFieldKey } from '../src/lib/field-crypto.js';
+import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
 import { signWebhook } from '../src/lib/standard-webhooks.js';
 import type { ProfileState } from '../src/modules/me/repository.js';
 import {

@@ -150,4 +150,48 @@ describe('idempotency', () => {
     expect(res.statusCode).toBe(401);
     await app.close();
   });
+
+  it('optional (SOS): replays a key, but never refuses for a missing or bad key or a broken store', async () => {
+    const { app } = await setup();
+    let calls = 0;
+    let broken = false;
+    const store = memoryIdempotencyStore(DAY);
+    const flaky = await buildApp({
+      env: loadEnv({ NODE_ENV: 'test' }),
+      jwtVerifier: async () => ({ id: USER, appRole: 'user' }),
+      idempotencyStore: {
+        ...store,
+        begin: async (...args) => {
+          if (broken) throw new Error('store down');
+          return store.begin(...args);
+        },
+        complete: async (...args) => {
+          if (broken) throw new Error('store down');
+          return store.complete(...args);
+        },
+      },
+    });
+    flaky.post(
+      '/test/sos',
+      { preHandler: flaky.requireUser, config: { idempotent: 'optional' } },
+      async (_req, reply) => reply.code(201).send({ n: ++calls }),
+    );
+    const sos = (key?: string) =>
+      flaky.inject({
+        method: 'POST',
+        url: '/test/sos',
+        headers: { authorization: 'Bearer user.t.t', ...(key ? { 'idempotency-key': key } : {}) },
+        payload: {},
+      });
+    const key = randomUUID();
+    expect((await sos(key)).json()).toEqual({ n: 1 });
+    expect((await sos(key)).json()).toEqual({ n: 1 });
+    expect((await sos()).statusCode).toBe(201);
+    expect((await sos('not-a-uuid')).statusCode).toBe(201);
+    broken = true;
+    expect((await sos(randomUUID())).statusCode).toBe(201);
+    expect(calls).toBe(4);
+    await flaky.close();
+    await app.close();
+  });
 });
