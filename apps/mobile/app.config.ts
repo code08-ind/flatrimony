@@ -7,9 +7,14 @@ import { withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
  *
  * Founder decisions still open:
  *  - Android package id depends on name clearance (T0.3); `in.flatrimony.app` is a placeholder.
- *  - EAS project id appears once the Expo account exists (Blocked, see docs/07 T1.12).
  */
 const APP_ENV = process.env.APP_ENV ?? 'local';
+
+/**
+ * The Expo (EAS) project the app belongs to: builds, credentials and push tokens (T5.7). Public,
+ * not a secret; EAS_PROJECT_ID overrides it (a fork or a test project).
+ */
+const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID ?? '3fb3d029-b986-4572-836c-efce79130d9a';
 
 /**
  * Local builds only (the Android E2E run, docs/03 §8.1): the app talks to the local stack over
@@ -84,7 +89,7 @@ const config: ExpoConfig = {
     posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '',
     // Play Integrity standard requests (T3.6/T3.7); empty until the Play Console project exists.
     playIntegrityCloudProject: process.env.EXPO_PUBLIC_PLAY_INTEGRITY_CLOUD_PROJECT ?? '',
-    ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),
+    eas: { projectId: EAS_PROJECT_ID },
   },
 };
 
