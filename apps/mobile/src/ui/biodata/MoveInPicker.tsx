@@ -127,38 +127,51 @@ export function MoveInPicker({
               </Text>
             ))}
         </View>
-        {weeks.map((week, wi) => (
-          <View key={wi} style={styles.week}>
-            {week.map((day, di) => {
-              if (!day) return <View key={di} style={styles.day} />;
-              const past = day < today;
-              const edge = day === range.from || day === range.to;
-              const inside = !!range.from && !!range.to && day > range.from && day < range.to;
-              return (
-                <Pressable
-                  key={di}
-                  accessibilityRole="button"
-                  accessibilityLabel={fmt.day.format(asDate(day))}
-                  accessibilityState={{ disabled: past, selected: edge || inside }}
-                  disabled={past}
-                  onPress={() => onRange(tapDay(range, day))}
-                  style={[styles.day, inside && styles.dayInside, edge && styles.dayEdge]}
-                >
-                  <Text
-                    style={[
-                      textStyle('body', locale),
-                      styles.dayText,
-                      past && styles.dayPast,
-                      edge && styles.dayEdgeText,
-                    ]}
+        {/* The weeks touch, so the window's band runs unbroken from row to row. */}
+        <View>
+          {weeks.map((week, wi) => (
+            <View key={wi} style={styles.week}>
+              {week.map((day, di) => {
+                if (!day) return <View key={di} style={styles.day} />;
+                const past = day < today;
+                const edge = day === range.from || day === range.to;
+                const inside = !!range.from && !!range.to && day > range.from && day < range.to;
+                // The band reaches under the first and last days' pills, so it joins them.
+                const spans = !!range.from && !!range.to && range.from !== range.to;
+                const halfBand =
+                  spans && day === range.from
+                    ? styles.bandAfter
+                    : spans && day === range.to
+                      ? styles.bandBefore
+                      : null;
+                return (
+                  <Pressable
+                    key={di}
+                    accessibilityRole="button"
+                    accessibilityLabel={fmt.day.format(asDate(day))}
+                    accessibilityState={{ disabled: past, selected: edge || inside }}
+                    disabled={past}
+                    onPress={() => onRange(tapDay(range, day))}
+                    style={[styles.day, inside && styles.dayInside]}
                   >
-                    {Number(day.slice(8))}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
+                    {halfBand && <View style={[styles.band, halfBand]} />}
+                    {edge && <View style={styles.dayEdge} />}
+                    <Text
+                      style={[
+                        textStyle('body', locale),
+                        styles.dayText,
+                        past && styles.dayPast,
+                        edge && styles.dayEdgeText,
+                      ]}
+                    >
+                      {Number(day.slice(8))}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
         <Text
           style={[textStyle('body', locale), { color: theme.color.text.secondary }]}
           accessibilityLiveRegion="polite"
@@ -210,7 +223,23 @@ const styles = StyleSheet.create({
   weekday: { flex: 1, textAlign: 'center', color: theme.color.text.secondary },
   day: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
   dayInside: { backgroundColor: theme.color.brand.primarySubtle },
-  dayEdge: { backgroundColor: theme.color.brand.primary, borderRadius: theme.radius.full },
+  band: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    backgroundColor: theme.color.brand.primarySubtle,
+  },
+  bandAfter: { left: '50%', right: 0 },
+  bandBefore: { left: 0, right: '50%' },
+  dayEdge: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: theme.color.brand.primary,
+    borderRadius: theme.radius.full,
+  },
   dayText: { color: theme.color.text.primary },
   dayPast: { color: theme.color.text.disabled },
   dayEdgeText: { color: theme.color.white, fontFamily: 'PlusJakartaSans_700Bold' },
