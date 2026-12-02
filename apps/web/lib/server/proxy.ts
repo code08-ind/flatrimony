@@ -29,10 +29,13 @@ export const ALLOWED_ROOTS = new Set([
   // Discovery (T4.4): the web's list and map views (FR-DISC-01) and profile detail.
   'discover',
   'profiles',
+  // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
+  'public',
 ]);
 
 /** The one verifications call the web app makes: the page an email link opens (T3.3). */
 const EMAIL_CONFIRM = 'verifications/email/confirm';
+const SAFETY_VIEW = 'public/safety';
 
 const SEGMENT = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/;
 const PASS_REQUEST = [
@@ -106,6 +109,8 @@ export function precheck(method: string, path: string[], headers: Headers): Prox
     return problem(404, 'not_found', 'Not found');
   // Of verifications, the web app only confirms email links (T3.3); DigiLocker stays app-only.
   if (path[0] === 'verifications' && !(method === 'POST' && path.join('/') === EMAIL_CONFIRM))
+    return problem(404, 'not_found', 'Not found');
+  if (path[0] === 'public' && !(method === 'POST' && path.join('/') === SAFETY_VIEW))
     return problem(404, 'not_found', 'Not found');
   if (method !== 'GET' && !sameOrigin(headers.get('origin'), headers.get('host')))
     return problem(403, 'forbidden', 'Forbidden');

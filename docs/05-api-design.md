@@ -176,7 +176,7 @@ The full list of `code` values is in section 13. Messages are localised by `Acce
 
 ### 6.1 Idempotency
 
-`Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /safety/sos`, `POST /reports`. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`.
+`Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /reports`, and accepted (never required) on `POST /safety/sos`, so an SOS from a client that forgot it still goes through. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`.
 
 ### 6.2 Optimistic concurrency
 
@@ -800,9 +800,20 @@ Implementation notes (T5.5):
 | POST | `/safety/sessions/{sessionId}/locations` | owner | Batch `[{ recordedAt, lat, lng, accuracyM }]` (max 20 per call) | FR-SAFE-02 |
 | POST | `/safety/sessions/{sessionId}/end` | owner | "I'm safe" → ends session; location points purged | FR-SAFE-02 |
 | POST | `/safety/sos` | user | One-shot SOS `{ location, meetupId? }` → alerts trusted contacts; response includes `{ emergencyNumber: "112" }`; also alerts ops | FR-SAFE-03 |
-| GET | `/public/safety/{token}` | public (token) | Minimal page data for trusted contacts: first name, latest location, meet-up place and time, session status. Returns 410 after end/expiry | FR-SAFE-02 |
+| POST | `/public/safety` | public (token in the body) | Minimal page data for trusted contacts: first name, latest location, meet-up place and time, session status. Returns 410 after end/expiry | FR-SAFE-02 |
 
 Safety endpoints are never rate limited in a way that blocks SOS; failures to notify contacts are retried by the worker and surfaced to the user ("We couldn't reach Priya — call 112 if you need help").
+
+Implementation notes (T5.6):
+
+- **Trusted contacts:** `{ name, phone }` (one line of text up to 60 characters; an Indian mobile `+91…`), at most 3 (`409 safety.contacts_full`), never the same number twice (`409 safety.contacts_duplicate`) nor the member's own (`422 safety.contacts_own`); the number is encrypted (AES-GCM, the member's id as context) and only its last 4 digits are ever returned. Removing a contact keeps its name on past alerts.
+- **Also served:** `GET /safety/sessions/current` → `{ session }` (the live one, or null), so the app's banner survives a restart. A session answers `{ id, type, meetupId, startedAt, expiresAt, endedAt, alerts: [{ name, status }] }`; `shareUrl` only in the answer that starts it.
+- **Start** (`POST /safety/sessions`): needs a trusted contact (`409 safety.contacts_required`); a `meetupId` must be an accepted meet-up of the member's own open match (`404` otherwise), from a day before it starts until 3 hours after (`409 conflict` otherwise); `durationMin` 15–180 (default 180). A member has at most one live session: a live one (visit or SOS) is returned as it is (`200`, no second texts). Each contact gets a text in the member's language (Accept-Language): "{name} is meeting someone about a flat and is sharing their live location with you: {link} If they need help, call 112." The link is `{WEB_APP_URL}/{locale}/s#{token}` (32 random bytes; only its SHA-256 is stored): the token is the fragment, which browsers never send to a server, so no request log (ours or Cloud Run's) holds it. The text is sent at once; one that fails stays `pending` and the worker retries it a minute later at the earliest (the app names a contact the worker gave up on). Never held back by the general rate limits (its own: 30 an hour).
+- **Locations:** points recorded outside the session's window are dropped, not the batch; a session that ended is `410 safety.session_over`; someone else's is `404`.
+- **"I'm safe"** (`/end`): ends it (an expired one at its expiry), deletes its points and its links' tokens; answering again is `200`.
+- **SOS:** never refused: no contacts, no location, a location or meet-up that does not validate (left out), unknown fields, no body, a meet-up that is not the member's (left out), or a missing or malformed `Idempotency-Key` still go through (a repeat with the same valid key replays without texting again; a broken key store is ignored); no rate limit. A visit being shared becomes the SOS (it ends, its meet-up is kept, the contacts get the SOS's link), so there is one live session and one "I'm safe". It starts an `sos` session (3 hours, so contacts can follow the page), texts every contact ("Flatrimony SOS: {name} needs help. Their location: {link} If you cannot reach them, call 112.") and answers `201 { emergencyNumber: "112", session }`. Ops are alerted through an `error`-level log event `safety.sos` (ids only).
+- **The contacts' page** (`POST /public/safety { token }`, web `/{locale}/s#{token}`, which asks through the web app's proxy): `{ firstName, type, startedAt, expiresAt, lastLocation, meetup: { placeName, startsAt }, emergencyNumber }`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` (the web page too, with `noindex`); `410 safety.session_over` for an ended, expired, unknown or malformed token. 120 requests a minute per IP. The web page refreshes every 30 seconds, links the location to Google Maps and is never indexed.
+- **Texts:** the SMS vendor waits on DLT registration (T0.6), so the sender is a mock (a local-only `POST /dev/safety-outbox/latest { phone }` shows the last text).
 
 ### 8.13 Reports and blocks
 
@@ -1022,6 +1033,8 @@ Every endpoint implementation must satisfy:
 | `meetup.invalid_time` | 422 | Outside allowed window |
 | `meetup.active_exists` | 409 | Another proposal is open |
 | `safety.contacts_required` | 409 | Add a trusted contact first |
+| `safety.contacts_full` | 409 | Already 3 trusted contacts |
+| `safety.session_over` | 410 | The safety session or link has ended |
 | `entitlement.required` | 403 | Feature needs Move Pass/boost |
 | `payment.provider_error` | 502 | Razorpay error |
 | `idempotency.key_reused` | 409 | Same key, different request |

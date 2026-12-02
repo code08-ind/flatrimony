@@ -71,6 +71,15 @@ const request = (over: Partial<ProxyRequest> = {}): ProxyRequest => ({
 
 describe('what may pass the proxy at all', () => {
   const headers = (h: Record<string, string>) => new Headers({ host: 'flatrimony.in', ...h });
+  it('of public, only the safety page lookup (POST, same origin; T5.6)', () => {
+    const post = (path: string[]) =>
+      precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));
+    expect(post(['public', 'safety'])).toBeNull();
+    expect(post(['public', 'safety', 'x'])?.status).toBe(404);
+    expect(post(['public', 'other'])?.status).toBe(404);
+    expect(precheck('GET', ['public', 'safety'], headers({}))?.status).toBe(404);
+  });
+
   it('of verifications, only the email link confirm (POST, same origin)', () => {
     const post = (path: string[]) =>
       precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));

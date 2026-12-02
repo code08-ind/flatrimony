@@ -7,7 +7,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { createFieldCipher } from '../../src/lib/field-crypto.js';
+import { createFieldCipher } from '@flatrimony/field-crypto';
 import { createIdentifierHasher } from '../../src/lib/hashing.js';
 import { pgMeRepository } from '../../src/modules/me/repository.js';
 import {

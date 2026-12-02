@@ -57,3 +57,58 @@ export function createSmsProvider(name: 'mock'): SmsProvider {
       return mockSmsProvider();
   }
 }
+
+/**
+ * Texts to trusted contacts (FR-SAFE-02, 03): the safety link, or an SOS. Same DLT dependency as
+ * OTPs (T0.6), so only the mock exists. Never log the number or the text (the link is a secret).
+ */
+export interface SafetyTexter {
+  readonly name: string;
+  send(message: { phone: string; text: string }, signal?: AbortSignal): Promise<void>;
+}
+
+/** Keeps the latest text per number, briefly, for local development and tests. */
+export interface MockSafetyTexter extends SafetyTexter {
+  latest(phone: string): string | undefined;
+  readonly sentCount: number;
+  /** Tests: make the next sends to this number fail. */
+  failFor(phone: string, times?: number): void;
+}
+
+export function mockSafetyTexter(
+  opts: { ttlMs?: number; now?: () => number } = {},
+): MockSafetyTexter {
+  const ttlMs = opts.ttlMs ?? 3 * 60 * 60_000;
+  const now = opts.now ?? Date.now;
+  const outbox = new Map<string, { text: string; at: number }>();
+  const failures = new Map<string, number>();
+  let sentCount = 0;
+  return {
+    name: 'mock',
+    async send({ phone, text }, signal) {
+      signal?.throwIfAborted();
+      const left = failures.get(phone) ?? 0;
+      if (left > 0) {
+        failures.set(phone, left - 1);
+        throw Object.assign(new Error('mock send failed'), { name: 'SmsSendError' });
+      }
+      sentCount += 1;
+      outbox.set(phone, { text, at: now() });
+      for (const [p, v] of outbox) if (now() - v.at > ttlMs) outbox.delete(p);
+    },
+    latest(phone) {
+      const entry = outbox.get(phone);
+      return entry && now() - entry.at <= ttlMs ? entry.text : undefined;
+    },
+    get sentCount() {
+      return sentCount;
+    },
+    failFor(phone, times = 1) {
+      failures.set(phone, times);
+    },
+  };
+}
+
+export function isMockSafetyTexter(t: SafetyTexter): t is MockSafetyTexter {
+  return t.name === 'mock' && typeof (t as Partial<MockSafetyTexter>).latest === 'function';
+}

@@ -20,7 +20,7 @@ import {
 } from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
 import { holds, riskScore, runChecks, type Flag } from './checks.js';
-import type { FieldCipher } from '../../lib/field-crypto.js';
+import type { FieldCipher } from '@flatrimony/field-crypto';
 
 /** A rule of the database the request broke (mapped to an API error by the routes). */
 export class ListingError extends Error {

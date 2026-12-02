@@ -26,7 +26,11 @@ import type { IdempotencyStore } from '../lib/stores.js';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
-    idempotent?: boolean;
+    /**
+     * `true`: the header is required. `'optional'`: replayed when given, but never refused without
+     * one (SOS: a client that forgot the header must still get through).
+     */
+    idempotent?: boolean | 'optional';
   }
   interface FastifyRequest {
     idempotencyScope?: string;
@@ -54,6 +58,9 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
   async (app: FastifyInstance, { store, now = Date.now }) => {
     const check: preHandlerAsyncHookHandler = async (req: FastifyRequest, reply: FastifyReply) => {
       const key = req.headers[HEADERS.idempotencyKey];
+      const optional = req.routeOptions.config.idempotent === 'optional';
+      // Optional (SOS): a missing or malformed key runs the request without a replay record.
+      if (optional && (typeof key !== 'string' || !UUID.test(key))) return;
       if (typeof key !== 'string' || !UUID.test(key)) {
         throw new ApiError('validation.failed', {
           title: 'Validation failed',
@@ -70,7 +77,20 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
 
       const scope = `${req.user.id}:${key.toLowerCase()}`;
       const hash = requestHash(req);
-      const existing = await store.begin(scope, hash, now());
+      let existing: Awaited<ReturnType<IdempotencyStore['begin']>>;
+      try {
+        existing = await store.begin(scope, hash, now());
+      } catch (err) {
+        // Optional (SOS): the key store being down never stops the request.
+        if (optional) {
+          req.log.warn(
+            { err: (err as Error).name },
+            'idempotency store unavailable; running without',
+          );
+          return;
+        }
+        throw err;
+      }
 
       if (!existing) {
         req.idempotencyScope = scope; // claimed: the handler runs and onSend stores the result
@@ -108,11 +128,17 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
         return payload;
       }
       const contentType = reply.getHeader('content-type');
-      await store.complete(scope, {
+      const record = store.complete(scope, {
         statusCode: reply.statusCode,
         contentType: typeof contentType === 'string' ? contentType : undefined,
         body: payload,
       });
+      // Optional (SOS): the answer goes out even if it could not be recorded for replays.
+      if (req.routeOptions.config.idempotent === 'optional')
+        await record.catch((err: Error) =>
+          req.log.warn({ err: err.name }, 'idempotency record not stored'),
+        );
+      else await record;
       return payload;
     });
 

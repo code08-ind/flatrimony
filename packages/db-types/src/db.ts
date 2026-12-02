@@ -465,6 +465,20 @@ export interface PrivateMessageTombstones {
   sender_id: string | null;
 }
 
+export interface PrivateSafetyAlerts {
+  attempts: Generated<number>;
+  contact_id: string | null;
+  contact_name: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  last_attempt_at: Timestamp | null;
+  locale: string;
+  sent_at: Timestamp | null;
+  session_id: string;
+  status: Generated<string>;
+  token_enc: Buffer | null;
+}
+
 export interface PrivateSafetyLocationPoints {
   accuracy_m: number | null;
   location: string;
@@ -659,6 +673,7 @@ export interface DB {
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
+  'private.safety_alerts': PrivateSafetyAlerts;
   'private.safety_location_points': PrivateSafetyLocationPoints;
   'private.user_contact': PrivateUserContact;
   profile_photos: ProfilePhotos;
