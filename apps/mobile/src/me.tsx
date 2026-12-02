@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Me } from '@flatrimony/shared';
+import { forgetDevice } from './notifications/api';
 import { api, problemCode } from './api';
 import { useSession } from './auth/session';
 import { resetDraft } from './onboarding/draft';
@@ -70,7 +71,9 @@ export function MeProvider({ children }: { children: ReactNode }) {
           if (!quiet) setState({ status: 'error', me: null });
         } else if (res.status === 409) setState({ status: 'ready', me: null });
         else if (res.status === 401 || problemCode(res.body) === 'auth.account_deleted') {
-          // The session is no longer valid (or the account is gone): sign out instead of retrying.
+          // The session is no longer valid (or the account is gone): sign out instead of retrying,
+          // first taking this phone off the member's pushes (best effort: the token may be dead).
+          await forgetDevice();
           await supabase?.auth.signOut().catch(() => {});
         } else if (!quiet) setState({ status: 'error', me: null });
       } catch {

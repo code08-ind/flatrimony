@@ -1,7 +1,8 @@
 import { Redirect, Tabs } from 'expo-router';
 import { useSession } from '../../src/auth/session';
 import { useMe } from '../../src/me';
-import { isComplete } from '@flatrimony/client';
+import { badgeText, isComplete } from '@flatrimony/client';
+import { useNotifications } from '../../src/notifications/NotificationsProvider';
 import { ProfileLoadError } from '../../src/ui/ProfileLoadError';
 import { useTranslation } from 'react-i18next';
 import { theme } from '../../src/theme';
@@ -14,6 +15,7 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const { session, loading } = useSession();
   const me = useMe();
+  const { unread } = useNotifications();
   if (loading) return null;
   if (!session) return <Redirect href="/welcome" />;
   // Until the profile is known the tabs stay hidden; an unfinished profile goes to onboarding.
@@ -32,7 +34,11 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: t('tabs.discover') }} />
       <Tabs.Screen name="rishtas" options={{ title: t('tabs.rishtas') }} />
       <Tabs.Screen name="my-flat" options={{ title: t('tabs.myFlat') }} />
-      <Tabs.Screen name="profile" options={{ title: t('tabs.profile') }} />
+      <Tabs.Screen
+        name="profile"
+        // The unread notifications (FR-NOTIF-02); the centre is under Profile.
+        options={{ title: t('tabs.profile'), tabBarBadge: badgeText(unread) }}
+      />
     </Tabs>
   );
 }

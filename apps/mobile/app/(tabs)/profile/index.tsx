@@ -5,12 +5,14 @@ import { outcomeCopy, resumeFrom } from '@flatrimony/client';
 import { VerificationList } from '@flatrimony/shared';
 import { api } from '../../../src/api';
 import { useMe } from '../../../src/me';
+import { useNotifications } from '../../../src/notifications/NotificationsProvider';
 import { Avatar } from '../../../src/profile/Avatar';
 import { PauseRow } from '../../../src/profile/PauseRow';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
 import {
   ArrowRight,
+  Bell,
   CaretRight,
   EnvelopeSimple,
   SealCheck,
@@ -185,10 +187,45 @@ export default function ProfileTab() {
 
       <EmailBadgeRow />
 
+      <NotificationsRow />
+
       <SafetyRow />
 
       <PauseRow />
     </Screen>
+  );
+}
+
+/** The notification centre (T5.7; FR-NOTIF-02), with the unread count. */
+function NotificationsRow() {
+  const { t, locale } = useT();
+  const { unread } = useNotifications();
+  const status = unread > 0 ? t('inbox.unread', { count: unread }) : t('inbox.settings');
+  return (
+    <Pressable
+      testID="notifications-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('inbox.title')}. ${status}`}
+      onPress={() => router.push('/profile/notifications')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <Bell
+          size={22}
+          color={theme.color.brand.primary}
+          weight={unread > 0 ? 'fill' : 'regular'}
+        />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('inbox.title')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {status}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
   );
 }
 

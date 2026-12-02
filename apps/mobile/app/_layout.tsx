@@ -21,6 +21,7 @@ import {
 import { initI18n, restoreAppLocale } from '../src/i18n';
 import { SessionProvider } from '../src/auth/session';
 import { MeProvider } from '../src/me';
+import { NotificationsProvider } from '../src/notifications/NotificationsProvider';
 import { SafetyFrame } from '../src/safety/SafetyOverlay';
 import { SafetyProvider } from '../src/safety/SafetyProvider';
 import { theme } from '../src/theme';
@@ -59,18 +60,20 @@ export default function RootLayout() {
   return (
     <SessionProvider>
       <MeProvider>
-        <SafetyProvider>
-          <StatusBar style="dark" />
-          {/* Safety sharing's banner and SOS button around every screen (T5.6). */}
-          <SafetyFrame>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.color.bg.app },
-              }}
-            />
-          </SafetyFrame>
-        </SafetyProvider>
+        <NotificationsProvider>
+          <SafetyProvider>
+            <StatusBar style="dark" />
+            {/* Safety sharing's banner and SOS button around every screen (T5.6). */}
+            <SafetyFrame>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: theme.color.bg.app },
+                }}
+              />
+            </SafetyFrame>
+          </SafetyProvider>
+        </NotificationsProvider>
       </MeProvider>
     </SessionProvider>
   );

@@ -28,6 +28,12 @@ const Env = z
      */
     FIELD_ENCRYPTION_KEY: z.string().min(1).optional(),
     WEB_APP_URL: z.url().optional(),
+    /**
+     * Push delivery (T5.7): 'mock' until the Expo account and EAS project exist (T1.12, Blocked);
+     * 'expo' sends through Expo Push (EXPO_ACCESS_TOKEN when the project enforces push security).
+     */
+    PUSH_PROVIDER: z.enum(['mock', 'expo']).default('mock'),
+    EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
     /** Cloud Run sets these for jobs; they name the worker in job locks. */
     CLOUD_RUN_EXECUTION: z.string().optional(),
     CLOUD_RUN_TASK_INDEX: z.string().optional(),

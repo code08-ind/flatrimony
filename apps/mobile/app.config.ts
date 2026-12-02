@@ -58,6 +58,9 @@ const config: ExpoConfig = {
       },
     ],
     'expo-video',
+    // Push (T5.7): Android 13+ asks for the notification permission; channels are made in the
+    // app. Tokens need the EAS project id (T1.12, Blocked) before any push can arrive.
+    'expo-notifications',
     // Safety sharing (T5.6; FR-SAFE-02): location while the app is open only. Background location
     // needs Play's declaration and its own review (docs/07 T5.6), so it stays off.
     [

@@ -17,3 +17,4 @@ export * from './discover.js';
 export * from './chat.js';
 export * from './meetups.js';
 export * from './safety.js';
+export * from './notifications.js';
