@@ -1,0 +1,81 @@
+# Critical journey 4, part 2 on Android (T5.3–T5.5; FR-CHAT-01..03, 05, 08; FR-MEET-01; FR-LST-06):
+# the chat. Kavya (part 1) is DigiLocker-verified and matched with Meera for Meera's room by the
+# workflow (seed-chat.sql), with a first message from Meera. Still signed in from part 1, Kavya:
+# finds the chat on the Rishtas tab, reads Meera's message, sends one whose phone number is hidden
+# (and is told so), plans a Pehli Mulaqat (the planner, the card waiting for Meera), shares her
+# number (waiting for Meera) and asks for the flat's address (waiting for Meera).
+#
+#   maestro test e2e/maestro/journey-4.yaml -e API_URL=http://localhost:8080
+appId: in.flatrimony.app.local
+env:
+  API_URL: http://localhost:8080
+---
+# The same install as part 1: the session is kept.
+- launchApp:
+    clearState: false
+- runFlow:
+    when:
+      visible: ".*isn't responding"
+    commands:
+      - tapOn: Wait
+
+# Rishtas: the chat with Meera, with its unread message
+- extendedWaitUntil:
+    visible: Rishtas
+    timeout: 90000
+- tapOn: Rishtas
+# The row's screen-reader label holds the preview: match it anywhere in the label.
+- extendedWaitUntil:
+    visible: '.*Hi Kavya! When can you visit.*'
+    timeout: 20000
+- tapOn: '.*Hi Kavya! When can you visit.*'
+
+# The chat: Meera's message, then one whose number is hidden
+- extendedWaitUntil:
+    visible: { id: chat-input }
+    timeout: 20000
+- assertVisible: 'Hi Kavya! When can you visit\?'
+- runFlow:
+    when:
+      visible: { id: chat-secure-note }
+    commands:
+      - tapOn: { id: chat-secure-note }
+- tapOn: { id: chat-input }
+- inputText: Saturday works. Call me on 98765 43210
+- hideKeyboard
+- tapOn: { id: chat-send }
+- extendedWaitUntil:
+    visible: 'Saturday works. Call me on •••'
+    timeout: 20000
+- assertVisible: 'Contact details stay hidden until you have both chatted a little.'
+
+# Pehli Mulaqat: the planner, then the card waiting for Meera
+- tapOn: { id: meetup-plan }
+- extendedWaitUntil:
+    visible: { id: meetup-planner }
+    timeout: 10000
+- assertVisible: '.*Never pay a token or deposit before visiting the flat.*'
+- tapOn: { id: meetup-later }
+- tapOn: { id: meetup-place }
+- inputText: Cafe at Cyber Hub
+- hideKeyboard
+- tapOn: { id: meetup-propose }
+- extendedWaitUntil:
+    visible: 'Waiting for Meera'
+    timeout: 20000
+- assertVisible: 'Cafe at Cyber Hub'
+
+# Sharing: her number (after the confirmation), and asking for the flat's address
+- scrollUntilVisible:
+    element: { id: share-number }
+    direction: DOWN
+- tapOn: { id: share-number }
+- tapOn: '(?i)share'
+- extendedWaitUntil:
+    visible: 'You shared · waiting for Meera'
+    timeout: 20000
+- tapOn: { id: share-address-request }
+- tapOn: '(?i)share'
+- extendedWaitUntil:
+    visible: 'You asked · waiting for Meera'
+    timeout: 20000

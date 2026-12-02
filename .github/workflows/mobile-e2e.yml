@@ -136,7 +136,7 @@ jobs:
           PY
           ls -la "$RUNNER_TEMP/photos"
 
-      - name: Journeys 1 to 3 (Maestro on an Android emulator)
+      - name: Journeys 1 to 4 (Maestro on an Android emulator)
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
@@ -159,6 +159,11 @@ jobs:
             maestro test e2e/maestro/journey-2.yaml -e API_URL=http://localhost:8080 --format junit --output "$RUNNER_TEMP/maestro/report-2.xml" --debug-output "$RUNNER_TEMP/maestro/debug-2"
             # Journey 3 browses Discover: journey 2's live room and journey 1's member are its cards.
             maestro test e2e/maestro/journey-3.yaml -e API_URL=http://localhost:8080 --format junit --output "$RUNNER_TEMP/maestro/report-3.xml" --debug-output "$RUNNER_TEMP/maestro/debug-3"
+            # Journey 4 is the chat: a new member (4a), matched with journey 2's Meera by the seed, then
+            # the chat, a Pehli Mulaqat and sharing (4).
+            maestro test e2e/maestro/journey-4a.yaml -e API_URL=http://localhost:8080 --format junit --output "$RUNNER_TEMP/maestro/report-4a.xml" --debug-output "$RUNNER_TEMP/maestro/debug-4a"
+            docker exec -i supabase_db_flatrimony psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q < e2e/maestro/seed-chat.sql
+            maestro test e2e/maestro/journey-4.yaml -e API_URL=http://localhost:8080 --format junit --output "$RUNNER_TEMP/maestro/report-4.xml" --debug-output "$RUNNER_TEMP/maestro/debug-4"
 
       - name: API log
         if: failure()

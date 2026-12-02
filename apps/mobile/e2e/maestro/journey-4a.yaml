@@ -1,0 +1,131 @@
+# Critical journey 4, part 1 on Android: a new member signs up and onboards (as journey 1), to be
+# matched with journey 2's Meera by the workflow (seed-chat.sql) before part 2 opens the chat.
+#
+#   maestro test e2e/maestro/journey-4a.yaml -e API_URL=http://localhost:8080
+appId: in.flatrimony.app.local
+env:
+  API_URL: http://localhost:8080
+---
+- launchApp:
+    clearState: true
+- runScript: new-phone.js
+# A slow CI emulator can show "<app> isn't responding" over the app (CI also hides these dialogs);
+# "Wait" dismisses it without killing anything.
+- runFlow:
+    when:
+      visible: ".*isn't responding"
+    commands:
+      - tapOn: Wait
+
+# Welcome → phone. The first launch of a release build loads fonts and the JS bundle, which takes
+# a while on a CI emulator without a GPU.
+- extendedWaitUntil:
+    visible: { id: continue-en }
+    timeout: 90000
+- tapOn:
+    id: continue-en
+- tapOn: { id: 'key-${output.p0}' }
+- tapOn: { id: 'key-${output.p1}' }
+- tapOn: { id: 'key-${output.p2}' }
+- tapOn: { id: 'key-${output.p3}' }
+- tapOn: { id: 'key-${output.p4}' }
+- tapOn: { id: 'key-${output.p5}' }
+- tapOn: { id: 'key-${output.p6}' }
+- tapOn: { id: 'key-${output.p7}' }
+- tapOn: { id: 'key-${output.p8}' }
+- tapOn: { id: 'key-${output.p9}' }
+- tapOn:
+    id: send-code
+
+# OTP (the sixth digit submits)
+- extendedWaitUntil:
+    visible: { id: verify }
+    timeout: 15000
+- runScript:
+    file: latest-otp.js
+    env:
+      API_URL: ${API_URL}
+- tapOn: { id: 'key-${output.o0}' }
+- tapOn: { id: 'key-${output.o1}' }
+- tapOn: { id: 'key-${output.o2}' }
+- tapOn: { id: 'key-${output.o3}' }
+- tapOn: { id: 'key-${output.o4}' }
+- tapOn: { id: 'key-${output.o5}' }
+
+# About you
+- extendedWaitUntil:
+    visible: { id: about-name }
+    timeout: 20000
+- tapOn: { id: about-name }
+- inputText: Kavya
+- tapOn: { id: about-day }
+- inputText: '15'
+- tapOn: { id: about-month }
+- inputText: '08'
+- tapOn: { id: about-year }
+- inputText: '1998'
+- hideKeyboard
+- tapOn: { id: continue }
+
+# Intent and category
+- tapOn: I need a room
+- tapOn: { id: continue }
+- tapOn: Working professional
+- tapOn: { id: continue }
+
+# Budget (defaults)
+- extendedWaitUntil:
+    visible: What's your budget per month\?
+    timeout: 10000
+- tapOn: { id: continue }
+
+# Office: search (mock places provider in CI: the seeded NCR areas), pick, commute zone preview
+- extendedWaitUntil:
+    visible: { id: anchor-search }
+    timeout: 15000
+- tapOn: { id: anchor-search }
+- inputText: Cyber
+- extendedWaitUntil:
+    visible: 'Cyber City'
+    timeout: 15000
+- tapOn: 'Cyber City'
+- extendedWaitUntil:
+    visible: '.*roughly within your commute.*'
+    timeout: 20000
+# No hideKeyboard here: choosing a place removes the search field, so the keyboard is already
+# closed, and hideKeyboard would then press Back (to the budget step).
+- tapOn: { id: continue }
+
+# Move-in
+- tapOn: Next month
+- tapOn: { id: continue }
+
+# Habits → Discover (each answer scrolled into view first: the screen is taller than a phone)
+- scrollUntilVisible:
+    element: 'By 11 PM'
+    direction: DOWN
+- tapOn: 'By 11 PM'
+- scrollUntilVisible:
+    element: 'By 7 AM'
+    direction: DOWN
+- tapOn: 'By 7 AM'
+- scrollUntilVisible:
+    element: 'Daily'
+    direction: DOWN
+- tapOn: 'Daily'
+- scrollUntilVisible:
+    element: 'No'
+    direction: DOWN
+- tapOn: 'No'
+- scrollUntilVisible:
+    element: 'Love them'
+    direction: DOWN
+- tapOn: 'Love them'
+- scrollUntilVisible:
+    element: 'Veg'
+    direction: DOWN
+- tapOn: 'Veg'
+- tapOn: { id: finish }
+- extendedWaitUntil:
+    visible: Discover
+    timeout: 20000
