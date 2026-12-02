@@ -62,3 +62,4 @@ export { Phone } from 'phosphor-react-native/src/icons/Phone';
 export { ShareNetwork } from 'phosphor-react-native/src/icons/ShareNetwork';
 export { Siren } from 'phosphor-react-native/src/icons/Siren';
 export { UserPlus } from 'phosphor-react-native/src/icons/UserPlus';
+export { Bell } from 'phosphor-react-native/src/icons/Bell';

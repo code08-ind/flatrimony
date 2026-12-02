@@ -362,6 +362,15 @@ export function pgChatRepository(db: Database): ChatRepository {
             sql<boolean>`(created_at, id) <= (select u.created_at, u.id from public.messages u where u.id = ${upTo.id})`,
           )
           .executeTakeFirst();
+        // The chat is read: its "new message" notification is too (the badge, T5.7).
+        await tx
+          .updateTable('notifications')
+          .set({ read_at: sql`now()` })
+          .where('user_id', '=', callerId)
+          .where('type', '=', 'message.received')
+          .where('read_at', 'is', null)
+          .where(sql<boolean>`params ->> 'matchId' = ${matchId}`)
+          .execute();
         return Number(res.numUpdatedRows);
       });
     },

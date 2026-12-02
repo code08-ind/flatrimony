@@ -31,6 +31,8 @@ import {
   type SmsProvider,
 } from './lib/sms.js';
 import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js';
+import { notificationRoutes } from './modules/notifications/routes.js';
+import type { NotificationsRepository } from './modules/notifications/repository.js';
 import type { SafetyRepository } from './modules/safety/repository.js';
 import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
@@ -133,6 +135,8 @@ export interface BuildOptions {
   meetupsRepo?: MeetupsRepository;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
   safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
+  /** In-app notifications, devices and push settings (Postgres in server.ts). */
+  notificationsRepo?: NotificationsRepository;
   /** Texts to trusted contacts (default: the mock; the vendor waits on DLT, T0.6). */
   safetyTexter?: SafetyTexter;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
@@ -207,6 +211,7 @@ export async function buildApp({
   meetupsRepo,
   safetyRepo,
   safetyTexter,
+  notificationsRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -439,6 +444,10 @@ export async function buildApp({
     if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockSafetyTexter(texter))
       await app.register(devSafetyOutboxRoutes, { texter });
   }
+
+  // Notifications: the in-app centre, devices and push settings (T5.7).
+  if (notificationsRepo)
+    await app.register(notificationRoutes, { prefix: '/v1', repo: notificationsRepo, hasher });
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
   if (listingRepo) {

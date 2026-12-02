@@ -987,7 +987,8 @@
       "ended": "This Rishta has ended."
     },
     "message": {
-      "received": "You have a new message."
+      "received": "You have a new message.",
+      "from": "New message from {name}"
     },
     "contact": {
       "shared": "Your Rishta shared their number."
@@ -1273,5 +1274,38 @@
       "visit": "Flatrimony: {name} is meeting someone about a flat and is sharing their live location with you: {url} If they need help, call 112.",
       "sos": "Flatrimony SOS: {name} needs help. Their location: {url} If you cannot reach them, call 112."
     }
+  },
+  "inbox": {
+    "title": "Notifications",
+    "empty": "Nothing new yet. New Rishtas, messages and meet-ups show up here.",
+    "markAll": "Mark all as read",
+    "settings": "Notification settings",
+    "unread": "{count} unread",
+    "unreadDot": "Unread",
+    "error": "We couldn't load your notifications.",
+    "loadMore": "Show older"
+  },
+  "notificationSettings": {
+    "title": "Notification settings",
+    "intro": "Choose what reaches your phone. Everything still shows in Notifications in the app.",
+    "categories": {
+      "matches": "New Rishtas",
+      "messages": "Messages, numbers and addresses",
+      "meetups": "Pehli Mulaqat",
+      "listings": "Your listing",
+      "account": "Account and verification"
+    },
+    "safety": "Safety",
+    "safetyNote": "Always on. Safety alerts reach you even in quiet hours.",
+    "quietHours": "Quiet hours",
+    "quietNote": "No notifications from {start} to {end}, except safety.",
+    "from": "From",
+    "until": "Until",
+    "earlier": "{label}: 30 minutes earlier",
+    "later": "{label}: 30 minutes later",
+    "save": "Save",
+    "saved": "Saved.",
+    "error": "We couldn't save that. Try again.",
+    "pushOff": "Notifications on this phone need the app's push setup, which is coming soon. Everything shows here in the app meanwhile."
   }
 }

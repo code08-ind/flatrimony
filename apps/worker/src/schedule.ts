@@ -16,6 +16,8 @@ import { emailLinkPurge } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
 import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
 import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
+import { notificationPush } from './tasks/notifications.js';
+import { expoPushSender, mockPushSender } from './push.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
 export function routingFor(env: WorkerEnv): RoutingConfig {
@@ -60,7 +62,22 @@ export function tasksFor(env: WorkerEnv): {
         ]
       : []),
     safetyPurge(),
+    // Push (T5.7) last: everything the tasks above notified goes out on this same tick. Never the
+    // mock in production (it would mark pushes sent that nobody got).
+    ...(env.PUSH_PROVIDER === 'expo'
+      ? [
+          notificationPush({
+            sender: expoPushSender(
+              env.EXPO_ACCESS_TOKEN ? { accessToken: env.EXPO_ACCESS_TOKEN } : {},
+            ),
+          }),
+        ]
+      : env.APP_ENV === 'production'
+        ? []
+        : [notificationPush({ sender: mockPushSender() })]),
   ];
+  if (env.PUSH_PROVIDER !== 'expo' && env.APP_ENV === 'production')
+    skipped.push('notifications.push');
   if (!(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL) || env.APP_ENV === 'production')
     skipped.push('safety.alerts');
   return { tasks: { tick, daily }, skipped };

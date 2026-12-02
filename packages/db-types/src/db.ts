@@ -352,9 +352,22 @@ export interface Notifications {
   deep_link: string | null;
   id: Generated<string>;
   params: Generated<Json>;
+  push_attempts: Generated<number>;
+  push_claimed_at: Timestamp | null;
+  push_state: string | null;
+  pushed_at: Timestamp | null;
   read_at: Timestamp | null;
   title_key: string;
   type: string;
+  user_id: string;
+}
+
+export interface NotificationSettings {
+  muted_categories: Generated<string[]>;
+  quiet_end: Generated<string>;
+  quiet_hours: Generated<boolean>;
+  quiet_start: Generated<string>;
+  updated_at: Generated<Timestamp>;
   user_id: string;
 }
 
@@ -662,6 +675,7 @@ export interface DB {
   matches: Matches;
   meetups: Meetups;
   messages: Messages;
+  notification_settings: NotificationSettings;
   notifications: Notifications;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
