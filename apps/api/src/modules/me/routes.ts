@@ -362,6 +362,12 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
       const patch = req.body;
       if (Object.keys(patch).length === 0)
         throw invalid([{ path: 'body', code: 'empty', message: 'Nothing to change' }]);
+      // An account paused pending review (T6.4, PRD §9.3) stays paused until a moderator restores it.
+      if (patch.isPaused === false && state.underReview)
+        throw new ApiError('account.under_review', {
+          title: 'Account under review',
+          detail: 'Your account is paused while our team reviews it.',
+        });
       // Optional optimistic concurrency (docs/05 §6.2): If-Match with the ETag from GET /me.
       const ifVersion = parseIfMatch(req.headers['if-match']);
       if (ifVersion === null)

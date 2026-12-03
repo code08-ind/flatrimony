@@ -18,6 +18,7 @@ import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
 import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
 import { notificationPush } from './tasks/notifications.js';
 import { chatPurge } from './tasks/chat-purge.js';
+import { brokerRisk } from './tasks/broker-risk.js';
 import { expoPushSender, mockPushSender } from './push.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
@@ -64,6 +65,8 @@ export function tasksFor(env: WorkerEnv): {
         ]
       : []),
     safetyPurge(),
+    // Broker signals → risk score → pause pending review (T6.4; the threshold is the founder's).
+    brokerRisk(),
     // Push (T5.7) last: everything the tasks above notified goes out on this same tick. Never the
     // mock in production (it would mark pushes sent that nobody got).
     ...(env.PUSH_PROVIDER === 'expo'

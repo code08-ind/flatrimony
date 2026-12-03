@@ -1030,6 +1030,7 @@ Every endpoint implementation must satisfy:
 | `auth.otp_rate_limited` | 429 | Too many OTP requests |
 | `auth.recent_login_required` | 403 | Re-verify OTP for sensitive action |
 | `account.suspended` | 403 | Temporarily suspended (`suspendedUntil` in body) |
+| `account.under_review` | 403 | `PATCH /me` with `isPaused: false` while the account is paused pending moderator review (T6.4) |
 | `profile.underage` | 422 | Under 18 |
 | `profile.incomplete` | 409 | Required biodata missing for this action |
 | `profile.category_not_allowed` | 403 | Women-only requires verified female identity |

@@ -44,6 +44,8 @@ export interface ProfileState {
   deleted: boolean;
   /** ISO time while a moderation suspension is running, else null. */
   suspendedUntil: string | null;
+  /** Paused pending moderator review (T6.4): the member cannot unpause until a restore. */
+  underReview?: boolean;
   /** Changes on every profile write (microseconds of updated_at): the ETag. */
   version: string;
 }
@@ -377,6 +379,7 @@ export function pgMeRepository(db: Database): MeRepository {
             'suspended_until',
           ),
           sql<string>`(extract(epoch from updated_at) * 1000000)::bigint::text`.as('version'),
+          sql<boolean>`review_hold_at is not null`.as('under_review'),
         ])
         .where('id', '=', userId)
         .executeTakeFirst();
@@ -387,6 +390,7 @@ export function pgMeRepository(db: Database): MeRepository {
         verifiedGender: row.verified_gender,
         deleted: row.deleted_at !== null,
         suspendedUntil: row.suspended_until ? iso(row.suspended_until) : null,
+        underReview: row.under_review,
         version: row.version,
       };
     },

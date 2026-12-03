@@ -73,7 +73,7 @@ export const ENUMS = {
     'other',
   ],
   report_status: ['open', 'in_review', 'actioned', 'dismissed'],
-  mod_action: ['none', 'warn', 'remove_content', 'suspend', 'ban', 'restore'],
+  mod_action: ['none', 'warn', 'remove_content', 'suspend', 'ban', 'restore', 'pause'],
   product_code: ['move_pass_30d', 'listing_boost_7d'],
   purchase_status: ['created', 'paid', 'failed', 'refunded'],
   platform: ['android', 'ios', 'web'],
