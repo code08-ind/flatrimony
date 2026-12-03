@@ -128,7 +128,7 @@ describe('verifier configuration', () => {
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(new TextEncoder().encode(SECRET));
-    await expect(verify(hs)).resolves.toEqual({ id: USER, appRole: 'user' });
+    await expect(verify(hs)).resolves.toEqual({ id: USER, appRole: 'user', otpAt: 1 });
   });
 
   it('refuses to build without keys, and env decides whether auth is on', () => {

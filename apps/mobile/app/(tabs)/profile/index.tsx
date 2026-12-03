@@ -13,6 +13,7 @@ import { useT } from '../../../src/useT';
 import {
   ArrowRight,
   Bell,
+  LockSimple,
   Prohibit,
   CaretRight,
   EnvelopeSimple,
@@ -194,6 +195,8 @@ export default function ProfileTab() {
 
       <BlockedRow />
 
+      <PrivacyRow />
+
       <PauseRow />
     </Screen>
   );
@@ -225,6 +228,33 @@ function NotificationsRow() {
         </Text>
         <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
           {status}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** Your data and account (T6.5; FR-PRIV-01..03): download, permissions, delete. */
+function PrivacyRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="privacy-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('privacy.row')}. ${t('privacy.rowSub')}`}
+      onPress={() => router.push('/profile/privacy')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <LockSimple size={22} color={theme.color.text.secondary} />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('privacy.row')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('privacy.rowSub')}
         </Text>
       </View>
       <ArrowRight size={18} color={theme.color.text.secondary} />

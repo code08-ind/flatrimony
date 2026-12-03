@@ -1007,6 +1007,9 @@
     },
     "safety": {
       "sessionStarted": "Safety sharing is on"
+    },
+    "account": {
+      "exportReady": "Your data is ready to download."
     }
   },
   "discover": {
@@ -1350,5 +1353,42 @@
       "since": "Blocked on {date}"
     },
     "blockFailed": "Your report was sent, but {name} isn't blocked yet. Try blocking again."
+  },
+  "privacy": {
+    "title": "Your data and account",
+    "row": "Your data and account",
+    "rowSub": "Download your data, permissions, delete your account",
+    "export": {
+      "title": "Download your data",
+      "body": "A copy of what Flatrimony holds about you: your profile and answers, your matches, the messages you sent and your photos. We'll notify you when it's ready, within 7 days. Download links work for 24 hours, and the files are deleted 7 days after they're ready.",
+      "request": "Request my data",
+      "pending": "We're preparing your data. We'll notify you when it's ready.",
+      "ready": "Ready until {date}",
+      "data": "Your data (JSON)",
+      "photo": "Photo {n}",
+      "expired": "This download has ended. You can request a new one.",
+      "failed": "That didn't work. Request it again.",
+      "tooMany": "You can request your data 3 times a week.",
+      "error": "We couldn't do that. Try again."
+    },
+    "consents": {
+      "title": "Optional permissions",
+      "marketing": "News and offers from Flatrimony",
+      "analytics": "Help improve the app with anonymous usage data",
+      "error": "We couldn't save that. Try again."
+    },
+    "delete": {
+      "title": "Delete your account",
+      "body": "Your profile is hidden at once and your chats end. Everything is deleted within 30 days, except the minimal records the law requires us to keep.",
+      "start": "Delete my account",
+      "confirmTitle": "Confirm it's you",
+      "confirmBody": "We'll send a code to {phone}. Enter it to delete your account.",
+      "send": "Send code",
+      "code": "6-digit code",
+      "final": "Delete my account now",
+      "cancel": "Keep my account",
+      "noPhone": "We couldn't find your phone number. Sign in again, then try.",
+      "error": "We couldn't delete your account. Try again."
+    }
   }
 }

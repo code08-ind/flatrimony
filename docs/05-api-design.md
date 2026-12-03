@@ -862,8 +862,11 @@ Implementation notes (T5.7):
 | GET | `/me/consents` | user | `{ consents: [{ purpose, version, grantedAt, withdrawnAt? }], currentVersions }`, newest first (history kept) | FR-AUTH-09 |
 | POST | `/me/consents` | user | Grant `{ purpose, version }` → `201` (`200` when the same grant is already active); the version must be the current one (`422 consent_version_outdated`). Consents are append-only: granting after a withdrawal adds a record | FR-AUTH-09 |
 | DELETE | `/me/consents/{purpose}` | user | Withdraw (`204`). `terms`/`privacy` cannot be withdrawn here: `409 conflict`, use the account deletion flow | FR-PRIV-03 |
-| POST | `/me/data-export` | user | `202 { requestId }`; email/notification with a download link when ready (≤ 7 days, link valid 24 h) | FR-PRIV-01 |
-| POST | `/me/deletion` | user | `202`; requires re-OTP within the last 5 minutes (`auth.recent_login_required`) | FR-PRIV-02 |
+| POST | `/me/data-export` | user | `202 { requestId }` (the pending request again while one is being built); `429 rate_limited` after 3 requests in 7 days. The member is notified when it is ready (`account.export_ready`) | FR-PRIV-01 |
+| GET | `/me/data-exports` | user | `{ data: [{ id, status: pending \| ready \| failed \| expired, createdAt, readyAt, expiresAt, files: [{ name, kind: data \| photo, url }] }] }`, the last 5, newest first; `files` only while ready, each a signed link valid 24 hours; files are kept 7 days | FR-PRIV-01 |
+| POST | `/me/deletion` | user | `202 { status: "scheduled", purgeAfter }`; needs a phone OTP sign-in within the last 5 minutes (the newest `otp` entry of the JWT's `amr`), else `403 auth.recent_login_required`. The account is hidden at once and purged 30 days later; asking again returns the same date | FR-PRIV-02 |
+
+**T6.5 notes.** Deleting the account ends the member's sessions, closes their chats (the other member sees only that the Rishta ended), removes their listings and stops their pushes; the app confirms with a fresh code to the member's phone, then signs out. Export files live in the private `data-exports` bucket; the export never holds other members' messages or any encrypted, hashed or exact-location field (docs/04 §15.25).
 
 ### 8.16 Stays and Flatmate Passport (v1.1)
 

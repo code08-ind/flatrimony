@@ -19,3 +19,4 @@ export * from './schemas/meetup.js';
 export * from './schemas/safety.js';
 export * from './schemas/notifications.js';
 export * from './schemas/moderation.js';
+export * from './schemas/privacy.js';
