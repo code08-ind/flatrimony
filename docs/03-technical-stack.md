@@ -519,6 +519,18 @@ The web journeys run on every pull request. The Android (Maestro) journeys run n
 6. Women-only: a male-verified account never sees a women-only profile (API-level test too).
 7. Delete account → data removed on schedule.
 
+Where each runs (T5.9): web (Playwright, `apps/mobile/e2e/web`, every pull request) and Android (Maestro, `apps/mobile/e2e/maestro`, nightly and at checkpoints).
+
+| Journey | Web | Android |
+| --- | --- | --- |
+| 1 | `journey-1.spec.ts` | `journey-1.yaml` |
+| 2 | `journey-2.spec.ts`, `listing-editor.spec.ts`, `walkthrough.spec.ts` | `journey-2.yaml` |
+| 3 | `journey-3.spec.ts` (like back → match → DigiLocker from the match → first message) | `journey-3.yaml` (Discover), `journey-4a.yaml` + `journey-4.yaml` (the chat) |
+| 4 | `meetups.spec.ts` (plan, accept, "Still interested?" → Rishta pakka) | `journey-4.yaml` (planning) |
+| 5 | `journey-5.spec.ts` (report and block from the chat → hidden both ways: chat, profiles, decks), `moderation.spec.ts` | `journey-4.yaml` (report and block at its end) |
+| 6 | `journey-6.spec.ts` (a male-verified viewer never sees women-only members in decks, list or profiles; a woman does), plus API tests (`discovery.db.test.ts`) and pgTAP 0017 | — (API-level, as above) |
+| 7 | with account deletion (M7) | — |
+
 ### 8.3 Test data
 
 - `supabase/seed.sql` seeds NCR areas, habit tags, scenario questions and 50 synthetic users with realistic distributions. Never use real people's data in any non-production environment.

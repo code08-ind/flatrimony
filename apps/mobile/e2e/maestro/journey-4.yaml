@@ -3,7 +3,8 @@
 # workflow (seed-chat.sql), with a first message from Meera. Still signed in from part 1, Kavya:
 # finds the chat on the Rishtas tab, reads Meera's message, sends one whose phone number is hidden
 # (and is told so), plans a Pehli Mulaqat (the planner, the card waiting for Meera), shares her
-# number (waiting for Meera) and asks for the flat's address (waiting for Meera).
+# number (waiting for Meera) and asks for the flat's address (waiting for Meera). Then journey 5
+# (T5.8): she reports Meera from the chat menu and blocks her, and the chat is gone.
 #
 #   maestro test e2e/maestro/journey-4.yaml -e API_URL=http://localhost:8080
 appId: in.flatrimony.app.local
@@ -79,3 +80,24 @@ env:
 - extendedWaitUntil:
     visible: 'You asked · waiting for Meera'
     timeout: 20000
+
+# Journey 5 (docs/03 §8.2): report Meera from the chat menu for harassment (112 shown) and block
+# her too: the chat closes, and her chat is gone from the Rishtas list.
+- tapOn: { id: chat-more }
+- tapOn: { id: chat-report }
+- tapOn: { id: reason-harassment }
+- assertVisible: 'If you are in danger, call 112.'
+- scrollUntilVisible:
+    element: { id: report-send }
+    direction: DOWN
+- tapOn: { id: report-send }
+- extendedWaitUntil:
+    visible: '.*Thanks for telling us.*'
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: { id: report-sheet }
+    timeout: 20000
+- extendedWaitUntil:
+    visible: Rishtas
+    timeout: 20000
+- assertNotVisible: '.*Hi Kavya! When can you visit.*'
