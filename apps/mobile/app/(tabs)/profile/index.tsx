@@ -13,6 +13,7 @@ import { useT } from '../../../src/useT';
 import {
   ArrowRight,
   Bell,
+  Prohibit,
   CaretRight,
   EnvelopeSimple,
   SealCheck,
@@ -191,6 +192,8 @@ export default function ProfileTab() {
 
       <SafetyRow />
 
+      <BlockedRow />
+
       <PauseRow />
     </Screen>
   );
@@ -224,6 +227,28 @@ function NotificationsRow() {
           {status}
         </Text>
       </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** Blocked members (T5.8; FR-CHAT-06), with Unblock. */
+function BlockedRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="blocked-row"
+      accessibilityRole="button"
+      accessibilityLabel={t('moderation.blocked.title')}
+      onPress={() => router.push('/profile/blocked')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <Prohibit size={22} color={theme.color.text.secondary} />
+      </View>
+      <Text style={[textStyle('label', locale), { color: theme.color.text.primary, flex: 1 }]}>
+        {t('moderation.blocked.title')}
+      </Text>
       <ArrowRight size={18} color={theme.color.text.secondary} />
     </Pressable>
   );

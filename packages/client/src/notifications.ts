@@ -10,11 +10,13 @@ export function routeFor(
   | { pathname: '/chat/[matchId]'; params: { matchId: string } }
   | '/profile/safety'
   | '/my-flat'
+  | '/rishtas'
   | '/profile/notifications' {
   const m = /^flatrimony:\/\/matches\/([0-9a-f-]{36})$/i.exec(deepLink ?? '');
   if (m) return { pathname: '/chat/[matchId]', params: { matchId: m[1]!.toLowerCase() } };
   if (deepLink === 'flatrimony://safety') return '/profile/safety';
   if (deepLink === 'flatrimony://my-flat') return '/my-flat';
+  if (deepLink === 'flatrimony://rishtas') return '/rishtas';
   return '/profile/notifications';
 }
 

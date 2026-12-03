@@ -63,3 +63,7 @@ export { ShareNetwork } from 'phosphor-react-native/src/icons/ShareNetwork';
 export { Siren } from 'phosphor-react-native/src/icons/Siren';
 export { UserPlus } from 'phosphor-react-native/src/icons/UserPlus';
 export { Bell } from 'phosphor-react-native/src/icons/Bell';
+export { DotsThreeVertical } from 'phosphor-react-native/src/icons/DotsThreeVertical';
+export { Flag } from 'phosphor-react-native/src/icons/Flag';
+export { Prohibit } from 'phosphor-react-native/src/icons/Prohibit';
+export { UserMinus } from 'phosphor-react-native/src/icons/UserMinus';

@@ -32,6 +32,8 @@ import {
 } from './lib/sms.js';
 import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
+import { moderationRoutes } from './modules/moderation/routes.js';
+import type { ModerationRepository } from './modules/moderation/repository.js';
 import type { NotificationsRepository } from './modules/notifications/repository.js';
 import type { SafetyRepository } from './modules/safety/repository.js';
 import { parseWebhookSecrets } from './lib/standard-webhooks.js';
@@ -135,6 +137,8 @@ export interface BuildOptions {
   meetupsRepo?: MeetupsRepository;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
   safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
+  /** Reports, blocks and unmatching (Postgres in server.ts). */
+  moderationRepo?: ModerationRepository;
   /** In-app notifications, devices and push settings (Postgres in server.ts). */
   notificationsRepo?: NotificationsRepository;
   /** Texts to trusted contacts (default: the mock; the vendor waits on DLT, T0.6). */
@@ -212,6 +216,7 @@ export async function buildApp({
   safetyRepo,
   safetyTexter,
   notificationsRepo,
+  moderationRepo,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -444,6 +449,9 @@ export async function buildApp({
     if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockSafetyTexter(texter))
       await app.register(devSafetyOutboxRoutes, { texter });
   }
+
+  // Reports, blocks and unmatching (T5.8).
+  if (moderationRepo) await app.register(moderationRoutes, { prefix: '/v1', repo: moderationRepo });
 
   // Notifications: the in-app centre, devices and push settings (T5.7).
   if (notificationsRepo)

@@ -17,6 +17,7 @@ import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetu
 import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
 import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
 import { notificationPush } from './tasks/notifications.js';
+import { chatPurge } from './tasks/chat-purge.js';
 import { expoPushSender, mockPushSender } from './push.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
@@ -37,7 +38,8 @@ export function tasksFor(env: WorkerEnv): {
   skipped: string[];
 } {
   const skipped: string[] = [];
-  const daily: Task[] = [commuteRefresh(), emailLinkPurge()];
+  // Ended chats are purged 90 days after an unmatch, 12 months after any other close (T5.8).
+  const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge()];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
   else skipped.push('photos.sweep-uploads');

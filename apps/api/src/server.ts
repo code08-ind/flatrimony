@@ -14,6 +14,7 @@ import { pgSharingRepository } from './modules/chat/sharing-repository.js';
 import { pgMeetupsRepository } from './modules/chat/meetups-repository.js';
 import { pgSafetyRepository } from './modules/safety/repository.js';
 import { pgNotificationsRepository } from './modules/notifications/repository.js';
+import { pgModerationRepository } from './modules/moderation/repository.js';
 import { pgListingRepository } from './modules/listings/repository.js';
 import { supabasePhotoStorage } from './lib/photo-storage.js';
 import { restrictImageDecoders } from './lib/image.js';
@@ -42,6 +43,7 @@ const app = await buildApp({
         meetupsRepo: pgMeetupsRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),
         notificationsRepo: pgNotificationsRepository(db),
+        moderationRepo: pgModerationRepository(db),
         listingRepo: (deps) => pgListingRepository(db, deps),
       }
     : {}),

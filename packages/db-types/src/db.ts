@@ -74,6 +74,8 @@ export type MeetupStatus = 'accepted' | 'cancelled' | 'completed' | 'declined' |
 
 export type MessageKind = 'contact_share' | 'image' | 'meetup' | 'system' | 'text';
 
+export type ModAction = 'ban' | 'none' | 'remove_content' | 'restore' | 'suspend' | 'warn';
+
 export type ModerationStatus = 'approved' | 'pending' | 'rejected';
 
 export type PetAttitude = 'have' | 'love' | 'no' | 'ok';
@@ -81,6 +83,21 @@ export type PetAttitude = 'have' | 'love' | 'no' | 'ok';
 export type Platform = 'android' | 'ios' | 'web';
 
 export type ProductCode = 'listing_boost_7d' | 'move_pass_30d';
+
+export type ReportReason =
+  | 'broker'
+  | 'discrimination'
+  | 'fake_profile'
+  | 'harassment'
+  | 'other'
+  | 'scam_payment'
+  | 'sexual_content'
+  | 'spam'
+  | 'threat_safety';
+
+export type ReportStatus = 'actioned' | 'dismissed' | 'in_review' | 'open';
+
+export type ReportTarget = 'listing' | 'message' | 'reference' | 'user';
 
 export type RoomType = 'private' | 'shared';
 
@@ -300,6 +317,7 @@ export interface MatchDecisions {
 
 export interface Matches {
   breakdown: Json;
+  chat_purged_at: Timestamp | null;
   closed_at: Timestamp | null;
   closed_by: string | null;
   closed_reason: MatchCloseReason | null;
@@ -591,6 +609,24 @@ export interface RefScenarioQuestions {
   sort_order: Generated<number>;
 }
 
+export interface Reports {
+  action: ModAction | null;
+  created_at: Generated<Timestamp>;
+  details: string | null;
+  id: Generated<string>;
+  match_id: string | null;
+  priority: Generated<number>;
+  reason: ReportReason;
+  reporter_id: string;
+  resolution_note: string | null;
+  resolved_at: Timestamp | null;
+  resolver_id: string | null;
+  status: Generated<ReportStatus>;
+  target_id: string;
+  target_type: ReportTarget;
+  target_user_id: string | null;
+}
+
 export interface SafetySessions {
   ended_at: Timestamp | null;
   expires_at: Timestamp;
@@ -697,6 +733,7 @@ export interface DB {
   'ref.habit_tags': RefHabitTags;
   'ref.products': RefProducts;
   'ref.scenario_questions': RefScenarioQuestions;
+  reports: Reports;
   safety_sessions: SafetySessions;
   scenario_answers: ScenarioAnswers;
   'supabase_migrations.schema_migrations': SupabaseMigrationsSchemaMigrations;
