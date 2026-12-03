@@ -18,6 +18,7 @@ Source: T2.2 (phone OTP). Every item below closes a hole found by manual QA on 1
 | Send SMS hook | HTTPS → `<api-url>/webhooks/auth/send-sms`, secret = `SEND_SMS_HOOK_SECRETS` (same value in Secret Manager for the API) | Our API sends the DLT SMS (T2.2). |
 | Before User Created hook | Postgres → `public.hook_before_user_created` | Refuses non-Indian numbers before a user row exists (migration 0006). |
 | Password Verification Attempt hook | Postgres → `public.hook_password_verification_attempt` | Rejects every password attempt and signs the user out; passwords can never become a second way in. Check plan availability for hosted projects. |
+| JWT expiry (access tokens) | **900 seconds** | Short-lived access tokens with rotating refresh tokens (spec §7.2); the API also checks every token's session still exists. |
 | JWT signing keys | Asymmetric (ES256), JWKS at `/auth/v1/.well-known/jwks.json` | The API verifies tokens with JWKS (`SUPABASE_JWKS_URL`) and requires `amr` to contain `otp`. |
 
 **Never** run `supabase config push` from this repository: `config.toml` points hooks at

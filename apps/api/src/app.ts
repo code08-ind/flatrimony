@@ -254,6 +254,8 @@ export async function buildApp({
   app.addHook('onSend', async (req, reply) => {
     reply.header(HEADERS.requestId, req.id);
     reply.header('x-content-type-options', 'nosniff');
+    // No other site may embed API responses (CORS requests from our sites are not affected).
+    reply.header('cross-origin-resource-policy', 'same-origin');
   });
 
   await app.register(errorsPlugin);

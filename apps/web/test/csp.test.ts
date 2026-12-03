@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { contentSecurityPolicy, newNonce } from '../lib/server/csp';
+
+const config = {
+  apiUrl: 'https://api.flatrimony.test',
+  supabaseUrl: 'https://abc.supabase.co',
+  secureCookies: true,
+};
+
+describe('content security policy', () => {
+  it('allows only nonced scripts, and talks to this site, the API and Supabase', () => {
+    const csp = contentSecurityPolicy('n0nce', config);
+    const d = Object.fromEntries(
+      csp.split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]),
+    );
+    expect(d['script-src']).toEqual(["'self'", "'nonce-n0nce'", "'strict-dynamic'"]);
+    expect(d['connect-src']).toEqual([
+      "'self'",
+      'https://api.flatrimony.test',
+      'https://abc.supabase.co',
+    ]);
+    expect(d['frame-ancestors']).toEqual(["'none'"]);
+    expect(d['object-src']).toEqual(["'none'"]);
+    expect(csp).toContain('upgrade-insecure-requests');
+    expect(csp).not.toContain('unsafe-eval');
+  });
+
+  it('allows eval only in development, and plain http only locally', () => {
+    const local = contentSecurityPolicy('n', { ...config, secureCookies: false }, { dev: true });
+    expect(local).toContain("'unsafe-eval'");
+    expect(local).not.toContain('upgrade-insecure-requests');
+  });
+
+  it('skips a missing or malformed origin', () => {
+    const csp = contentSecurityPolicy('n', { ...config, supabaseUrl: '' });
+    expect(csp).toContain("connect-src 'self' https://api.flatrimony.test;");
+  });
+
+  it('makes a new 128-bit nonce each time', () => {
+    const a = newNonce();
+    expect(atob(a)).toHaveLength(16);
+    expect(newNonce()).not.toBe(a);
+  });
+});
