@@ -9,7 +9,16 @@ import { cachedIdToken } from '@flatrimony/routing';
 import type { WorkerEnv } from './env.js';
 import { COMMUTE_KIND, commuteJob, commuteRefresh, type RoutingConfig } from './jobs/commute.js';
 import type { AnyJobDefinition, Task } from './runner.js';
-import { supabaseStorage } from './storage.js';
+import { supabaseObjects, supabaseStorage } from './storage.js';
+import {
+  deckCacheRetention,
+  EXPORT_KIND,
+  exportExpiry,
+  exportJob,
+  PURGE_KIND,
+  purgeJob,
+  swipeRetention,
+} from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
 import { emailLinkPurge } from './tasks/email-links.js';
@@ -31,7 +40,15 @@ export function routingFor(env: WorkerEnv): RoutingConfig {
 
 /** Job kinds this worker runs. Unknown kinds are retried, then dead with an alert. */
 export function jobsFor(env: WorkerEnv): Record<string, AnyJobDefinition> {
-  return { [COMMUTE_KIND]: commuteJob(routingFor(env)) };
+  const jobs: Record<string, AnyJobDefinition> = { [COMMUTE_KIND]: commuteJob(routingFor(env)) };
+  // Data exports and account purges (T6.5) work on Storage: they need its settings (required
+  // outside local). Unregistered locally without them, their jobs wait and are retried.
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    const store = supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+    jobs[EXPORT_KIND] = exportJob(store);
+    jobs[PURGE_KIND] = purgeJob(store);
+  }
+  return jobs;
 }
 
 export function tasksFor(env: WorkerEnv): {
@@ -43,12 +60,21 @@ export function tasksFor(env: WorkerEnv): {
   // Broker signals → risk score → pause pending review (T6.4, docs/04 §11; the threshold is the
   // founder's).
   const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge(), brokerRisk()];
-  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
-  else skipped.push('photos.sweep-uploads');
+  } else skipped.push('photos.sweep-uploads', 'exports.expire');
+  // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
+  daily.push(swipeRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
   // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
   const tick: Task[] = [
+    // Deck caches older than a day (T6.5; docs/04 §12).
+    deckCacheRetention(),
+    // Exports past their 7 days (T6.5), every tick: a 24-hour download link signed near the end
+    // stops working within minutes of the expiry, when its files go.
+    ...(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+      ? [exportExpiry(supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY))]
+      : []),
     listingExpiryReminders(),
     listingExpiry(),
     meetupReminders(),

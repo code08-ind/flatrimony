@@ -11,6 +11,7 @@ describe('notifications', () => {
     expect(routeFor('flatrimony://safety')).toBe('/profile/safety');
     expect(routeFor('flatrimony://my-flat')).toBe('/my-flat');
     expect(routeFor('flatrimony://rishtas')).toBe('/rishtas');
+    expect(routeFor('flatrimony://privacy')).toBe('/profile/privacy');
     expect(routeFor('flatrimony://matches/../../etc')).toBe('/profile/notifications');
     expect(routeFor(null)).toBe('/profile/notifications');
   });

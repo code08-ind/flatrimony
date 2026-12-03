@@ -458,6 +458,16 @@ export interface PrivateBrokerSignals {
   weight: number;
 }
 
+export interface PrivateDataExports {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp | null;
+  files: Generated<Json>;
+  id: Generated<string>;
+  ready_at: Timestamp | null;
+  status: Generated<string>;
+  user_id: string;
+}
+
 export interface PrivateEmailVerifications {
   /**
    * HMAC-SHA-256(HASH_PEPPER, "email:" || normalised address). Never the address itself.
@@ -772,6 +782,7 @@ export interface DB {
   'private.banned_identities': PrivateBannedIdentities;
   'private.broker_risk': PrivateBrokerRisk;
   'private.broker_signals': PrivateBrokerSignals;
+  'private.data_exports': PrivateDataExports;
   'private.email_verifications': PrivateEmailVerifications;
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;

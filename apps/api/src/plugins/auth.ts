@@ -33,6 +33,8 @@ export interface AuthUser {
   id: string;
   appRole: AppRole;
   sessionId?: string;
+  /** When the session's phone OTP was verified (seconds; `amr`), for recent-login checks. */
+  otpAt?: number;
 }
 
 declare module 'fastify' {
@@ -72,7 +74,9 @@ const Claims = z.object({
     .loose()
     .optional(),
   // Authentication methods of the session (e.g. [{ method: 'otp', timestamp }]).
-  amr: z.array(z.object({ method: z.string() }).loose()).optional(),
+  amr: z
+    .array(z.object({ method: z.string(), timestamp: z.number().optional() }).loose())
+    .optional(),
 });
 
 export function createJwtVerifier(opts: JwtVerifierOptions): JwtVerifier {
@@ -98,10 +102,15 @@ export function createJwtVerifier(opts: JwtVerifierOptions): JwtVerifier {
     if ((opts.requireOtp ?? true) && !claims.amr?.some((a) => a.method === 'otp')) {
       throw new Error('session_not_established_by_otp');
     }
+    const otpAt = Math.max(
+      0,
+      ...(claims.amr ?? []).filter((a) => a.method === 'otp').map((a) => a.timestamp ?? 0),
+    );
     return {
       id: claims.sub,
       appRole: claims.app_metadata?.role ?? 'user',
       ...(claims.session_id ? { sessionId: claims.session_id } : {}),
+      ...(otpAt > 0 ? { otpAt } : {}),
     };
   };
 }

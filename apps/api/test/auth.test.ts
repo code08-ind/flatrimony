@@ -128,7 +128,29 @@ describe('verifier configuration', () => {
       .setIssuedAt()
       .setExpirationTime('5m')
       .sign(new TextEncoder().encode(SECRET));
-    await expect(verify(hs)).resolves.toEqual({ id: USER, appRole: 'user' });
+    await expect(verify(hs)).resolves.toEqual({ id: USER, appRole: 'user', otpAt: 1 });
+  });
+
+  it('takes the newest OTP sign-in from amr (a refreshed token keeps the old one)', async () => {
+    const verify = createJwtVerifier({ issuer: ISSUER, secret: SECRET });
+    const sign = (amr: object[]) =>
+      new SignJWT({ role: 'authenticated', amr })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setSubject(USER)
+        .setIssuer(ISSUER)
+        .setAudience('authenticated')
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(new TextEncoder().encode(SECRET));
+    const both = await sign([
+      { method: 'otp', timestamp: 100 },
+      { method: 'otp', timestamp: 300 },
+      { method: 'password', timestamp: 900 },
+    ]);
+    await expect(verify(both)).resolves.toMatchObject({ otpAt: 300 });
+    // An OTP entry without a time gives no otpAt: never counted as a recent sign-in.
+    const bare = await sign([{ method: 'otp' }]);
+    expect(await verify(bare)).not.toHaveProperty('otpAt');
   });
 
   it('refuses to build without keys, and env decides whether auth is on', () => {

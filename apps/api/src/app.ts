@@ -33,6 +33,8 @@ import {
 import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { moderationRoutes } from './modules/moderation/routes.js';
+import { privacyRoutes } from './modules/privacy/routes.js';
+import type { PrivacyRepository } from './modules/privacy/repository.js';
 import type { ModerationRepository } from './modules/moderation/repository.js';
 import type { NotificationsRepository } from './modules/notifications/repository.js';
 import type { SafetyRepository } from './modules/safety/repository.js';
@@ -137,6 +139,10 @@ export interface BuildOptions {
   meetupsRepo?: MeetupsRepository;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
   safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
+  /** Data export and account deletion (Postgres in server.ts). */
+  privacyRepo?: PrivacyRepository;
+  /** The `data-exports` bucket (Supabase Storage in server.ts). */
+  exportStorage?: PhotoStorage;
   /** Reports, blocks and unmatching (Postgres in server.ts). */
   moderationRepo?: ModerationRepository;
   /** In-app notifications, devices and push settings (Postgres in server.ts). */
@@ -217,6 +223,8 @@ export async function buildApp({
   safetyTexter,
   notificationsRepo,
   moderationRepo,
+  privacyRepo,
+  exportStorage,
   listingRepo,
   listingPhotoStorage,
   videoStorage,
@@ -449,6 +457,15 @@ export async function buildApp({
     if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockSafetyTexter(texter))
       await app.register(devSafetyOutboxRoutes, { texter });
   }
+
+  // Data export and account deletion (T6.5).
+  if (privacyRepo)
+    await app.register(privacyRoutes, {
+      prefix: '/v1',
+      repo: privacyRepo,
+      ...(exportStorage ? { exportStorage } : {}),
+      ...(now ? { now } : {}),
+    });
 
   // Reports, blocks and unmatching (T5.8).
   if (moderationRepo) await app.register(moderationRoutes, { prefix: '/v1', repo: moderationRepo });

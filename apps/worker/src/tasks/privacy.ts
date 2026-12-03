@@ -1,0 +1,622 @@
+/**
+ * Privacy jobs and retention (T6.5; FR-PRIV-01, 02; NFR-PRIV-03; docs/04 §12):
+ *
+ * - `export.build` (job): the member's data as JSON (what Flatrimony holds about them: their
+ *   account's phone number, profile, answers, photos, listings, swipes, matches, the messages they
+ *   sent, the meet-ups of their chats, reports, appeals and blocks they made, trusted contacts by
+ *   name, safety sessions, settings), plus copies of their profile and listing photos, into the
+ *   `data-exports` bucket. Columns go out only from an allow-list per table: never other members'
+ *   messages, encrypted numbers and addresses, exact locations, token, device and photo hashes,
+ *   push tokens or moderation's notes and scores. The member is notified; the files are kept 7
+ *   days. A request that runs out of attempts fails, so the member can ask again.
+ * - `account.purge` (job, 30 days after the deletion request): their storage objects go, the audit
+ *   log notes the purge, then the auth user is deleted and everything of theirs cascades. Ban
+ *   records (hashes) and the audit log stay (docs/04 §12). Walkthrough videos in R2 are counted on
+ *   the audit line, for removal there.
+ * - Every tick: exports past their 7 days are deleted; deck caches older than 24 hours go.
+ * - Daily: passed swipes older than 90 days go.
+ *
+ * Logs carry ids and counts only.
+ */
+import { sql, type RawBuilder } from 'kysely';
+import { z } from 'zod';
+import { EXPORT_LIMITS } from '@flatrimony/shared';
+import type { Database } from '../db.js';
+import { defineJob, type Task } from '../runner.js';
+import type { ObjectStore } from '../storage.js';
+
+export const EXPORT_BUCKET = 'data-exports';
+export const EXPORT_KIND = 'export.build';
+export const PURGE_KIND = 'account.purge';
+/** Media buckets in Supabase Storage (the purge's store); others (R2 videos) are elsewhere. */
+const STORE_BUCKETS = new Set(['profile-photos', 'listing-photos']);
+
+/**
+ * One section of the export: the columns of a table that go out (`keep`, an allow-list) and those
+ * that never do (`omit`), for the member's rows. Every column of the table is in one of the two;
+ * a test fails when a migration adds a column nobody has classified.
+ */
+export type Section = {
+  name: string;
+  table: string;
+  keep: string[];
+  omit: string[];
+  /** Which rows are the member's. */
+  where: (userId: string) => RawBuilder<unknown>;
+};
+
+const byUser =
+  (col: string) =>
+  (userId: string): RawBuilder<unknown> =>
+    sql`t.${sql.ref(col)} = ${userId}`;
+const ownListing = (userId: string): RawBuilder<unknown> =>
+  sql`t.listing_id in (select id from public.listings where owner_id = ${userId})`;
+const ownMatch = (userId: string): RawBuilder<unknown> =>
+  sql`t.match_id in (select id from public.matches where ${userId} in (user_a, user_b))`;
+
+export const SECTIONS: Section[] = [
+  {
+    name: 'profile',
+    table: 'public.profiles',
+    keep: [
+      'id',
+      'display_name',
+      'date_of_birth',
+      'intent',
+      'category',
+      'bio',
+      'languages',
+      'locale',
+      'verified_gender',
+      'is_identity_verified',
+      'has_work_badge',
+      'has_college_badge',
+      'is_paused',
+      'biodata_completion',
+      'college_name',
+      'course_end_date',
+      'last_active_at',
+      'suspended_until',
+      'deleted_at',
+      'created_at',
+      'updated_at',
+    ],
+    // Moderation state (T6.4): internal.
+    omit: ['review_hold_at', 'hold_was_paused'],
+    where: byUser('id'),
+  },
+  {
+    name: 'preferences',
+    table: 'public.preferences',
+    keep: [
+      'budget_min_inr',
+      'budget_max_inr',
+      'move_in_from',
+      'move_in_to',
+      'lease_months',
+      'flatmate_gender_pref',
+      'updated_at',
+    ],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'preferenceAreas',
+    table: 'public.preference_areas',
+    keep: ['area_id'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'lifestyle',
+    table: 'public.lifestyle',
+    keep: [
+      'bedtime',
+      'wake_time',
+      'cleaning',
+      'smoking',
+      'pets',
+      'food',
+      'cooks_at_home',
+      'drinking',
+      'guests',
+      'parties',
+      'work_mode',
+      'updated_at',
+    ],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'lifestyleImportance',
+    table: 'public.lifestyle_importance',
+    keep: ['attribute', 'importance'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'scenarioAnswers',
+    table: 'public.scenario_answers',
+    keep: ['question_id', 'option_id', 'answered_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'anchors',
+    table: 'public.anchors',
+    keep: ['kind', 'label', 'travel_mode', 'max_commute_min', 'updated_at'],
+    // The exact point (a geography value) stays out; the label names it.
+    omit: ['user_id', 'location'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'consents',
+    table: 'public.consents',
+    keep: ['id', 'purpose', 'version', 'granted_at', 'withdrawn_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'verifications',
+    table: 'public.verifications',
+    keep: [
+      'id',
+      'type',
+      'status',
+      'provider',
+      'failure_code',
+      'started_at',
+      'completed_at',
+      'expires_at',
+    ],
+    omit: ['user_id', 'provider_ref'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'photos',
+    table: 'public.profile_photos',
+    keep: ['id', 'storage_path', 'position', 'width', 'height', 'moderation_status', 'created_at'],
+    omit: ['user_id', 'phash', 'has_face'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'listings',
+    table: 'public.listings',
+    keep: [
+      'id',
+      'status',
+      'title',
+      'description',
+      'area_id',
+      'bhk',
+      'room_type',
+      'furnishing',
+      'available_from',
+      'min_lease_months',
+      'total_flatmates',
+      'current_flatmates',
+      'rent_per_person_inr',
+      'deposit_per_person_inr',
+      'offers_video_tour',
+      'last_confirmed_at',
+      'expires_at',
+      'published_at',
+      'deleted_at',
+      'created_at',
+      'updated_at',
+    ],
+    // Encrypted address and exact point; moderators' notes and the broker risk score (internal).
+    omit: [
+      'owner_id',
+      'location_exact',
+      'location_public',
+      'address_enc',
+      'review_notes',
+      'risk_score',
+      'boost_until',
+      'expiry_reminded_for',
+    ],
+    where: byUser('owner_id'),
+  },
+  {
+    name: 'listingRules',
+    table: 'public.listing_rules',
+    keep: [
+      'listing_id',
+      'bachelors_allowed',
+      'food_rule',
+      'guests_rule',
+      'pets_allowed',
+      'smoking_allowed',
+      'gender_rule',
+    ],
+    omit: [],
+    where: ownListing,
+  },
+  {
+    name: 'listingCosts',
+    table: 'public.listing_costs',
+    keep: [
+      'listing_id',
+      'maintenance_inr',
+      'electricity_estimate_inr',
+      'wifi_inr',
+      'help_inr',
+      'other_recurring_inr',
+      'one_time_costs',
+      'brokerage_inr',
+      'recurring_costs_per_person_inr',
+    ],
+    omit: [],
+    where: ownListing,
+  },
+  {
+    name: 'swipes',
+    table: 'public.swipes',
+    keep: ['id', 'target_id', 'listing_id', 'action', 'note', 'created_at'],
+    omit: ['swiper_id'],
+    where: byUser('swiper_id'),
+  },
+  {
+    name: 'matches',
+    table: 'public.matches',
+    keep: [
+      'id',
+      'user_a',
+      'user_b',
+      'kind',
+      'listing_id',
+      'score',
+      'status',
+      'closed_reason',
+      'last_message_at',
+      'created_at',
+      'closed_at',
+    ],
+    // The Rishta breakdown describes both members; who closed it is the other's business.
+    omit: ['breakdown', 'closed_by', 'chat_purged_at'],
+    where: (userId) => sql`${userId} in (t.user_a, t.user_b)`,
+  },
+  {
+    name: 'messagesSent',
+    table: 'public.messages',
+    keep: ['id', 'match_id', 'kind', 'body', 'created_at', 'delivered_at', 'read_at', 'deleted_at'],
+    // Shares' metadata can hold the other member's details; flags are moderation's.
+    omit: ['sender_id', 'metadata', 'client_id', 'is_flagged'],
+    where: byUser('sender_id'),
+  },
+  {
+    name: 'meetups',
+    table: 'public.meetups',
+    keep: [
+      'id',
+      'match_id',
+      'proposed_by',
+      'starts_at',
+      'place_name',
+      'is_flat_visit',
+      'status',
+      'responded_at',
+      'created_at',
+      'completed_at',
+    ],
+    omit: [
+      'place_location',
+      'responded_by',
+      'checked_in_by',
+      'reminded_day_at',
+      'reminded_hour_at',
+    ],
+    where: ownMatch,
+  },
+  {
+    name: 'reportsMade',
+    table: 'public.reports',
+    keep: ['id', 'target_type', 'target_id', 'match_id', 'reason', 'details', 'created_at'],
+    // The queue's state and outcome are moderation's.
+    omit: [
+      'reporter_id',
+      'target_user_id',
+      'priority',
+      'status',
+      'action',
+      'resolver_id',
+      'resolution_note',
+      'resolved_at',
+    ],
+    where: byUser('reporter_id'),
+  },
+  {
+    name: 'appeals',
+    table: 'public.appeals',
+    keep: ['id', 'action_id', 'message', 'status', 'resolution_note', 'created_at', 'resolved_at'],
+    omit: ['user_id', 'resolver_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'blocks',
+    table: 'public.blocks',
+    keep: ['blocked_id', 'created_at'],
+    omit: ['blocker_id'],
+    where: byUser('blocker_id'),
+  },
+  {
+    name: 'trustedContacts',
+    table: 'public.trusted_contacts',
+    keep: ['id', 'name', 'phone_last4', 'created_at'],
+    omit: ['user_id', 'phone_enc'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'safetySessions',
+    table: 'public.safety_sessions',
+    keep: ['id', 'type', 'meetup_id', 'started_at', 'expires_at', 'ended_at'],
+    omit: ['user_id', 'share_token_hash'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'notifications',
+    table: 'public.notifications',
+    keep: ['id', 'type', 'title_key', 'params', 'deep_link', 'read_at', 'created_at'],
+    omit: ['user_id', 'push_state', 'push_attempts', 'push_claimed_at', 'pushed_at'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'notificationSettings',
+    table: 'public.notification_settings',
+    keep: ['muted_categories', 'quiet_hours', 'quiet_start', 'quiet_end', 'updated_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    name: 'devices',
+    table: 'public.devices',
+    keep: ['id', 'platform', 'app_version', 'last_seen_at', 'created_at'],
+    omit: ['user_id', 'device_hash', 'push_token', 'integrity_verdict'],
+    where: byUser('user_id'),
+  },
+];
+
+/** The member's data, section by section (no other member's personal data). */
+export async function exportData(db: Database, userId: string): Promise<Record<string, unknown>> {
+  const account = await sql<{ phone: string | null; created_at: Date }>`
+    select phone, created_at from auth.users where id = ${userId}`.execute(db);
+  const out: Record<string, unknown> = {
+    account: account.rows[0]
+      ? {
+          phone: account.rows[0].phone ? `+${account.rows[0].phone}` : null,
+          createdAt: account.rows[0].created_at,
+        }
+      : null,
+  };
+  for (const s of SECTIONS) {
+    const pairs = sql.join(s.keep.map((c) => sql`${sql.lit(c)}::text, t.${sql.ref(c)}`));
+    const { rows } = await sql<{ data: unknown[] }>`
+      select coalesce(jsonb_agg(jsonb_build_object(${pairs})), '[]'::jsonb) as data
+        from ${sql.table(s.table)} t
+       where ${s.where(userId)}`.execute(db);
+    out[s.name] = rows[0]?.data ?? [];
+  }
+  return out;
+}
+
+/** The member's photos: profile photos and their listings' photos (videos stay out: too big). */
+async function photoKeys(db: Database, userId: string) {
+  const { rows } = await sql<{ bucket: string; key: string }>`
+    select 'profile-photos' as bucket, storage_path as key from public.profile_photos where user_id = ${userId}
+    union all
+    select m.storage_bucket, m.storage_key from public.listing_media m
+      join public.listings l on l.id = m.listing_id
+     where l.owner_id = ${userId} and m.storage_bucket = 'listing-photos'`.execute(db);
+  return rows;
+}
+
+export function exportJob(store: ObjectStore, now: () => number = Date.now) {
+  return defineJob({
+    payload: z.object({ exportId: z.uuid() }),
+    async run({ exportId }, { db, log, job }) {
+      const row = await sql<{ user_id: string; status: string; deleted: boolean }>`
+        select e.user_id, e.status, p.deleted_at is not null as deleted
+          from private.data_exports e join public.profiles p on p.id = e.user_id
+         where e.id = ${exportId}`.execute(db);
+      const r = row.rows[0];
+      if (!r || r.status !== 'pending') return;
+      const userId = r.user_id;
+      const folder = `${userId}/${exportId}`;
+      const files: { path: string; kind: 'data' | 'photo' }[] = [];
+      const fail = async () => {
+        if (files.length)
+          await store.remove(
+            EXPORT_BUCKET,
+            files.map((f) => f.path),
+          );
+        await sql`update private.data_exports set status = 'failed'
+                   where id = ${exportId} and status = 'pending'`.execute(db);
+      };
+      // Deleted since asking: nothing is built (the purge would miss files made after it).
+      if (r.deleted) {
+        await fail();
+        return;
+      }
+      try {
+        await build();
+      } catch (err) {
+        // Out of attempts: the request fails, so the member can ask again.
+        if (job.attempts >= job.maxAttempts) {
+          await fail();
+          log.warn('data export failed', { exportId });
+          return;
+        }
+        throw err;
+      }
+      log.info('data export ready', { exportId, files: files.length });
+
+      async function build() {
+        const data = await exportData(db, userId);
+        const json = Buffer.from(
+          JSON.stringify(
+            { exportedAt: new Date(now()).toISOString(), format: 'flatrimony-export-v1', ...data },
+            null,
+            2,
+          ),
+          'utf8',
+        );
+        await store.upload(EXPORT_BUCKET, `${folder}/data.json`, json, 'application/json');
+        files.push({ path: `${folder}/data.json`, kind: 'data' });
+
+        let n = 0;
+        for (const p of await photoKeys(db, userId)) {
+          const bytes = await store.download(p.bucket, p.key);
+          if (!bytes) continue;
+          n += 1;
+          const ext = p.key.endsWith('.jpg') || p.key.endsWith('.jpeg') ? 'jpg' : 'webp';
+          const path = `${folder}/photo-${n}.${ext}`;
+          await store.upload(
+            EXPORT_BUCKET,
+            path,
+            bytes,
+            ext === 'jpg' ? 'image/jpeg' : 'image/webp',
+          );
+          files.push({ path, kind: 'photo' });
+        }
+
+        await db.transaction().execute(async (tx) => {
+          const done = await sql`
+          update private.data_exports
+             set status = 'ready', files = ${JSON.stringify(files)}::jsonb, ready_at = now(),
+                 expires_at = now() + make_interval(days => ${EXPORT_LIMITS.keepDays}::int)
+           where id = ${exportId} and status = 'pending'`.execute(tx);
+          if (Number(done.numAffectedRows ?? 0) === 0) return;
+          await tx
+            .insertInto('notifications')
+            .values({
+              user_id: userId,
+              type: 'account.export_ready',
+              title_key: 'notifications.account.exportReady',
+              params: JSON.stringify({ exportId }),
+              deep_link: 'flatrimony://privacy',
+            })
+            .execute();
+        });
+      }
+    },
+  });
+}
+
+export function purgeJob(store: ObjectStore) {
+  return defineJob({
+    payload: z.object({ userId: z.uuid() }),
+    async run({ userId }, { db, log }) {
+      const p = await db
+        .selectFrom('profiles')
+        .select('deleted_at')
+        .where('id', '=', userId)
+        .executeTakeFirst();
+      // Restored by support (or already gone): nothing to do.
+      if (!p?.deleted_at) return;
+
+      // Storage first: a failure here retries the whole job, with the account still in place.
+      const { rows: listings } = await sql<{ id: string }>`
+        select id from public.listings where owner_id = ${userId}`.execute(db);
+      const { rows: media } = await sql<{ bucket: string; key: string }>`
+        select m.storage_bucket as bucket, m.storage_key as key from public.listing_media m
+          join public.listings l on l.id = m.listing_id where l.owner_id = ${userId}`.execute(db);
+      let objects = 0;
+      const gone = async (bucket: string, keys: string[]) => {
+        if (keys.length === 0) return;
+        await store.remove(bucket, keys);
+        objects += keys.length;
+      };
+      await gone('profile-photos', await store.list('profile-photos', userId));
+      for (const l of listings)
+        await gone('listing-photos', await store.list('listing-photos', l.id));
+      const byBucket = new Map<string, string[]>();
+      for (const m of media) byBucket.set(m.bucket, [...(byBucket.get(m.bucket) ?? []), m.key]);
+      // Walkthrough videos live in Cloudflare R2 outside local (T3.6), not in this store: they are
+      // counted on the audit line for removal there, never sent here (a missing bucket would fail
+      // the purge on every attempt).
+      let videosLeft = 0;
+      for (const [bucket, keys] of byBucket) {
+        if (bucket === 'listing-photos') continue;
+        if (STORE_BUCKETS.has(bucket)) await gone(bucket, keys);
+        else videosLeft += keys.length;
+      }
+      await gone(EXPORT_BUCKET, await store.list(EXPORT_BUCKET, userId));
+
+      const purged = await db.transaction().execute(async (tx) => {
+        // Restored by support while the files went: keep the account.
+        const still = await sql<{ id: string }>`select id from public.profiles
+          where id = ${userId} and deleted_at is not null for update`.execute(tx);
+        if (!still.rows[0]) return false;
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: null,
+            actor_role: 'system',
+            action: 'account.purged',
+            target_type: 'user',
+            target_id: userId,
+            ...(videosLeft ? { metadata: JSON.stringify({ videosLeft }) } : {}),
+          })
+          .execute();
+        // The auth user goes; the profile and everything of theirs cascade.
+        await sql`delete from auth.users where id = ${userId}`.execute(tx);
+        return true;
+      });
+      if (!purged) return;
+      if (videosLeft) log.warn('account purged; videos left in r2', { videosLeft });
+      log.info('account purged', { objects });
+    },
+  });
+}
+
+export function exportExpiry(store: ObjectStore, batch = 200): Task {
+  return {
+    name: 'exports.expire',
+    async run({ db }) {
+      // Stuck: pending for over a day (its job lost, timed out or never run) → failed, so the
+      // member can ask again. Any files it made go with the folder at the purge or a new export.
+      const stuck = await sql`update private.data_exports set status = 'failed'
+        where status = 'pending' and created_at < now() - interval '1 day'`.execute(db);
+      const { rows } = await sql<{ id: string; files: { path: string }[] }>`
+        select id, files from private.data_exports
+         where status = 'ready' and expires_at <= now()
+         order by expires_at limit ${batch}`.execute(db);
+      for (const r of rows) {
+        await store.remove(
+          EXPORT_BUCKET,
+          r.files.map((f) => f.path),
+        );
+        await sql`update private.data_exports set status = 'expired', files = '[]'::jsonb
+                   where id = ${r.id} and status = 'ready'`.execute(db);
+      }
+      return { expired: rows.length, failed: Number(stuck.numAffectedRows ?? 0) };
+    },
+  };
+}
+
+/** Passed swipes older than 90 days (docs/04 §12): the card can come back after 30 anyway. */
+export function swipeRetention(): Task {
+  return {
+    name: 'swipes.purge',
+    async run({ db }) {
+      const r = await sql`delete from public.swipes
+                           where action = 'pass' and created_at < now() - interval '90 days'`.execute(
+        db,
+      );
+      return { swipes: Number(r.numAffectedRows ?? 0) };
+    },
+  };
+}
+
+/** Deck caches older than 24 hours (docs/04 §12): rebuilt on the next deck request. */
+export function deckCacheRetention(): Task {
+  return {
+    name: 'deck_cache.purge',
+    async run({ db }: { db: Database }) {
+      const r = await sql`delete from public.deck_cache
+                           where computed_at < now() - interval '24 hours'`.execute(db);
+      return { decks: Number(r.numAffectedRows ?? 0) };
+    },
+  };
+}

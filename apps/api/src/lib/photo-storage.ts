@@ -27,6 +27,8 @@ export function supabasePhotoStorage(
   serviceRoleKey: string,
   /** Profile photos by default; listing photos use 'listing-photos' (docs/04 §8.4). */
   bucketName: string = PHOTO_BUCKET,
+  /** How long signed download links work (data exports: 24 hours). */
+  urlTtlSeconds: number = PHOTO_URL_TTL_SECONDS,
 ): PhotoStorage {
   const client = new StorageClient(`${supabaseUrl.replace(/\/$/, '')}/storage/v1`, {
     apikey: serviceRoleKey,
@@ -60,7 +62,7 @@ export function supabasePhotoStorage(
     async signedUrls(keys) {
       const out = new Map<string, string>();
       if (keys.length === 0) return out;
-      const { data, error } = await bucket().createSignedUrls(keys, PHOTO_URL_TTL_SECONDS);
+      const { data, error } = await bucket().createSignedUrls(keys, urlTtlSeconds);
       if (error) throw error;
       for (const item of data) if (item.path && item.signedUrl) out.set(item.path, item.signedUrl);
       return out;
