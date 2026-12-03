@@ -182,8 +182,19 @@ Ticket IDs (`FLT-n`) are assigned when GitHub Issues are created; until then tas
 | T7.2 | Closed testing with required testers and duration | Not started |
 | T7.3 | Seed supply: onboard first room owners in 2–3 NCR hubs | Not started |
 | T7.4 | Launch content: reel-style video, Instagram handle, waitlist email | Not started |
-| T7.5 | Go/no-go review against PRD §14 | Not started |
+| T7.5 | Go/no-go review against PRD §14, including the founder's security actions below | Not started |
 | T7.6 | Production launch with staged rollout | Not started |
+
+#### Founder's security actions, checked at the go/no-go review (T7.5)
+
+Recorded at T6.6 (docs/runbooks/security-checklist.md). Tick each one before launch.
+
+| # | Action | Why | Status |
+| --- | --- | --- | --- |
+| S1 | Turn on **private vulnerability reporting** in the GitHub repository (Settings → Security) | `SECURITY.md` tells people to report security bugs through it | Open |
+| S2 | Choose a **security contact email**, for a public "report a security bug" page on the website | Spec §7.7 (responsible disclosure page) | Open |
+| S3 | Book an **independent penetration test** | NFR-SEC-06: before passing 10,000 users or raising money | Open |
+| S4 | Have the lawyer confirm the **breach reporting deadlines** for CERT-In and under DPDP | docs/runbooks/security-incident.md; risk R10 | Open |
 
 ### v1.1 and v1.2 (summary — expand into tasks after L2)
 
