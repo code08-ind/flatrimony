@@ -100,6 +100,8 @@ describe('limits contract with supabase/migrations', () => {
   // 0008: 18+ is counted on the date in India instead of UTC (code review T2.5).
   const knownAlterations: [string, string][] = [
     ['add constraint profiles_adult_chk', `::date - interval '${LIMITS.minAge} years'`],
+    // 0030: a review hold (T6.4) keeps the account paused; no limit of the contract changes.
+    ['add constraint profiles_review_hold_chk', 'review_hold_at is null or is_paused'],
   ];
 
   it('no later migration alters these constraints behind the contract', () => {

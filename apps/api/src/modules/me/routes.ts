@@ -104,6 +104,9 @@ function fromDbError(err: unknown): ApiError | null {
   const e = err as { code?: string; constraint?: string } | null;
   if (e?.code === '23514' && e.constraint === 'profiles_adult_chk')
     return new ApiError('profile.underage', { title: 'You must be 18 or older' });
+  if (e?.code === '23514' && e.constraint === 'profiles_review_hold_chk')
+    // Paused for review between the route's check and the write (T6.4).
+    return new ApiError('account.under_review', { title: 'Account under review' });
   if (e?.code === '23514' && e.constraint === 'profiles_women_only_chk')
     return new ApiError('profile.category_not_allowed', {
       title: 'Women-only needs a verified female identity',
@@ -362,6 +365,12 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
       const patch = req.body;
       if (Object.keys(patch).length === 0)
         throw invalid([{ path: 'body', code: 'empty', message: 'Nothing to change' }]);
+      // An account paused pending review (T6.4, PRD §9.3) stays paused until a moderator restores it.
+      if (patch.isPaused === false && state.underReview)
+        throw new ApiError('account.under_review', {
+          title: 'Account under review',
+          detail: 'Your account is paused while our team reviews it.',
+        });
       // Optional optimistic concurrency (docs/05 §6.2): If-Match with the ETag from GET /me.
       const ifVersion = parseIfMatch(req.headers['if-match']);
       if (ifVersion === null)

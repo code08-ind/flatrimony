@@ -74,7 +74,8 @@ export type MeetupStatus = 'accepted' | 'cancelled' | 'completed' | 'declined' |
 
 export type MessageKind = 'contact_share' | 'image' | 'meetup' | 'system' | 'text';
 
-export type ModAction = 'ban' | 'none' | 'remove_content' | 'restore' | 'suspend' | 'warn';
+export type ModAction =
+  'ban' | 'none' | 'pause' | 'remove_content' | 'restore' | 'suspend' | 'warn';
 
 export type ModerationStatus = 'approved' | 'pending' | 'rejected';
 
@@ -439,6 +440,15 @@ export interface PrivateBannedIdentities {
   reason: string;
 }
 
+export interface PrivateBrokerRisk {
+  computed_at: Generated<Timestamp>;
+  counted_from: Timestamp | null;
+  last_signal_at: Timestamp | null;
+  score: number;
+  signals: number;
+  user_id: string;
+}
+
 export interface PrivateBrokerSignals {
   created_at: Generated<Timestamp>;
   details: Generated<Json>;
@@ -585,6 +595,7 @@ export interface Profiles {
   display_name: string;
   has_college_badge: Generated<boolean>;
   has_work_badge: Generated<boolean>;
+  hold_was_paused: Generated<boolean>;
   id: string;
   intent: UserIntent;
   is_identity_verified: Generated<boolean>;
@@ -592,6 +603,10 @@ export interface Profiles {
   languages: Generated<string[]>;
   last_active_at: Generated<Timestamp>;
   locale: Generated<AppLocale>;
+  /**
+   * Paused pending moderator review (T6.4): hidden like is_paused, and only a restore lifts it.
+   */
+  review_hold_at: Timestamp | null;
   suspended_until: Timestamp | null;
   updated_at: Generated<Timestamp>;
   verified_gender: VerifiedGender | null;
@@ -755,6 +770,7 @@ export interface DB {
   preferences: Preferences;
   'private.audit_log': PrivateAuditLog;
   'private.banned_identities': PrivateBannedIdentities;
+  'private.broker_risk': PrivateBrokerRisk;
   'private.broker_signals': PrivateBrokerSignals;
   'private.email_verifications': PrivateEmailVerifications;
   'private.identity_records': PrivateIdentityRecords;

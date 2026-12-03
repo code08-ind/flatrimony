@@ -743,6 +743,16 @@ describe('review fixes (T2.5)', () => {
     expect(state.updates).toEqual([]);
   });
 
+  it('an account paused for review cannot unpause itself (403 account.under_review, T6.4)', async () => {
+    const { call, state } = await setup({ profile: profile({ underReview: true }) });
+    const res = await call('PATCH', '/v1/me', { isPaused: false });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ code: 'account.under_review' });
+    expect(state.updates).toEqual([]);
+    // Other edits still work.
+    expect((await call('PATCH', '/v1/me', { bio: 'hi' })).statusCode).toBe(200);
+  });
+
   it('GET /me sends an ETag; PATCH honours If-Match (412 when stale)', async () => {
     const { call } = await setup({ profile: profile() });
     const get = await call('GET', '/v1/me');
