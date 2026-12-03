@@ -25,11 +25,10 @@ import {
   DeletionAccepted,
   type DataExport,
 } from '@flatrimony/shared';
-import { api, NetworkError } from '../../../src/api';
+import { api } from '../../../src/api';
 import { useSession } from '../../../src/auth/session';
 import { config } from '../../../src/config';
 import { getDeviceId } from '../../../src/device';
-import { forgetDevice } from '../../../src/notifications/api';
 import { supabase } from '../../../src/supabase';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
@@ -57,11 +56,12 @@ export default function PrivacyScreen() {
     try {
       const [e, c] = await Promise.all([api('/me/data-exports'), api('/me/consents')]);
       const pe = DataExportList.safeParse(e.body);
-      if (e.status === 200 && pe.success) setExports(pe.data.data);
       const pc = ConsentsResponse.safeParse(c.body);
+      if (e.status === 200 && pe.success) setExports(pe.data.data);
       if (c.status === 200 && pc.success) setConsents(pc.data);
-    } catch (err) {
-      if (!(err instanceof NetworkError)) throw err;
+      if (!(e.status === 200 && pe.success) || !(c.status === 200 && pc.success))
+        setNotice({ tone: 'error', key: 'privacy.export.error' });
+    } catch {
       setNotice({ tone: 'error', key: 'privacy.export.error' });
     }
   }, []);
@@ -146,7 +146,9 @@ export default function PrivacyScreen() {
                 <Text style={[textStyle('label', locale), styles.linkText]}>
                   {f.kind === 'data'
                     ? t('privacy.export.data')
-                    : t('privacy.export.photo', { n: i })}
+                    : t('privacy.export.photo', {
+                        n: latest.files.slice(0, i + 1).filter((x) => x.kind === 'photo').length,
+                      })}
                 </Text>
               </Pressable>
             ))}
@@ -246,8 +248,7 @@ function DeleteAccount({ phone }: { phone: string | null }) {
       return setError(verifyErrorKey(v.reason));
     }
     try {
-      // This phone stops getting pushes first, while the new session still works.
-      await forgetDevice();
+      // The API stops every push to this account's phones as part of the deletion.
       const res = await api('/me/deletion', { method: 'POST' });
       if (res.status !== 202 || !DeletionAccepted.safeParse(res.body).success) {
         setBusy(false);

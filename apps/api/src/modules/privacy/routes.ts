@@ -39,7 +39,11 @@ export const privacyRoutes: FastifyPluginAsyncZod<PrivacyRoutesOptions> = async 
     },
     async (req, reply) => {
       const out = await repo.requestExport(req.user!.id);
-      if (out.status === 'too_many')
+      if (out.status === 'no_profile')
+        throw new ApiError('profile.incomplete', { title: 'Create your profile first' });
+      if (out.status === 'deleted')
+        throw new ApiError('auth.account_deleted', { title: 'Account deleted' });
+      if (out.status !== 'ok')
         throw new ApiError('rate_limited', {
           title: 'Too many exports',
           detail: `You can ask for your data ${EXPORT_LIMITS.perWeek} times a week.`,
@@ -86,7 +90,8 @@ export const privacyRoutes: FastifyPluginAsyncZod<PrivacyRoutesOptions> = async 
       schema: { response: { 202: DeletionAccepted } },
     },
     async (req, reply) => {
-      // A fresh phone OTP: the session's own sign-in, within the last 5 minutes.
+      // A fresh phone OTP: the session's own sign-in, within the last 5 minutes. Where sign-in does
+      // not require an OTP (some test setups) there is no otpAt, so this is always 403.
       const otpAt = req.user!.otpAt ?? 0;
       if (now() / 1000 - otpAt > DELETION_RECENT_LOGIN_MINUTES * 60)
         throw new ApiError('auth.recent_login_required', {
@@ -94,6 +99,8 @@ export const privacyRoutes: FastifyPluginAsyncZod<PrivacyRoutesOptions> = async 
           detail: 'Enter a new code sent to your phone, then delete your account.',
         });
       const out = await repo.deleteAccount(req.user!.id);
+      if (out.status === 'no_profile')
+        throw new ApiError('profile.incomplete', { title: 'Create your profile first' });
       req.log.info({ already: out.already }, 'account deletion requested');
       return reply
         .code(202)

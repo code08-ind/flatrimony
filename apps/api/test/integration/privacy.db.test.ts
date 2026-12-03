@@ -143,6 +143,24 @@ describe.skipIf(!url)('data export and account deletion (Postgres)', () => {
     expect(fourth.statusCode).toBe(429);
   });
 
+  it('no profile or a deleted account: no export, no deletion', async () => {
+    const ghost = randomUUID();
+    otpAgo.set(ghost, 10);
+    const exp = await app.inject({ method: 'POST', url: '/v1/me/data-export', headers: as(ghost) });
+    expect(exp.json().code).toBe('profile.incomplete');
+    const del = await app.inject({ method: 'POST', url: '/v1/me/deletion', headers: as(ghost) });
+    expect(del.json().code).toBe('profile.incomplete');
+
+    const gone = await member('Gone');
+    await sql`update public.profiles set deleted_at = now() where id = ${gone}`.execute(db);
+    const after = await app.inject({
+      method: 'POST',
+      url: '/v1/me/data-export',
+      headers: as(gone),
+    });
+    expect(after.json().code).toBe('auth.account_deleted');
+  });
+
   it('deletion needs a fresh OTP, hides the account at once and queues the purge', async () => {
     const meera = await member('Meera');
     const kavya = await member('Kavya');

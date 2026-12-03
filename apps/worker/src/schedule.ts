@@ -62,8 +62,6 @@ export function tasksFor(env: WorkerEnv): {
   const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge(), brokerRisk()];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
-    // Exports past their 7 days (T6.5).
-    daily.push(exportExpiry(supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
   } else skipped.push('photos.sweep-uploads', 'exports.expire');
   // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
   daily.push(swipeRetention());
@@ -72,6 +70,11 @@ export function tasksFor(env: WorkerEnv): {
   const tick: Task[] = [
     // Deck caches older than a day (T6.5; docs/04 §12).
     deckCacheRetention(),
+    // Exports past their 7 days (T6.5), every tick: a 24-hour download link signed near the end
+    // stops working within minutes of the expiry, when its files go.
+    ...(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+      ? [exportExpiry(supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY))]
+      : []),
     listingExpiryReminders(),
     listingExpiry(),
     meetupReminders(),

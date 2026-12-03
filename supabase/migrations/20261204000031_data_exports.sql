@@ -11,7 +11,7 @@ create table private.data_exports (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null references public.profiles(id) on delete cascade,
   status      text not null default 'pending',
-  -- What the export holds: [{ "path": "<user_id>/<export_id>/data.json", "kind": "data" | "photo", "bytes": n }]
+  -- What the export holds: [{ "path": "<user_id>/<export_id>/data.json", "kind": "data" | "photo" }]
   files       jsonb not null default '[]',
   created_at  timestamptz not null default now(),
   ready_at    timestamptz,

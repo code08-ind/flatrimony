@@ -5,7 +5,7 @@
  * (the audit log keeps a line), but leaves a restored account alone; exports expire after 7 days;
  * passed swipes go after 90 days and deck caches after a day. Skipped without DATABASE_URL.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from '../../src/db.js';
@@ -14,6 +14,7 @@ import type { Job } from '../../src/queue.js';
 import type { AnyJobDefinition, JobDefinition } from '../../src/runner.js';
 import type { ObjectStore } from '../../src/storage.js';
 import {
+  SECTIONS,
   deckCacheRetention,
   exportExpiry,
   exportJob,
@@ -35,6 +36,7 @@ function memoryStore() {
       b(bucket).set(key, data);
     },
     async remove(bucket, keys) {
+      if (bucket.startsWith('r2-')) throw new Error(`no such bucket: ${bucket}`);
       for (const k of keys) b(bucket).delete(k);
     },
     async list(bucket, prefix) {
@@ -48,13 +50,13 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
   let db: Database;
   const users: string[] = [];
   /** Runs a registry job with a payload, as the runner does once the payload has parsed. */
-  const runJob = (def: AnyJobDefinition, payload: unknown) =>
-    (def as unknown as JobDefinition<unknown>).run(payload, ctx());
-  const ctx = () => ({
+  const runJob = (def: AnyJobDefinition, payload: unknown, attempts = 1) =>
+    (def as unknown as JobDefinition<unknown>).run(payload, ctx(attempts));
+  const ctx = (attempts = 1) => ({
     db,
     log: createLogger('error', () => {}),
     signal: new AbortController().signal,
-    job: { id: '1', kind: 'test', payload: {}, attempts: 1, maxAttempts: 5 } as Job,
+    job: { id: '1', kind: 'test', payload: {}, attempts, maxAttempts: 5 } as Job,
   });
 
   async function member(name: string): Promise<string> {
@@ -145,6 +147,110 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
       status: string;
     }>`select status from private.data_exports where id = ${exportId}`.execute(db);
     expect(after.rows[0]!.status).toBe('expired');
+  });
+
+  it('every column of an exported table is either kept or left out on purpose', async () => {
+    for (const s of SECTIONS) {
+      const [schema, table] = s.table.split('.');
+      const { rows } = await sql<{ column_name: string }>`select column_name::text
+        from information_schema.columns where table_schema = ${schema} and table_name = ${table}`.execute(
+        db,
+      );
+      const known = new Set([...s.keep, ...s.omit]);
+      expect(
+        rows.map((r) => r.column_name).filter((c) => !known.has(c)),
+        `unclassified columns of ${s.table}`,
+      ).toEqual([]);
+      expect(s.keep.filter((c) => s.omit.includes(c))).toEqual([]);
+    }
+  });
+
+  it('an export that runs out of attempts fails, so the member can ask again', async () => {
+    const asha = await member('Asha F');
+    const photoKey = `${asha}/${randomUUID()}.webp`;
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into public.profile_photos (user_id, storage_path, position)
+        values (${asha}, ${photoKey}, 0)`.execute(tx);
+    });
+    const { store, b: bucket } = memoryStore();
+    await store.upload('profile-photos', photoKey, Buffer.from('x'), 'image/webp');
+    // The photo copy fails after data.json went up.
+    const broken: ObjectStore = {
+      ...store,
+      async download() {
+        throw new Error('storage down');
+      },
+    };
+    const exportId = (
+      await sql<{
+        id: string;
+      }>`insert into private.data_exports (user_id) values (${asha}) returning id`.execute(db)
+    ).rows[0]!.id;
+    await expect(runJob(exportJob(broken), { exportId }, 1)).rejects.toThrow('storage down');
+    await expect(runJob(exportJob(broken), { exportId }, 5)).resolves.toBeUndefined();
+    const row = await sql<{
+      status: string;
+    }>`select status from private.data_exports where id = ${exportId}`.execute(db);
+    expect(row.rows[0]!.status).toBe('failed');
+    expect([...bucket('data-exports').keys()].filter((k) => k.includes(exportId))).toEqual([]);
+  });
+
+  it('the purge of a member with listings, chats, reports and actions completes', async () => {
+    const gone = await member('Gone Full');
+    const other = await member('Other');
+    const [a, b] = gone < other ? [gone, other] : [other, gone];
+    const room = randomUUID();
+    const photoKey = `${room}/${randomUUID()}.webp`;
+    const videoKey = `${room}/${randomUUID()}.mp4`;
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into public.listings (id, owner_id, status, title, area_id, location_exact, bhk, room_type, furnishing,
+          available_from, total_flatmates, current_flatmates, rent_per_person_inr, deposit_per_person_inr,
+          published_at, last_confirmed_at, expires_at)
+        values (${room}, ${gone}, 'active', 'Room near Cyber Hub', (select min(id) from ref.areas),
+          extensions.st_point(77.0891, 28.4951)::extensions.geography, 3, 'private', 'semi_furnished',
+          '2026-12-15', 3, 2, 18000, 36000, now(), now(), now() + interval '7 days')`.execute(tx);
+      await sql`insert into public.listing_media
+          (listing_id, kind, storage_bucket, storage_key, sha256, position, duration_s, recorded_in_app, captured_at, integrity_verdict)
+        values (${room}, 'photo', 'listing-photos', ${photoKey}, ${randomBytes(32)}, 0, null, false, null, null),
+               (${room}, 'walkthrough_video', 'r2-walkthroughs', ${videoKey}, ${randomBytes(32)}, 0, 45, true, now(), 'meets_device_integrity')`.execute(
+        tx,
+      );
+    });
+    const matchId = randomUUID();
+    await sql`insert into public.matches (id, user_a, user_b, kind, score, breakdown, status)
+      values (${matchId}, ${a}, ${b}, 'person', 80, '{}'::jsonb, 'chatting')`.execute(db);
+    await sql`insert into public.messages (match_id, sender_id, body, client_id)
+      values (${matchId}, ${gone}, 'hello', gen_random_uuid())`.execute(db);
+    await sql`insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, priority)
+      values (${other}, 'user', ${gone}, ${gone}, 'spam', 3)`.execute(db);
+    await sql`insert into private.moderation_actions (target_user, action, reason, actor_role)
+      values (${gone}, 'warn', 'test', 'system')`.execute(db);
+    await sql`insert into private.data_exports (user_id) values (${gone})`.execute(db);
+    await sql`update public.profiles set deleted_at = now() - interval '30 days' where id = ${gone}`.execute(
+      db,
+    );
+    const { store, b: bucket } = memoryStore();
+    await store.upload('listing-photos', photoKey, Buffer.from('p'), 'image/webp');
+
+    await runJob(purgeJob(store), { userId: gone });
+
+    const left = await sql<{ users: number; reports: number; actions: number; message: number }>`
+      select (select count(*)::int from auth.users where id = ${gone}) as users,
+             (select count(*)::int from public.reports where reporter_id = ${other} and target_user_id is null) as reports,
+             (select count(*)::int from private.moderation_actions where target_user is null and reason = 'test') as actions,
+             (select count(*)::int from public.messages where match_id = ${matchId}) as message`.execute(
+      db,
+    );
+    expect(left.rows[0]).toMatchObject({ users: 0, reports: 1 });
+    expect(left.rows[0]!.actions).toBeGreaterThanOrEqual(1);
+    expect([...bucket('listing-photos').keys()]).toEqual([]);
+    const audit = await sql<{
+      metadata: { videosLeft?: number };
+    }>`select metadata from private.audit_log
+      where action = 'account.purged' and target_id = ${gone}`.execute(db);
+    expect(audit.rows[0]!.metadata.videosLeft).toBe(1);
   });
 
   it('the purge removes the files and the account; a restored account is left alone', async () => {

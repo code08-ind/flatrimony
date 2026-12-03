@@ -24,17 +24,27 @@ export interface ExportRow {
 export interface PrivacyRepository {
   requestExport(
     userId: string,
-  ): Promise<{ status: 'ok'; id: string; created: boolean } | { status: 'too_many' }>;
+  ): Promise<
+    | { status: 'ok'; id: string; created: boolean }
+    | { status: 'too_many' | 'no_profile' | 'deleted' }
+  >;
   exports(userId: string): Promise<ExportRow[]>;
   /** Deletes the account (see above); `purgeAfter` is when the purge runs. */
-  deleteAccount(userId: string): Promise<{ purgeAfter: Date; already: boolean }>;
+  deleteAccount(
+    userId: string,
+  ): Promise<{ status: 'ok'; purgeAfter: Date; already: boolean } | { status: 'no_profile' }>;
 }
 
-export function pgPrivacyRepository(db: Database): PrivacyRepository {
+export function pgPrivacyRepository(db: Database, now: () => number = Date.now): PrivacyRepository {
   return {
     async requestExport(userId) {
       return db.transaction().execute(async (tx) => {
-        await sql`select 1 from public.profiles where id = ${userId} for no key update`.execute(tx);
+        const me = await sql<{ deleted: boolean }>`
+          select deleted_at is not null as deleted from public.profiles
+           where id = ${userId} for no key update`.execute(tx);
+        if (!me.rows[0]) return { status: 'no_profile' };
+        // A deleted account exports nothing more: its files would outlive the purge.
+        if (me.rows[0].deleted) return { status: 'deleted' };
         const pending = await tx
           .selectFrom('private.data_exports')
           .select('id')
@@ -73,7 +83,7 @@ export function pgPrivacyRepository(db: Database): PrivacyRepository {
         id: r.id,
         // Past its 7 days: expired, even before the daily clean-up removes the files.
         status:
-          r.status === 'ready' && r.expires_at && r.expires_at.getTime() <= Date.now()
+          r.status === 'ready' && r.expires_at && r.expires_at.getTime() <= now()
             ? 'expired'
             : (r.status as ExportRow['status']),
         files: (r.files as ExportRow['files']) ?? [],
@@ -90,11 +100,13 @@ export function pgPrivacyRepository(db: Database): PrivacyRepository {
           .select(['deleted_at'])
           .where('id', '=', userId)
           .forUpdate()
-          .executeTakeFirstOrThrow();
+          .executeTakeFirst();
+        if (!me) return { status: 'no_profile' };
         if (me.deleted_at) {
           const job = await sql<{ run_after: Date }>`select run_after from private.jobs
             where dedupe_key = ${`account.purge:${userId}`}`.execute(tx);
           return {
+            status: 'ok',
             already: true,
             purgeAfter:
               job.rows[0]?.run_after ??
@@ -164,7 +176,9 @@ export function pgPrivacyRepository(db: Database): PrivacyRepository {
           insert into private.jobs (kind, payload, run_after, dedupe_key)
           values ('account.purge', ${JSON.stringify({ userId })}::jsonb,
                   now() + make_interval(days => ${DELETION_PURGE_DAYS}::int), ${`account.purge:${userId}`})
-          on conflict (dedupe_key) do update set run_after = excluded.run_after
+          on conflict (dedupe_key) do update
+            set run_after = excluded.run_after, attempts = 0, last_error = null, done_at = null,
+                locked_at = null, locked_by = null
           returning run_after`.execute(tx);
         await tx
           .insertInto('private.audit_log')
@@ -176,7 +190,7 @@ export function pgPrivacyRepository(db: Database): PrivacyRepository {
             target_id: userId,
           })
           .execute();
-        return { already: false, purgeAfter: job.rows[0]!.run_after };
+        return { status: 'ok', already: false, purgeAfter: job.rows[0]!.run_after };
       });
     },
   };
