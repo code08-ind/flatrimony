@@ -121,7 +121,7 @@ Implementation notes (T2.3): phone and `deviceId` are HMAC-SHA-256'd with `HASH_
 | Admin | JWT with `app_metadata.role = "admin"` + Cloudflare Access | All admin endpoints |
 | System | Cloud Run OIDC token from `worker-sa` | `/internal/*` endpoints |
 
-Staff roles live in `private.staff_roles` (docs/04 §15.23, T6.1). The JWT's `app_metadata.role` is a mirror of that table, kept by a database trigger, for the admin app's UI; the API checks the table itself on every admin request, so a removed role stops working at once, not when the token expires. A caller without a staff role gets `404` on `/v1/admin/*` (nothing confirms the admin API exists).
+Staff roles live in `private.staff_roles` (docs/04 §15.23, T6.1). The JWT's `app_metadata.role` is a mirror of that table, kept by a database trigger. Today `requireRole` reads the claim; the admin API (T6.2) must also check the table on every request, so a removed role stops working at once rather than when the token expires, and a claim set outside the table (the Supabase dashboard) grants nothing. Staff writes name the acting staff member with `set local app.actor_id` so the database audits them. A caller without a staff role gets `404` on `/v1/admin/*` (nothing confirms the admin API exists).
 
 **Rules every handler follows**
 

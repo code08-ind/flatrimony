@@ -5,17 +5,23 @@
 -- broker signals (0022), the append-only audit log (0024), devices and consents (0008), blocks
 -- (0016), rate limits and idempotency keys. This adds the three pieces it still lacks:
 --
---   private.staff_roles         who is a moderator or an admin (docs/05 §3). The API checks this
---                               table on every admin request, so taking a role away works at once;
---                               a trigger mirrors it into the account's `app_metadata.role` (the
---                               JWT claim docs/05 names, read by the admin app) and writes every
---                               grant, change and removal to the audit log.
+--   private.staff_roles         who is a moderator or an admin (docs/05 §3): the source of truth the
+--                               admin API checks (T6.2), so taking a role away works at once. A
+--                               trigger mirrors it into the account's `app_metadata.role` (the JWT
+--                               claim docs/05 names, for the admin app) and audits every grant,
+--                               change and removal with the admin who made it.
 --   private.moderation_actions  every warning, removal, suspension, ban and restore, with its reason
---                               and who took it (FR-ADM-03: a reason always; PRD §9's ladder). The
---                               worker's automatic actions (T6.4) are `system` actions that wait
---                               for a human review (`reviewed_at`). Rows are never rewritten.
+--                               and who took it (FR-ADM-03: a reason always, and an audit entry;
+--                               PRD §9's ladder). The worker's automatic actions (T6.4) are `system`
+--                               actions that wait for one human review. Never rewritten or deleted
+--                               (only the retention purge may delete, like the audit log).
 --   public.appeals              a member appeals an action taken on their account, once (PRD §9.4),
---                               decided by a different staff member from the one who acted.
+--                               decided by a staff member other than the one who acted.
+--
+-- Who is acting: staff changes made by the API name the acting admin in `app.actor_id` (set local)
+-- or, for a grant, in `granted_by`; a change without one is the founder's SQL and is audited as
+-- `system`. Staff rows are read FOR SHARE while checked, so a role cannot be taken away under an
+-- action in flight.
 --
 -- None of them is readable or writable by clients (RLS on, no grants): the API and the worker only.
 
@@ -25,7 +31,7 @@
 create table private.staff_roles (
   user_id     uuid primary key references auth.users(id) on delete cascade,
   role        text not null,
-  -- The admin who granted it; null when the founder grants it with SQL (the first admin).
+  -- The admin who last set the role; null when the founder set it with SQL (the first admin).
   granted_by  uuid references auth.users(id) on delete set null,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
@@ -37,10 +43,9 @@ alter table private.staff_roles enable row level security;
 revoke all on private.staff_roles from public, anon, authenticated;
 
 comment on table private.staff_roles is
-  'Moderators and admins (docs/05 §3). The API checks it on every admin request; mirrored into app_metadata.role.';
+  'Moderators and admins (docs/05 §3), checked by the admin API; mirrored into app_metadata.role.';
 
--- The staff role of an account, or null. For the API and the worker (BYPASSRLS roles read the table
--- directly too); not callable by clients.
+-- The staff role of an account, or null. For the API and the worker; not callable by clients.
 create or replace function private.staff_role(p_user uuid) returns text
 language sql
 stable
@@ -51,56 +56,107 @@ as $$
 $$;
 revoke execute on function private.staff_role(uuid) from public, anon, authenticated;
 
--- A grant comes from an admin (or from SQL, with no granter); the role is mirrored into the
--- account's app_metadata so the next JWT carries it; every change is audited.
+-- The same, holding the staff row FOR SHARE until the transaction ends: a check made with it cannot
+-- be undone by a concurrent revoke or demotion. Triggers only.
+create or replace function private.lock_staff_role(p_user uuid) returns text
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select s.role from private.staff_roles s where s.user_id = p_user for share
+$$;
+revoke execute on function private.lock_staff_role(uuid) from public, anon, authenticated;
+
+-- The acting staff member the API named for this transaction (`set local app.actor_id`), or null.
+create or replace function private.current_actor() returns uuid
+language sql
+stable
+set search_path = ''
+as $$
+  select nullif(current_setting('app.actor_id', true), '')::uuid
+$$;
+revoke execute on function private.current_actor() from public, anon, authenticated;
+
+-- Before a write: who may grant, change or remove a role; the last admin stays.
+create or replace function private.check_staff_role() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor uuid := private.current_actor();
+begin
+  if tg_op = 'INSERT' then
+    actor := coalesce(new.granted_by, actor);
+  end if;
+  if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
+    raise exception 'staff_role_immutable' using errcode = '23514',
+      detail = 'A staff role keeps its account';
+  end if;
+  if actor is not null and private.lock_staff_role(actor) is distinct from 'admin' then
+    raise exception 'staff_grant_not_admin' using errcode = '23514',
+      detail = 'Only an admin grants, changes or removes staff roles';
+  end if;
+  if tg_op in ('UPDATE', 'DELETE') and old.role = 'admin'
+     and (tg_op = 'DELETE' or new.role <> 'admin')
+     and exists (select 1 from auth.users u where u.id = old.user_id)
+     and not exists (select 1 from private.staff_roles s
+                      where s.role = 'admin' and s.user_id <> old.user_id) then
+    raise exception 'staff_last_admin' using errcode = '23514',
+      detail = 'The last admin cannot be removed';
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  if tg_op = 'INSERT' or new.role is distinct from old.role then
+    -- Whoever set the role (the FK's set-null on a deleted granter changes nothing else).
+    new.granted_by := actor;
+    new.updated_at := now();
+  elsif new.granted_by is not null and new.granted_by is distinct from old.granted_by then
+    raise exception 'staff_granter_immutable' using errcode = '23514',
+      detail = 'The granter changes only with the role';
+  end if;
+  return new;
+end $$;
+revoke execute on function private.check_staff_role() from public, anon, authenticated;
+
+-- After a write that happened: mirror the role into app_metadata and audit it.
 create or replace function private.sync_staff_role() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  actor uuid := case when tg_op = 'DELETE' then private.current_actor() else new.granted_by end;
 begin
-  if tg_op in ('INSERT', 'UPDATE') then
-    if new.granted_by is not null
-       and (tg_op = 'INSERT' or new.granted_by is distinct from old.granted_by) then
-      if not exists (select 1 from private.staff_roles s
-                      where s.user_id = new.granted_by and s.role = 'admin') then
-        raise exception 'staff_grant_not_admin' using errcode = '23514',
-          detail = 'Only an admin grants staff roles';
-      end if;
-    end if;
-    if tg_op = 'UPDATE' and new.user_id is distinct from old.user_id then
-      raise exception 'staff_role_immutable' using errcode = '23514',
-        detail = 'A staff role keeps its account';
-    end if;
-    new.updated_at := now();
-    update auth.users
-       set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
-                               || jsonb_build_object('role', new.role)
-     where id = new.user_id;
-    if tg_op = 'INSERT' or new.role is distinct from old.role then
-      insert into private.audit_log (actor_id, actor_role, action, target_type, target_id, metadata)
-      values (new.granted_by, case when new.granted_by is null then 'system' else 'admin' end,
-              case when tg_op = 'INSERT' then 'admin.staff.grant' else 'admin.staff.change' end,
-              'user', new.user_id::text, jsonb_build_object('role', new.role));
-    end if;
+  if tg_op = 'UPDATE' and new.role is not distinct from old.role then
     return new;
   end if;
-  -- DELETE (also when the account itself is deleted: then there is no app_metadata left to clear).
-  update auth.users
-     set raw_app_meta_data = raw_app_meta_data - 'role'
-   where id = old.user_id;
+  if tg_op = 'DELETE' then
+    -- (When the account itself is being deleted there is no app_metadata left to clear.)
+    update auth.users set raw_app_meta_data = raw_app_meta_data - 'role' where id = old.user_id;
+  else
+    update auth.users
+       set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('role', new.role)
+     where id = new.user_id;
+  end if;
   insert into private.audit_log (actor_id, actor_role, action, target_type, target_id, metadata)
-  values (null, 'system', 'admin.staff.revoke', 'user', old.user_id::text,
-          jsonb_build_object('role', old.role));
-  return old;
+  values (actor, case when actor is null then 'system' else 'admin' end,
+          case tg_op when 'INSERT' then 'admin.staff.grant'
+                     when 'UPDATE' then 'admin.staff.change'
+                     else 'admin.staff.revoke' end,
+          'user', coalesce(new.user_id, old.user_id)::text,
+          jsonb_build_object('role', coalesce(new.role, old.role)));
+  return null;
 end $$;
 revoke execute on function private.sync_staff_role() from public, anon, authenticated;
 
-create trigger staff_roles_sync_ins_upd
-  before insert or update on private.staff_roles
-  for each row execute function private.sync_staff_role();
-create trigger staff_roles_sync_del
-  after delete on private.staff_roles
+create trigger staff_roles_check
+  before insert or update or delete on private.staff_roles
+  for each row execute function private.check_staff_role();
+create trigger staff_roles_sync
+  after insert or update or delete on private.staff_roles
   for each row execute function private.sync_staff_role();
 
 -- ---------------------------------------------------------------------------
@@ -132,6 +188,7 @@ create table private.moderation_actions (
   constraint moderation_actions_actor_chk check (actor_role in ('moderator', 'admin', 'system')),
   -- The system has no account; a staff actor's id goes only if their account is deleted.
   constraint moderation_actions_system_chk check (actor_role <> 'system' or actor_id is null),
+  constraint moderation_actions_not_self_chk check (actor_id is null or target_user is null or actor_id <> target_user),
   constraint moderation_actions_suspend_chk check (
     (action = 'suspend') = (expires_at is not null) and (expires_at is null or expires_at > created_at)),
   constraint moderation_actions_content_chk check (
@@ -141,35 +198,49 @@ create table private.moderation_actions (
   constraint moderation_actions_details_chk check (
     jsonb_typeof(details) = 'object' and pg_column_size(details) <= 2000),
   constraint moderation_actions_review_chk check (
-    reviewed_at is null or (actor_role = 'system' and reviewed_at >= created_at))
+    (reviewed_at is null or (actor_role = 'system' and reviewed_at >= created_at))
+    and (reviewed_by is null or reviewed_at is not null))
 );
 create index moderation_actions_target_idx on private.moderation_actions (target_user, created_at desc)
   where target_user is not null;
 create index moderation_actions_report_idx on private.moderation_actions (report_id)
   where report_id is not null;
--- The admin app's queue of automatic actions waiting for a human.
+-- The admin app's queue of automatic actions waiting for a human (members still there).
 create index moderation_actions_review_idx on private.moderation_actions (created_at)
-  where actor_role = 'system' and reviewed_at is null;
+  where actor_role = 'system' and reviewed_at is null and target_user is not null;
 
 alter table private.moderation_actions enable row level security;
 revoke all on private.moderation_actions from public, anon, authenticated;
 
 comment on table private.moderation_actions is
-  'Every moderation action with its reason and actor (FR-ADM-03, PRD §9). Never rewritten; system actions await review.';
+  'Every moderation action with its reason and actor (FR-ADM-03, PRD §9), audited. Never rewritten; system actions await review.';
 
--- A staff actor acts as the role they hold; a system action is reviewed once, by staff; nothing else
--- changes after the fact (the account purge may still clear `target_user`, a deleted report or
--- staff account its id).
+-- A staff actor acts as the role they hold, never on themselves; an action is about a member
+-- (a content removal or restore may name only the content); it is taken now. Afterwards a system
+-- action is reviewed once, by staff, and nothing else changes: ids are cleared only when what they
+-- point at is deleted. Deletes need the retention purge's flag (as the audit log, 0024).
 create or replace function private.check_moderation_action() returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
+  if tg_op in ('DELETE', 'TRUNCATE') then
+    if tg_op = 'DELETE' and current_setting('app.audit_purge', true) = 'on' then
+      return old;
+    end if;
+    raise exception 'moderation_action_kept' using errcode = '23514',
+      detail = 'Moderation actions are kept for the record';
+  end if;
   if tg_op = 'INSERT' then
-    if new.actor_role <> 'system' and new.actor_role is distinct from private.staff_role(new.actor_id) then
+    new.created_at := now();
+    if new.actor_role <> 'system' and new.actor_role is distinct from private.lock_staff_role(new.actor_id) then
       raise exception 'moderation_actor_not_staff' using errcode = '23514',
         detail = 'A staff action is taken by a staff member holding that role';
+    end if;
+    if new.target_user is null and not (new.action in ('remove_content', 'restore') and new.content_id is not null) then
+      raise exception 'moderation_target_required' using errcode = '23514',
+        detail = 'An action is about a member (or, for content, names the content)';
     end if;
     if new.reviewed_at is not null or new.reviewed_by is not null then
       raise exception 'moderation_review_later' using errcode = '23514',
@@ -186,33 +257,64 @@ begin
      or new.expires_at is distinct from old.expires_at
      or new.details is distinct from old.details
      or new.created_at is distinct from old.created_at
-     or (new.target_user is distinct from old.target_user and new.target_user is not null)
-     or (new.report_id is distinct from old.report_id and new.report_id is not null)
-     or (new.actor_id is distinct from old.actor_id and new.actor_id is not null) then
+     or (new.target_user is distinct from old.target_user
+         and (new.target_user is not null or exists (select 1 from public.profiles p where p.id = old.target_user)))
+     or (new.report_id is distinct from old.report_id
+         and (new.report_id is not null or exists (select 1 from public.reports r where r.id = old.report_id)))
+     or (new.actor_id is distinct from old.actor_id
+         and (new.actor_id is not null or exists (select 1 from auth.users u where u.id = old.actor_id))) then
     raise exception 'moderation_action_immutable' using errcode = '23514',
       detail = 'A moderation action is never rewritten';
   end if;
-  if old.reviewed_at is not null and (new.reviewed_at is distinct from old.reviewed_at
-       or (new.reviewed_by is distinct from old.reviewed_by and new.reviewed_by is not null)) then
-    raise exception 'moderation_already_reviewed' using errcode = '23514',
-      detail = 'An action is reviewed once';
-  end if;
-  if old.reviewed_at is null and new.reviewed_at is not null
-     and (new.reviewed_by is null or private.staff_role(new.reviewed_by) is null) then
-    raise exception 'moderation_reviewer_not_staff' using errcode = '23514',
-      detail = 'A staff member reviews an automatic action';
-  end if;
-  if old.reviewed_at is null and new.reviewed_at is null and new.reviewed_by is not null then
-    raise exception 'moderation_review_time' using errcode = '23514',
-      detail = 'A review says when';
+  if old.reviewed_at is not null then
+    if new.reviewed_at is distinct from old.reviewed_at
+       or (new.reviewed_by is distinct from old.reviewed_by
+           and (new.reviewed_by is not null or exists (select 1 from auth.users u where u.id = old.reviewed_by))) then
+      raise exception 'moderation_already_reviewed' using errcode = '23514',
+        detail = 'An action is reviewed once';
+    end if;
+  elsif new.reviewed_at is not null then
+    if new.reviewed_by is null or private.lock_staff_role(new.reviewed_by) is null then
+      raise exception 'moderation_reviewer_not_staff' using errcode = '23514',
+        detail = 'A staff member reviews an automatic action';
+    end if;
+    new.reviewed_at := now();
   end if;
   return new;
 end $$;
 revoke execute on function private.check_moderation_action() from public, anon, authenticated;
 
+-- Every action and review goes to the audit log (FR-ADM-03), ids only.
+create or replace function private.audit_moderation_action() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into private.audit_log (actor_id, actor_role, action, target_type, target_id, metadata)
+    values (new.actor_id, new.actor_role, 'moderation.action.' || new.action::text, 'user',
+            new.target_user::text,
+            jsonb_strip_nulls(jsonb_build_object('actionId', new.id, 'reportId', new.report_id,
+              'contentType', new.content_type, 'contentId', new.content_id)));
+  elsif old.reviewed_at is null and new.reviewed_at is not null then
+    insert into private.audit_log (actor_id, actor_role, action, target_type, target_id, metadata)
+    values (new.reviewed_by, private.staff_role(new.reviewed_by), 'moderation.action.review', 'user',
+            new.target_user::text, jsonb_build_object('actionId', new.id));
+  end if;
+  return null;
+end $$;
+revoke execute on function private.audit_moderation_action() from public, anon, authenticated;
+
 create trigger moderation_actions_check
-  before insert or update on private.moderation_actions
+  before insert or update or delete on private.moderation_actions
   for each row execute function private.check_moderation_action();
+create trigger moderation_actions_no_truncate
+  before truncate on private.moderation_actions
+  for each statement execute function private.check_moderation_action();
+create trigger moderation_actions_audit
+  after insert or update on private.moderation_actions
+  for each row execute function private.audit_moderation_action();
 
 -- ---------------------------------------------------------------------------
 -- Appeals
@@ -232,6 +334,8 @@ create table public.appeals (
   constraint appeals_resolved_chk check (
     (status in ('actioned', 'dismissed')) = (resolved_at is not null)
     and (resolved_at is null or resolved_at >= created_at)),
+  -- Never decided by the member who appealed.
+  constraint appeals_not_self_chk check (resolver_id is null or resolver_id <> user_id),
   -- Once per action (PRD §9.4).
   constraint appeals_once unique (action_id)
 );
@@ -244,8 +348,9 @@ revoke all on public.appeals from anon, authenticated;
 comment on table public.appeals is
   'Appeals of moderation actions, once each (PRD §9.4), decided by a different staff member. API only.';
 
--- An appeal is the acted-on member's own, of a real action (not a restore); it is decided by a staff
--- member other than the one who acted (PRD §9.4), and keeps its member, action and words.
+-- An appeal is new and open, the acted-on member's own, of a real action (not a restore). It keeps
+-- its member, action and words. It is decided (now) by a staff member other than the one who acted
+-- (PRD §9.4), and a decision stands: status, decider, note and time are then fixed.
 create or replace function private.check_appeal() returns trigger
 language plpgsql
 security definer
@@ -256,20 +361,35 @@ declare
 begin
   select * into a from private.moderation_actions m where m.id = new.action_id;
   if tg_op = 'INSERT' then
+    new.created_at := now();
+    if new.status <> 'open' or new.resolver_id is not null or new.resolved_at is not null
+       or new.resolution_note is not null then
+      raise exception 'appeal_starts_open' using errcode = '23514',
+        detail = 'An appeal starts open';
+    end if;
     if a.target_user is distinct from new.user_id or a.action = 'restore' then
       raise exception 'appeal_not_own_action' using errcode = '23514',
         detail = 'A member appeals an action taken on their own account';
     end if;
-  elsif new.user_id is distinct from old.user_id or new.action_id is distinct from old.action_id
-        or new.message is distinct from old.message or new.created_at is distinct from old.created_at then
+    return new;
+  end if;
+  if new.user_id is distinct from old.user_id or new.action_id is distinct from old.action_id
+     or new.message is distinct from old.message or new.created_at is distinct from old.created_at then
     raise exception 'appeal_immutable' using errcode = '23514',
       detail = 'An appeal keeps its member, action and message';
-  elsif old.status in ('actioned', 'dismissed') and new.status is distinct from old.status then
-    raise exception 'appeal_decided' using errcode = '23514',
-      detail = 'A decided appeal stays decided';
   end if;
-  if new.resolver_id is not null and (tg_op = 'INSERT' or new.resolver_id is distinct from old.resolver_id) then
-    if private.staff_role(new.resolver_id) is null then
+  if old.status in ('actioned', 'dismissed') then
+    if new.status is distinct from old.status or new.resolved_at is distinct from old.resolved_at
+       or new.resolution_note is distinct from old.resolution_note
+       or (new.resolver_id is distinct from old.resolver_id
+           and (new.resolver_id is not null or exists (select 1 from auth.users u where u.id = old.resolver_id))) then
+      raise exception 'appeal_decided' using errcode = '23514',
+        detail = 'A decided appeal stays decided';
+    end if;
+    return new;
+  end if;
+  if new.resolver_id is not null then
+    if private.lock_staff_role(new.resolver_id) is null then
       raise exception 'appeal_resolver_not_staff' using errcode = '23514',
         detail = 'Staff decide appeals';
     end if;
@@ -278,10 +398,12 @@ begin
         detail = 'An appeal is decided by someone other than who took the action';
     end if;
   end if;
-  if new.status in ('actioned', 'dismissed') and new.resolver_id is null
-     and (tg_op = 'INSERT' or old.status not in ('actioned', 'dismissed')) then
-    raise exception 'appeal_needs_resolver' using errcode = '23514',
-      detail = 'A decided appeal says who decided it';
+  if new.status in ('actioned', 'dismissed') then
+    if new.resolver_id is null then
+      raise exception 'appeal_needs_resolver' using errcode = '23514',
+        detail = 'A decided appeal says who decided it';
+    end if;
+    new.resolved_at := now();
   end if;
   return new;
 end $$;
@@ -290,3 +412,24 @@ revoke execute on function private.check_appeal() from public, anon, authenticat
 create trigger appeals_check
   before insert or update on public.appeals
   for each row execute function private.check_appeal();
+
+-- Decisions go to the audit log, ids only.
+create or replace function private.audit_appeal() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.status not in ('actioned', 'dismissed') and new.status in ('actioned', 'dismissed') then
+    insert into private.audit_log (actor_id, actor_role, action, target_type, target_id, metadata)
+    values (new.resolver_id, private.staff_role(new.resolver_id), 'moderation.appeal.decide', 'user',
+            new.user_id::text,
+            jsonb_build_object('appealId', new.id, 'actionId', new.action_id, 'outcome', new.status));
+  end if;
+  return null;
+end $$;
+revoke execute on function private.audit_appeal() from public, anon, authenticated;
+
+create trigger appeals_audit
+  after update on public.appeals
+  for each row execute function private.audit_appeal();

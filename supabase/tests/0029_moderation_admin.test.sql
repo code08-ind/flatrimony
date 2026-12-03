@@ -1,7 +1,7 @@
 -- pgTAP: staff roles, moderation actions and appeals (T6.1, migration 0029).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(47);
 
 -- a1 member, b2 member, c3 admin (founder), d4 moderator, e5 second moderator
 insert into auth.users (id, aud, role, phone) values
@@ -99,6 +99,60 @@ select ok(not has_table_privilege('authenticated', 'public.appeals', 'select')
   and not has_table_privilege('anon', 'public.appeals', 'select')
   and not has_schema_privilege('authenticated', 'private', 'usage'),
   '28. clients read none of it');
+
+-- Review and QA follow-ups
+select is((select count(*)::int from private.audit_log where target_id = '00000000-0000-4000-8000-0000000029d4'), 1, '29. (one grant row for d4 so far)');
+insert into private.staff_roles (user_id, role, granted_by) values ('00000000-0000-4000-8000-0000000029d4', 'admin', '00000000-0000-4000-8000-0000000029c3')
+  on conflict (user_id) do nothing;
+select ok((select raw_app_meta_data ->> 'role' from auth.users where id = '00000000-0000-4000-8000-0000000029d4') = 'moderator'
+  and (select count(*)::int from private.audit_log where target_id = '00000000-0000-4000-8000-0000000029d4') = 1,
+  '30. an upsert that writes nothing changes no claim and audits nothing');
+set local app.actor_id = '00000000-0000-4000-8000-0000000029d4';
+select throws_ok($$update private.staff_roles set role = 'admin' where user_id = '00000000-0000-4000-8000-0000000029d4'$$,
+  '23514', null, '31. a moderator cannot change roles');
+set local app.actor_id = '00000000-0000-4000-8000-0000000029c3';
+select lives_ok($$update private.staff_roles set role = 'admin' where user_id = '00000000-0000-4000-8000-0000000029d4'$$, '32. an admin promotes');
+select ok(exists (select 1 from private.audit_log where action = 'admin.staff.change' and target_id = '00000000-0000-4000-8000-0000000029d4'::text
+  and actor_id = '00000000-0000-4000-8000-0000000029c3' and actor_role = 'admin')
+  and (select granted_by from private.staff_roles where user_id = '00000000-0000-4000-8000-0000000029d4') = '00000000-0000-4000-8000-0000000029c3',
+  '33. the change names the admin who made it');
+select lives_ok($$update private.staff_roles set role = 'moderator' where user_id = '00000000-0000-4000-8000-0000000029d4'$$, '34. and demotes');
+select throws_ok($$delete from private.staff_roles where user_id = '00000000-0000-4000-8000-0000000029c3'$$, '23514', null,
+  '35. the last admin stays');
+set local app.actor_id = '';
+
+select throws_ok($$delete from private.moderation_actions where id = '00000000-0000-4000-8000-0000000029f1'$$, '23514', null,
+  '36. actions are not deleted');
+select throws_ok($$truncate private.moderation_actions cascade$$, '23514', null, '37. nor truncated');
+select throws_ok($$update private.moderation_actions set actor_id = null where id = '00000000-0000-4000-8000-0000000029f1'$$, '23514', null,
+  '38. an actor is cleared only with their account');
+select ok(exists (select 1 from private.audit_log where action = 'moderation.action.warn'
+  and actor_id = '00000000-0000-4000-8000-0000000029d4' and target_id = '00000000-0000-4000-8000-0000000029b2'::text), '39. actions are audited');
+select throws_ok($$update private.moderation_actions set reviewed_at = now(), reviewed_by = '00000000-0000-4000-8000-0000000029d4'
+  where id = '00000000-0000-4000-8000-0000000029f2'$$, '23514', null, '40. reviewed once');
+select throws_ok($$insert into private.moderation_actions (target_user, action, reason, actor_role)
+  values (null, 'warn', 'x', 'system')$$, '23514', null, '41. an action is about a member');
+
+insert into public.profiles (id, display_name, intent) values ('00000000-0000-4000-8000-0000000029d4', 'Dev', 'need_room');
+select throws_ok($$insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role)
+  values ('00000000-0000-4000-8000-0000000029d4', 'restore', 'x', '00000000-0000-4000-8000-0000000029d4', 'moderator')$$, '23514', null, '42. never on oneself');
+insert into private.moderation_actions (id, target_user, action, reason, actor_id, actor_role)
+  values ('00000000-0000-4000-8000-0000000029f3', '00000000-0000-4000-8000-0000000029b2', 'restore', 'Appeal upheld', '00000000-0000-4000-8000-0000000029c3', 'admin');
+select throws_ok($$insert into public.appeals (user_id, action_id, message) values ('00000000-0000-4000-8000-0000000029b2', '00000000-0000-4000-8000-0000000029f3', 'x')$$,
+  '23514', null, '43. a restore is not appealed');
+select throws_ok($$insert into public.appeals (user_id, action_id, message, status, resolved_at, resolver_id)
+  values ('00000000-0000-4000-8000-0000000029b2', '00000000-0000-4000-8000-0000000029f2', 'x', 'dismissed', now(), '00000000-0000-4000-8000-0000000029c3')$$, '23514', null, '44. an appeal starts open');
+insert into public.appeals (id, user_id, action_id, message) values ('00000000-0000-4000-8000-0000000029ab', '00000000-0000-4000-8000-0000000029b2', '00000000-0000-4000-8000-0000000029f2', 'Not a broker');
+select throws_ok($$update public.appeals set status = 'actioned', resolved_at = now() where id = '00000000-0000-4000-8000-0000000029ab'$$,
+  '23514', null, '45. a decision says who decided');
+select throws_ok($$update public.appeals set resolution_note = 'rewritten' where id = '00000000-0000-4000-8000-0000000029aa'$$,
+  '23514', null, '46. a decided appeal stays decided');
+
+-- Deleting the member keeps their actions (without them) and removes their appeals.
+delete from auth.users where id = '00000000-0000-4000-8000-0000000029b2';
+select ok((select count(*)::int from private.moderation_actions where id in ('00000000-0000-4000-8000-0000000029f1', '00000000-0000-4000-8000-0000000029f2') and target_user is null) = 2
+  and not exists (select 1 from public.appeals where id in ('00000000-0000-4000-8000-0000000029aa', '00000000-0000-4000-8000-0000000029ab')),
+  '47. a deleted member''s actions stay, their appeals go');
 
 select * from finish();
 rollback;
