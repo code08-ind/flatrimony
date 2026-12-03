@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from 'next/font/google';
 import { isLocale, locales, t } from '@flatrimony/i18n';
+import { BrowserSetup } from '../../components/BrowserSetup';
 import '@flatrimony/design-tokens/tokens.css';
 import '../globals.css';
 
@@ -45,9 +47,14 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
+  // Rendered per request: Next.js puts each request's CSP nonce on its scripts (proxy.ts).
+  await headers();
   return (
     <html lang={locale} className={`${jakarta.variable} ${devanagari.variable}`}>
-      <body data-locale={locale}>{children}</body>
+      <body data-locale={locale}>
+        <BrowserSetup />
+        {children}
+      </body>
     </html>
   );
 }
