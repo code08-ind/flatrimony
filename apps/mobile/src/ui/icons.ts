@@ -67,3 +67,5 @@ export { DotsThreeVertical } from 'phosphor-react-native/src/icons/DotsThreeVert
 export { Flag } from 'phosphor-react-native/src/icons/Flag';
 export { Prohibit } from 'phosphor-react-native/src/icons/Prohibit';
 export { UserMinus } from 'phosphor-react-native/src/icons/UserMinus';
+export { Buildings } from 'phosphor-react-native/src/icons/Buildings';
+export { User } from 'phosphor-react-native/src/icons/User';
