@@ -148,6 +148,18 @@ export interface Anchors {
   user_id: string;
 }
 
+export interface Appeals {
+  action_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  message: string;
+  resolution_note: string | null;
+  resolved_at: Timestamp | null;
+  resolver_id: string | null;
+  status: Generated<ReportStatus>;
+  user_id: string;
+}
+
 export interface Blocks {
   blocked_id: string;
   blocker_id: string;
@@ -496,6 +508,23 @@ export interface PrivateMessageTombstones {
   sender_id: string | null;
 }
 
+export interface PrivateModerationActions {
+  action: ModAction;
+  actor_id: string | null;
+  actor_role: string;
+  content_id: string | null;
+  content_type: string | null;
+  created_at: Generated<Timestamp>;
+  details: Generated<Json>;
+  expires_at: Timestamp | null;
+  id: Generated<string>;
+  reason: string;
+  report_id: string | null;
+  reviewed_at: Timestamp | null;
+  reviewed_by: string | null;
+  target_user: string | null;
+}
+
 export interface PrivateSafetyAlerts {
   attempts: Generated<number>;
   contact_id: string | null;
@@ -515,6 +544,14 @@ export interface PrivateSafetyLocationPoints {
   location: string;
   recorded_at: Timestamp;
   session_id: string;
+}
+
+export interface PrivateStaffRoles {
+  created_at: Generated<Timestamp>;
+  granted_by: string | null;
+  role: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
 }
 
 export interface PrivateUserContact {
@@ -695,6 +732,7 @@ export interface DB {
   address_requests: AddressRequests;
   address_shares: AddressShares;
   anchors: Anchors;
+  appeals: Appeals;
   blocks: Blocks;
   commute_zones: CommuteZones;
   consents: Consents;
@@ -723,8 +761,10 @@ export interface DB {
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
+  'private.moderation_actions': PrivateModerationActions;
   'private.safety_alerts': PrivateSafetyAlerts;
   'private.safety_location_points': PrivateSafetyLocationPoints;
+  'private.staff_roles': PrivateStaffRoles;
   'private.user_contact': PrivateUserContact;
   profile_photos: ProfilePhotos;
   profiles: Profiles;

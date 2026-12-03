@@ -121,6 +121,8 @@ Implementation notes (T2.3): phone and `deviceId` are HMAC-SHA-256'd with `HASH_
 | Admin | JWT with `app_metadata.role = "admin"` + Cloudflare Access | All admin endpoints |
 | System | Cloud Run OIDC token from `worker-sa` | `/internal/*` endpoints |
 
+Staff roles live in `private.staff_roles` (docs/04 §15.23, T6.1). The JWT's `app_metadata.role` is a mirror of that table, kept by a database trigger, for the admin app's UI; the API checks the table itself on every admin request, so a removed role stops working at once, not when the token expires. A caller without a staff role gets `404` on `/v1/admin/*` (nothing confirms the admin API exists).
+
 **Rules every handler follows**
 
 1. Load the resource, then call the policy function (`policies/<resource>.ts`) with the caller and the resource. Return **404** (not 403) when a caller asks for a resource they are not allowed to know exists (other users' matches, messages, listings in draft, women-only resources).
@@ -833,6 +835,7 @@ Implementation notes (T5.8):
 - **Blocks:** `POST /blocks { userId }` → `201` (`200` if already blocked): both are hidden from each other everywhere (discovery, chat, sharing, meet-ups) and any match between them closes (`blocked`); the blocked member is not told. `DELETE /blocks/{userId}` → `204` (`404` if not blocked); the match stays closed. `GET /me/blocks` → `{ data: [{ userId, displayName, blockedAt }] }`.
 - **Unmatch** (`POST /matches/{matchId}/unmatch`): either member, `200 { status: "closed" }` (again: `200`, nothing more); a blocked match or a stranger is `404`. The other member gets `match.ended` ("This Rishta has ended"), never who ended it or why. The chat is purged 90 days later.
 - **The app:** the chat header's ⋯ menu (Report, Block, Unmatch); a report picks a reason (harassment and threats also say "If you are in danger, call 112"), takes optional details and blocks too by default (if the block does not go through, the sheet says so and offers it again); Profile → Blocked members, with Unblock. A block after an unmatch keeps the chat as long as any blocked chat. When a chat closes (block or unmatch), its notifications are marked read for both, so none opens a chat that is gone.
+- **Appeals** (data model in T6.1, endpoint with the admin app): `actionId` is a moderation action taken on the caller's own account (anything else is `404`), not a restore; one appeal per action (`409` the second time); `message` 1–1000 characters. A different staff member from the one who acted decides it (PRD §9.4); the database refuses the same one.
 
 ### 8.14 Notifications and devices
 
