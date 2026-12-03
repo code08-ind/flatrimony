@@ -76,7 +76,8 @@ export default function PrivacyScreen() {
     try {
       const res = await api('/me/data-export', { method: 'POST' });
       if (res.status === 202) {
-        setNotice({ tone: 'info', key: 'privacy.export.pending' });
+        // The card says it is being prepared.
+        setNotice(null);
         await load();
       } else
         setNotice({
@@ -294,7 +295,15 @@ function DeleteAccount({ phone }: { phone: string | null }) {
             locale={locale}
             trailingArrow={false}
           />
-          <Pressable accessibilityRole="button" onPress={() => setStep('idle')} style={styles.link}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setStep('idle');
+              setCode('');
+              setError(null);
+            }}
+            style={styles.link}
+          >
             <Text style={[textStyle('label', locale), styles.linkText]}>
               {t('privacy.delete.cancel')}
             </Text>
@@ -326,7 +335,15 @@ function DeleteAccount({ phone }: { phone: string | null }) {
             locale={locale}
             trailingArrow={false}
           />
-          <Pressable accessibilityRole="button" onPress={() => setStep('idle')} style={styles.link}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setStep('idle');
+              setCode('');
+              setError(null);
+            }}
+            style={styles.link}
+          >
             <Text style={[textStyle('label', locale), styles.linkText]}>
               {t('privacy.delete.cancel')}
             </Text>
@@ -349,7 +366,7 @@ const styles = StyleSheet.create({
   },
   danger: { borderWidth: 1, borderColor: theme.semantic.status.error.bg },
   files: { gap: theme.space['2'] },
-  link: { minHeight: 44, justifyContent: 'center' },
+  link: { minHeight: 48, justifyContent: 'center' },
   linkText: { color: theme.color.brand.primary },
   row: { flexDirection: 'row', alignItems: 'center', gap: theme.space['3'], minHeight: 48 },
   input: {

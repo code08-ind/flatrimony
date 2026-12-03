@@ -194,6 +194,20 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     }>`select status from private.data_exports where id = ${exportId}`.execute(db);
     expect(row.rows[0]!.status).toBe('failed');
     expect([...bucket('data-exports').keys()].filter((k) => k.includes(exportId))).toEqual([]);
+
+    // A request whose job never ran fails after a day.
+    const lost = (
+      await sql<{
+        id: string;
+      }>`insert into private.data_exports (user_id, created_at) values (${asha}, now() - interval '25 hours') returning id`.execute(
+        db,
+      )
+    ).rows[0]!.id;
+    await exportExpiry(store).run(ctx());
+    const l = await sql<{
+      status: string;
+    }>`select status from private.data_exports where id = ${lost}`.execute(db);
+    expect(l.rows[0]!.status).toBe('failed');
   });
 
   it('the purge of a member with listings, chats, reports and actions completes', async () => {

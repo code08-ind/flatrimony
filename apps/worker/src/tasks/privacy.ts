@@ -574,6 +574,10 @@ export function exportExpiry(store: ObjectStore, batch = 200): Task {
   return {
     name: 'exports.expire',
     async run({ db }) {
+      // Stuck: pending for over a day (its job lost, timed out or never run) → failed, so the
+      // member can ask again. Any files it made go with the folder at the purge or a new export.
+      const stuck = await sql`update private.data_exports set status = 'failed'
+        where status = 'pending' and created_at < now() - interval '1 day'`.execute(db);
       const { rows } = await sql<{ id: string; files: { path: string }[] }>`
         select id, files from private.data_exports
          where status = 'ready' and expires_at <= now()
@@ -586,7 +590,7 @@ export function exportExpiry(store: ObjectStore, batch = 200): Task {
         await sql`update private.data_exports set status = 'expired', files = '[]'::jsonb
                    where id = ${r.id} and status = 'ready'`.execute(db);
       }
-      return { expired: rows.length };
+      return { expired: rows.length, failed: Number(stuck.numAffectedRows ?? 0) };
     },
   };
 }

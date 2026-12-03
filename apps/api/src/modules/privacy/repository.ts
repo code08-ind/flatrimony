@@ -26,7 +26,9 @@ export interface PrivacyRepository {
     userId: string,
   ): Promise<
     | { status: 'ok'; id: string; created: boolean }
-    | { status: 'too_many' | 'no_profile' | 'deleted' }
+    | { status: 'too_many'; retryAfterSeconds: number }
+    | { status: 'no_profile' }
+    | { status: 'deleted' }
   >;
   exports(userId: string): Promise<ExportRow[]>;
   /** Deletes the account (see above); `purgeAfter` is when the purge runs. */
@@ -54,11 +56,18 @@ export function pgPrivacyRepository(db: Database, now: () => number = Date.now):
         if (pending) return { status: 'ok', id: pending.id, created: false };
         const recent = await tx
           .selectFrom('private.data_exports')
-          .select(sql<number>`count(*)::int`.as('n'))
+          .select([
+            sql<number>`count(*)::int`.as('n'),
+            // When the oldest request in the window leaves it.
+            sql<number>`ceil(extract(epoch from min(created_at) + interval '7 days' - now()))::int`.as(
+              'wait',
+            ),
+          ])
           .where('user_id', '=', userId)
           .where('created_at', '>', sql<Date>`now() - interval '7 days'`)
           .executeTakeFirstOrThrow();
-        if (recent.n >= EXPORT_LIMITS.perWeek) return { status: 'too_many' };
+        if (recent.n >= EXPORT_LIMITS.perWeek)
+          return { status: 'too_many', retryAfterSeconds: Math.max(1, recent.wait) };
         const made = await tx
           .insertInto('private.data_exports')
           .values({ user_id: userId })
@@ -110,7 +119,7 @@ export function pgPrivacyRepository(db: Database, now: () => number = Date.now):
             already: true,
             purgeAfter:
               job.rows[0]?.run_after ??
-              new Date(me.deleted_at.getTime() + DELETION_PURGE_DAYS * 86_400_000),
+              new Date(me.deleted_at.getTime() + (DELETION_PURGE_DAYS - 1) * 86_400_000),
           };
         }
         // Hidden at once: every query filters deleted_at.
@@ -171,11 +180,12 @@ export function pgPrivacyRepository(db: Database, now: () => number = Date.now):
         }
         // Signed out everywhere: its sessions (and their refresh tokens) are revoked.
         await sql`delete from auth.sessions where user_id = ${userId}`.execute(tx);
-        // The purge, 30 days on (FR-PRIV-02).
+        // The purge, a day before the 30 days are up (FR-PRIV-02: "within 30 days", whatever the
+        // worker's delay).
         const job = await sql<{ run_after: Date }>`
           insert into private.jobs (kind, payload, run_after, dedupe_key)
           values ('account.purge', ${JSON.stringify({ userId })}::jsonb,
-                  now() + make_interval(days => ${DELETION_PURGE_DAYS}::int), ${`account.purge:${userId}`})
+                  now() + make_interval(days => ${DELETION_PURGE_DAYS - 1}::int), ${`account.purge:${userId}`})
           on conflict (dedupe_key) do update
             set run_after = excluded.run_after, attempts = 0, last_error = null, done_at = null,
                 locked_at = null, locked_by = null

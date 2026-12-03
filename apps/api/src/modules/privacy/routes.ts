@@ -43,11 +43,13 @@ export const privacyRoutes: FastifyPluginAsyncZod<PrivacyRoutesOptions> = async 
         throw new ApiError('profile.incomplete', { title: 'Create your profile first' });
       if (out.status === 'deleted')
         throw new ApiError('auth.account_deleted', { title: 'Account deleted' });
-      if (out.status !== 'ok')
+      if (out.status === 'too_many') {
+        void reply.header('retry-after', out.retryAfterSeconds);
         throw new ApiError('rate_limited', {
           title: 'Too many exports',
           detail: `You can ask for your data ${EXPORT_LIMITS.perWeek} times a week.`,
         });
+      }
       req.log.info({ exportId: out.id, created: out.created }, 'data export requested');
       return reply.code(202).send({ requestId: out.id });
     },

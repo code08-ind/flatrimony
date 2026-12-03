@@ -141,6 +141,7 @@ describe.skipIf(!url)('data export and account deletion (Postgres)', () => {
       headers: as(asha),
     });
     expect(fourth.statusCode).toBe(429);
+    expect(Number(fourth.headers['retry-after'])).toBeGreaterThan(6 * 86_400);
   });
 
   it('no profile or a deleted account: no export, no deletion', async () => {
@@ -198,8 +199,9 @@ describe.skipIf(!url)('data export and account deletion (Postgres)', () => {
     expect(res.statusCode).toBe(202);
     expect(res.json().status).toBe('scheduled');
     const days = (Date.parse(res.json().purgeAfter) - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(29.9);
-    expect(days).toBeLessThan(30.1);
+    // A day early, so the purge lands within the 30 days.
+    expect(days).toBeGreaterThan(28.9);
+    expect(days).toBeLessThan(29.1);
 
     const state = (
       await sql<{
@@ -234,7 +236,7 @@ describe.skipIf(!url)('data export and account deletion (Postgres)', () => {
       audit: 1,
     });
     const job = await sql<{ n: number }>`select count(*)::int as n from private.jobs
-      where kind = 'account.purge' and payload ->> 'userId' = ${meera} and run_after > now() + interval '29 days'`.execute(
+      where kind = 'account.purge' and payload ->> 'userId' = ${meera} and run_after > now() + interval '28 days'`.execute(
       db,
     );
     expect(job.rows[0]!.n).toBe(1);
