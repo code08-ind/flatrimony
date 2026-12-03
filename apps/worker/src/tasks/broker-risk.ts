@@ -1,17 +1,18 @@
 /**
- * The broker risk pipeline, every tick (T6.4; PRD §9.3; docs/04 §15.24).
+ * The broker risk pipeline, daily (T6.4; PRD §9.3; docs/04 §11, §15.24).
  *
  * 1. Listing findings of a photo another owner used first (T3.8) become `dup_photo` broker signals,
  *    once each, with the finding's weight. (Chat words and payment asks, T5.2, and broker reports,
  *    T5.8, are recorded by the API.)
  * 2. A member's risk score is the sum of the weights of their signals since staff last decided on
- *    them (a restore, or the review of an automatic action), kept in `private.broker_risk` for the
+ *    them (an account restore, or the review of a pause), kept in `private.broker_risk` for the
  *    admin app. Recomputed for members with a new signal or decision.
+ *    A signal whose transaction began before such a decision but committed after it is not counted.
  * 3. At or above `broker_risk.pause_threshold` (ref.app_config) the account is paused pending
  *    review: a `system` `pause` moderation action, which holds the account (out of discovery, and
- *    the member cannot unpause) until a moderator restores it. Never a ban or a suspension. The
- *    threshold is not in the docs: until the founder sets it (docs/07 T6.4) it is null and nobody
- *    is paused.
+ *    the member cannot unpause) until a moderator restores the account; never straight after staff
+ *    decided on the member; never a ban or a suspension. The threshold is not in the docs: until
+ *    the founder sets it (docs/07 T6.4) it is null and nobody is paused.
  *
  * Batched and safe to run twice at once. Logs carry counts only.
  */
@@ -23,6 +24,10 @@ export const BATCH = 200;
 /** Recompute members whose signals or decisions are this recent, beyond the last computation, so a
  *  signal written by a transaction that committed late is not missed (recomputing is idempotent). */
 const LATE_COMMIT_MARGIN = sql`interval '15 minutes'`;
+/** When staff last decided on a member, per action: an account restore (one naming no content),
+ *  or the review of a pause. Content restores and other actions do not restart the score. */
+const DECIDED_AT = sql`case when m.action = 'restore' and m.content_id is null then m.created_at
+                            when m.action = 'pause' then m.reviewed_at end`;
 export const PAUSE_REASON =
   'Automatic pause: broker risk score reached the threshold (PRD §9.3); pending review';
 
@@ -56,7 +61,7 @@ export function brokerRisk(opts: BrokerRiskOptions = {}): Task {
                jsonb_build_object('listingFlagId', f.id::text, 'listingId', l.id)
           from private.listing_flags f
           join public.listings l on l.id = f.listing_id
-         where f.kind = 'duplicate_photo' and f.details ? 'otherListings'
+         where f.kind = 'duplicate_photo' and f.details ? 'otherListings' and f.resolved_at is null
            and not exists (select 1 from private.broker_signals s
                             where s.signal = 'dup_photo' and s.details ->> 'listingFlagId' = f.id::text)
         on conflict ((details ->> 'listingFlagId')) where signal = 'dup_photo' do nothing`.execute(
@@ -72,12 +77,13 @@ export function brokerRisk(opts: BrokerRiskOptions = {}): Task {
           union
           select m.target_user from private.moderation_actions m
             join private.broker_risk r on r.user_id = m.target_user
-           where greatest(m.created_at, m.reviewed_at) > r.computed_at - ${LATE_COMMIT_MARGIN}
+           where m.created_at > r.computed_at - ${LATE_COMMIT_MARGIN}
+              or m.reviewed_at > r.computed_at - ${LATE_COMMIT_MARGIN}
         ),
         decided as (
           select d.user_id,
-                 (select max(greatest(case when m.action = 'restore' then m.created_at end, m.reviewed_at))
-                    from private.moderation_actions m where m.target_user = d.user_id) as since
+                 (select max(${DECIDED_AT}) from private.moderation_actions m
+                   where m.target_user = d.user_id) as since
             from due d
         )
         insert into private.broker_risk (user_id, score, signals, counted_from, last_signal_at, computed_at)
@@ -105,6 +111,11 @@ export function brokerRisk(opts: BrokerRiskOptions = {}): Task {
               from private.broker_risk r
               join public.profiles p on p.id = r.user_id
              where r.score >= ${threshold} and p.review_hold_at is null and p.deleted_at is null
+               -- Never straight after staff decided (a restore committed after the score was
+               -- computed): the next run scores from that decision.
+               and not exists (select 1 from private.moderation_actions m
+                                where m.target_user = p.id
+                                  and ${DECIDED_AT} > r.computed_at - ${LATE_COMMIT_MARGIN})
              order by r.score desc
              limit ${batch}
              for update of p skip locked`.execute(tx);

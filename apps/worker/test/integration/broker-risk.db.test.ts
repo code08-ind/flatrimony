@@ -20,6 +20,7 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
   let db: Database;
   const broker = randomUUID();
   const member = randomUUID();
+  const selfPaused = randomUUID();
   const moderator = randomUUID();
   const ctx = () => ({
     db,
@@ -49,12 +50,13 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
   beforeAll(async () => {
     db = createDatabase(URL!);
     await db.transaction().execute(async (tx) => {
-      for (const id of [broker, member, moderator])
+      for (const id of [broker, member, selfPaused, moderator])
         await sql`insert into auth.users (id, aud, role) values (${id}, 'authenticated', 'authenticated')`.execute(
           tx,
         );
       await sql`insert into public.profiles (id, display_name, intent) values
-        (${broker}, 'Broker', 'have_room'), (${member}, 'Member', 'need_room')`.execute(tx);
+        (${broker}, 'Broker', 'have_room'), (${member}, 'Member', 'need_room'),
+        (${selfPaused}, 'Away', 'need_room')`.execute(tx);
       await sql`insert into private.staff_roles (user_id, role) values (${moderator}, 'moderator')`.execute(
         tx,
       );
@@ -73,11 +75,16 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
         values (${listing}, 'duplicate_photo', 60, ${JSON.stringify({ otherListings: randomUUID(), count: 1 })}::jsonb)`.execute(
         tx,
       );
+      // A finding a moderator already cleared is no signal.
+      await sql`insert into private.listing_flags (listing_id, kind, weight, details, resolved_at)
+        values (${listing}, 'duplicate_photo', 60, ${JSON.stringify({ otherListings: randomUUID(), count: 1 })}::jsonb, now())`.execute(
+        tx,
+      );
     });
   });
 
   afterAll(async () => {
-    const ids = [broker, member, moderator];
+    const ids = [broker, member, selfPaused, moderator];
     await db.transaction().execute(async (tx) => {
       await sql`set local app.audit_purge = 'on'`.execute(tx);
       await sql`delete from private.moderation_actions where target_user in (${sql.join(ids)})`.execute(
@@ -134,6 +141,14 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
       sql`update public.profiles set is_paused = false where id = ${broker}`.execute(db),
     ).rejects.toThrow(/profiles_review_hold_chk/);
 
+    // Restoring a removed photo is no verdict on the account: the hold stays.
+    await sql`insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role, content_type, content_id)
+      values (${broker}, 'restore', 'Photo was fine', ${moderator}, 'moderator', 'photo', ${randomUUID()})`.execute(
+      db,
+    );
+    await task().run(ctx());
+    expect(await state(broker)).toMatchObject({ score: 5060, held: true, pauses: 1 });
+
     // A moderator restores the account: the hold goes, and only later signals count.
     await sql`insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role)
       values (${broker}, 'restore', 'Reviewed: a genuine flatmate', ${moderator}, 'moderator')`.execute(
@@ -142,5 +157,25 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
     expect(await state(broker)).toMatchObject({ paused: false, held: false });
     await task().run(ctx());
     expect(await state(broker)).toMatchObject({ score: 0, paused: false, pauses: 1 });
+
+    // New signals right after the decision are scored, but nobody is paused straight after staff
+    // decided; the next run (a day later) would.
+    await sql`insert into private.broker_signals (user_id, signal, weight, details)
+      select ${broker}, 'keyword', 100, '{}'::jsonb from generate_series(1, 50)`.execute(db);
+    await task().run(ctx());
+    expect(await state(broker)).toMatchObject({ score: 5000, paused: false, pauses: 1 });
+  });
+
+  it('a member who had paused themselves stays paused after the restore', async () => {
+    await sql`update public.profiles set is_paused = true where id = ${selfPaused}`.execute(db);
+    await sql`insert into private.broker_signals (user_id, signal, weight, details)
+      select ${selfPaused}, 'payment_ask', 100, '{}'::jsonb from generate_series(1, 50)`.execute(
+      db,
+    );
+    await task().run(ctx());
+    expect(await state(selfPaused)).toMatchObject({ paused: true, held: true, pauses: 1 });
+    await sql`insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role)
+      values (${selfPaused}, 'restore', 'Reviewed', ${moderator}, 'moderator')`.execute(db);
+    expect(await state(selfPaused)).toMatchObject({ paused: true, held: false });
   });
 });

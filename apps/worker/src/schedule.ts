@@ -40,7 +40,9 @@ export function tasksFor(env: WorkerEnv): {
 } {
   const skipped: string[] = [];
   // Ended chats are purged 90 days after an unmatch, 12 months after any other close (T5.8).
-  const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge()];
+  // Broker signals → risk score → pause pending review (T6.4, docs/04 §11; the threshold is the
+  // founder's).
+  const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge(), brokerRisk()];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
   else skipped.push('photos.sweep-uploads');
@@ -65,8 +67,6 @@ export function tasksFor(env: WorkerEnv): {
         ]
       : []),
     safetyPurge(),
-    // Broker signals → risk score → pause pending review (T6.4; the threshold is the founder's).
-    brokerRisk(),
     // Push (T5.7) last: everything the tasks above notified goes out on this same tick. Never the
     // mock in production (it would mark pushes sent that nobody got).
     ...(env.PUSH_PROVIDER === 'expo'

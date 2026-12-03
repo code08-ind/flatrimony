@@ -104,6 +104,9 @@ function fromDbError(err: unknown): ApiError | null {
   const e = err as { code?: string; constraint?: string } | null;
   if (e?.code === '23514' && e.constraint === 'profiles_adult_chk')
     return new ApiError('profile.underage', { title: 'You must be 18 or older' });
+  if (e?.code === '23514' && e.constraint === 'profiles_review_hold_chk')
+    // Paused for review between the route's check and the write (T6.4).
+    return new ApiError('account.under_review', { title: 'Account under review' });
   if (e?.code === '23514' && e.constraint === 'profiles_women_only_chk')
     return new ApiError('profile.category_not_allowed', {
       title: 'Women-only needs a verified female identity',

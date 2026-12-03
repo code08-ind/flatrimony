@@ -595,6 +595,7 @@ export interface Profiles {
   display_name: string;
   has_college_badge: Generated<boolean>;
   has_work_badge: Generated<boolean>;
+  hold_was_paused: Generated<boolean>;
   id: string;
   intent: UserIntent;
   is_identity_verified: Generated<boolean>;
