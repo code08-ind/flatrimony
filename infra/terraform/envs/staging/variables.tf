@@ -104,3 +104,16 @@ variable "admin_access_idp_id" {
   type        = string
   default     = ""
 }
+
+# --- Monitoring (T6.9; monitoring.tf) -------------------------------------------------------------
+variable "alert_email" {
+  description = "Where alerts go (the founder's email). Empty: alerts open incidents in the console only."
+  type        = string
+  default     = ""
+}
+
+variable "otp_requests_alert_per_10min" {
+  description = "Alert when OTP guard requests exceed this many in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
+  type        = number
+  default     = 0
+}

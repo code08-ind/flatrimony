@@ -13,3 +13,7 @@ supabase_url = "https://<project-ref>.supabase.co"
 # admin_access_emails    = ["<staff email>"]
 # admin_access_idp_id    = ""   # the Zero Trust login method id of an IdP that reports MFA
 # admin_access_ip_ranges = []   # optional office/VPN ranges, e.g. ["203.0.113.0/24"]
+
+# Monitoring (T6.9): where alerts go, and the OTP abuse threshold once known (0: no alert).
+# alert_email                   = "<founder email>"
+# otp_requests_alert_per_10min = 0

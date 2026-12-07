@@ -17,3 +17,8 @@ output "admin_access_aud" {
   description = "The admin Access application's audience tag (the admin service's CF_ACCESS_AUD; set by Terraform)."
   value       = local.admin_access_aud
 }
+
+output "operations_dashboard" {
+  description = "The operations dashboard's id (Cloud Monitoring > Dashboards)."
+  value       = google_monitoring_dashboard.operations.id
+}
