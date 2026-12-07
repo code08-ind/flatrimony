@@ -16,6 +16,7 @@ import { pgSafetyRepository } from './modules/safety/repository.js';
 import { pgNotificationsRepository } from './modules/notifications/repository.js';
 import { pgModerationRepository } from './modules/moderation/repository.js';
 import { pgPrivacyRepository } from './modules/privacy/repository.js';
+import { pgAdminRepository } from './modules/admin/repository.js';
 import { pgListingRepository } from './modules/listings/repository.js';
 import { supabasePhotoStorage } from './lib/photo-storage.js';
 import { restrictImageDecoders } from './lib/image.js';
@@ -46,6 +47,7 @@ const app = await buildApp({
         notificationsRepo: pgNotificationsRepository(db),
         moderationRepo: pgModerationRepository(db),
         privacyRepo: pgPrivacyRepository(db),
+        adminRepo: (deps) => pgAdminRepository(db, deps),
         listingRepo: (deps) => pgListingRepository(db, deps),
       }
     : {}),

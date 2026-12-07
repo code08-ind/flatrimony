@@ -1,0 +1,1009 @@
+/**
+ * The admin API's data (T6.2; FR-ADM-01..05; docs/05 §8.21; docs/04 §15.23).
+ *
+ * Every write runs in one transaction that first names the acting staff member
+ * (`set local app.actor_id`), so the database's own triggers check their role (held FOR SHARE until
+ * commit) and audit the action. Moderation actions are never rewritten; a report, once decided,
+ * stays decided. Members are shown by id and display name; phone numbers and addresses only through
+ * `revealPii`, which writes the reason to the audit log first (FR-ADM-04).
+ */
+import { sql, type Transaction } from 'kysely';
+import type { ENUMS } from '@flatrimony/shared';
+import { REPORT_SLA_HOURS, type ReportDecision, type StaffRole } from '@flatrimony/shared';
+
+type ReportReasonValue = (typeof ENUMS.report_reason)[number];
+import type { FieldCipher } from '@flatrimony/field-crypto';
+import type { DB } from '@flatrimony/db-types';
+import type { Database } from '../../lib/db.js';
+import type { IdentifierHasher } from '../../lib/hashing.js';
+
+export interface Staff {
+  id: string;
+  role: StaffRole;
+}
+
+type Tx = Transaction<DB>;
+
+export interface MemberRef {
+  id: string;
+  displayName: string;
+  deleted: boolean;
+}
+
+export interface ReportRow {
+  id: string;
+  targetType: 'user' | 'listing' | 'message' | 'reference';
+  targetId: string;
+  reason: ReportReasonValue;
+  priority: number;
+  status: 'open' | 'in_review' | 'actioned' | 'dismissed';
+  reporter: MemberRef | null;
+  target: MemberRef | null;
+  createdAt: Date;
+  dueAt: Date;
+  overdue: boolean;
+}
+
+export interface ActionRow {
+  id: string;
+  action: string;
+  reason: string;
+  actorRole: 'moderator' | 'admin' | 'system';
+  actorId: string | null;
+  reportId: string | null;
+  contentType: string | null;
+  contentId: string | null;
+  expiresAt: Date | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+}
+
+export type DecideOutcome =
+  | { status: 'ok'; reportStatus: 'actioned' | 'dismissed'; actionId: string | null }
+  | { status: 'not_found' }
+  | { status: 'already_decided' }
+  | { status: 'not_applicable' }
+  | { status: 'no_member' };
+
+export interface AdminRepository {
+  staffRole(userId: string): Promise<StaffRole | null>;
+  reports(q: {
+    open: boolean;
+    priority?: number;
+    cursor?: string;
+    limit: number;
+    now: Date;
+  }): Promise<{ rows: ReportRow[]; nextCursor: string | null }>;
+  report(id: string, now: Date): Promise<ReportDetailRow | null>;
+  decideReport(staff: Staff, reportId: string, d: ReportDecision): Promise<DecideOutcome>;
+  listingQueue(): Promise<ListingReviewRow[]>;
+  decideListing(
+    staff: Staff,
+    listingId: string,
+    approve: boolean,
+    reason: string,
+  ): Promise<'ok' | 'not_found'>;
+  brokerQueue(): Promise<BrokerRow[]>;
+  reviewAction(
+    staff: Staff,
+    actionId: string,
+    outcome: 'uphold' | 'restore',
+    reason: string,
+  ): Promise<'ok' | 'not_found' | 'already_reviewed'>;
+  member(userId: string, now: Date): Promise<MemberViewRow | null>;
+  revealPii(
+    staff: Staff,
+    userId: string,
+    field: 'phone' | 'address',
+    reason: string,
+    listingId?: string,
+  ): Promise<string | null>;
+  ban(
+    staff: Staff,
+    userId: string,
+    reason: string,
+    reportId?: string,
+  ): Promise<{ actionId: string; phone: boolean; devices: number; digilocker: boolean } | null>;
+  appeals(): Promise<AppealRow[]>;
+  decideAppeal(
+    staff: Staff,
+    appealId: string,
+    outcome: 'actioned' | 'dismissed',
+    note: string,
+  ): Promise<'ok' | 'not_found' | 'already_decided' | 'own_action'>;
+  createAppeal(
+    userId: string,
+    actionId: string,
+    message: string,
+  ): Promise<{ status: 'ok'; appealId: string } | { status: 'not_found' } | { status: 'exists' }>;
+  auditLog(q: {
+    actorId?: string;
+    targetId?: string;
+    cursor?: string;
+    limit: number;
+  }): Promise<{ rows: AuditRow[]; nextCursor: string | null }>;
+}
+
+export interface ReportDetailRow {
+  report: ReportRow & {
+    details: string | null;
+    matchId: string | null;
+    resolutionNote: string | null;
+    resolvedAt: Date | null;
+    action: string | null;
+  };
+  messages: {
+    id: string;
+    senderId: string | null;
+    body: string | null;
+    kind: string;
+    createdAt: Date;
+    deleted: boolean;
+    reported: boolean;
+  }[];
+  listing: { id: string; title: string; status: string } | null;
+  otherReports: number;
+  actions: ActionRow[];
+}
+
+export interface ListingReviewRow {
+  id: string;
+  title: string;
+  owner: MemberRef;
+  riskScore: number | null;
+  reviewNotes: string | null;
+  rentPerPersonInr: number;
+  updatedAt: Date;
+}
+
+export interface BrokerRow {
+  member: MemberRef;
+  score: number;
+  signals: number;
+  lastSignalAt: Date | null;
+  onHold: boolean;
+  pendingActionId: string | null;
+}
+
+export interface MemberViewRow {
+  member: MemberRef & {
+    intent: string;
+    category: string | null;
+    identityVerified: boolean;
+    verifiedGender: string | null;
+    isPaused: boolean;
+    onHold: boolean;
+    suspendedUntil: Date | null;
+    banned: boolean;
+    createdAt: Date;
+    lastActiveAt: Date | null;
+  };
+  phoneMasked: string | null;
+  verifications: { type: string; status: string; completedAt: Date | null }[];
+  listings: { id: string; title: string; status: string }[];
+  reportsAbout: ReportRow[];
+  reportsMade: number;
+  broker: { score: number; signals: number } | null;
+  actions: ActionRow[];
+}
+
+export interface AppealRow {
+  id: string;
+  member: MemberRef | null;
+  action: ActionRow;
+  message: string;
+  status: 'open' | 'actioned' | 'dismissed';
+  createdAt: Date;
+}
+
+export interface AuditRow {
+  id: string;
+  actorId: string | null;
+  actorRole: string;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: Date;
+}
+
+const HOUR = 3_600_000;
+const PAGE = 30;
+
+/** Names the acting staff member for the database's checks and audit (docs/05 §3). */
+async function actAs(tx: Tx, staff: Staff) {
+  await sql`select set_config('app.actor_id', ${staff.id}, true)`.execute(tx);
+}
+
+const encodeCursor = (parts: (string | number)[]) =>
+  Buffer.from(JSON.stringify(parts)).toString('base64url');
+function decodeCursor(c: string | undefined): (string | number)[] | null {
+  if (!c) return null;
+  try {
+    const v = JSON.parse(Buffer.from(c, 'base64url').toString('utf8')) as unknown;
+    return Array.isArray(v) ? (v as (string | number)[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+const reportSelect = sql`
+  r.id, r.target_type::text as target_type, r.target_id, r.reason::text as reason, r.priority,
+  r.status::text as status, r.created_at, r.details, r.match_id, r.resolution_note, r.resolved_at,
+  r.action::text as action,
+  rp.id as reporter_id, rp.display_name as reporter_name, rp.deleted_at is not null as reporter_deleted,
+  tp.id as target_user_id, tp.display_name as target_name, tp.deleted_at is not null as target_deleted`;
+
+interface RawReport {
+  id: string;
+  target_type: ReportRow['targetType'];
+  target_id: string;
+  reason: ReportReasonValue;
+  priority: number;
+  status: ReportRow['status'];
+  created_at: Date;
+  details: string | null;
+  match_id: string | null;
+  resolution_note: string | null;
+  resolved_at: Date | null;
+  action: string | null;
+  reporter_id: string | null;
+  reporter_name: string | null;
+  reporter_deleted: boolean;
+  target_user_id: string | null;
+  target_name: string | null;
+  target_deleted: boolean;
+}
+
+function toReport(r: RawReport, now: Date): ReportRow {
+  const hours = REPORT_SLA_HOURS[r.priority as 1 | 2 | 3] ?? 24;
+  const dueAt = new Date(r.created_at.getTime() + hours * HOUR);
+  const open = r.status === 'open' || r.status === 'in_review';
+  return {
+    id: r.id,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    reason: r.reason,
+    priority: r.priority,
+    status: r.status,
+    reporter: r.reporter_id
+      ? { id: r.reporter_id, displayName: r.reporter_name ?? '', deleted: r.reporter_deleted }
+      : null,
+    target: r.target_user_id
+      ? { id: r.target_user_id, displayName: r.target_name ?? '', deleted: r.target_deleted }
+      : null,
+    createdAt: r.created_at,
+    dueAt,
+    overdue: open && dueAt.getTime() < now.getTime(),
+  };
+}
+
+interface RawAction {
+  id: string;
+  action: string;
+  reason: string;
+  actor_role: ActionRow['actorRole'];
+  actor_id: string | null;
+  report_id: string | null;
+  content_type: string | null;
+  content_id: string | null;
+  expires_at: Date | null;
+  reviewed_at: Date | null;
+  created_at: Date;
+}
+const toAction = (a: RawAction): ActionRow => ({
+  id: a.id,
+  action: a.action,
+  reason: a.reason,
+  actorRole: a.actor_role,
+  actorId: a.actor_id,
+  reportId: a.report_id,
+  contentType: a.content_type,
+  contentId: a.content_id,
+  expiresAt: a.expires_at,
+  reviewedAt: a.reviewed_at,
+  createdAt: a.created_at,
+});
+const actionColumns = sql`a.id, a.action::text as action, a.reason, a.actor_role, a.actor_id,
+  a.report_id, a.content_type, a.content_id, a.expires_at, a.reviewed_at, a.created_at`;
+
+/** Tells the member what happened to their account (ids and keys only; worded by the app). */
+async function notify(tx: Tx, userId: string, key: 'warning' | 'suspended' | 'contentRemoved') {
+  await tx
+    .insertInto('notifications')
+    .values({
+      user_id: userId,
+      type: `account.${key === 'contentRemoved' ? 'content_removed' : key}`,
+      title_key: `notifications.account.${key}`,
+      params: JSON.stringify({}),
+      deep_link: 'flatrimony://notifications',
+    })
+    .execute();
+}
+
+async function insertAction(
+  tx: Tx,
+  staff: Staff,
+  v: {
+    targetUser: string | null;
+    action: 'warn' | 'remove_content' | 'suspend' | 'ban' | 'restore';
+    reason: string;
+    reportId?: string | null;
+    contentType?: string | null;
+    contentId?: string | null;
+    expiresAt?: Date | null;
+  },
+): Promise<string> {
+  const { rows } = await sql<{ id: string }>`
+    insert into private.moderation_actions
+      (target_user, action, reason, report_id, content_type, content_id, actor_id, actor_role, expires_at)
+    values (${v.targetUser}, ${v.action}::public.mod_action, ${v.reason}, ${v.reportId ?? null},
+            ${v.contentType ?? null}, ${v.contentId ?? null}, ${staff.id}, ${staff.role}, ${v.expiresAt ?? null})
+    returning id`.execute(tx);
+  return rows[0]!.id;
+}
+
+export function pgAdminRepository(
+  db: Database,
+  deps: { hasher: IdentifierHasher; cipher: FieldCipher },
+): AdminRepository {
+  /** Bans a member by every hash we hold for them, suspends them for good and signs them out. */
+  async function banIn(tx: Tx, staff: Staff, userId: string, reason: string, reportId?: string) {
+    const who = await sql<{ phone: string | null; dl: Buffer | null }>`
+      select u.phone, i.digilocker_id_hash as dl
+        from auth.users u join public.profiles p on p.id = u.id
+        left join private.identity_records i on i.user_id = u.id
+       where u.id = ${userId} for update of p`.execute(tx);
+    const w = who.rows[0];
+    if (!w) return null;
+    let phoneHash: Buffer | null = null;
+    try {
+      phoneHash = w.phone ? deps.hasher('phone', w.phone) : null;
+    } catch {
+      phoneHash = null; // not an Indian mobile: nothing to ban by
+    }
+    const devices = await sql<{ device_hash: Buffer }>`
+      select distinct device_hash from public.devices where user_id = ${userId}`.execute(tx);
+    const actionId = await insertAction(tx, staff, {
+      targetUser: userId,
+      action: 'ban',
+      reason,
+      reportId: reportId ?? null,
+    });
+    const rows = [
+      ...(phoneHash || w.dl ? [{ phone: phoneHash, device: null, dl: w.dl }] : []),
+      ...devices.rows.map((d) => ({ phone: null, device: d.device_hash, dl: null })),
+    ];
+    for (const r of rows)
+      await sql`insert into private.banned_identities (phone_hash, device_hash, digilocker_id_hash, reason, created_by)
+                values (${r.phone}, ${r.device}, ${r.dl}, ${reason}, ${staff.id})`.execute(tx);
+    await sql`update public.profiles set suspended_until = 'infinity' where id = ${userId}`.execute(
+      tx,
+    );
+    await sql`delete from auth.sessions where user_id = ${userId}`.execute(tx);
+    await sql`update public.devices set push_token = null where user_id = ${userId}`.execute(tx);
+    return { actionId, phone: !!phoneHash, devices: devices.rows.length, digilocker: !!w.dl };
+  }
+
+  return {
+    async staffRole(userId) {
+      const { rows } = await sql<{ role: StaffRole }>`
+        select role from private.staff_roles where user_id = ${userId}`.execute(db);
+      return rows[0]?.role ?? null;
+    },
+
+    async reports({ open, priority, cursor, limit, now }) {
+      const c = decodeCursor(cursor);
+      const statuses = open ? sql`('open', 'in_review')` : sql`('actioned', 'dismissed')`;
+      const after = !c
+        ? sql`true`
+        : open
+          ? sql`(r.priority, r.created_at, r.id) > (${Number(c[0])}, ${String(c[1])}::timestamptz, ${String(c[2])}::uuid)`
+          : sql`(r.resolved_at, r.id) < (${String(c[0])}::timestamptz, ${String(c[1])}::uuid)`;
+      const order = open ? sql`r.priority, r.created_at, r.id` : sql`r.resolved_at desc, r.id desc`;
+      const { rows } = await sql<RawReport>`
+        select ${reportSelect}
+          from public.reports r
+          left join public.profiles rp on rp.id = r.reporter_id
+          left join public.profiles tp on tp.id = r.target_user_id
+         where r.status in ${statuses}
+           and ${priority ? sql`r.priority = ${priority}` : sql`true`}
+           and ${after}
+         order by ${order}
+         limit ${limit + 1}`.execute(db);
+      const page = rows.slice(0, limit);
+      const last = page[page.length - 1];
+      const nextCursor =
+        rows.length > limit && last
+          ? encodeCursor(
+              open
+                ? [last.priority, last.created_at.toISOString(), last.id]
+                : [last.resolved_at!.toISOString(), last.id],
+            )
+          : null;
+      return { rows: page.map((r) => toReport(r, now)), nextCursor };
+    },
+
+    async report(id, now) {
+      const { rows } = await sql<RawReport>`
+        select ${reportSelect}
+          from public.reports r
+          left join public.profiles rp on rp.id = r.reporter_id
+          left join public.profiles tp on tp.id = r.target_user_id
+         where r.id = ${id}`.execute(db);
+      const r = rows[0];
+      if (!r) return null;
+      // The chat around a reported message (10 before, 10 after), or the end of the reported chat.
+      let messages: ReportDetailRow['messages'] = [];
+      const matchId =
+        r.target_type === 'message'
+          ? ((
+              await sql<{
+                match_id: string;
+              }>`select match_id from public.messages where id = ${r.target_id}
+                union all select match_id from private.message_tombstones where message_id = ${r.target_id}
+                limit 1`.execute(db)
+            ).rows[0]?.match_id ?? r.match_id)
+          : r.match_id;
+      if (matchId) {
+        const at =
+          r.target_type === 'message'
+            ? sql`(select created_at from public.messages where id = ${r.target_id})`
+            : sql`now()`;
+        const { rows: msgs } = await sql<{
+          id: string;
+          sender_id: string | null;
+          body: string | null;
+          kind: string;
+          created_at: Date;
+          deleted: boolean;
+        }>`
+          (select m.id, m.sender_id, coalesce(m.body, t.body) as body, m.kind::text as kind, m.created_at,
+                  m.deleted_at is not null as deleted
+             from public.messages m left join private.message_tombstones t on t.message_id = m.id
+            where m.match_id = ${matchId} and m.created_at <= coalesce(${at}, now())
+            order by m.created_at desc limit 11)
+          union all
+          (select m.id, m.sender_id, coalesce(m.body, t.body), m.kind::text, m.created_at,
+                  m.deleted_at is not null
+             from public.messages m left join private.message_tombstones t on t.message_id = m.id
+            where m.match_id = ${matchId} and m.created_at > coalesce(${at}, now())
+            order by m.created_at limit 10)`.execute(db);
+        messages = msgs
+          .sort((a, b) => a.created_at.getTime() - b.created_at.getTime())
+          .map((m) => ({
+            id: m.id,
+            senderId: m.sender_id,
+            body: m.body,
+            kind: m.kind,
+            createdAt: m.created_at,
+            deleted: m.deleted,
+            reported: r.target_type === 'message' && m.id === r.target_id,
+          }));
+      }
+      const listing =
+        r.target_type === 'listing'
+          ? ((
+              await sql<{ id: string; title: string; status: string }>`
+                select id, title, status::text as status from public.listings where id = ${r.target_id}`.execute(
+                db,
+              )
+            ).rows[0] ?? null)
+          : null;
+      const other = r.target_user_id
+        ? (
+            await sql<{ n: number }>`select count(*)::int as n from public.reports
+              where target_user_id = ${r.target_user_id} and id <> ${r.id}`.execute(db)
+          ).rows[0]!.n
+        : 0;
+      const actions = r.target_user_id
+        ? (
+            await sql<RawAction>`select ${actionColumns} from private.moderation_actions a
+              where a.target_user = ${r.target_user_id} order by a.created_at desc limit 20`.execute(
+              db,
+            )
+          ).rows.map(toAction)
+        : [];
+      return {
+        report: {
+          ...toReport(r, now),
+          details: r.details,
+          matchId: r.match_id,
+          resolutionNote: r.resolution_note,
+          resolvedAt: r.resolved_at,
+          action: r.action,
+        },
+        messages,
+        listing,
+        otherReports: other,
+        actions,
+      };
+    },
+
+    async decideReport(staff, reportId, d) {
+      return db.transaction().execute(async (tx): Promise<DecideOutcome> => {
+        await actAs(tx, staff);
+        const r = (
+          await sql<{
+            status: string;
+            target_type: string;
+            target_id: string;
+            target_user_id: string | null;
+          }>`select status::text as status, target_type::text as target_type, target_id, target_user_id
+               from public.reports where id = ${reportId} for update`.execute(tx)
+        ).rows[0];
+        if (!r) return { status: 'not_found' };
+        if (r.status === 'actioned' || r.status === 'dismissed')
+          return { status: 'already_decided' };
+        let actionId: string | null = null;
+        const member = r.target_user_id;
+        if (d.action !== 'dismiss' && !member && d.action !== 'remove_content')
+          return { status: 'no_member' };
+        switch (d.action) {
+          case 'dismiss':
+            break;
+          case 'warn':
+            actionId = await insertAction(tx, staff, {
+              targetUser: member,
+              action: 'warn',
+              reason: d.reason,
+              reportId,
+            });
+            await notify(tx, member!, 'warning');
+            break;
+          case 'remove_content': {
+            if (r.target_type === 'message') {
+              await sql`update public.messages set deleted_at = now()
+                                   where id = ${r.target_id} and deleted_at is null`.execute(tx);
+            } else if (r.target_type === 'listing') {
+              await sql`update public.listings set status = 'removed'
+                         where id = ${r.target_id} and deleted_at is null`.execute(tx);
+            } else return { status: 'not_applicable' };
+            actionId = await insertAction(tx, staff, {
+              targetUser: member,
+              action: 'remove_content',
+              reason: d.reason,
+              reportId,
+              contentType: r.target_type,
+              contentId: r.target_id,
+            });
+            if (member) await notify(tx, member, 'contentRemoved');
+            break;
+          }
+          case 'suspend': {
+            const days = d.suspendDays ?? 7;
+            const until = (
+              await sql<{ until: Date }>`
+                update public.profiles
+                   set suspended_until = greatest(coalesce(suspended_until, now()), now() + make_interval(days => ${days}::int))
+                 where id = ${member} returning suspended_until as until`.execute(tx)
+            ).rows[0];
+            if (!until) return { status: 'no_member' };
+            actionId = await insertAction(tx, staff, {
+              targetUser: member,
+              action: 'suspend',
+              reason: d.reason,
+              reportId,
+              expiresAt: until.until,
+            });
+            await notify(tx, member!, 'suspended');
+            break;
+          }
+          case 'ban': {
+            const done = await banIn(tx, staff, member!, d.reason, reportId);
+            if (!done) return { status: 'no_member' };
+            actionId = done.actionId;
+            break;
+          }
+        }
+        const status = d.action === 'dismiss' ? 'dismissed' : 'actioned';
+        await sql`update public.reports
+                     set status = ${status}::public.report_status,
+                         action = ${d.action === 'dismiss' ? 'none' : d.action}::public.mod_action,
+                         resolver_id = ${staff.id}, resolution_note = ${d.reason}, resolved_at = now()
+                   where id = ${reportId}`.execute(tx);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: `moderation.report.${status}`,
+            target_type: 'report',
+            target_id: reportId,
+          })
+          .execute();
+        return { status: 'ok', reportStatus: status, actionId };
+      });
+    },
+
+    async listingQueue() {
+      const { rows } = await sql<{
+        id: string;
+        title: string;
+        owner_id: string;
+        owner_name: string;
+        owner_deleted: boolean;
+        risk_score: number | null;
+        review_notes: string | null;
+        rent_per_person_inr: number;
+        updated_at: Date;
+      }>`
+        select l.id, l.title, l.owner_id, p.display_name as owner_name, p.deleted_at is not null as owner_deleted,
+               l.risk_score, l.review_notes, l.rent_per_person_inr, l.updated_at
+          from public.listings l join public.profiles p on p.id = l.owner_id
+         where l.status = 'pending_review' and l.deleted_at is null
+         order by l.risk_score desc nulls last, l.updated_at
+         limit 100`.execute(db);
+      return rows.map((l) => ({
+        id: l.id,
+        title: l.title,
+        owner: { id: l.owner_id, displayName: l.owner_name, deleted: l.owner_deleted },
+        riskScore: l.risk_score,
+        reviewNotes: l.review_notes,
+        rentPerPersonInr: l.rent_per_person_inr,
+        updatedAt: l.updated_at,
+      }));
+    },
+
+    async decideListing(staff, listingId, approve, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const l = (
+          await sql<{ owner_id: string }>`select owner_id from public.listings
+            where id = ${listingId} and status = 'pending_review' and deleted_at is null for update`.execute(
+            tx,
+          )
+        ).rows[0];
+        if (!l) return 'not_found' as const;
+        await sql`update public.listings set status = ${approve ? 'active' : 'removed'}::public.listing_status,
+                    published_at = case when ${approve} then coalesce(published_at, now()) else published_at end
+                  where id = ${listingId}`.execute(tx);
+        if (!approve)
+          await insertAction(tx, staff, {
+            targetUser: l.owner_id,
+            action: 'remove_content',
+            reason,
+            contentType: 'listing',
+            contentId: listingId,
+          });
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: approve ? 'moderation.listing.approve' : 'moderation.listing.reject',
+            target_type: 'listing',
+            target_id: listingId,
+            metadata: JSON.stringify({ reason }),
+          })
+          .execute();
+        await tx
+          .insertInto('notifications')
+          .values({
+            user_id: l.owner_id,
+            type: approve ? 'listing.approved' : 'listing.rejected',
+            title_key: approve
+              ? 'notifications.listing.approved'
+              : 'notifications.listing.rejected',
+            params: JSON.stringify({ listingId }),
+            deep_link: 'flatrimony://my-flat',
+          })
+          .execute();
+        return 'ok' as const;
+      });
+    },
+
+    async brokerQueue() {
+      const { rows } = await sql<{
+        user_id: string;
+        display_name: string;
+        deleted: boolean;
+        score: number;
+        signals: number;
+        last_signal_at: Date | null;
+        on_hold: boolean;
+        pending: string | null;
+      }>`
+        select b.user_id, p.display_name, p.deleted_at is not null as deleted, b.score, b.signals,
+               b.last_signal_at, p.review_hold_at is not null as on_hold,
+               (select a.id from private.moderation_actions a
+                 where a.target_user = b.user_id and a.actor_role = 'system' and a.reviewed_at is null
+                 order by a.created_at desc limit 1) as pending
+          from private.broker_risk b join public.profiles p on p.id = b.user_id
+         where b.score > 0 and p.deleted_at is null
+         order by (p.review_hold_at is not null) desc, b.score desc
+         limit 100`.execute(db);
+      return rows.map((b) => ({
+        member: { id: b.user_id, displayName: b.display_name, deleted: b.deleted },
+        score: b.score,
+        signals: b.signals,
+        lastSignalAt: b.last_signal_at,
+        onHold: b.on_hold,
+        pendingActionId: b.pending,
+      }));
+    },
+
+    async reviewAction(staff, actionId, outcome, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const a = (
+          await sql<{ target_user: string | null; reviewed_at: Date | null }>`
+            select target_user, reviewed_at from private.moderation_actions
+             where id = ${actionId} and actor_role = 'system' for update`.execute(tx)
+        ).rows[0];
+        if (!a) return 'not_found' as const;
+        if (a.reviewed_at) return 'already_reviewed' as const;
+        await sql`update private.moderation_actions set reviewed_by = ${staff.id}, reviewed_at = now()
+                   where id = ${actionId}`.execute(tx);
+        // Restoring the account lifts the hold (0030's trigger on a restore that names no content).
+        if (outcome === 'restore' && a.target_user)
+          await insertAction(tx, staff, { targetUser: a.target_user, action: 'restore', reason });
+        return 'ok' as const;
+      });
+    },
+
+    async member(userId, now) {
+      const { rows } = await sql<{
+        id: string;
+        display_name: string;
+        deleted: boolean;
+        intent: string;
+        category: string | null;
+        is_identity_verified: boolean;
+        verified_gender: string | null;
+        is_paused: boolean;
+        on_hold: boolean;
+        suspended_until: Date | null;
+        created_at: Date;
+        last_active_at: Date | null;
+        phone: string | null;
+      }>`
+        select p.id, p.display_name, p.deleted_at is not null as deleted, p.intent::text as intent,
+               p.category::text as category, p.is_identity_verified, p.verified_gender::text as verified_gender,
+               p.is_paused, p.review_hold_at is not null as on_hold,
+               case when p.suspended_until = 'infinity' then null else p.suspended_until end as suspended_until,
+               p.created_at, p.last_active_at, u.phone
+          from public.profiles p join auth.users u on u.id = p.id
+         where p.id = ${userId}`.execute(db);
+      const p = rows[0];
+      if (!p) return null;
+      const banned = (
+        await sql<{ b: boolean }>`select exists (select 1 from private.moderation_actions
+          where target_user = ${userId} and action = 'ban') as b`.execute(db)
+      ).rows[0]!.b;
+      const verifications = (
+        await sql<{ type: string; status: string; completed_at: Date | null }>`
+          select type::text as type, status::text as status, completed_at from public.verifications
+           where user_id = ${userId} order by started_at desc limit 10`.execute(db)
+      ).rows.map((v) => ({ type: v.type, status: v.status, completedAt: v.completed_at }));
+      const listings = (
+        await sql<{ id: string; title: string; status: string }>`
+          select id, title, status::text as status from public.listings where owner_id = ${userId}
+           order by created_at desc limit 10`.execute(db)
+      ).rows;
+      const reportsAbout = (
+        await sql<RawReport>`
+          select ${reportSelect}
+            from public.reports r
+            left join public.profiles rp on rp.id = r.reporter_id
+            left join public.profiles tp on tp.id = r.target_user_id
+           where r.target_user_id = ${userId} order by r.created_at desc limit 20`.execute(db)
+      ).rows.map((r) => toReport(r, now));
+      const reportsMade = (
+        await sql<{
+          n: number;
+        }>`select count(*)::int as n from public.reports where reporter_id = ${userId}`.execute(db)
+      ).rows[0]!.n;
+      const broker =
+        (
+          await sql<{
+            score: number;
+            signals: number;
+          }>`select score, signals from private.broker_risk
+            where user_id = ${userId}`.execute(db)
+        ).rows[0] ?? null;
+      const actions = (
+        await sql<RawAction>`select ${actionColumns} from private.moderation_actions a
+          where a.target_user = ${userId} order by a.created_at desc limit 50`.execute(db)
+      ).rows.map(toAction);
+      return {
+        member: {
+          id: p.id,
+          displayName: p.display_name,
+          deleted: p.deleted,
+          intent: p.intent,
+          category: p.category,
+          identityVerified: p.is_identity_verified,
+          verifiedGender: p.verified_gender,
+          isPaused: p.is_paused,
+          onHold: p.on_hold,
+          suspendedUntil: p.suspended_until,
+          banned,
+          createdAt: p.created_at,
+          lastActiveAt: p.last_active_at,
+        },
+        phoneMasked: p.phone ? `•••••••${p.phone.slice(-2)}` : null,
+        verifications,
+        listings,
+        reportsAbout,
+        reportsMade,
+        broker,
+        actions,
+      };
+    },
+
+    async revealPii(staff, userId, field, reason, listingId) {
+      return db.transaction().execute(async (tx) => {
+        let value: string | null = null;
+        if (field === 'phone') {
+          value =
+            (
+              await sql<{
+                phone: string | null;
+              }>`select phone from auth.users where id = ${userId}`.execute(tx)
+            ).rows[0]?.phone ?? null;
+          if (value) value = `+${value}`;
+        } else {
+          const l = (
+            await sql<{ address_enc: Buffer | null }>`select address_enc from public.listings
+              where id = ${listingId!} and owner_id = ${userId}`.execute(tx)
+          ).rows[0];
+          value = l?.address_enc ? deps.cipher.decrypt(l.address_enc, listingId!) : null;
+        }
+        if (value === null) return null;
+        // The reason is recorded before the value leaves (FR-ADM-04); never the value itself.
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: `admin.pii.${field}`,
+            target_type: field === 'phone' ? 'user' : 'listing',
+            target_id: field === 'phone' ? userId : listingId!,
+            metadata: JSON.stringify({ reason, userId }),
+          })
+          .execute();
+        return value;
+      });
+    },
+
+    async ban(staff, userId, reason, reportId) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        return banIn(tx, staff, userId, reason, reportId);
+      });
+    },
+
+    async appeals() {
+      const { rows } = await sql<
+        RawAction & {
+          appeal_id: string;
+          message: string;
+          status: AppealRow['status'];
+          appeal_at: Date;
+          member_id: string | null;
+          member_name: string | null;
+          member_deleted: boolean;
+        }
+      >`
+        select ap.id as appeal_id, ap.message, ap.status::text as status, ap.created_at as appeal_at,
+               p.id as member_id, p.display_name as member_name, p.deleted_at is not null as member_deleted,
+               ${actionColumns}
+          from public.appeals ap
+          join private.moderation_actions a on a.id = ap.action_id
+          left join public.profiles p on p.id = ap.user_id
+         where ap.status = 'open'
+         order by ap.created_at
+         limit 100`.execute(db);
+      return rows.map((r) => ({
+        id: r.appeal_id,
+        member: r.member_id
+          ? { id: r.member_id, displayName: r.member_name ?? '', deleted: r.member_deleted }
+          : null,
+        action: toAction(r),
+        message: r.message,
+        status: r.status,
+        createdAt: r.appeal_at,
+      }));
+    },
+
+    async decideAppeal(staff, appealId, outcome, note) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const ap = (
+          await sql<{
+            status: string;
+            user_id: string;
+            actor_id: string | null;
+            action: string;
+            content_type: string | null;
+            content_id: string | null;
+          }>`
+            select ap.status::text as status, ap.user_id, a.actor_id, a.action::text as action,
+                   a.content_type, a.content_id
+              from public.appeals ap join private.moderation_actions a on a.id = ap.action_id
+             where ap.id = ${appealId} for update of ap`.execute(tx)
+        ).rows[0];
+        if (!ap) return 'not_found' as const;
+        if (ap.status !== 'open') return 'already_decided' as const;
+        // PRD §9.4: a different moderator decides (the database refuses it too).
+        if (ap.actor_id === staff.id) return 'own_action' as const;
+        await sql`update public.appeals set status = ${outcome}::public.report_status,
+                    resolver_id = ${staff.id}, resolution_note = ${note}, resolved_at = now()
+                  where id = ${appealId}`.execute(tx);
+        if (outcome === 'actioned') {
+          // Reverse what the action did, then record the restore.
+          if (ap.action === 'suspend' || ap.action === 'ban')
+            await sql`update public.profiles set suspended_until = null where id = ${ap.user_id}`.execute(
+              tx,
+            );
+          if (ap.action === 'remove_content' && ap.content_type === 'listing' && ap.content_id)
+            await sql`update public.listings set status = 'paused'
+                       where id = ${ap.content_id} and status = 'removed' and deleted_at is null`.execute(
+              tx,
+            );
+          await insertAction(tx, staff, {
+            targetUser: ap.user_id,
+            action: 'restore',
+            reason: note,
+            ...(ap.action === 'remove_content' && ap.content_id
+              ? { contentType: ap.content_type, contentId: ap.content_id }
+              : {}),
+          });
+        }
+        return 'ok' as const;
+      });
+    },
+
+    async createAppeal(userId, actionId, message) {
+      return db.transaction().execute(async (tx) => {
+        const a = (
+          await sql<{ id: string }>`select id from private.moderation_actions
+            where id = ${actionId} and target_user = ${userId} and action <> 'restore'`.execute(tx)
+        ).rows[0];
+        if (!a) return { status: 'not_found' as const };
+        const made = await sql<{ id: string }>`
+          insert into public.appeals (user_id, action_id, message) values (${userId}, ${actionId}, ${message})
+          on conflict do nothing returning id`.execute(tx);
+        if (!made.rows[0]) return { status: 'exists' as const };
+        return { status: 'ok' as const, appealId: made.rows[0].id };
+      });
+    },
+
+    async auditLog({ actorId, targetId, cursor, limit }) {
+      const before = cursor && /^\d+$/.test(cursor) ? sql`id < ${cursor}::bigint` : sql`true`;
+      const { rows } = await sql<{
+        id: string;
+        actor_id: string | null;
+        actor_role: string;
+        action: string;
+        target_type: string | null;
+        target_id: string | null;
+        metadata: Record<string, unknown> | null;
+        created_at: Date;
+      }>`
+        select id::text as id, actor_id, actor_role, action, target_type, target_id, metadata, created_at
+          from private.audit_log
+         where ${before}
+           and ${actorId ? sql`actor_id = ${actorId}` : sql`true`}
+           and ${targetId ? sql`target_id = ${targetId}` : sql`true`}
+         order by id desc limit ${limit + 1}`.execute(db);
+      const page = rows.slice(0, limit);
+      return {
+        rows: page.map((r) => ({
+          id: r.id,
+          actorId: r.actor_id,
+          actorRole: r.actor_role,
+          action: r.action,
+          targetType: r.target_type,
+          targetId: r.target_id,
+          metadata: r.metadata,
+          createdAt: r.created_at,
+        })),
+        nextCursor: rows.length > limit ? page[page.length - 1]!.id : null,
+      };
+    },
+  };
+}
+
+export const ADMIN_PAGE = PAGE;

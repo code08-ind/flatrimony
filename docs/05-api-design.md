@@ -933,19 +933,25 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 
 | Method | Path | Role | Description | FR |
 | --- | --- | --- | --- | --- |
-| GET | `/admin/reports?status=open&priority=1&cursor=` | moderator | Queue | FR-ADM-02 |
-| GET | `/admin/reports/{reportId}` | moderator | Detail with context (recent messages around a reported message; no phone/address) | FR-ADM-02, 04 |
-| POST | `/admin/reports/{reportId}/actions` | moderator | `{ action, reason, suspendDays? }` | FR-ADM-03 |
-| GET | `/admin/listings/review-queue` | moderator | Pending listings with risk signals | FR-ADM-02 |
-| POST | `/admin/listings/{listingId}/approve` · `/reject` | moderator | With reason | FR-ADM-03 |
-| GET | `/admin/users/{userId}` | moderator | Profile, verifications summary, reports, signals, actions | FR-ADM-02 |
-| POST | `/admin/users/{userId}/pii-access` | admin | `{ field: "phone" | "address", reason }` → value; logged in audit log | FR-ADM-04 |
-| POST | `/admin/users/{userId}/ban` | admin | Bans by phone/device/DigiLocker hashes | FR-ADM-03 |
-| GET | `/admin/broker-signals?cursor=` | moderator | Signals feed | FR-ADM-02 |
+| GET | `/admin/me` | moderator | `{ userId, role }` | FR-ADM-01 |
+| GET | `/admin/reports?status=open\|closed&priority=&cursor=` | moderator | Queue: open by priority then oldest; closed by most recently decided. Each with reporter and target (id, name), `dueAt` (priority 1: 2 hours, others 24) and `overdue` | FR-ADM-02, 05 |
+| GET | `/admin/reports/{reportId}` | moderator | Detail: the report, up to 10 messages before and after a reported message (or the end of the reported chat), deleted messages' text included for moderation, the listing for a listing report, how many other reports name the member, their actions; no phone or address | FR-ADM-02, 04 |
+| POST | `/admin/reports/{reportId}/decision` | moderator | `{ action: dismiss \| warn \| remove_content \| suspend \| ban, reason, suspendDays? (1–30, default 7) }` → `{ reportId, status, actionId }`. Once only (`409`). `ban` is admin only (`404` for moderators). The member is notified of a warning, a removal or a suspension | FR-ADM-03 |
+| GET | `/admin/listings/review-queue` | moderator | Listings held for review, highest risk first, with the automatic checks' notes | FR-ADM-02 |
+| POST | `/admin/listings/{listingId}/approve` · `/reject` | moderator | `{ reason }` → `204`; approve makes it live (a fresh week), reject removes it (a `remove_content` action); the owner is notified | FR-ADM-03 |
+| GET | `/admin/users/{userId}` | moderator | Profile state (paused, on hold, suspended, banned), masked phone (last 2 digits), verifications, listings, reports about and by them, broker score, actions | FR-ADM-02, 04 |
+| POST | `/admin/users/{userId}/pii-access` | admin | `{ field: "phone" \| "address", reason, listingId? }` → `{ field, value }`; the reason (never the value) is written to the audit log first (`admin.pii.phone` / `admin.pii.address`); 20 an hour | FR-ADM-04 |
+| POST | `/admin/users/{userId}/ban` | admin | `{ reason }`: bans by phone, every device and the DigiLocker hash, suspends the account for good, revokes its sessions and pushes → `{ actionId, hashes }` | FR-ADM-03 |
+| GET | `/admin/broker-signals` | moderator | Members by broker risk, accounts on hold first, with the automatic pause waiting for review | FR-ADM-02 |
+| POST | `/admin/actions/{actionId}/review` | moderator | Review an automatic (`system`) action once: `{ outcome: uphold \| restore, reason }`; restore lifts the hold (T6.4) | FR-ADM-03 |
+| GET | `/admin/appeals` | moderator | Open appeals with the action appealed | PRD §9.4 |
+| POST | `/admin/appeals/{appealId}/decision` | moderator | `{ outcome: actioned \| dismissed, note }`; never by the staff member who took the action (`409`); `actioned` reverses it (lifts a suspension or ban's suspension, brings a removed listing back paused) and records a `restore` | PRD §9.4 |
 | GET/PUT | `/admin/config/{key}` | admin | Remote config | FR-ADM-07 |
-| GET | `/admin/audit-log?cursor=` | admin | Audit trail | FR-ADM-03 |
+| GET | `/admin/audit-log?actorId=&targetId=&cursor=` | admin | Audit trail, newest first, 50 a page | FR-ADM-03 |
 | GET | `/admin/metrics/daily` | moderator | Dashboard numbers | FR-ADM-06 |
 | POST | `/admin/purchases/{purchaseId}/refund` | admin | Razorpay refund | FR-PAY-04 |
+
+**T6.2 notes.** Staff are read from `private.staff_roles` on every request (not the token), so a removed role stops working at once; anyone else gets `404` on every admin path. Every write names the acting staff member (`set local app.actor_id`) so the database checks their role and audits the action (T6.1). Responses are `Cache-Control: no-store`. A member appeals with `POST /v1/me/appeals` `{ actionId, message }` → `201 { appealId }` (an action on their own account, not a restore; once). Remote config, daily metrics and refunds come later (FR-ADM-06/07 are P1; payments are v1.1). Cloudflare Access in front of these routes is T6.3.
 
 ### 8.22 Webhooks (public, signature-verified)
 

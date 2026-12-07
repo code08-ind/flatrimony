@@ -1,0 +1,273 @@
+/**
+ * The admin API (docs/05 §8.21; FR-ADM-01..05; T6.2): moderation queues, the member view, actions,
+ * revealing a phone number or address with a reason, appeals and the audit log. Staff only; ids and
+ * display names, never raw phone numbers or addresses unless revealed (FR-ADM-04).
+ */
+import { z } from 'zod';
+import { ENUMS, ListingStatus, ReportReason, ReportTarget } from '../enums.js';
+import { IsoDateTime, Uuid } from '../primitives.js';
+
+export const StaffRole = z.enum(['moderator', 'admin']);
+export type StaffRole = z.infer<typeof StaffRole>;
+
+export const ReportStatus = z.enum(ENUMS.report_status);
+export const ModAction = z.enum(ENUMS.mod_action);
+
+/** Report SLAs (FR-ADM-05): priority 1 (harassment, threats) within 2 hours, others 24 hours. */
+export const REPORT_SLA_HOURS = { 1: 2, 2: 24, 3: 24 } as const;
+/** A suspension lasts 1–30 days (PRD §9: 7 by default). */
+export const SUSPEND_DAYS = { min: 1, max: 30, default: 7 } as const;
+
+export const AdminMe = z.object({ userId: Uuid, role: StaffRole }).strict();
+
+/** A member as staff see them: id, name and state, never contact details. */
+export const AdminMemberRef = z
+  .object({
+    id: Uuid,
+    displayName: z.string(),
+    deleted: z.boolean(),
+  })
+  .strict();
+
+const Reason = z.string().trim().min(3).max(1000);
+
+export const AdminReportSummary = z
+  .object({
+    id: Uuid,
+    targetType: ReportTarget,
+    targetId: Uuid,
+    reason: ReportReason,
+    priority: z.number().int().min(1).max(3),
+    status: ReportStatus,
+    reporter: AdminMemberRef.nullable(),
+    target: AdminMemberRef.nullable(),
+    createdAt: IsoDateTime,
+    /** When the report should have been reviewed by (FR-ADM-05). */
+    dueAt: IsoDateTime,
+    overdue: z.boolean(),
+  })
+  .strict();
+
+export const AdminReportQueue = z
+  .object({
+    data: z.array(AdminReportSummary),
+    page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
+  })
+  .strict();
+
+export const AdminReportsQuery = z
+  .object({
+    status: z.enum(['open', 'closed']).default('open'),
+    priority: z.coerce.number().int().min(1).max(3).optional(),
+    cursor: z.string().min(1).max(200).optional(),
+  })
+  .strict();
+
+/** A message shown as context: who sent it, when, and its text (staff read chats only here). */
+export const AdminContextMessage = z
+  .object({
+    id: Uuid,
+    senderId: Uuid.nullable(),
+    body: z.string().nullable(),
+    kind: z.string(),
+    createdAt: IsoDateTime,
+    deleted: z.boolean(),
+    reported: z.boolean(),
+  })
+  .strict();
+
+export const AdminActionSummary = z
+  .object({
+    id: Uuid,
+    action: ModAction,
+    reason: z.string(),
+    actorRole: z.enum(['moderator', 'admin', 'system']),
+    actorId: Uuid.nullable(),
+    reportId: Uuid.nullable(),
+    contentType: z.string().nullable(),
+    contentId: Uuid.nullable(),
+    expiresAt: IsoDateTime.nullable(),
+    reviewedAt: IsoDateTime.nullable(),
+    createdAt: IsoDateTime,
+  })
+  .strict();
+
+export const AdminReportDetail = z
+  .object({
+    report: AdminReportSummary.extend({
+      details: z.string().nullable(),
+      matchId: Uuid.nullable(),
+      resolutionNote: z.string().nullable(),
+      resolvedAt: IsoDateTime.nullable(),
+      action: ModAction.nullable(),
+    }),
+    /** For a message or a chat: messages around it in that chat (FR-ADM-02). */
+    messages: z.array(AdminContextMessage),
+    /** For a listing: its title and status. */
+    listing: z.object({ id: Uuid, title: z.string(), status: ListingStatus }).strict().nullable(),
+    /** Other reports about the same member, newest first. */
+    otherReports: z.number().int(),
+    actions: z.array(AdminActionSummary),
+  })
+  .strict();
+
+/** What a moderator does with a report (FR-ADM-03). `ban` is admin only. */
+export const ReportDecision = z
+  .object({
+    action: z.enum(['dismiss', 'warn', 'remove_content', 'suspend', 'ban']),
+    reason: Reason,
+    suspendDays: z.number().int().min(SUSPEND_DAYS.min).max(SUSPEND_DAYS.max).optional(),
+  })
+  .strict()
+  .refine((d) => d.action === 'suspend' || d.suspendDays === undefined, {
+    message: 'suspendDays is for suspensions only',
+    path: ['suspendDays'],
+  });
+export type ReportDecision = z.infer<typeof ReportDecision>;
+
+export const ReportDecided = z
+  .object({ reportId: Uuid, status: ReportStatus, actionId: Uuid.nullable() })
+  .strict();
+
+export const AdminListingReview = z
+  .object({
+    id: Uuid,
+    title: z.string(),
+    owner: AdminMemberRef,
+    riskScore: z.number().int().nullable(),
+    reviewNotes: z.string().nullable(),
+    rentPerPersonInr: z.number().int(),
+    updatedAt: IsoDateTime,
+  })
+  .strict();
+
+export const AdminListingQueue = z.object({ data: z.array(AdminListingReview) }).strict();
+
+export const ListingDecision = z.object({ reason: Reason }).strict();
+
+export const AdminBrokerRisk = z
+  .object({
+    member: AdminMemberRef,
+    score: z.number().int(),
+    signals: z.number().int(),
+    lastSignalAt: IsoDateTime.nullable(),
+    onHold: z.boolean(),
+    /** The automatic pause waiting for a review, if any. */
+    pendingActionId: Uuid.nullable(),
+  })
+  .strict();
+
+export const AdminBrokerQueue = z.object({ data: z.array(AdminBrokerRisk) }).strict();
+
+/** Reviewing an automatic action (T6.4): keep it, or restore the account. */
+export const ActionReview = z
+  .object({ outcome: z.enum(['uphold', 'restore']), reason: Reason })
+  .strict();
+
+export const AdminMemberView = z
+  .object({
+    member: AdminMemberRef.extend({
+      intent: z.string(),
+      category: z.string().nullable(),
+      identityVerified: z.boolean(),
+      verifiedGender: z.string().nullable(),
+      isPaused: z.boolean(),
+      onHold: z.boolean(),
+      suspendedUntil: IsoDateTime.nullable(),
+      banned: z.boolean(),
+      createdAt: IsoDateTime,
+      lastActiveAt: IsoDateTime.nullable(),
+    }),
+    /** Masked: the last 2 digits only; reveal with a reason (admin). */
+    phoneMasked: z.string().nullable(),
+    verifications: z.array(
+      z
+        .object({ type: z.string(), status: z.string(), completedAt: IsoDateTime.nullable() })
+        .strict(),
+    ),
+    listings: z.array(z.object({ id: Uuid, title: z.string(), status: ListingStatus }).strict()),
+    reportsAbout: z.array(AdminReportSummary),
+    reportsMade: z.number().int(),
+    broker: z.object({ score: z.number().int(), signals: z.number().int() }).strict().nullable(),
+    actions: z.array(AdminActionSummary),
+  })
+  .strict();
+
+export const PiiRequest = z
+  .object({
+    field: z.enum(['phone', 'address']),
+    reason: Reason,
+    /** For an address: which listing. */
+    listingId: Uuid.optional(),
+  })
+  .strict()
+  .refine((r) => r.field !== 'address' || r.listingId !== undefined, {
+    message: 'An address reveal names the listing',
+    path: ['listingId'],
+  });
+
+export const PiiRevealed = z
+  .object({ field: z.enum(['phone', 'address']), value: z.string() })
+  .strict();
+
+export const BanRequest = z.object({ reason: Reason }).strict();
+export const BanDone = z
+  .object({
+    actionId: Uuid,
+    hashes: z.object({ phone: z.boolean(), devices: z.number().int(), digilocker: z.boolean() }),
+  })
+  .strict();
+
+export const AppealStatus = z.enum(['open', 'actioned', 'dismissed']);
+
+export const AdminAppeal = z
+  .object({
+    id: Uuid,
+    member: AdminMemberRef.nullable(),
+    action: AdminActionSummary,
+    message: z.string(),
+    status: AppealStatus,
+    createdAt: IsoDateTime,
+  })
+  .strict();
+
+export const AdminAppealQueue = z.object({ data: z.array(AdminAppeal) }).strict();
+
+/** `actioned`: the action is reversed (a restore); `dismissed`: it stands. */
+export const AppealDecision = z
+  .object({ outcome: z.enum(['actioned', 'dismissed']), note: Reason })
+  .strict();
+
+/** A member's appeal against an action on their own account (docs/05 §8.13). */
+export const CreateAppealRequest = z
+  .object({ actionId: Uuid, message: z.string().trim().min(1).max(1000) })
+  .strict();
+export const AppealCreated = z.object({ appealId: Uuid }).strict();
+
+export const AuditEntry = z
+  .object({
+    id: z.string(),
+    actorId: Uuid.nullable(),
+    actorRole: z.string(),
+    action: z.string(),
+    targetType: z.string().nullable(),
+    targetId: z.string().nullable(),
+    metadata: z.record(z.string(), z.unknown()).nullable(),
+    createdAt: IsoDateTime,
+  })
+  .strict();
+
+export const AuditLogPage = z
+  .object({
+    data: z.array(AuditEntry),
+    page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
+  })
+  .strict();
+
+export const AuditLogQuery = z
+  .object({
+    actorId: Uuid.optional(),
+    targetId: z.string().max(100).optional(),
+    cursor: z.string().min(1).max(50).optional(),
+  })
+  .strict();
