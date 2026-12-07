@@ -1,0 +1,433 @@
+/**
+ * The admin API (T6.2; FR-ADM-01..05; docs/05 §8.21), under /v1/admin:
+ *   GET  /admin/me                              the caller's staff role
+ *   GET  /admin/reports?status&priority&cursor  the report queue (priority, then oldest first)
+ *   GET  /admin/reports/{id}                    a report with its chat context and history
+ *   POST /admin/reports/{id}/decision           dismiss, warn, remove content, suspend, ban (admin)
+ *   GET  /admin/listings/review-queue           listings held for review (highest risk first)
+ *   POST /admin/listings/{id}/approve|reject    with a reason
+ *   GET  /admin/broker-signals                  members by broker risk, held accounts first
+ *   POST /admin/actions/{id}/review             review an automatic pause: uphold or restore
+ *   GET  /admin/users/{id}                      the member view (no contact details)
+ *   POST /admin/users/{id}/pii-access           (admin) reveal a phone number or address, with a reason
+ *   POST /admin/users/{id}/ban                  (admin) ban by phone, device and DigiLocker hashes
+ *   GET  /admin/appeals                         open appeals
+ *   POST /admin/appeals/{id}/decision           decided by someone other than who acted
+ *   GET  /admin/verifications/failed           failed verifications of the last 30 days
+ *   GET  /admin/config, PUT /admin/config/{key} (admin) remote config, edited with a reason
+ *   GET  /admin/metrics/daily?days             the dashboard
+ *   GET  /admin/audit-log?actorId&targetId&cursor (admin)
+ * And for members: POST /v1/me/appeals (appeal an action on one's own account).
+ *
+ * Who is staff is read from private.staff_roles on every request (docs/05 §3), not from the token,
+ * so a removed role stops working at once. Anyone else gets 404: nothing confirms these exist.
+ * Responses are never cached. Logs carry ids and outcomes only.
+ */
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import {
+  ActionReview,
+  AdminAppealQueue,
+  AdminBrokerQueue,
+  AdminConfigList,
+  AdminFailedVerificationQueue,
+  AdminMetrics,
+  AdminMetricsQuery,
+  ConfigKeyParams,
+  ConfigUpdate,
+  AdminListingQueue,
+  AdminMe,
+  AdminMemberView,
+  AdminReportDetail,
+  AdminReportQueue,
+  AdminReportsQuery,
+  AppealCreated,
+  AppealDecision,
+  AuditLogPage,
+  AuditLogQuery,
+  BanDone,
+  BanRequest,
+  CreateAppealRequest,
+  ListingDecision,
+  PiiRequest,
+  PiiRevealed,
+  ReportDecided,
+  ReportDecision,
+} from '@flatrimony/shared';
+import { ApiError } from '../../plugins/errors.js';
+import {
+  ADMIN_PAGE,
+  type AdminRepository,
+  type ActionRow,
+  type ReportRow,
+  type Staff,
+} from './repository.js';
+
+export interface AdminRoutesOptions {
+  repo: AdminRepository;
+  now?: () => number;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    staff?: Staff;
+  }
+}
+
+const Id = z.object({ id: z.uuid() }).strict();
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+const report = (r: ReportRow) => ({
+  ...r,
+  createdAt: r.createdAt.toISOString(),
+  dueAt: r.dueAt.toISOString(),
+});
+const action = (a: ActionRow) => ({
+  ...a,
+  action: a.action as z.infer<typeof AdminReportDetail>['actions'][number]['action'],
+  expiresAt: iso(a.expiresAt),
+  reviewedAt: iso(a.reviewedAt),
+  createdAt: a.createdAt.toISOString(),
+});
+
+const notFound = () => new ApiError('not_found', { title: 'Not found' });
+
+export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app, opts) => {
+  const { repo } = opts;
+  const now = () => new Date((opts.now ?? Date.now)());
+
+  /** Staff only (moderator or admin), checked against the database on every request. */
+  const staffOnly =
+    (min: 'moderator' | 'admin' = 'moderator') =>
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      await app.requireUser(req, reply);
+      const role = await repo.staffRole(req.user!.id);
+      if (!role || (min === 'admin' && role !== 'admin')) throw notFound();
+      req.staff = { id: req.user!.id, role };
+      void reply.header('cache-control', 'no-store');
+    };
+  const moderator = staffOnly('moderator');
+  const admin = staffOnly('admin');
+
+  app.get(
+    '/admin/me',
+    { onRequest: moderator, schema: { response: { 200: AdminMe } } },
+    async (req) => ({ userId: req.staff!.id, role: req.staff!.role }),
+  );
+
+  app.get(
+    '/admin/reports',
+    {
+      onRequest: moderator,
+      schema: { querystring: AdminReportsQuery, response: { 200: AdminReportQueue } },
+    },
+    async (req) => {
+      const q = req.query;
+      const out = await repo.reports({
+        open: q.status === 'open',
+        ...(q.priority ? { priority: q.priority } : {}),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+        limit: ADMIN_PAGE,
+        now: now(),
+      });
+      return {
+        data: out.rows.map(report),
+        page: { nextCursor: out.nextCursor, hasMore: out.nextCursor !== null },
+      };
+    },
+  );
+
+  app.get(
+    '/admin/reports/:id',
+    { onRequest: moderator, schema: { params: Id, response: { 200: AdminReportDetail } } },
+    async (req) => {
+      const d = await repo.report(req.params.id, now());
+      if (!d) throw notFound();
+      return {
+        report: {
+          ...report(d.report),
+          details: d.report.details,
+          matchId: d.report.matchId,
+          resolutionNote: d.report.resolutionNote,
+          resolvedAt: iso(d.report.resolvedAt),
+          action: d.report.action as z.infer<typeof AdminReportDetail>['report']['action'],
+        },
+        messages: d.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
+        listing: d.listing as z.infer<typeof AdminReportDetail>['listing'],
+        otherReports: d.otherReports,
+        actions: d.actions.map(action),
+      };
+    },
+  );
+
+  app.post(
+    '/admin/reports/:id/decision',
+    {
+      onRequest: moderator,
+      schema: { params: Id, body: ReportDecision, response: { 200: ReportDecided } },
+    },
+    async (req) => {
+      // Bans by identity are for admins (docs/05 §3); hidden from moderators like other admin routes.
+      if (req.body.action === 'ban' && req.staff!.role !== 'admin') throw notFound();
+      const out = await repo.decideReport(req.staff!, req.params.id, req.body);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'own_report')
+        throw new ApiError('conflict', {
+          title: 'Someone else decides this',
+          detail: 'A report about you, or made by you, is decided by another moderator.',
+        });
+      if (out.status === 'already_decided')
+        throw new ApiError('conflict', {
+          title: 'Already decided',
+          detail: 'Someone decided this report first.',
+        });
+      if (out.status === 'not_applicable' || out.status === 'no_member')
+        throw new ApiError('validation.failed', {
+          title: 'Not possible for this report',
+          detail: 'This action does not apply to what was reported.',
+        });
+      req.log.info(
+        { reportId: req.params.id, decision: req.body.action, actionId: out.actionId },
+        'report decided',
+      );
+      return { reportId: req.params.id, status: out.reportStatus, actionId: out.actionId };
+    },
+  );
+
+  app.get(
+    '/admin/listings/review-queue',
+    { onRequest: moderator, schema: { response: { 200: AdminListingQueue } } },
+    async () => ({
+      data: (await repo.listingQueue()).map((l) => ({
+        ...l,
+        updatedAt: l.updatedAt.toISOString(),
+      })),
+    }),
+  );
+
+  for (const verb of ['approve', 'reject'] as const)
+    app.post(
+      `/admin/listings/:id/${verb}`,
+      { onRequest: moderator, schema: { params: Id, body: ListingDecision } },
+      async (req, reply) => {
+        const out = await repo.decideListing(
+          req.staff!,
+          req.params.id,
+          verb === 'approve',
+          req.body.reason,
+        );
+        if (out === 'not_found') throw notFound();
+        req.log.info({ listingId: req.params.id, decision: verb }, 'listing reviewed');
+        return reply.code(204).send();
+      },
+    );
+
+  app.get(
+    '/admin/broker-signals',
+    { onRequest: moderator, schema: { response: { 200: AdminBrokerQueue } } },
+    async () => ({
+      data: (await repo.brokerQueue()).map((b) => ({ ...b, lastSignalAt: iso(b.lastSignalAt) })),
+    }),
+  );
+
+  app.post(
+    '/admin/actions/:id/review',
+    { onRequest: moderator, schema: { params: Id, body: ActionReview } },
+    async (req, reply) => {
+      const out = await repo.reviewAction(
+        req.staff!,
+        req.params.id,
+        req.body.outcome,
+        req.body.reason,
+      );
+      if (out === 'not_found') throw notFound();
+      if (out === 'already_reviewed') throw new ApiError('conflict', { title: 'Already reviewed' });
+      req.log.info(
+        { actionId: req.params.id, outcome: req.body.outcome },
+        'automatic action reviewed',
+      );
+      return reply.code(204).send();
+    },
+  );
+
+  app.get(
+    '/admin/users/:id',
+    { onRequest: moderator, schema: { params: Id, response: { 200: AdminMemberView } } },
+    async (req) => {
+      const m = await repo.member(req.params.id, now());
+      if (!m) throw notFound();
+      return {
+        member: {
+          ...m.member,
+          suspendedUntil: iso(m.member.suspendedUntil),
+          createdAt: m.member.createdAt.toISOString(),
+          lastActiveAt: iso(m.member.lastActiveAt),
+        },
+        phoneMasked: m.phoneMasked,
+        verifications: m.verifications.map((v) => ({ ...v, completedAt: iso(v.completedAt) })),
+        listings: m.listings as z.infer<typeof AdminMemberView>['listings'],
+        reportsAbout: m.reportsAbout.map(report),
+        reportsMade: m.reportsMade,
+        broker: m.broker,
+        actions: m.actions.map(action),
+      };
+    },
+  );
+
+  app.post(
+    '/admin/users/:id/pii-access',
+    {
+      onRequest: admin,
+      config: { rateLimit: { bucket: 'admin-pii', limit: 20, windowMs: 60 * 60_000 } },
+      schema: { params: Id, body: PiiRequest, response: { 200: PiiRevealed } },
+    },
+    async (req) => {
+      const value = await repo.revealPii(
+        req.staff!,
+        req.params.id,
+        req.body.field,
+        req.body.reason,
+        req.body.listingId,
+      );
+      if (value === null) throw notFound();
+      req.log.info({ userId: req.params.id, field: req.body.field }, 'personal data revealed');
+      return { field: req.body.field, value };
+    },
+  );
+
+  app.post(
+    '/admin/users/:id/ban',
+    { onRequest: admin, schema: { params: Id, body: BanRequest, response: { 200: BanDone } } },
+    async (req) => {
+      if (req.params.id === req.staff!.id)
+        throw new ApiError('conflict', { title: 'Not your own account' });
+      const out = await repo.ban(req.staff!, req.params.id, req.body.reason);
+      if (!out) throw notFound();
+      req.log.info({ userId: req.params.id, actionId: out.actionId }, 'member banned');
+      return {
+        actionId: out.actionId,
+        hashes: { phone: out.phone, devices: out.devices, digilocker: out.digilocker },
+      };
+    },
+  );
+
+  app.get(
+    '/admin/appeals',
+    { onRequest: moderator, schema: { response: { 200: AdminAppealQueue } } },
+    async (req) => ({
+      data: (await repo.appeals(req.staff!.role === 'admin')).map((a) => ({
+        ...a,
+        action: action(a.action),
+        createdAt: a.createdAt.toISOString(),
+      })),
+    }),
+  );
+
+  app.post(
+    '/admin/appeals/:id/decision',
+    { onRequest: moderator, schema: { params: Id, body: AppealDecision } },
+    async (req, reply) => {
+      const out = await repo.decideAppeal(
+        req.staff!,
+        req.params.id,
+        req.body.outcome,
+        req.body.note,
+      );
+      if (out === 'not_found') throw notFound();
+      if (out === 'already_decided') throw new ApiError('conflict', { title: 'Already decided' });
+      if (out === 'own_action')
+        throw new ApiError('conflict', {
+          title: 'Someone else decides this',
+          detail: 'An appeal is decided by a different moderator from the one who acted.',
+        });
+      req.log.info({ appealId: req.params.id, outcome: req.body.outcome }, 'appeal decided');
+      return reply.code(204).send();
+    },
+  );
+
+  app.get(
+    '/admin/audit-log',
+    { onRequest: admin, schema: { querystring: AuditLogQuery, response: { 200: AuditLogPage } } },
+    async (req) => {
+      const out = await repo.auditLog({ ...req.query, limit: 50 });
+      return {
+        data: out.rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+        page: { nextCursor: out.nextCursor, hasMore: out.nextCursor !== null },
+      };
+    },
+  );
+
+  app.get(
+    '/admin/verifications/failed',
+    { onRequest: moderator, schema: { response: { 200: AdminFailedVerificationQueue } } },
+    async () => ({
+      data: (await repo.failedVerifications()).map((v) => ({ ...v, at: v.at.toISOString() })),
+    }),
+  );
+
+  // Remote configuration (FR-ADM-07; admin): every key, and editing one with a reason.
+  app.get(
+    '/admin/config',
+    { onRequest: admin, schema: { response: { 200: AdminConfigList } } },
+    async () => ({
+      data: (await repo.configList()).map((c) => ({
+        ...c,
+        value: c.value as z.infer<typeof AdminConfigList>['data'][number]['value'],
+        updatedAt: iso(c.updatedAt),
+      })),
+    }),
+  );
+
+  app.put(
+    '/admin/config/:key',
+    { onRequest: admin, schema: { params: ConfigKeyParams, body: ConfigUpdate } },
+    async (req, reply) => {
+      const out = await repo.updateConfig(
+        req.staff!,
+        req.params.key,
+        req.body.value,
+        req.body.reason,
+      );
+      if (out === 'not_found') throw notFound();
+      if (out === 'type_mismatch')
+        throw new ApiError('validation.failed', {
+          title: 'Wrong kind of value',
+          detail: 'A setting keeps its kind of value (a number stays a number).',
+        });
+      req.log.info({ key: req.params.key }, 'config updated');
+      return reply.code(204).send();
+    },
+  );
+
+  // The dashboard (FR-ADM-06).
+  app.get(
+    '/admin/metrics/daily',
+    {
+      onRequest: moderator,
+      schema: { querystring: AdminMetricsQuery, response: { 200: AdminMetrics } },
+    },
+    async (req) => repo.metrics(req.query.days, now()),
+  );
+
+  // Members: appeal an action on their own account (docs/05 §8.13).
+  app.post(
+    '/me/appeals',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'appeals', limit: 10, windowMs: 24 * 60 * 60_000 } },
+      schema: { body: CreateAppealRequest, response: { 201: AppealCreated } },
+    },
+    async (req, reply) => {
+      const out = await repo.createAppeal(req.user!.id, req.body.actionId, req.body.message);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'exists')
+        throw new ApiError('conflict', {
+          title: 'Already appealed',
+          detail: 'You can appeal an action once.',
+        });
+      req.log.info({ appealId: out.appealId }, 'appeal made');
+      return reply.code(201).send({ appealId: out.appealId });
+    },
+  );
+};

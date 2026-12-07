@@ -24,9 +24,14 @@ export const BATCH = 200;
 /** Recompute members whose signals or decisions are this recent, beyond the last computation, so a
  *  signal written by a transaction that committed late is not missed (recomputing is idempotent). */
 const LATE_COMMIT_MARGIN = sql`interval '15 minutes'`;
-/** When staff last decided on a member, per action: an account restore (one naming no content),
- *  or the review of a pause. Content restores and other actions do not restart the score. */
-const DECIDED_AT = sql`case when m.action = 'restore' and m.content_id is null then m.created_at
+/** When staff last decided on a member, per action: an account restore (one naming no content, and
+ *  not an appeal's restore of something other than a pause; 0032), or the review of a pause. Content
+ *  restores, overturned warnings or suspensions and other actions do not restart the score. */
+const DECIDED_AT = sql`case when m.action = 'restore' and m.content_id is null
+                                 and (m.details ->> 'appealOf' is null
+                                      or exists (select 1 from private.moderation_actions p
+                                                  where p.id = (m.details ->> 'appealOf')::uuid and p.action = 'pause'))
+                              then m.created_at
                             when m.action = 'pause' then m.reviewed_at end`;
 export const PAUSE_REASON =
   'Automatic pause: broker risk score reached the threshold (PRD §9.3); pending review';

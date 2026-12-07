@@ -34,6 +34,8 @@ import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js'
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { moderationRoutes } from './modules/moderation/routes.js';
 import { privacyRoutes } from './modules/privacy/routes.js';
+import { adminRoutes } from './modules/admin/routes.js';
+import type { AdminRepository } from './modules/admin/repository.js';
 import type { PrivacyRepository } from './modules/privacy/repository.js';
 import type { ModerationRepository } from './modules/moderation/repository.js';
 import type { NotificationsRepository } from './modules/notifications/repository.js';
@@ -145,6 +147,8 @@ export interface BuildOptions {
   exportStorage?: PhotoStorage;
   /** Reports, blocks and unmatching (Postgres in server.ts). */
   moderationRepo?: ModerationRepository;
+  /** The admin API (Postgres in server.ts), with the hasher (bans) and the cipher (reveals). */
+  adminRepo?: (deps: { hasher: IdentifierHasher; cipher: FieldCipher }) => AdminRepository;
   /** In-app notifications, devices and push settings (Postgres in server.ts). */
   notificationsRepo?: NotificationsRepository;
   /** Texts to trusted contacts (default: the mock; the vendor waits on DLT, T0.6). */
@@ -223,6 +227,7 @@ export async function buildApp({
   safetyTexter,
   notificationsRepo,
   moderationRepo,
+  adminRepo,
   privacyRepo,
   exportStorage,
   listingRepo,
@@ -466,6 +471,14 @@ export async function buildApp({
       prefix: '/v1',
       repo: privacyRepo,
       ...(exportStorage ? { exportStorage } : {}),
+      ...(now ? { now } : {}),
+    });
+
+  // The admin API and members' appeals (T6.2).
+  if (adminRepo)
+    await app.register(adminRoutes, {
+      prefix: '/v1',
+      repo: adminRepo({ hasher, cipher }),
       ...(now ? { now } : {}),
     });
 

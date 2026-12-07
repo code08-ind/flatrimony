@@ -978,7 +978,9 @@
   "notifications": {
     "listing": {
       "expiring": "Is your room still available?",
-      "expired": "Your listing has expired. Tap “Still available” in My Flat to bring it back."
+      "expired": "Your listing has expired. Tap “Still available” in My Flat to bring it back.",
+      "approved": "Your listing has been approved and is live.",
+      "rejected": "Your listing was not approved. It breaks the Community Standards."
     },
     "match": {
       "created": "It's a Rishta! You have a new match.",
@@ -1009,7 +1011,10 @@
       "sessionStarted": "Safety sharing is on"
     },
     "account": {
-      "exportReady": "Your data is ready to download."
+      "exportReady": "Your data is ready to download.",
+      "warning": "A moderator has warned you about something on your account. Please follow the Community Standards.",
+      "suspended": "Your account has been suspended for breaking the Community Standards.",
+      "contentRemoved": "A moderator removed something you posted for breaking the Community Standards."
     }
   },
   "discover": {

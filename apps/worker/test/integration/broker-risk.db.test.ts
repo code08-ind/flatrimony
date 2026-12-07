@@ -149,6 +149,21 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
     await task().run(ctx());
     expect(await state(broker)).toMatchObject({ score: 5060, held: true, pauses: 1 });
 
+    // Overturning an old warning on appeal (T6.2) is no verdict on the account either.
+    const warn = (
+      await sql<{
+        id: string;
+      }>`insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role)
+        values (${broker}, 'warn', 'Spammy messages', ${moderator}, 'moderator') returning id`.execute(
+        db,
+      )
+    ).rows[0]!.id;
+    await sql`insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role, details)
+      values (${broker}, 'restore', 'Warning overturned', ${moderator}, 'moderator',
+              ${JSON.stringify({ appealOf: warn })}::jsonb)`.execute(db);
+    await task().run(ctx());
+    expect(await state(broker)).toMatchObject({ score: 5060, held: true, pauses: 1 });
+
     // A moderator restores the account: the hold goes, and only later signals count.
     await sql`insert into private.moderation_actions (target_user, action, reason, actor_id, actor_role)
       values (${broker}, 'restore', 'Reviewed: a genuine flatmate', ${moderator}, 'moderator')`.execute(

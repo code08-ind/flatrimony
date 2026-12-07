@@ -1564,6 +1564,10 @@ Deletion (FR-PRIV-02): in one transaction the API sets `profiles.deleted_at`, cl
 
 Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) and deck caches older than 24 hours (every tick, `deck_cache.purge`).
 
+### 15.26 What the admin API needs (T6.2, migration file 0032)
+
+`private.banned_identities.action_id`: the ban action that made each banned hash, so an upheld appeal against that ban removes exactly its rows (phone, devices, DigiLocker) and nothing else. `private.apply_review_hold` (0030) now lifts a review hold on a `restore` only when the restore is not an appeal's (no `details.appealOf`) or the appealed action was the pause itself: upholding an appeal against an old warning leaves an account held for broker review held.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:
