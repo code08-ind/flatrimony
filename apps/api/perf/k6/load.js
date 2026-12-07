@@ -4,23 +4,28 @@
  * passes: API, DATA (the members' tokens and chats, and the proxy secret), RATE (requests a second
  * in all) and DURATION.
  *
- * The mix (as perf/load.ts's MIX): the deck 35 %, a pass on a deck card 25 %, sending a message
- * 15 %, reading a chat 15 %, the Rishtas list 10 %. Each request is from a random member of the pool
- * and a synthetic client IP (the web proxy secret lets the API count it per that IP, as for the web
- * app's own server).
+ * The mix is perf/load.ts's MIX (in the data file): the deck 35 %, a pass on a deck card 25 % (it
+ * loads a deck page first), sending a message 15 %, reading a chat 15 %, the Rishtas list 10 %.
+ * Members take turns (so none exceeds its share, nor the API's per-member limits), each request
+ * from a synthetic client IP (the web proxy secret lets the API count it per that IP, as for the
+ * web app's own server). perf/load.ts expires a share of the pool's decks every 10 s, so deck
+ * builds are measured as well as cached decks.
  *
- * Targets (NFR-PERF-01, 02): reads p95 ≤ 300 ms and p99 ≤ 800 ms; writes p95 ≤ 500 ms; the deck
- * p95 ≤ 400 ms; fewer than 1 % of requests failing. k6 exits non-zero when one is missed.
+ * Targets (NFR-PERF-01, 02): the deck p95 ≤ 400 ms (and p99 ≤ 800 ms); other reads p95 ≤ 300 ms
+ * and p99 ≤ 800 ms; writes p95 ≤ 500 ms; fewer than 1 % of requests failing; no iteration dropped
+ * (k6 could not keep the rate) and no swipe skipped. k6 exits non-zero when one is missed.
  */
 import http from 'k6/http';
 import { check } from 'k6';
 import exec from 'k6/execution';
+import { Counter } from 'k6/metrics';
 
 const API = __ENV.API;
 const RATE = Number(__ENV.RATE);
 const DURATION = __ENV.DURATION;
 const data = JSON.parse(open(__ENV.DATA));
-const MIX = { deck: 0.35, swipe: 0.25, sendMessage: 0.15, readMessages: 0.15, matches: 0.1 };
+const MIX = data.mix;
+const swipesSkipped = new Counter('swipes_skipped');
 
 const scenario = (fn, share) => ({
   executor: 'constant-arrival-rate',
@@ -43,14 +48,21 @@ export const options = {
   },
   thresholds: {
     http_req_failed: ['rate<0.01'],
+    'http_req_duration{kind:deck}': ['p(95)<400', 'p(99)<800'],
     'http_req_duration{kind:read}': ['p(95)<300', 'p(99)<800'],
     'http_req_duration{kind:write}': ['p(95)<500'],
-    'http_req_duration{name:deck}': ['p(95)<400'],
+    dropped_iterations: ['count==0'],
+    swipes_skipped: ['count==0'],
   },
   summaryTrendStats: ['avg', 'p(50)', 'p(95)', 'p(99)', 'max'],
 };
 
-const member = () => data.members[Math.floor(Math.random() * data.members.length)];
+/** Members in turn, each scenario starting at its own offset: an even share for every member. */
+const OFFSET = { deck: 0, swipe: 1, sendMessage: 2, readMessages: 3, matches: 4 };
+const member = () => {
+  const n = data.members.length;
+  return data.members[(exec.scenario.iterationInTest + OFFSET[exec.scenario.name] * 7) % n];
+};
 const ip = () =>
   `10.${(exec.vu.idInTest >> 8) & 255}.${exec.vu.idInTest & 255}.${(exec.vu.iterationInScenario % 250) + 1}`;
 const uuid = () =>
@@ -76,7 +88,7 @@ export function deck() {
   const m = member();
   const res = http.get(`${API}/v1/discover/deck?mode=people&limit=20`, {
     headers: headers(m),
-    tags: { name: 'deck', kind: 'read' },
+    tags: { name: 'deck', kind: 'deck' },
   });
   ok(res, 'deck');
 }
@@ -85,18 +97,25 @@ export function swipe() {
   const m = member();
   const page = http.get(`${API}/v1/discover/deck?mode=people&limit=5`, {
     headers: headers(m),
-    tags: { name: 'deck_for_swipe', kind: 'read' },
+    tags: { name: 'deck_for_swipe', kind: 'deck' },
   });
   const cards = page.status === 200 ? page.json('data') : [];
-  if (!cards || cards.length === 0) return;
+  if (!cards || cards.length === 0) {
+    swipesSkipped.add(1);
+    return;
+  }
   const card = cards[Math.floor(Math.random() * cards.length)];
   // A pass: likes have a daily limit (50), passes do not; the write path is the same.
   const res = http.post(
     `${API}/v1/swipes`,
     JSON.stringify({ targetUserId: card.person.id, action: 'pass' }),
-    { headers: headers(m, { 'idempotency-key': uuid() }), tags: { name: 'swipe', kind: 'write' } },
+    {
+      headers: headers(m, { 'idempotency-key': uuid() }),
+      tags: { name: 'swipe', kind: 'write' },
+      // A card another request passed a moment ago answers 409: not a failure of the system.
+      responseCallback: http.expectedStatuses({ min: 200, max: 299 }, 409),
+    },
   );
-  // A card another request passed a moment ago answers 409: not a failure of the system.
   check(res, {
     'swipe 2xx or already swiped': (r) => (r.status >= 200 && r.status < 300) || r.status === 409,
   });

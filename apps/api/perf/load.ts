@@ -19,19 +19,35 @@
  * codes or tokens; the data file k6 reads is written to the OS temp folder, readable by you only,
  * and deleted after the run.
  */
-import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { randomInt, randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { API, guard, here, seedIfNeeded, signedInViewer, withClient } from './common.js';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import pg from 'pg';
+import {
+  API,
+  DATABASE_URL,
+  guard,
+  here,
+  seedIfNeeded,
+  signedInViewer,
+  withClient,
+} from './common.js';
 
-/** The share of requests per scenario (deck reads dominate; see perf/k6/load.js). */
+/** The share of iterations per scenario (k6 reads it from here). A swipe also loads a deck page. */
 export const MIX = { deck: 0.35, swipe: 0.25, sendMessage: 0.15, readMessages: 0.15, matches: 0.1 };
-/** Per-member ceilings we stay well under: 2 a second overall, 1 swipe, 0.5 messages (docs/05 §6.3). */
-const PER_MEMBER = { overall: 1.5, swipe: 0.8, message: 0.4 };
-/** The local Supabase sends at most 30 codes an hour: a local pool stays below that. */
+/**
+ * What each member may send, half the API's own per-member limits (docs/05 §6.3: 120 requests,
+ * 60 swipes and 30 messages a minute), so a busy minute never trips a 429 and the run measures the
+ * API, not its limits. Requests are spread over the pool in turn, not at random.
+ */
+const PER_MEMBER = { overall: 1.0, swipe: 0.5, message: 0.25 };
+/** The local Supabase sends at most 30 codes an hour (shared with perf:discovery's viewers). */
 const LOCAL_POOL_MAX = 24;
+/** Share of the pool whose deck caches expire every 10 s, so decks are built during the run. */
+const DECK_CHURN = 1 / 6;
 
 function proxySecret(): string {
   if (process.env.WEB_PROXY_SECRET) return process.env.WEB_PROXY_SECRET;
@@ -53,21 +69,28 @@ export function plan(env: NodeJS.ProcessEnv) {
       "Set PEAK_RPS to the expected peak (requests a second; the founder's number), or LOAD_SMOKE=1 for a short local run.",
     );
   const multiplier = smoke ? 1 : Number(env.LOAD_MULTIPLIER ?? 5);
+  if (!Number.isFinite(multiplier) || multiplier <= 0)
+    throw new Error('LOAD_MULTIPLIER is a number above 0 (5 by default).');
+  if (!smoke && !Number.isFinite(peak)) throw new Error('PEAK_RPS is a number.');
   const total = smoke ? 5 : peak * multiplier;
   const duration = smoke ? '30s' : (env.LOAD_DURATION ?? '5m');
-  const minutes = /^(\d+)m$/.exec(duration)?.[1];
-  if (!/^\d+[sm]$/.test(duration) || Number(minutes ?? 0) > 10)
+  const m = /^(\d+)([sm])$/.exec(duration);
+  const seconds = m ? Number(m[1]) * (m[2] === 'm' ? 60 : 1) : NaN;
+  // Tokens last 15 minutes and are issued before the run: 10 minutes leaves time to prepare.
+  if (!(seconds > 0 && seconds <= 600))
     throw new Error(
-      'LOAD_DURATION is like 30s or 5m, at most 10m (access tokens last 15 minutes).',
+      'LOAD_DURATION is like 30s or 5m, above 0 and at most 10m (access tokens last 15 minutes).',
     );
+  // Every swipe also loads a deck page: requests are (1 + the swipe share) × the iteration rate.
+  const requests = total * (1 + MIX.swipe);
   const pool = Math.max(
     2,
-    Math.ceil(total / PER_MEMBER.overall),
+    Math.ceil(requests / PER_MEMBER.overall),
     Math.ceil((total * MIX.swipe) / PER_MEMBER.swipe),
     Math.ceil((total * MIX.sendMessage) / PER_MEMBER.message),
   );
   // Pairs for the chats.
-  return { smoke, total, duration, pool: pool + (pool % 2) };
+  return { smoke, total, requests, duration, pool: pool + (pool % 2) };
 }
 
 async function main() {
@@ -79,9 +102,13 @@ async function main() {
     );
   if (p.pool > LOCAL_POOL_MAX)
     throw new Error(
-      `${p.total} requests a second needs ${p.pool} members; the local stack can sign in ${LOCAL_POOL_MAX} an hour. Run the full test on staging.`,
+      `${p.total} iterations a second needs ${p.pool} members; the local stack can sign in ${LOCAL_POOL_MAX} an hour (perf:discovery's viewers count too). Run the full test on staging, or a smaller one here.`,
     );
-  console.log(`Load: ${p.total} requests a second for ${p.duration}, ${p.pool} members.`);
+  const secret = proxySecret();
+  await checkProxySecret(secret);
+  console.log(
+    `Load: ${p.total} iterations (${p.requests} requests) a second for ${p.duration}, ${p.pool} members.`,
+  );
   await seedIfNeeded();
 
   const members = await withClient(async (db) => {
@@ -119,35 +146,88 @@ async function main() {
     return out.map((m, i) => ({ ...m, matchId: matches[i]! }));
   });
 
-  const dataFile = join(tmpdir(), `flatrimony-load-${process.pid}.json`);
-  writeFileSync(dataFile, JSON.stringify({ members, secret: proxySecret() }), { mode: 0o600 });
+  // The tokens and the proxy secret: in a folder of its own, readable by you only, removed at the
+  // end however the run ends (Ctrl+C included).
+  const dir = mkdtempSync(join(tmpdir(), 'flatrimony-load-'));
+  const dataFile = join(dir, 'data.json');
+  writeFileSync(dataFile, JSON.stringify({ members, secret, mix: MIX }), {
+    mode: 0o600,
+    flag: 'wx',
+  });
+  const clean = () => rmSync(dir, { recursive: true, force: true });
+  process.on('exit', clean);
+
+  // Decks expire for a share of the pool every 10 s, so the run measures deck builds too, not only
+  // the 10-minute cache (discovery/service.ts).
+  const churn = new pg.Client({ connectionString: DATABASE_URL });
+  await churn.connect();
+  const ids = members.map((m) => m.id);
+  let turn = 0;
+  const step = Math.max(1, Math.round(ids.length * DECK_CHURN));
+  const timer = setInterval(() => {
+    const some = ids.slice((turn * step) % ids.length, ((turn * step) % ids.length) + step);
+    turn += 1;
+    void churn
+      .query('delete from public.deck_cache where user_id = any($1::uuid[])', [some])
+      .catch(() => undefined);
+  }, 10_000);
+
   try {
-    const run = spawnSync(
-      'k6',
-      [
-        'run',
-        '--quiet',
-        '-e',
-        `API=${API}`,
-        '-e',
-        `DATA=${dataFile}`,
-        '-e',
-        `RATE=${p.total}`,
-        '-e',
-        `DURATION=${p.duration}`,
-        ...(process.env.LOAD_SUMMARY ? ['--summary-export', process.env.LOAD_SUMMARY] : []),
-        join(here, 'k6/load.js'),
-      ],
-      { stdio: 'inherit' },
-    );
-    if (run.error)
-      throw new Error(
-        'k6 is not installed (https://grafana.com/docs/k6/latest/set-up/install-k6/).',
+    process.exitCode = await new Promise<number>((done, fail) => {
+      const k6 = spawn(
+        'k6',
+        [
+          'run',
+          '--quiet',
+          '-e',
+          `API=${API}`,
+          '-e',
+          `DATA=${dataFile}`,
+          '-e',
+          `RATE=${p.total}`,
+          '-e',
+          `DURATION=${p.duration}`,
+          ...(process.env.LOAD_SUMMARY ? ['--summary-export', process.env.LOAD_SUMMARY] : []),
+          join(here, 'k6/load.js'),
+        ],
+        { stdio: 'inherit' },
       );
-    process.exitCode = run.status ?? 1;
+      // Ctrl+C reaches k6 too (same terminal); this process waits for it and then cleans up.
+      const forward = (sig: NodeJS.Signals) => () => k6.kill(sig);
+      process.on('SIGINT', forward('SIGINT'));
+      process.on('SIGTERM', forward('SIGTERM'));
+      k6.on('error', (err) =>
+        fail(
+          new Error(
+            `k6 could not start (${err.message}); install it: https://grafana.com/docs/k6/latest/set-up/install-k6/`,
+          ),
+        ),
+      );
+      k6.on('close', (code) => done(code ?? 1));
+    });
   } finally {
-    rmSync(dataFile, { force: true });
+    clearInterval(timer);
+    await churn.end();
+    clean();
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()!)) await main();
+/** The API must honour the forwarded client IP (the web proxy secret), or all load shares one IP. */
+async function checkProxySecret(secret: string) {
+  const call = async (ip: string) => {
+    const res = await fetch(`${API}/v1/config`, {
+      headers: { 'x-flatrimony-proxy-secret': secret, 'x-flatrimony-client-ip': ip },
+    });
+    return Number(res.headers.get('ratelimit-remaining'));
+  };
+  const first = await call(`10.250.${randomInt(0, 250)}.${randomInt(1, 255)}`);
+  const second = await call(`10.251.${randomInt(0, 250)}.${randomInt(1, 255)}`);
+  // Two fresh IPs each start a full bucket; one shared bucket would go down by one.
+  if (!(second >= first))
+    throw new Error(
+      'The API ignores the forwarded client IP: its WEB_PROXY_SECRET is unset or not this one (pnpm dev:secrets, then restart the API).',
+    );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
+  await main();
