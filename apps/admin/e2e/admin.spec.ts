@@ -1,0 +1,155 @@
+/**
+ * The admin app end to end (T6.2; FR-ADM-01..04): an admin signs in with a code to their phone
+ * (never a new account), sees the dashboard, works a report from the queue to a decision, and opens
+ * the member, whose phone number is masked until revealed with a reason, which is audited.
+ * Every page is checked for Content Security Policy violations (./fixtures) and the queue with axe.
+ */
+import { randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
+import pg from 'pg';
+import { expect, test } from './fixtures';
+
+const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
+
+const tel = () => `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const adminPhone = tel();
+const ids = { admin: randomUUID(), asha: randomUUID(), rohan: randomUUID(), match: randomUUID() };
+const rohanPhone = tel();
+let reportId = '';
+
+async function sql(text: string, values: unknown[] = []) {
+  const c = new pg.Client({ connectionString: DATABASE_URL });
+  await c.connect();
+  try {
+    return await c.query(text, values);
+  } finally {
+    await c.end();
+  }
+}
+
+test.beforeAll(async () => {
+  // An admin (the founder's SQL), two members, their chat and a report about one of them.
+  await sql(
+    `insert into auth.users (instance_id, id, aud, role, phone, phone_confirmed_at, created_at, updated_at,
+       raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token, email_change_token_new,
+       email_change, phone_change, phone_change_token, email_change_token_current, reauthentication_token)
+     values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2, now(), now(), now(),
+       '{"provider":"phone","providers":["phone"]}', '{}', '', '', '', '', '', '', '', '')`,
+    [ids.admin, adminPhone],
+  );
+  await sql(`insert into private.staff_roles (user_id, role) values ($1, 'admin')`, [ids.admin]);
+  const c = new pg.Client({ connectionString: DATABASE_URL });
+  await c.connect();
+  try {
+    await c.query('begin');
+    await c.query('set local session_replication_role = replica');
+    await c.query(
+      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $3),
+         ($2, 'authenticated', 'authenticated', $4)`,
+      [ids.asha, ids.rohan, tel(), rohanPhone],
+    );
+    await c.query(
+      `insert into public.profiles (id, display_name, intent) values ($1, 'Asha', 'need_room'), ($2, 'Rohan', 'have_room')`,
+      [ids.asha, ids.rohan],
+    );
+    const [a, b] = ids.asha < ids.rohan ? [ids.asha, ids.rohan] : [ids.rohan, ids.asha];
+    await c.query(
+      `insert into public.matches (id, user_a, user_b, kind, score, breakdown, status)
+       values ($1, $2, $3, 'person', 80, '{}', 'chatting')`,
+      [ids.match, a, b],
+    );
+    await c.query('commit');
+  } finally {
+    await c.end();
+  }
+  const msg = await sql(
+    `insert into public.messages (match_id, sender_id, body, client_id) values ($1, $2, 'Pay a token first', gen_random_uuid())
+     returning id`,
+    [ids.match, ids.rohan],
+  );
+  const r = await sql(
+    `insert into public.reports (reporter_id, target_type, target_id, target_user_id, match_id, reason, details, priority)
+     values ($1, 'message', $2, $3, $4, 'scam_payment', 'Asked for money before a visit', 2) returning id`,
+    [ids.asha, msg.rows[0].id, ids.rohan, ids.match],
+  );
+  reportId = r.rows[0].id as string;
+});
+
+test.afterAll(async () => {
+  const people = Object.values(ids);
+  // Moderation actions are kept for the record: removing test ones needs the purge flag (uuids only).
+  const list = `'{${people.join(',')}}'::uuid[]`;
+  await sql(
+    `begin; set local app.audit_purge = 'on';
+     delete from private.moderation_actions where target_user = any(${list}) or actor_id = any(${list}); commit;`,
+  );
+  // The audit lines this run wrote (staff decisions, the reveal), also kept for the record.
+  await sql(
+    `begin; set local app.audit_purge = 'on';
+     delete from private.audit_log where actor_id = any(${list}) or target_id = any(${list}::text[]); commit;`,
+  );
+  await sql('delete from public.reports where reporter_id = any($1::uuid[])', [people]);
+  await sql('delete from auth.users where id = any($1::uuid[])', [people]);
+});
+
+test('an admin signs in, decides a report and reveals a number with a reason', async ({ page }) => {
+  await test.step('sign in with a code to the phone', async () => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.getByTestId('phone').fill(adminPhone.slice(2));
+    await page.getByTestId('send-code').click();
+    await expect(page.getByTestId('code')).toBeVisible();
+    let otp: string | undefined;
+    await expect
+      .poll(
+        async () => {
+          const res = await page.request.post(`${API}/dev/sms-outbox/latest`, {
+            data: { phone: adminPhone },
+          });
+          otp = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
+          return otp;
+        },
+        { message: 'OTP reached the dev outbox', timeout: 15_000 },
+      )
+      .toMatch(/^\d{6}$/);
+    await page.getByTestId('code').fill(otp!);
+    await page.getByTestId('verify').click();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  });
+
+  await test.step('the report queue, accessible, and the report with its chat', async () => {
+    await page.getByRole('link', { name: 'Reports', exact: true }).click();
+    await expect(page.getByTestId('report-queue')).toBeVisible();
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.map((v) => v.id)).toEqual([]);
+    await page.goto(`/reports/${reportId}`);
+    await expect(page.getByTestId('report-chat')).toContainText('Pay a token first');
+  });
+
+  await test.step('warn the member, with a reason', async () => {
+    await page.getByTestId('decide-action').selectOption('warn');
+    await page.getByTestId('decide-reason').fill('Asked for a token payment before a visit');
+    await page.getByRole('button', { name: 'Record the decision' }).click();
+    await expect(page.getByTestId('report-status')).toHaveText('actioned');
+    const warned = await sql(
+      `select count(*)::int as n from private.moderation_actions where target_user = $1 and action = 'warn'`,
+      [ids.rohan],
+    );
+    expect(warned.rows[0].n).toBe(1);
+  });
+
+  await test.step('the member: phone masked until revealed with a reason, which is audited', async () => {
+    await page.goto(`/users/${ids.rohan}`);
+    await expect(page.getByTestId('phone-masked')).toHaveText(`•••••••${rohanPhone.slice(-2)}`);
+    await page.getByTestId('reveal-reason').fill('Safety follow-up on a scam report');
+    await page.getByRole('button', { name: 'Reveal' }).click();
+    await expect(page.getByTestId('revealed')).toHaveText(`+${rohanPhone}`);
+    const audit = await sql(
+      `select metadata ->> 'reason' as reason from private.audit_log where action = 'admin.pii.phone' and target_id = $1`,
+      [ids.rohan],
+    );
+    expect(audit.rows).toEqual([{ reason: 'Safety follow-up on a scam report' }]);
+  });
+});

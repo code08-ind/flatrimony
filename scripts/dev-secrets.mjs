@@ -143,8 +143,19 @@ const web = upsert(webEnv, {
   WEB_PROXY_SECRET: proxySecret,
   ...(anonKey ? { SUPABASE_ANON_KEY: anonKey } : {}),
 });
+// The admin app's server (apps/admin), as the web app's: the browser only calls Supabase Auth
+// (staff sign-in); everything else goes through its server to /v1/admin.
+const adminEnv = join(root, 'apps/admin/.env.local');
+const admin = upsert(adminEnv, {
+  APP_ENV: 'local',
+  API_URL: 'http://localhost:8080',
+  SUPABASE_URL: 'http://127.0.0.1:54321',
+  WEB_PROXY_SECRET: proxySecret,
+  ...(anonKey ? { SUPABASE_ANON_KEY: anonKey } : {}),
+});
 console.log(`supabase/.env: ${a.length ? `added ${a.join(', ')}` : 'unchanged'}`);
 console.log(`apps/api/.env.local: ${b.length ? `added ${b.join(', ')}` : 'unchanged'}`);
 console.log(`apps/mobile/.env.local: ${c.length ? `added ${c.join(', ')}` : 'unchanged'}`);
 console.log(`apps/web/.env.local: ${web.length ? `added ${web.join(', ')}` : 'unchanged'}`);
+console.log(`apps/admin/.env.local: ${admin.length ? `added ${admin.join(', ')}` : 'unchanged'}`);
 console.log(`apps/worker/.env.local: ${w.length ? `added ${w.join(', ')}` : 'unchanged'}`);
