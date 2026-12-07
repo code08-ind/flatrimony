@@ -13,6 +13,9 @@
  *   POST /admin/users/{id}/ban                  (admin) ban by phone, device and DigiLocker hashes
  *   GET  /admin/appeals                         open appeals
  *   POST /admin/appeals/{id}/decision           decided by someone other than who acted
+ *   GET  /admin/verifications/failed           failed verifications of the last 30 days
+ *   GET  /admin/config, PUT /admin/config/{key} (admin) remote config, edited with a reason
+ *   GET  /admin/metrics/daily?days             the dashboard
  *   GET  /admin/audit-log?actorId&targetId&cursor (admin)
  * And for members: POST /v1/me/appeals (appeal an action on one's own account).
  *
@@ -28,6 +31,7 @@ import {
   AdminAppealQueue,
   AdminBrokerQueue,
   AdminConfigList,
+  AdminFailedVerificationQueue,
   AdminMetrics,
   AdminMetricsQuery,
   ConfigKeyParams,
@@ -168,6 +172,11 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       if (req.body.action === 'ban' && req.staff!.role !== 'admin') throw notFound();
       const out = await repo.decideReport(req.staff!, req.params.id, req.body);
       if (out.status === 'not_found') throw notFound();
+      if (out.status === 'own_report')
+        throw new ApiError('conflict', {
+          title: 'Someone else decides this',
+          detail: 'A report about you, or made by you, is decided by another moderator.',
+        });
       if (out.status === 'already_decided')
         throw new ApiError('conflict', {
           title: 'Already decided',
@@ -291,6 +300,8 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
     '/admin/users/:id/ban',
     { onRequest: admin, schema: { params: Id, body: BanRequest, response: { 200: BanDone } } },
     async (req) => {
+      if (req.params.id === req.staff!.id)
+        throw new ApiError('conflict', { title: 'Not your own account' });
       const out = await repo.ban(req.staff!, req.params.id, req.body.reason);
       if (!out) throw notFound();
       req.log.info({ userId: req.params.id, actionId: out.actionId }, 'member banned');
@@ -345,6 +356,14 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         page: { nextCursor: out.nextCursor, hasMore: out.nextCursor !== null },
       };
     },
+  );
+
+  app.get(
+    '/admin/verifications/failed',
+    { onRequest: moderator, schema: { response: { 200: AdminFailedVerificationQueue } } },
+    async () => ({
+      data: (await repo.failedVerifications()).map((v) => ({ ...v, at: v.at.toISOString() })),
+    }),
   );
 
   // Remote configuration (FR-ADM-07; admin): every key, and editing one with a reason.

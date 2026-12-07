@@ -308,7 +308,188 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
         db,
       )
     ).rows[0]!;
-    expect(st).toEqual({ status: 'actioned', suspended: false, restores: 1 });
+    // The ban still stands, so the account stays suspended.
+    expect(st).toEqual({ status: 'actioned', suspended: true, restores: 1 });
+
+    // The ban: an admin decision both ways; upheld, its identity bans go and the account is back.
+    const banAction = (
+      await sql<{ id: string }>`select id from private.moderation_actions
+        where target_user = ${target} and action = 'ban'`.execute(db)
+    ).rows[0]!.id;
+    const banAppeal = (
+      await post(target, '/me/appeals', { actionId: banAction, message: 'I am not a scammer' })
+    ).json().appealId as string;
+    expect(
+      (
+        await post(modId, `/admin/appeals/${banAppeal}/decision`, {
+          outcome: 'actioned',
+          note: 'Fine',
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await post(adminTwo, `/admin/appeals/${banAppeal}/decision`, {
+          outcome: 'actioned',
+          note: 'Identity confirmed with the member',
+        })
+      ).statusCode,
+    ).toBe(204);
+    const after = (
+      await sql<{ bans: number; suspended: boolean }>`select
+        (select count(*)::int from private.banned_identities where action_id = ${banAction}) as bans,
+        (select suspended_until is not null from public.profiles where id = ${target}) as suspended`.execute(
+        db,
+      )
+    ).rows[0]!;
+    expect(after).toEqual({ bans: 0, suspended: false });
+    const view = AdminMemberView.parse((await get(modId, `/admin/users/${target}`)).json());
+    expect(view.member.banned).toBe(false);
+  });
+
+  it('a notice names the action, so the member can appeal it', async () => {
+    const n = await sql<{ params: { actionId?: string } }>`select params from public.notifications
+      where user_id = ${target} and type = 'account.suspended'`.execute(db);
+    const ids = (
+      await sql<{ id: string }>`select id from private.moderation_actions
+        where target_user = ${target} and action = 'suspend'`.execute(db)
+    ).rows.map((r) => r.id);
+    expect(n.rows.map((r) => r.params.actionId)).toEqual(ids);
+  });
+
+  it('nobody decides a report about or by themselves; ban reasons fit the ban table', async () => {
+    const mod2 = await account('Moderator With A Profile');
+    await db.transaction().execute(async (tx) => {
+      await sql`select set_config('app.actor_id', ${adminId}, true)`.execute(tx);
+      await sql`insert into private.staff_roles (user_id, role) values (${mod2}, 'moderator')`.execute(
+        tx,
+      );
+    });
+    const aboutMe = (
+      await sql<{
+        id: string;
+      }>`insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, priority)
+        values (${reporter}, 'user', ${mod2}, ${mod2}, 'spam', 3) returning id`.execute(db)
+    ).rows[0]!.id;
+    expect(
+      (
+        await post(mod2, `/admin/reports/${aboutMe}/decision`, {
+          action: 'dismiss',
+          reason: 'Nothing here',
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (await post(adminId, `/admin/users/${adminId}/ban`, { reason: 'Testing self ban' }))
+        .statusCode,
+    ).toBe(409);
+    expect(
+      (await post(adminId, `/admin/users/${mod2}/ban`, { reason: 'x'.repeat(600) })).statusCode,
+    ).toBe(422);
+  });
+
+  it('a listing rejected before it was ever live comes back to review when its appeal is upheld', async () => {
+    const owner = await account('Appealing Owner');
+    const id = randomUUID();
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into public.listings (id, owner_id, status, title, area_id, location_exact, bhk, room_type, furnishing,
+          available_from, total_flatmates, current_flatmates, rent_per_person_inr, deposit_per_person_inr)
+        values (${id}, ${owner}, 'pending_review', 'Room near Cyber Hub', (select min(id) from ref.areas),
+          extensions.st_point(77.0891, 28.4951)::extensions.geography, 3, 'private', 'semi_furnished',
+          '2026-12-15', 3, 2, 18000, 36000)`.execute(tx);
+      await sql`insert into public.listing_rules (listing_id, bachelors_allowed, food_rule, guests_rule, pets_allowed, smoking_allowed, gender_rule)
+        values (${id}, true, 'any', 'allowed', true, true, 'any')`.execute(tx);
+      await sql`insert into public.listing_costs (listing_id, maintenance_inr) values (${id}, 1500)`.execute(
+        tx,
+      );
+      for (let i = 0; i < 3; i += 1)
+        await sql`insert into public.listing_media (listing_id, kind, storage_bucket, storage_key, sha256, position)
+          values (${id}, 'photo', 'listing-photos', ${`${id}/${randomUUID()}.webp`}, ${randomBytes(32)}, ${i})`.execute(
+          tx,
+        );
+      await sql`insert into public.listing_media (listing_id, kind, storage_bucket, storage_key, sha256, position, duration_s, recorded_in_app, captured_at, integrity_verdict)
+        values (${id}, 'walkthrough_video', 'r2-walkthroughs', ${`${id}/${randomUUID()}.mp4`}, ${randomBytes(32)}, 0, 45, true, now(), 'meets_device_integrity')`.execute(
+        tx,
+      );
+    });
+    expect(
+      (await post(modId, `/admin/listings/${id}/reject`, { reason: 'Looks copied' })).statusCode,
+    ).toBe(204);
+    const action = (
+      await sql<{ id: string }>`select id from private.moderation_actions
+        where content_id = ${id} and action = 'remove_content'`.execute(db)
+    ).rows[0]!.id;
+    const appeal = (
+      await post(owner, '/me/appeals', { actionId: action, message: 'These are my photos' })
+    ).json().appealId as string;
+    expect(
+      (
+        await post(adminTwo, `/admin/appeals/${appeal}/decision`, {
+          outcome: 'actioned',
+          note: 'Photos verified',
+        })
+      ).statusCode,
+    ).toBe(204);
+    const st = await sql<{
+      status: string;
+    }>`select status::text from public.listings where id = ${id}`.execute(db);
+    expect(st.rows[0]!.status).toBe('pending_review');
+  });
+
+  it('upholding an appeal against a warning does not release a broker review hold', async () => {
+    const member = await account('Held And Warned');
+    await sql`insert into private.moderation_actions (target_user, action, reason, actor_role)
+      values (${member}, 'pause', 'broker risk score over the threshold', 'system')`.execute(db);
+    const warn = (
+      await sql<{
+        id: string;
+      }>`insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, priority)
+        values (${reporter}, 'user', ${member}, ${member}, 'spam', 3) returning id`.execute(db)
+    ).rows[0]!.id;
+    const decided = await post(modId, `/admin/reports/${warn}/decision`, {
+      action: 'warn',
+      reason: 'Spammy messages',
+    });
+    const appeal = (
+      await post(member, '/me/appeals', { actionId: decided.json().actionId, message: 'Not spam' })
+    ).json().appealId as string;
+    expect(
+      (
+        await post(adminTwo, `/admin/appeals/${appeal}/decision`, {
+          outcome: 'actioned',
+          note: 'Not spam',
+        })
+      ).statusCode,
+    ).toBe(204);
+    const p = await sql<{
+      hold: boolean;
+    }>`select review_hold_at is not null as hold from public.profiles
+      where id = ${member}`.execute(db);
+    expect(p.rows[0]!.hold).toBe(true);
+  });
+
+  it('pages through the report queue without repeats; a forged cursor is refused', async () => {
+    const many = await account('Busy Reporter');
+    for (let i = 0; i < 35; i += 1)
+      await sql`insert into public.reports (reporter_id, target_type, target_id, reason, priority)
+        values (${many}, 'message', ${randomUUID()}, 'spam', 3)`.execute(db);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = AdminReportQueue.parse(
+        (await get(modId, `/admin/reports${cursor ? `?cursor=${cursor}` : ''}`)).json(),
+      );
+      seen.push(...page.data.map((r) => r.id));
+      cursor = page.page.nextCursor;
+    } while (cursor);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen.length).toBeGreaterThanOrEqual(35);
+    const forged = Buffer.from(JSON.stringify(['x', 'y', 'z'])).toString('base64url');
+    expect((await get(modId, `/admin/reports?cursor=${forged}`)).statusCode).toBe(422);
+    expect((await get(adminId, '/admin/audit-log?cursor=99999999999999999999')).statusCode).toBe(
+      422,
+    );
   });
 
   it('listings held for review are approved or rejected with a reason', async () => {
@@ -457,6 +638,22 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
         db,
       );
     }
+  });
+
+  it('failed verifications of the last 30 days are queued', async () => {
+    const v = (
+      await sql<{
+        id: string;
+      }>`insert into public.verifications (user_id, type, status, provider, failure_code, completed_at)
+        values (${reporter}, 'digilocker', 'failed', 'mock', 'name_mismatch', now()) returning id`.execute(
+        db,
+      )
+    ).rows[0]!.id;
+    const q = (await get(modId, '/admin/verifications/failed')).json().data as {
+      id: string;
+      failureCode: string;
+    }[];
+    expect(q.find((x) => x.id === v)).toMatchObject({ failureCode: 'name_mismatch' });
   });
 
   it('the dashboard counts by India-time day, and what is open now', async () => {

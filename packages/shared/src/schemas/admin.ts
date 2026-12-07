@@ -242,7 +242,8 @@ export const PiiRevealed = z
   .object({ field: z.enum(['phone', 'address']), value: z.string() })
   .strict();
 
-export const BanRequest = z.object({ reason: Reason }).strict();
+/** A ban's reason is kept with each banned hash (at most 500 characters there). */
+export const BanRequest = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
 export const BanDone = z
   .object({
     actionId: Uuid,
@@ -360,4 +361,18 @@ export const AdminMetrics = z
   .strict();
 export const AdminMetricsQuery = z
   .object({ days: z.coerce.number().int().min(1).max(90).default(14) })
+  .strict();
+
+/** Failed verifications of the last 30 days (FR-ADM-02): who, which check, why it failed. */
+export const AdminFailedVerification = z
+  .object({
+    id: Uuid,
+    member: AdminMemberRef,
+    type: z.string(),
+    failureCode: z.string().nullable(),
+    at: IsoDateTime,
+  })
+  .strict();
+export const AdminFailedVerificationQueue = z
+  .object({ data: z.array(AdminFailedVerification) })
   .strict();

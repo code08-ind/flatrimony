@@ -431,6 +431,10 @@ export interface PrivateAuditLog {
 }
 
 export interface PrivateBannedIdentities {
+  /**
+   * The ban action that made this row (T6.2); an upheld appeal against it removes the row.
+   */
+  action_id: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   device_hash: Buffer | null;
