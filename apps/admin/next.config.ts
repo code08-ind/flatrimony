@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
 // Admin is never public: Cloudflare Access sits in front (FR-ADM-01, docs/03 §14).
-// These headers are defence in depth; CSP with nonces lands with the first real screens.
+// These headers are defence in depth; the nonce-based CSP is set per request (proxy.ts).
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'no-referrer' },
@@ -15,6 +15,8 @@ const securityHeaders = [
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  // The dev badge sits over the sidebar's sign-out.
+  devIndicators: false,
   reactStrictMode: true,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

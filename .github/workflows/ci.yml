@@ -135,6 +135,10 @@ jobs:
         if: success() || failure()
         working-directory: apps/web
         run: pnpm test:e2e
+      - name: Admin app (Playwright + axe; builds and starts it first)
+        if: success() || failure()
+        working-directory: apps/admin
+        run: pnpm test:e2e
       # Passive scan of the web app and the API (spec §7.7; PRD §14: no high findings). Medium and
       # low findings are printed; the accepted ones are listed in docs/runbooks/security-checklist.md.
       - name: OWASP ZAP baseline (fails on high-risk findings)
@@ -157,7 +161,7 @@ jobs:
       # Playwright's error context holds the page's accessibility snapshot at the failure.
       - name: Failure evidence (page snapshot at the failing step)
         if: failure()
-        run: find apps/mobile/test-results apps/web/test-results -name 'error-context.md' -exec cat {} \; || true
+        run: find apps/mobile/test-results apps/web/test-results apps/admin/test-results -name 'error-context.md' -exec cat {} \; || true
       - name: Stop Supabase
         if: always()
         run: pnpm exec supabase stop --no-backup
