@@ -315,8 +315,8 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
   app.get(
     '/admin/appeals',
     { onRequest: moderator, schema: { response: { 200: AdminAppealQueue } } },
-    async () => ({
-      data: (await repo.appeals()).map((a) => ({
+    async (req) => ({
+      data: (await repo.appeals(req.staff!.role === 'admin')).map((a) => ({
         ...a,
         action: action(a.action),
         createdAt: a.createdAt.toISOString(),

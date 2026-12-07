@@ -61,7 +61,8 @@ export const AdminMemberRef = z
   })
   .strict();
 
-const Reason = z.string().trim().min(3).max(1000);
+// 500 characters: it is stored in the audit log's 2 KB metadata (Hindi text takes 3 bytes a character).
+const Reason = z.string().trim().min(3).max(500);
 
 export const AdminReportSummary = z
   .object({
@@ -325,6 +326,22 @@ export const AdminConfigEntry = z
   .strict();
 export const AdminConfigList = z.object({ data: z.array(AdminConfigEntry) }).strict();
 export const ConfigUpdate = z.object({ value: ConfigValue, reason: Reason }).strict();
+
+const ConsentVersion = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/);
+/**
+ * What each known setting may hold (FR-ADM-07). A key not listed keeps its kind of value. The broker
+ * threshold can be set back to null (automatic pauses off).
+ */
+export const CONFIG_RULES: Record<string, z.ZodType> = {
+  daily_like_limit: z.number().int().min(1).max(1000),
+  new_account_daily_conversations: z.number().int().min(1).max(100),
+  listing_confirm_days: z.number().int().min(1).max(30),
+  'broker_risk.pause_threshold': z.number().int().min(1).max(100_000).nullable(),
+  min_supported_app_version: z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/),
+  'legal.versions': z.record(z.string(), ConsentVersion),
+  'feature.house_agreement': z.boolean(),
+  'feature.video_tours': z.boolean(),
+};
 export const ConfigKeyParams = z
   .object({
     key: z

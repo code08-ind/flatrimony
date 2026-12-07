@@ -10,7 +10,7 @@
  */
 import { sql, type Transaction } from 'kysely';
 import type { ENUMS } from '@flatrimony/shared';
-import { reportDueAt, type ReportDecision, type StaffRole } from '@flatrimony/shared';
+import { CONFIG_RULES, reportDueAt, type ReportDecision, type StaffRole } from '@flatrimony/shared';
 
 type ReportReasonValue = (typeof ENUMS.report_reason)[number];
 import type { FieldCipher } from '@flatrimony/field-crypto';
@@ -107,7 +107,8 @@ export interface AdminRepository {
     reason: string,
     reportId?: string,
   ): Promise<{ actionId: string; phone: boolean; devices: number; digilocker: boolean } | null>;
-  appeals(): Promise<AppealRow[]>;
+  /** Open appeals; ban appeals only for admins (only they decide them). */
+  appeals(includeBans: boolean): Promise<AppealRow[]>;
   decideAppeal(
     staff: Staff,
     appealId: string,
@@ -934,6 +935,8 @@ export function pgAdminRepository(
 
     async revealPii(staff, userId, field, reason, listingId) {
       return db.transaction().execute(async (tx) => {
+        // The most sensitive route: the role is re-read here too.
+        await actAs(tx, staff);
         let value: string | null = null;
         if (field === 'phone') {
           value =
@@ -974,7 +977,7 @@ export function pgAdminRepository(
       });
     },
 
-    async appeals() {
+    async appeals(includeBans) {
       const { rows } = await sql<
         RawAction & {
           appeal_id: string;
@@ -992,7 +995,7 @@ export function pgAdminRepository(
           from public.appeals ap
           join private.moderation_actions a on a.id = ap.action_id
           left join public.profiles p on p.id = ap.user_id
-         where ap.status = 'open'
+         where ap.status = 'open' and (${includeBans} or a.action <> 'ban')
          order by ap.created_at
          limit 100`.execute(db);
       return rows.map((r) => ({
@@ -1156,7 +1159,13 @@ export function pgAdminRepository(
           }>`select value from ref.app_config where key = ${key} for update`.execute(tx)
         ).rows[0];
         if (!row) return 'not_found' as const;
-        if (!sameShape(row.value, value)) return 'type_mismatch' as const;
+        // Known settings have their own rules (ranges, formats); others keep their kind of value.
+        const rule = CONFIG_RULES[key];
+        if (rule ? !rule.safeParse(value).success : !sameShape(row.value, value))
+          return 'type_mismatch' as const;
+        // An object keeps its keys (e.g. every consent purpose keeps a version).
+        if (typeof row.value === 'object' && row.value !== null && !sameShape(row.value, value))
+          return 'type_mismatch' as const;
         await sql`update ref.app_config set value = ${JSON.stringify(value)}::jsonb, updated_at = now(),
                     updated_by = ${staff.id} where key = ${key}`.execute(tx);
         await tx

@@ -628,6 +628,18 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       }>`select value::int as value, updated_by as by
         from ref.app_config where key = 'daily_like_limit'`.execute(db);
       expect(row.rows[0]).toEqual({ value: 60, by: adminId });
+      // Known settings have ranges; the broker threshold can be switched back off (null).
+      expect(
+        (await put(adminId, 'daily_like_limit', { value: -1, reason: 'Test change' })).statusCode,
+      ).toBe(422);
+      expect(
+        (await put(adminId, 'min_supported_app_version', { value: 'zzz', reason: 'Test change' }))
+          .statusCode,
+      ).toBe(422);
+      expect(
+        (await put(adminId, 'broker_risk.pause_threshold', { value: true, reason: 'Test change' }))
+          .statusCode,
+      ).toBe(422);
       const audit = await sql<{ n: number }>`select count(*)::int as n from private.audit_log
         where action = 'admin.config.update' and target_id = 'daily_like_limit' and actor_id = ${adminId}`.execute(
         db,
