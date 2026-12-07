@@ -9,7 +9,7 @@
  */
 import { sql, type Transaction } from 'kysely';
 import type { ENUMS } from '@flatrimony/shared';
-import { REPORT_SLA_HOURS, type ReportDecision, type StaffRole } from '@flatrimony/shared';
+import { reportDueAt, type ReportDecision, type StaffRole } from '@flatrimony/shared';
 
 type ReportReasonValue = (typeof ENUMS.report_reason)[number];
 import type { FieldCipher } from '@flatrimony/field-crypto';
@@ -116,6 +116,14 @@ export interface AdminRepository {
     actionId: string,
     message: string,
   ): Promise<{ status: 'ok'; appealId: string } | { status: 'not_found' } | { status: 'exists' }>;
+  configList(): Promise<ConfigRow[]>;
+  updateConfig(
+    staff: Staff,
+    key: string,
+    value: unknown,
+    reason: string,
+  ): Promise<'ok' | 'not_found' | 'type_mismatch'>;
+  metrics(days: number, now: Date): Promise<MetricsRow>;
   auditLog(q: {
     actorId?: string;
     targetId?: string;
@@ -196,6 +204,44 @@ export interface AppealRow {
   createdAt: Date;
 }
 
+export interface ConfigRow {
+  key: string;
+  value: unknown;
+  isPublic: boolean;
+  description: string | null;
+  updatedAt: Date | null;
+  updatedBy: string | null;
+}
+
+export interface MetricsRow {
+  days: {
+    day: string;
+    signups: number;
+    verifications: number;
+    matches: number;
+    reports: number;
+    listingsPublished: number;
+  }[];
+  now: {
+    activeListings: number;
+    openReports: number;
+    overdueReports: number;
+    accountsOnHold: number;
+    openAppeals: number;
+  };
+}
+
+/** A config value keeps its JSON shape: same type, an object the same keys (null takes any). */
+function sameShape(old: unknown, next: unknown): boolean {
+  if (old === null) return true;
+  if (next === null || typeof old !== typeof next) return false;
+  if (typeof old !== 'object') return true;
+  if (Array.isArray(old) || Array.isArray(next)) return false;
+  const a = Object.keys(old as object).sort();
+  const b = Object.keys(next as object).sort();
+  return a.length === b.length && a.every((k, i) => k === b[i]);
+}
+
 export interface AuditRow {
   id: string;
   actorId: string | null;
@@ -207,7 +253,6 @@ export interface AuditRow {
   createdAt: Date;
 }
 
-const HOUR = 3_600_000;
 const PAGE = 30;
 
 /** Names the acting staff member for the database's checks and audit (docs/05 §3). */
@@ -256,8 +301,7 @@ interface RawReport {
 }
 
 function toReport(r: RawReport, now: Date): ReportRow {
-  const hours = REPORT_SLA_HOURS[r.priority as 1 | 2 | 3] ?? 24;
-  const dueAt = new Date(r.created_at.getTime() + hours * HOUR);
+  const dueAt = reportDueAt(r.created_at, r.priority);
   const open = r.status === 'open' || r.status === 'in_review';
   return {
     id: r.id,
@@ -968,6 +1012,107 @@ export function pgAdminRepository(
         if (!made.rows[0]) return { status: 'exists' as const };
         return { status: 'ok' as const, appealId: made.rows[0].id };
       });
+    },
+
+    async configList() {
+      const { rows } = await sql<{
+        key: string;
+        value: unknown;
+        is_public: boolean;
+        description: string | null;
+        updated_at: Date | null;
+        updated_by: string | null;
+      }>`select key, value, is_public, description, updated_at, updated_by from ref.app_config order by key`.execute(
+        db,
+      );
+      return rows.map((r) => ({
+        key: r.key,
+        value: r.value,
+        isPublic: r.is_public,
+        description: r.description,
+        updatedAt: r.updated_at,
+        updatedBy: r.updated_by,
+      }));
+    },
+
+    async updateConfig(staff, key, value, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const row = (
+          await sql<{
+            value: unknown;
+          }>`select value from ref.app_config where key = ${key} for update`.execute(tx)
+        ).rows[0];
+        if (!row) return 'not_found' as const;
+        if (!sameShape(row.value, value)) return 'type_mismatch' as const;
+        await sql`update ref.app_config set value = ${JSON.stringify(value)}::jsonb, updated_at = now(),
+                    updated_by = ${staff.id} where key = ${key}`.execute(tx);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.config.update',
+            target_type: 'config',
+            target_id: key,
+            metadata: JSON.stringify({ reason, from: row.value, to: value }),
+          })
+          .execute();
+        return 'ok' as const;
+      });
+    },
+
+    async metrics(days, now) {
+      // India-time days, oldest first, ending today.
+      const { rows } = await sql<{
+        day: string;
+        signups: number;
+        verifications: number;
+        matches: number;
+        reports: number;
+        listings: number;
+      }>`
+        with d as (
+          select generate_series(
+                   (${now}::timestamptz at time zone 'Asia/Kolkata')::date - (${days}::int - 1),
+                   (${now}::timestamptz at time zone 'Asia/Kolkata')::date, interval '1 day')::date as day)
+        select to_char(d.day, 'YYYY-MM-DD') as day,
+          (select count(*)::int from public.profiles p where (p.created_at at time zone 'Asia/Kolkata')::date = d.day) as signups,
+          (select count(*)::int from public.verifications v where v.status = 'verified'
+             and (v.completed_at at time zone 'Asia/Kolkata')::date = d.day) as verifications,
+          (select count(*)::int from public.matches m where (m.created_at at time zone 'Asia/Kolkata')::date = d.day) as matches,
+          (select count(*)::int from public.reports r where (r.created_at at time zone 'Asia/Kolkata')::date = d.day) as reports,
+          (select count(*)::int from public.listings l where (l.published_at at time zone 'Asia/Kolkata')::date = d.day) as listings
+          from d order by d.day`.execute(db);
+      const open = await sql<{ created_at: Date; priority: number }>`
+        select created_at, priority from public.reports where status in ('open', 'in_review')`.execute(
+        db,
+      );
+      const counts = (
+        await sql<{ active: number; hold: number; appeals: number }>`select
+          (select count(*)::int from public.listings where status = 'active' and deleted_at is null) as active,
+          (select count(*)::int from public.profiles where review_hold_at is not null and deleted_at is null) as hold,
+          (select count(*)::int from public.appeals where status = 'open') as appeals`.execute(db)
+      ).rows[0]!;
+      return {
+        days: rows.map((r) => ({
+          day: r.day,
+          signups: r.signups,
+          verifications: r.verifications,
+          matches: r.matches,
+          reports: r.reports,
+          listingsPublished: r.listings,
+        })),
+        now: {
+          activeListings: counts.active,
+          openReports: open.rows.length,
+          overdueReports: open.rows.filter(
+            (o) => reportDueAt(o.created_at, o.priority).getTime() < now.getTime(),
+          ).length,
+          accountsOnHold: counts.hold,
+          openAppeals: counts.appeals,
+        },
+      };
     },
 
     async auditLog({ actorId, targetId, cursor, limit }) {

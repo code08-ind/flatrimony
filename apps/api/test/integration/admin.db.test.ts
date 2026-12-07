@@ -11,7 +11,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AdminMemberView, AdminReportDetail, AdminReportQueue } from '@flatrimony/shared';
+import {
+  AdminMemberView,
+  AdminReportDetail,
+  AdminReportQueue,
+  reportDueAt,
+} from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
@@ -147,7 +152,8 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     const queue = AdminReportQueue.parse((await get(modId, '/admin/reports')).json());
     const mine = queue.data.find((r) => r.id === report)!;
     expect(mine).toMatchObject({ priority: 1, reason: 'harassment', target: { id: target } });
-    expect(Date.parse(mine.dueAt) - Date.parse(mine.createdAt)).toBe(2 * 3_600_000);
+    // 2 hours counted within 9 AM–11 PM IST (unit-tested in @flatrimony/shared).
+    expect(mine.dueAt).toBe(reportDueAt(new Date(mine.createdAt), 1).toISOString());
 
     const res = await get(modId, `/admin/reports/${report}`);
     const detail = AdminReportDetail.parse(res.json());
@@ -409,6 +415,66 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
         from public.profiles where id = ${member}`.execute(db)
     ).rows[0]!;
     expect(p).toEqual({ hold: false, paused: false });
+  });
+
+  it("admins edit remote config, keeping each value's kind; the change is audited", async () => {
+    const put = (user: string, key: string, payload: object) =>
+      app.inject({ method: 'PUT', url: `/v1/admin/config/${key}`, headers: as(user), payload });
+    expect((await get(modId, '/admin/config')).statusCode).toBe(404);
+    const list = (await get(adminId, '/admin/config')).json().data as {
+      key: string;
+      value: unknown;
+    }[];
+    const before = list.find((c) => c.key === 'daily_like_limit')!.value;
+    expect(typeof before).toBe('number');
+    try {
+      expect(
+        (await put(modId, 'daily_like_limit', { value: 60, reason: 'Test change' })).statusCode,
+      ).toBe(404);
+      expect(
+        (await put(adminId, 'daily_like_limit', { value: 'lots', reason: 'Test change' }))
+          .statusCode,
+      ).toBe(422);
+      expect(
+        (await put(adminId, 'no_such_key', { value: 1, reason: 'Test change' })).statusCode,
+      ).toBe(404);
+      expect(
+        (await put(adminId, 'daily_like_limit', { value: 60, reason: 'Test change' })).statusCode,
+      ).toBe(204);
+      const row = await sql<{
+        value: number;
+        by: string;
+      }>`select value::int as value, updated_by as by
+        from ref.app_config where key = 'daily_like_limit'`.execute(db);
+      expect(row.rows[0]).toEqual({ value: 60, by: adminId });
+      const audit = await sql<{ n: number }>`select count(*)::int as n from private.audit_log
+        where action = 'admin.config.update' and target_id = 'daily_like_limit' and actor_id = ${adminId}`.execute(
+        db,
+      );
+      expect(audit.rows[0]!.n).toBe(1);
+    } finally {
+      await sql`update ref.app_config set value = ${JSON.stringify(before)}::jsonb where key = 'daily_like_limit'`.execute(
+        db,
+      );
+    }
+  });
+
+  it('the dashboard counts by India-time day, and what is open now', async () => {
+    const res = await get(modId, '/admin/metrics/daily?days=7');
+    expect(res.statusCode).toBe(200);
+    const m = res.json() as {
+      days: { day: string; signups: number }[];
+      now: Record<string, number>;
+    };
+    expect(m.days).toHaveLength(7);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+      new Date(NOW),
+    );
+    expect(m.days[6]!.day).toBe(today);
+    expect(m.days[6]!.signups).toBeGreaterThanOrEqual(3);
+    expect(Object.keys(m.now).sort()).toEqual(
+      ['accountsOnHold', 'activeListings', 'openAppeals', 'openReports', 'overdueReports'].sort(),
+    );
   });
 
   it('the audit log shows what staff did (admins only)', async () => {

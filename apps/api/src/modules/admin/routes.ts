@@ -27,6 +27,11 @@ import {
   ActionReview,
   AdminAppealQueue,
   AdminBrokerQueue,
+  AdminConfigList,
+  AdminMetrics,
+  AdminMetricsQuery,
+  ConfigKeyParams,
+  ConfigUpdate,
   AdminListingQueue,
   AdminMe,
   AdminMemberView,
@@ -340,6 +345,50 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         page: { nextCursor: out.nextCursor, hasMore: out.nextCursor !== null },
       };
     },
+  );
+
+  // Remote configuration (FR-ADM-07; admin): every key, and editing one with a reason.
+  app.get(
+    '/admin/config',
+    { onRequest: admin, schema: { response: { 200: AdminConfigList } } },
+    async () => ({
+      data: (await repo.configList()).map((c) => ({
+        ...c,
+        value: c.value as z.infer<typeof AdminConfigList>['data'][number]['value'],
+        updatedAt: iso(c.updatedAt),
+      })),
+    }),
+  );
+
+  app.put(
+    '/admin/config/:key',
+    { onRequest: admin, schema: { params: ConfigKeyParams, body: ConfigUpdate } },
+    async (req, reply) => {
+      const out = await repo.updateConfig(
+        req.staff!,
+        req.params.key,
+        req.body.value,
+        req.body.reason,
+      );
+      if (out === 'not_found') throw notFound();
+      if (out === 'type_mismatch')
+        throw new ApiError('validation.failed', {
+          title: 'Wrong kind of value',
+          detail: 'A setting keeps its kind of value (a number stays a number).',
+        });
+      req.log.info({ key: req.params.key }, 'config updated');
+      return reply.code(204).send();
+    },
+  );
+
+  // The dashboard (FR-ADM-06).
+  app.get(
+    '/admin/metrics/daily',
+    {
+      onRequest: moderator,
+      schema: { querystring: AdminMetricsQuery, response: { 200: AdminMetrics } },
+    },
+    async (req) => repo.metrics(req.query.days, now()),
   );
 
   // Members: appeal an action on their own account (docs/05 §8.13).

@@ -15,6 +15,38 @@ export const ModAction = z.enum(ENUMS.mod_action);
 
 /** Report SLAs (FR-ADM-05): priority 1 (harassment, threats) within 2 hours, others 24 hours. */
 export const REPORT_SLA_HOURS = { 1: 2, 2: 24, 3: 24 } as const;
+/** Safety reports' 2 hours run only while moderators are on: 9 AM–11 PM India time (FR-ADM-05). */
+export const SAFETY_REVIEW_WINDOW_IST = { startHour: 9, endHour: 23 } as const;
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const IST_OFFSET = 330 * MINUTE; // UTC+5:30, no daylight saving
+
+/**
+ * When a report should have been reviewed by (FR-ADM-05). Priority 1: 2 hours counted only within
+ * 9 AM–11 PM IST (a report at 10:30 PM is due at 10:30 AM the next day; one at 2 AM, at 11 AM).
+ * Others: 24 hours from when it was made.
+ */
+export function reportDueAt(createdAt: Date, priority: number): Date {
+  const hours = REPORT_SLA_HOURS[priority as 1 | 2 | 3] ?? 24;
+  if (priority !== 1) return new Date(createdAt.getTime() + hours * 60 * MINUTE);
+  const open = SAFETY_REVIEW_WINDOW_IST.startHour * 60 * MINUTE;
+  const close = SAFETY_REVIEW_WINDOW_IST.endHour * 60 * MINUTE;
+  let local = createdAt.getTime() + IST_OFFSET;
+  let left = hours * 60 * MINUTE;
+  for (;;) {
+    const day = Math.floor(local / DAY) * DAY;
+    const t = local - day;
+    if (t < open) local = day + open;
+    else if (t >= close) local = day + DAY + open;
+    else {
+      const room = day + close - local;
+      if (left <= room) return new Date(local + left - IST_OFFSET);
+      left -= room;
+      local = day + DAY + open;
+    }
+  }
+}
 /** A suspension lasts 1–30 days (PRD §9: 7 by default). */
 export const SUSPEND_DAYS = { min: 1, max: 30, default: 7 } as const;
 
@@ -270,4 +302,62 @@ export const AuditLogQuery = z
     targetId: z.string().max(100).optional(),
     cursor: z.string().min(1).max(50).optional(),
   })
+  .strict();
+
+/** Remote configuration (FR-ADM-07): a value keeps its JSON type (a null value takes any). */
+export const ConfigValue = z.union([
+  z.number(),
+  z.boolean(),
+  z.string().max(200),
+  z.null(),
+  z.record(z.string(), z.string().max(100)),
+]);
+export const AdminConfigEntry = z
+  .object({
+    key: z.string(),
+    value: ConfigValue,
+    isPublic: z.boolean(),
+    description: z.string().nullable(),
+    updatedAt: IsoDateTime.nullable(),
+    updatedBy: Uuid.nullable(),
+  })
+  .strict();
+export const AdminConfigList = z.object({ data: z.array(AdminConfigEntry) }).strict();
+export const ConfigUpdate = z.object({ value: ConfigValue, reason: Reason }).strict();
+export const ConfigKeyParams = z
+  .object({
+    key: z
+      .string()
+      .regex(/^[a-z_]+(\.[a-z_]+)*$/)
+      .max(64),
+  })
+  .strict();
+
+/** The dashboard (FR-ADM-06): per India-time day, and the numbers right now. */
+export const AdminDailyMetric = z
+  .object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    signups: z.number().int(),
+    verifications: z.number().int(),
+    matches: z.number().int(),
+    reports: z.number().int(),
+    listingsPublished: z.number().int(),
+  })
+  .strict();
+export const AdminMetrics = z
+  .object({
+    days: z.array(AdminDailyMetric),
+    now: z
+      .object({
+        activeListings: z.number().int(),
+        openReports: z.number().int(),
+        overdueReports: z.number().int(),
+        accountsOnHold: z.number().int(),
+        openAppeals: z.number().int(),
+      })
+      .strict(),
+  })
+  .strict();
+export const AdminMetricsQuery = z
+  .object({ days: z.coerce.number().int().min(1).max(90).default(14) })
   .strict();

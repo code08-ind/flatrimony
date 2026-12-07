@@ -934,7 +934,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | Method | Path | Role | Description | FR |
 | --- | --- | --- | --- | --- |
 | GET | `/admin/me` | moderator | `{ userId, role }` | FR-ADM-01 |
-| GET | `/admin/reports?status=open\|closed&priority=&cursor=` | moderator | Queue: open by priority then oldest; closed by most recently decided. Each with reporter and target (id, name), `dueAt` (priority 1: 2 hours, others 24) and `overdue` | FR-ADM-02, 05 |
+| GET | `/admin/reports?status=open\|closed&priority=&cursor=` | moderator | Queue: open by priority then oldest; closed by most recently decided. Each with reporter and target (id, name), `dueAt` (priority 1: 2 hours counted only within 9 AM–11 PM IST, so a report at 10:30 PM is due at 10:30 AM; others 24 hours) and `overdue` | FR-ADM-02, 05 |
 | GET | `/admin/reports/{reportId}` | moderator | Detail: the report, up to 10 messages before and after a reported message (or the end of the reported chat), deleted messages' text included for moderation, the listing for a listing report, how many other reports name the member, their actions; no phone or address | FR-ADM-02, 04 |
 | POST | `/admin/reports/{reportId}/decision` | moderator | `{ action: dismiss \| warn \| remove_content \| suspend \| ban, reason, suspendDays? (1–30, default 7) }` → `{ reportId, status, actionId }`. Once only (`409`). `ban` is admin only (`404` for moderators). The member is notified of a warning, a removal or a suspension | FR-ADM-03 |
 | GET | `/admin/listings/review-queue` | moderator | Listings held for review, highest risk first, with the automatic checks' notes | FR-ADM-02 |
@@ -946,12 +946,13 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | POST | `/admin/actions/{actionId}/review` | moderator | Review an automatic (`system`) action once: `{ outcome: uphold \| restore, reason }`; restore lifts the hold (T6.4) | FR-ADM-03 |
 | GET | `/admin/appeals` | moderator | Open appeals with the action appealed | PRD §9.4 |
 | POST | `/admin/appeals/{appealId}/decision` | moderator | `{ outcome: actioned \| dismissed, note }`; never by the staff member who took the action (`409`); `actioned` reverses it (lifts a suspension or ban's suspension, brings a removed listing back paused) and records a `restore` | PRD §9.4 |
-| GET/PUT | `/admin/config/{key}` | admin | Remote config | FR-ADM-07 |
+| GET | `/admin/config` | admin | Every remote config key with its value, whether it is public, its description and who changed it last | FR-ADM-07 |
+| PUT | `/admin/config/{key}` | admin | `{ value, reason }` → `204`; a value keeps its kind (a number stays a number, an object keeps its keys; a null value takes any), else `422`; audited (`admin.config.update`, with the old and new value). Apps read config within a minute | FR-ADM-07 |
 | GET | `/admin/audit-log?actorId=&targetId=&cursor=` | admin | Audit trail, newest first, 50 a page | FR-ADM-03 |
-| GET | `/admin/metrics/daily` | moderator | Dashboard numbers | FR-ADM-06 |
+| GET | `/admin/metrics/daily?days=14` | moderator | Per India-time day (1–90 days, oldest first): sign-ups, verifications completed, matches, reports, listings published; and now: active listings, open and overdue reports, accounts on hold, open appeals | FR-ADM-06 |
 | POST | `/admin/purchases/{purchaseId}/refund` | admin | Razorpay refund | FR-PAY-04 |
 
-**T6.2 notes.** Staff are read from `private.staff_roles` on every request (not the token), so a removed role stops working at once; anyone else gets `404` on every admin path. Every write names the acting staff member (`set local app.actor_id`) so the database checks their role and audits the action (T6.1). Responses are `Cache-Control: no-store`. A member appeals with `POST /v1/me/appeals` `{ actionId, message }` → `201 { appealId }` (an action on their own account, not a restore; once). Remote config, daily metrics and refunds come later (FR-ADM-06/07 are P1; payments are v1.1). Cloudflare Access in front of these routes is T6.3.
+**T6.2 notes.** Staff are read from `private.staff_roles` on every request (not the token), so a removed role stops working at once; anyone else gets `404` on every admin path. Every write names the acting staff member (`set local app.actor_id`) so the database checks their role and audits the action (T6.1). Responses are `Cache-Control: no-store`. A member appeals with `POST /v1/me/appeals` `{ actionId, message }` → `201 { appealId }` (an action on their own account, not a restore; once). Editing scenario questions from admin (FR-ADM-07) and refunds (payments are v1.1) come later. Cloudflare Access in front of these routes is T6.3.
 
 ### 8.22 Webhooks (public, signature-verified)
 
