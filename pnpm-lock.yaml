@@ -54,6 +54,9 @@ importers:
       '@flatrimony/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      jose:
+        specifier: ^6.2.15
+        version: 6.2.15
       next:
         specifier: ^16.4.5
         version: 16.4.5(@playwright/test@1.65.0)(@types/node@22.20.5)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

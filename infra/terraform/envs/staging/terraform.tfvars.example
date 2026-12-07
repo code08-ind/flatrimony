@@ -5,3 +5,11 @@ billing_account_id = ""   # e.g. 0X0X0X-0X0X0X-0X0X0X
 
 # Supabase project URL for the worker (photo upload sweep, a launch gate); required outside local.
 supabase_url = "https://<project-ref>.supabase.co"
+
+# Cloudflare Access for the admin app (T6.3). The API token goes in CLOUDFLARE_API_TOKEN, not here.
+# cloudflare_account_id  = ""
+# cloudflare_team_domain = "<team>.cloudflareaccess.com"
+# admin_hostname         = "admin.staging.<domain>"
+# admin_access_emails    = ["<staff email>"]
+# admin_access_idp_id    = ""   # the Zero Trust login method id of an IdP that reports MFA
+# admin_access_ip_ranges = []   # optional office/VPN ranges, e.g. ["203.0.113.0/24"]

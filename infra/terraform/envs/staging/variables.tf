@@ -67,3 +67,40 @@ variable "web_app_url" {
   type        = string
   default     = ""
 }
+
+# --- Cloudflare Access for the admin app (T6.3; cloudflare.tf) ---------------------------------
+variable "cloudflare_account_id" {
+  description = "Cloudflare account id. Empty: no Access application yet, and the admin app refuses every request."
+  type        = string
+  default     = ""
+}
+
+variable "cloudflare_team_domain" {
+  description = "Cloudflare Zero Trust team domain (<team>.cloudflareaccess.com), for the admin app to verify Access tokens."
+  type        = string
+  default     = ""
+}
+
+variable "admin_hostname" {
+  description = "The admin app's hostname behind Cloudflare (e.g. admin.staging.<domain>; ADR-0007)."
+  type        = string
+  default     = ""
+}
+
+variable "admin_access_emails" {
+  description = "Staff email addresses allowed through Cloudflare Access (their roles still come from private.staff_roles)."
+  type        = list(string)
+  default     = []
+}
+
+variable "admin_access_ip_ranges" {
+  description = "Optional IP allow-list (CIDR ranges) for the admin app (FR-ADM-01). Empty: any network, with sign-in and a second factor."
+  type        = list(string)
+  default     = []
+}
+
+variable "admin_access_idp_id" {
+  description = "The Zero Trust login method (identity provider) staff use for the admin app: one that reports MFA in amr (e.g. Okta or Microsoft Entra ID). See infra/terraform/README.md."
+  type        = string
+  default     = ""
+}

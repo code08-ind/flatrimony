@@ -18,3 +18,55 @@ terraform plan
 After `apply`, copy the `wif_provider` and `deployer_service_account` outputs into the GitHub
 `staging` environment (see `.github/workflows/deploy-staging.yml`). Production (`envs/prod`) follows
 in T6.8. Routing (Valhalla) is added with T2.9.
+
+## Cloudflare Access for the admin app (T6.3)
+
+`envs/staging/cloudflare.tf` puts the admin app behind Cloudflare Access: staff sign in with the
+organisation's identity provider (only that one) and a second factor (and, optionally, only from
+listed IP ranges), and Access adds a signed token to each request. The admin app checks that token
+on every request (`apps/admin/lib/server/access.ts`) and refuses everything without one except
+Next.js's public build assets (`/_next/static/*`, the favicon: scripts and styles, no data).
+Terraform passes the application's audience tag to the admin service. The admin API also checks
+each staff member's role itself (T6.2).
+
+**Blocked** on the Cloudflare account, the Zero Trust team, the identity provider and the admin
+domain (ADR-0007), and on one decision below.
+
+### Decision: how `admin.<domain>` reaches the admin service
+
+Cloud Run domain mappings are not offered in asia-south1 (Mumbai), and a proxied CNAME to a
+`*.run.app` address is not routed by Google. One of these is needed (founder decision, with
+ADR-0007; costs to check at the time):
+
+- **A global external HTTPS load balancer** with a serverless network endpoint group for the admin
+  service, its ingress set to the load balancer only, and a Cloud Armor policy that admits only
+  Cloudflare's IP ranges. The run.app address then serves nothing at all. A load balancer has a
+  monthly cost.
+- **A Cloudflare Tunnel** (`cloudflared`) to the service: no load balancer, but one more process
+  to run.
+
+Either way, set the admin service's `TRUST_PROXY_HOPS` to count the hops in front of it, so staff
+are not counted as one IP in the API's per-IP limits.
+
+### The identity provider and the second factor
+
+The policy requires a second factor, read from the identity provider's `amr` claim. Use a provider
+that reports it, such as Okta or Microsoft Entra ID with MFA, and set its Zero Trust login method id
+as `admin_access_idp_id`. Cloudflare's one-time email PIN and plain Google sign-in do not report a
+second factor: with them every staff member would be refused.
+
+### Steps
+
+1. Create a Cloudflare API token that can edit Access applications and policies and Zero Trust
+   lists on the account (check the permission names in the dashboard), and export it as
+   `CLOUDFLARE_API_TOKEN` (never in a file). Terraform may need it for a plan of staging even
+   before Access is set up (the provider is configured either way).
+2. Set `cloudflare_account_id`, `cloudflare_team_domain`, `admin_hostname`, `admin_access_idp_id`,
+   `admin_access_emails` (and optionally `admin_access_ip_ranges`) in `terraform.tfvars`, then
+   `terraform apply`. A plan stops with a clear message if the emails, the team or the identity
+   provider are missing.
+3. Route `admin_hostname` to the admin service as decided above.
+4. Check: the admin URL asks for the Access sign-in and the second factor; a staff member gets in;
+   the run.app address answers 403 (or nothing, with the load balancer) for any page.
+
+Staff app roles still come from `private.staff_roles` (T6.1); Access decides who may reach the app.

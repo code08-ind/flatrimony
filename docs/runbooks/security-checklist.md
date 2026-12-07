@@ -41,7 +41,7 @@ Every other table in `public` has no client grants (API only). The readable ones
 | Sign out of all devices | Partial | Account deletion revokes every session (T6.5); a "sign out everywhere" button is not built |
 | Session bound to the device; new OTP on a new device and before a number change | Partial | Every request checks the session still exists (revocation); a deletion needs an OTP from the last 5 minutes. Device binding and number change are not built (no number change flow exists) |
 | App lock (PIN or biometric) | Later | Optional in the spec |
-| Admin accounts: separate login, 2FA, allow-list, every action logged | Partial | Roles in `private.staff_roles` and every moderation action audited (T6.1); Cloudflare Access with SSO and 2FA is T6.3 |
+| Admin accounts: separate login, 2FA, allow-list, every action logged | Partial | Roles in `private.staff_roles`, checked on every request, and every moderation action audited (T6.1, T6.2); staff sign in to the admin app with a phone code (12-hour sessions); Cloudflare Access in front with the identity provider, a required second factor and an optional IP allow-list, its token verified by the admin app on every request (T6.3; `infra/terraform/envs/staging/cloudflare.tf`). **Blocked** on the Cloudflare account, an identity provider that reports MFA, the admin domain and how it reaches the service (`infra/terraform/README.md`); the IP allow-list is optional until the founder gives office/VPN ranges |
 
 ## Spec §7.3 Data and storage
 
