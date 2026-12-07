@@ -1,14 +1,16 @@
 import type { NextConfig } from 'next';
 
-// Security headers (docs/03 §14). CSP with nonces lands with T1.9 follow-up (middleware); its
-// connect-src must allow the Storage origin (listing photos are PUT to a signed Storage URL, T3.9b)
-// and img-src the signed photo URLs.
+// Security headers (docs/03 §14). The Content Security Policy is per request, with a nonce
+// (proxy.ts, lib/server/csp.ts). Cross-origin isolation (COEP) is not set: signed photo URLs from
+// Storage would need CORP headers we do not control.
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
 ];
 
 const config: NextConfig = {

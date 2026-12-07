@@ -1,3 +1,5 @@
+// First: browser configuration that must precede every schema (see the module).
+import './zod-browser.js';
 export * from './constants.js';
 export * from './enums.js';
 export * from './errors.js';

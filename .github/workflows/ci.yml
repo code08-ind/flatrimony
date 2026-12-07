@@ -135,6 +135,21 @@ jobs:
         if: success() || failure()
         working-directory: apps/web
         run: pnpm test:e2e
+      # Passive scan of the web app and the API (spec §7.7; PRD §14: no high findings). Medium and
+      # low findings are printed; the accepted ones are listed in docs/runbooks/security-checklist.md.
+      - name: OWASP ZAP baseline (fails on high-risk findings)
+        if: success() || failure()
+        run: |
+          (cd apps/web && nohup pnpm start > "$RUNNER_TEMP/web.log" 2>&1 &)
+          up=
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3000/en > /dev/null && up=1 && break
+            sleep 1
+          done
+          if [ -z "$up" ]; then
+            echo "The web app did not start:"; tail -n 50 "$RUNNER_TEMP/web.log"; exit 1
+          fi
+          ZAP_OUT="$RUNNER_TEMP/zap" node scripts/zap-baseline.mjs
       - name: API log
         if: failure()
         run: tail -n 200 "$RUNNER_TEMP/api.log" || true

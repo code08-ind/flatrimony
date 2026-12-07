@@ -856,10 +856,10 @@ This section turns spec section 7 into concrete engineering controls.
 | Encryption | TLS everywhere; AES-256-GCM application encryption for sensitive columns; HMAC-SHA-256 with pepper for lookup hashes | `apps/api/src/lib/crypto.ts` |
 | Files | Private buckets; signed URLs (≤ 10 min for upload, ≤ 1 h for view); EXIF stripping; content-type and size validation; perceptual hashing | API + worker |
 | Mobile | `FLAG_SECURE` on sensitive screens; Play Integrity on login, listing video upload and payments; no secrets in bundle; certificate pinning (evaluate risk of breaking on cert rotation — pin to intermediate/public key with backup pins) | `apps/mobile` |
-| Web | CSP (nonce-based), HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, SameSite cookies | Next.js middleware |
+| Web | CSP (nonce-based), HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP/CORP, SameSite cookies | `apps/web/proxy.ts`, `next.config.ts` |
 | Admin | Cloudflare Access (SSO + 2FA) in front; app-level roles; audit log of every action | `apps/admin` |
 | Supply chain | Lockfile, `--frozen-lockfile`, Dependabot, pinned Actions by SHA for third-party actions, image digests | CI |
-| DAST | OWASP ZAP baseline nightly against staging | `nightly.yml` |
+| DAST | OWASP ZAP baseline on every pull request against the local stack, failing on high-risk findings (`scripts/zap-baseline.mjs`, T6.6); nightly against staging once it exists (`ZAP_TARGETS`) | CI |
 | Pen test | External test before 10,000 users or fundraising | Release gate |
 | Incident response | Runbook in `docs/runbooks/security-incident.md`; contact points; CERT-In reporting obligations confirmed with a lawyer | Docs |
 
