@@ -12,3 +12,8 @@ output "service_urls" {
   description = "Default run.app URLs (custom domains pending ADR-0007)."
   value       = { for k, s in google_cloud_run_v2_service.svc : k => s.uri }
 }
+
+output "admin_access_aud" {
+  description = "The admin Access application's audience tag (the admin service's CF_ACCESS_AUD; set by Terraform)."
+  value       = local.admin_access_aud
+}

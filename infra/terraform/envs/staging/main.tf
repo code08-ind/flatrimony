@@ -145,7 +145,10 @@ locals {
   run_services = {
     api   = { sa = "api", max = 10, cpu = "1", memory = "512Mi", public = true }
     web   = { sa = "web", max = 5, cpu = "1", memory = "512Mi", public = true }
-    admin = { sa = "web", max = 2, cpu = "1", memory = "512Mi", public = false }
+    # Admin is reachable from the internet so Cloudflare can proxy it, but answers nothing that did
+    # not come through Cloudflare Access: the app checks Access's signed token on every request and
+    # refuses everything without one (apps/admin/lib/server/access.ts; T6.3).
+    admin = { sa = "web", max = 2, cpu = "1", memory = "512Mi", public = true }
   }
 }
 
@@ -154,7 +157,6 @@ resource "google_cloud_run_v2_service" "svc" {
   name                = each.key
   location            = var.region
   deletion_protection = false
-  # Admin is reachable only through Cloudflare Access once ADR-0007 is decided.
   ingress = each.value.public ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
 
   template {
@@ -177,6 +179,18 @@ resource "google_cloud_run_v2_service" "svc" {
         # Cloud Run's front end is the one proxy whose X-Forwarded-For entry is trusted (API env).
         name  = "TRUST_PROXY_HOPS"
         value = "1"
+      }
+      # The admin app checks Cloudflare Access's token (T6.3): the team and the application's
+      # audience tag. Without them, outside local, it refuses every request (fails closed).
+      dynamic "env" {
+        for_each = each.key == "admin" ? tomap({
+          CF_ACCESS_TEAM_DOMAIN = var.cloudflare_team_domain
+          CF_ACCESS_AUD         = local.admin_access_aud
+        }) : tomap({})
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
       # Commute zone previews call the routing service (T2.9).
       dynamic "env" {
