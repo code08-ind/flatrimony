@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import type { AdminMemberView } from '@flatrimony/shared';
 import { adminApi, problemTitle } from '../lib/client/api';
 import { useStaff } from './context';
-import { ActionList } from './Reports';
+import { ActionList, REASONS } from './Reports';
 import { act, Loaded, ReasonForm, useLoad, when } from './ui';
 
 type View = z.infer<typeof AdminMemberView>;
@@ -67,7 +67,7 @@ export function MemberView({ id }: { id: string }) {
                 {v.reportsAbout.map((r) => (
                   <li key={r.id}>
                     <Link href={`/reports/${r.id}`}>
-                      {r.reason} · P{r.priority}
+                      {REASONS[r.reason] ?? r.reason} · P{r.priority}
                     </Link>{' '}
                     · {r.status} · {when(r.createdAt)}
                   </li>

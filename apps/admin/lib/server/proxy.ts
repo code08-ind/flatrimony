@@ -168,7 +168,7 @@ export async function proxy(
   const ip = clientIp(req.headers.get('x-forwarded-for'), config.trustProxyHops);
   const send = () => {
     const out: Record<string, string> = {
-      'x-app-platform': 'web',
+      'x-app-platform': 'admin',
       'x-app-version': WEB_APP_VERSION,
     };
     for (const name of PASS_REQUEST) {

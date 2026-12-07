@@ -11,10 +11,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { webConfig } from '../../../lib/server/config';
 import {
-  ACCESS_COOKIE,
+  cookieNames,
   cookieOptions,
   needsRefresh,
-  REFRESH_COOKIE,
   refreshTokens,
   revokeSession,
   sameOrigin,
@@ -51,8 +50,9 @@ export async function POST(req: Request) {
     return problem(400, 'validation.failed', 'Validation failed');
   const config = webConfig();
   const jar = await cookies();
-  jar.set(ACCESS_COOKIE, parsed.data.accessToken, cookieOptions(config));
-  jar.set(REFRESH_COOKIE, parsed.data.refreshToken, cookieOptions(config));
+  const names = cookieNames(config);
+  jar.set(names.access, parsed.data.accessToken, cookieOptions(config));
+  jar.set(names.refresh, parsed.data.refreshToken, cookieOptions(config));
   return new NextResponse(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 }
 
@@ -60,15 +60,16 @@ export async function DELETE() {
   if (!(await fromThisSite())) return problem(403, 'forbidden', 'Forbidden');
   const config = webConfig();
   const jar = await cookies();
-  let access = jar.get(ACCESS_COOKIE)?.value;
-  const refresh = jar.get(REFRESH_COOKIE)?.value;
+  const names = cookieNames(config);
+  let access = jar.get(names.access)?.value;
+  const refresh = jar.get(names.refresh)?.value;
   // Supabase only revokes with a valid access token: renew an expired one first.
   if (refresh && needsRefresh(access, Date.now())) {
     const renewed = await refreshTokens(config, refresh);
     if (typeof renewed === 'object') access = renewed.accessToken;
   }
   if (access) await revokeSession(config, access);
-  jar.delete(ACCESS_COOKIE);
-  jar.delete(REFRESH_COOKIE);
+  jar.delete(names.access);
+  jar.delete(names.refresh);
   return new NextResponse(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 }

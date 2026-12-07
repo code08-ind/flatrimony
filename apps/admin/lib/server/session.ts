@@ -1,16 +1,44 @@
 /**
- * The admin session (docs/05 §2, as the web app's): Supabase tokens live in HttpOnly,
- * SameSite=Strict cookies that only this server reads, under their own names, and for a working day. The browser never holds them after sign-in, so page scripts (and anything
+ * The admin session (docs/05 §2, as the web app's): Supabase tokens live in HttpOnly cookies that only
+ * this server reads, under their own names (`__Host-` outside local, so the member site on the same
+ * parent domain cannot set or override them). A session ends 12 hours after the phone code that
+ * started it, however often its tokens are refreshed (FR-ADM-01). The browser never holds them after sign-in, so page scripts (and anything
  * injected into them) cannot read or exfiltrate a session.
  *
  * Pure helpers with injected fetch, unit-tested without Next.js.
  */
 import type { WebConfig } from './config';
 
-export const ACCESS_COOKIE = 'fa_at';
-export const REFRESH_COOKIE = 'fa_rt';
+/** The cookie names: `__Host-` (Secure, Path=/, no Domain) wherever cookies are secure. */
+export function cookieNames(config: Pick<WebConfig, 'secureCookies'>) {
+  const p = config.secureCookies ? '__Host-' : '';
+  return { access: `${p}fa_at`, refresh: `${p}fa_rt` };
+}
 /** Staff sign in again every 12 hours, whatever the refreshes (FR-ADM-01). */
 export const SESSION_MAX_AGE_S = 60 * 60 * 12;
+
+/** When the phone code that started this session was verified (ms; the newest `otp` in `amr`). */
+export function signedInAt(token: string | undefined): number | null {
+  const payload = token?.split('.')[1];
+  if (!payload) return null;
+  try {
+    const json = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      amr?: { method?: unknown; timestamp?: unknown }[];
+    };
+    const times = (json.amr ?? [])
+      .filter((a) => a.method === 'otp' && typeof a.timestamp === 'number')
+      .map((a) => (a.timestamp as number) * 1000);
+    return times.length ? Math.max(...times) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True once the session is older than the working day (or its start cannot be read). */
+export function sessionOver(token: string | undefined, now: number): boolean {
+  const at = signedInAt(token);
+  return at === null || now - at > SESSION_MAX_AGE_S * 1000;
+}
 /** Refresh this long before the access token expires, so a request never races the expiry. */
 export const REFRESH_MARGIN_MS = 60_000;
 
@@ -23,7 +51,9 @@ export function cookieOptions(config: Pick<WebConfig, 'secureCookies'>) {
   return {
     httpOnly: true,
     secure: config.secureCookies,
-    sameSite: 'strict' as const,
+    // Lax: arriving from another site (an emailed link, the Cloudflare Access redirect) keeps the
+    // session; writes are protected by the Origin check (lib/server/proxy.ts).
+    sameSite: 'lax' as const,
     path: '/',
     maxAge: SESSION_MAX_AGE_S,
   };

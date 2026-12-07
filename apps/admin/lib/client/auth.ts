@@ -31,11 +31,11 @@ export async function sendCode(config: PublicConfig, phone: string): Promise<Res
       body: JSON.stringify({ phone, create_user: false }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (res.ok) return { ok: true };
     if (res.status === 429)
       return { ok: false, message: 'Too many codes. Wait a little, then try again.' };
-    // Unknown numbers are told the same as known ones would be by the next step: no account lookup.
-    return { ok: false, message: 'We could not send a code to that number.' };
+    // Any other answer moves on to the code step, so this page never says whether a number has an
+    // account (a code only reaches a staff member's phone; T6.3 adds Cloudflare Access in front).
+    return { ok: true };
   } catch {
     return { ok: false, message: 'No connection. Try again.' };
   }
@@ -74,6 +74,19 @@ export async function verifyCode(
   } catch {
     return { ok: false, message: 'No connection. Try again.' };
   }
+}
+
+/** A page to return to after sign-in: a path on this site only (never `//other.site`). */
+export function safeNext(next: string | null | undefined): string {
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+    ? next
+    : '/';
+}
+
+/** Back to sign-in, then to this page (the session ended or was revoked). */
+export function toSignIn(): void {
+  const here = window.location.pathname + window.location.search;
+  window.location.replace(`/sign-in?next=${encodeURIComponent(here)}`);
 }
 
 /** Ends the session on this site (the server revokes it at Supabase). */

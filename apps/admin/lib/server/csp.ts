@@ -1,8 +1,8 @@
 /**
- * The web app's Content Security Policy (spec §7.4; docs/03 §14), nonce-based: every page gets a
- * fresh nonce, and only scripts carrying it (Next.js's own, which it marks from the request's
- * policy) or loaded by them run. The browser talks to this site, the API (OTP guard) and Supabase
- * (Auth for the OTP, Storage for signed photo uploads and views); nothing else.
+ * The admin app's Content Security Policy (spec §7.4; docs/03 §14), nonce-based as the web app's:
+ * every page gets a fresh nonce, and only scripts carrying it (Next.js's own) or loaded by them run.
+ * The browser talks to this site and to Supabase Auth (the sign-in code); nothing else, and it
+ * shows no images from elsewhere.
  */
 import type { WebConfig } from './config';
 
@@ -23,12 +23,10 @@ const origin = (url: string): string | null => {
 
 export function contentSecurityPolicy(
   nonce: string,
-  config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'>,
+  config: Pick<WebConfig, 'supabaseUrl' | 'secureCookies'>,
   { dev = false }: { dev?: boolean } = {},
 ): string {
-  const api = origin(config.apiUrl);
   const supabase = origin(config.supabaseUrl);
-  const remote = [api, supabase].filter((o): o is string => !!o && o !== 'null');
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
     // 'strict-dynamic': scripts the nonced ones load are trusted too; hosts are then ignored.
@@ -40,9 +38,11 @@ export function contentSecurityPolicy(
     // Next.js and React set inline style attributes; styles cannot run code.
     ['style-src', ["'self'", "'unsafe-inline'"]],
     // Signed photo URLs from Storage; blob: and data: for previews of photos being added.
-    ['img-src', ["'self'", 'blob:', 'data:', ...remote]],
+    // No images from anywhere else: the admin app shows none.
+    ['img-src', ["'self'", 'data:']],
     ['font-src', ["'self'"]],
-    ['connect-src', ["'self'", ...remote]],
+    // Supabase Auth for the sign-in code; everything else goes through this site.
+    ['connect-src', ["'self'", ...(supabase && supabase !== 'null' ? [supabase] : [])]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     ['form-action', ["'self'"]],

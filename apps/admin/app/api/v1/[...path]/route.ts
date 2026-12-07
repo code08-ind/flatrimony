@@ -12,19 +12,27 @@ import {
   readCapped,
   type ProxyResult,
 } from '../../../../lib/server/proxy';
-import { ACCESS_COOKIE, cookieOptions, REFRESH_COOKIE } from '../../../../lib/server/session';
+import { cookieNames, cookieOptions, sessionOver } from '../../../../lib/server/session';
 
 export const dynamic = 'force-dynamic';
 
 function respond(result: ProxyResult, secure: boolean) {
+  const names = cookieNames({ secureCookies: secure });
+  // A session past its 12 hours ends here, even if a refresh just renewed its tokens.
+  if (
+    result.session !== 'keep' &&
+    result.session !== 'clear' &&
+    sessionOver(result.session.accessToken, Date.now())
+  )
+    result = { ...problem(401, 'auth.unauthenticated', 'Signed out'), session: 'clear' };
   const out = new NextResponse(result.body, { status: result.status, headers: result.headers });
   if (result.session === 'clear') {
-    out.cookies.delete(ACCESS_COOKIE);
-    out.cookies.delete(REFRESH_COOKIE);
+    out.cookies.delete(names.access);
+    out.cookies.delete(names.refresh);
   } else if (result.session !== 'keep') {
     const options = cookieOptions({ secureCookies: secure });
-    out.cookies.set(ACCESS_COOKIE, result.session.accessToken, options);
-    out.cookies.set(REFRESH_COOKIE, result.session.refreshToken, options);
+    out.cookies.set(names.access, result.session.accessToken, options);
+    out.cookies.set(names.refresh, result.session.refreshToken, options);
   }
   return out;
 }
@@ -39,10 +47,18 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   let body: ArrayBuffer | undefined;
   if (req.method !== 'GET' && req.method !== 'DELETE') {
     const read = await readCapped(req.body);
-    if (!read) return respond(problem(413, 'payload_too_large', 'Request too large'), true);
+    if (!read)
+      return respond(problem(413, 'payload_too_large', 'Request too large'), config.secureCookies);
     body = read;
   }
   const jar = await cookies();
+  const names = cookieNames(config);
+  const access = jar.get(names.access)?.value;
+  if (access && sessionOver(access, Date.now()))
+    return respond(
+      { ...problem(401, 'auth.unauthenticated', 'Signed out'), session: 'clear' },
+      config.secureCookies,
+    );
   const result = await proxy(
     {
       method: req.method,
@@ -50,8 +66,8 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
       search: req.nextUrl.search,
       headers: h,
       body,
-      access: jar.get(ACCESS_COOKIE)?.value,
-      refresh: jar.get(REFRESH_COOKIE)?.value,
+      access,
+      refresh: jar.get(names.refresh)?.value,
     },
     config,
   );

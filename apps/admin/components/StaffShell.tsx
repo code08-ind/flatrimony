@@ -2,8 +2,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { adminApi, NetworkError } from '../lib/client/api';
-import { signOut } from '../lib/client/auth';
+import { adminApi } from '../lib/client/api';
+import { signOut, toSignIn } from '../lib/client/auth';
 import { StaffProvider, type StaffRole } from './context';
 
 const NAV: { href: string; label: string; admin?: boolean }[] = [
@@ -35,12 +35,12 @@ export function StaffShell({ children }: { children: ReactNode }) {
       .then((r) => {
         if (!live) return;
         if (r.status === 200) setState({ kind: 'staff', ...r.body });
-        else if (r.status === 401) router.replace('/sign-in');
+        else if (r.status === 401) toSignIn();
         else if (r.status === 404) setState({ kind: 'not_staff' });
         else setState({ kind: 'error' });
       })
-      .catch((e) => {
-        if (live) setState({ kind: e instanceof NetworkError ? 'error' : 'error' });
+      .catch(() => {
+        if (live) setState({ kind: 'error' });
       });
     return () => {
       live = false;
@@ -78,7 +78,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
           <p className="wordmark">Flatrimony Admin</p>
           <ul>
             {NAV.filter((n) => !n.admin || state.role === 'admin').map((n) => {
-              const active = n.href === '/' ? path === '/' : path.startsWith(n.href);
+              const active =
+                n.href === '/' ? path === '/' : path === n.href || path.startsWith(`${n.href}/`);
               return (
                 <li key={n.href}>
                   <Link href={n.href} aria-current={active ? 'page' : undefined}>

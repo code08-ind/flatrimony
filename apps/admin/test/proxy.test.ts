@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { precheck } from '../lib/server/proxy';
-import { cookieOptions, ACCESS_COOKIE, REFRESH_COOKIE } from '../lib/server/session';
+import { cookieNames, cookieOptions, sessionOver } from '../lib/server/session';
 
 const h = (init: Record<string, string> = {}) => new Headers({ host: 'admin.test', ...init });
 
@@ -24,13 +24,41 @@ describe('the admin proxy reaches the admin API only', () => {
 });
 
 describe('the admin session', () => {
-  it('uses its own cookies, strict and for a working day', () => {
-    expect([ACCESS_COOKIE, REFRESH_COOKIE]).toEqual(['fa_at', 'fa_rt']);
+  it('uses its own HttpOnly cookies, Lax, for at most a working day', () => {
     expect(cookieOptions({ secureCookies: true })).toMatchObject({
       httpOnly: true,
       secure: true,
-      sameSite: 'strict',
+      sameSite: 'lax',
       maxAge: 12 * 60 * 60,
     });
+  });
+});
+
+describe('the 12-hour session', () => {
+  const token = (otpSecondsAgo: number | null) => {
+    const amr =
+      otpSecondsAgo === null
+        ? []
+        : [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) - otpSecondsAgo }];
+    return `x.${Buffer.from(JSON.stringify({ amr })).toString('base64url')}.y`;
+  };
+
+  it('counts from the phone code, however often the tokens were refreshed', () => {
+    expect(sessionOver(token(60), Date.now())).toBe(false);
+    expect(sessionOver(token(11 * 3600), Date.now())).toBe(false);
+    expect(sessionOver(token(12 * 3600 + 60), Date.now())).toBe(true);
+  });
+
+  it('a token without a code time is over', () => {
+    expect(sessionOver(token(null), Date.now())).toBe(true);
+    expect(sessionOver('not-a-jwt', Date.now())).toBe(true);
+  });
+
+  it('cookie names are __Host- outside local', () => {
+    expect(cookieNames({ secureCookies: true })).toEqual({
+      access: '__Host-fa_at',
+      refresh: '__Host-fa_rt',
+    });
+    expect(cookieNames({ secureCookies: false })).toEqual({ access: 'fa_at', refresh: 'fa_rt' });
   });
 });

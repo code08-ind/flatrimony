@@ -33,6 +33,7 @@ export function ListingQueue() {
                   <div className="row">
                     <ReasonForm
                       label="Approve (goes live)"
+                      reasonLabel={`Reason to approve "${l.title}"`}
                       testId={`approve-${l.id}`}
                       submit={async (reason) => {
                         const err = await act(`/listings/${l.id}/approve`, { reason });
@@ -42,6 +43,7 @@ export function ListingQueue() {
                     />
                     <ReasonForm
                       label="Reject (removed)"
+                      reasonLabel={`Reason to reject "${l.title}"`}
                       danger
                       testId={`reject-${l.id}`}
                       submit={async (reason) => {

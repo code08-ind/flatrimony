@@ -1,18 +1,23 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
-import { sendCode, toE164, verifyCode } from '../lib/client/auth';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { safeNext, sendCode, toE164, verifyCode } from '../lib/client/auth';
 import { useConfig } from './context';
 
 /** Phone, then the 6-digit code (FR-ADM-01). Cloudflare Access is in front of this page (T6.3). */
 export function SignIn() {
   const config = useConfig();
   const router = useRouter();
+  const next = safeNext(useSearchParams().get('next'));
+  const codeRef = useRef<HTMLInputElement>(null);
   const [phoneInput, setPhoneInput] = useState('');
   const [phone, setPhone] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (phone) codeRef.current?.focus();
+  }, [phone]);
 
   async function requestCode(e: FormEvent) {
     e.preventDefault();
@@ -33,7 +38,7 @@ export function SignIn() {
     setError(null);
     const r = await verifyCode(config, phone, code);
     setBusy(false);
-    if (r.ok) router.replace('/');
+    if (r.ok) router.replace(next);
     else setError(r.message);
   }
 
@@ -61,6 +66,7 @@ export function SignIn() {
           <label htmlFor="code">6-digit code sent to your phone</label>
           <input
             id="code"
+            ref={codeRef}
             data-testid="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -71,7 +77,15 @@ export function SignIn() {
           <button type="submit" className="primary" disabled={busy} data-testid="verify">
             Sign in
           </button>
-          <button type="button" className="link" onClick={() => setPhone(null)}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setPhone(null);
+              setCode('');
+              setError(null);
+            }}
+          >
             Use another number
           </button>
         </form>

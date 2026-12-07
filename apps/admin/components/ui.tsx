@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { adminApi, problemTitle } from '../lib/client/api';
+import { toSignIn } from '../lib/client/auth';
 
 export type Load<T> =
   | { kind: 'loading' }
@@ -19,6 +20,7 @@ export function useLoad<T>(path: string): { state: Load<T>; reload: () => void }
     adminApi<T>(path)
       .then((r) => {
         if (!live) return;
+        if (r.status === 401) return toSignIn();
         if (r.status === 200) setState({ kind: 'ok', data: r.body });
         else if (r.status === 404) setState({ kind: 'missing' });
         else setState({ kind: 'error', message: problemTitle(r.body) });
@@ -82,12 +84,15 @@ export function MemberLink({
  */
 export function ReasonForm({
   label,
+  reasonLabel = 'Reason (recorded with the action)',
   submit,
   children,
   danger = false,
   testId,
 }: {
   label: string;
+  /** The reason box's own label, when a card has more than one form. */
+  reasonLabel?: string;
   submit: (reason: string) => Promise<string | null>;
   children?: ReactNode;
   danger?: boolean;
@@ -110,7 +115,7 @@ export function ReasonForm({
     <form onSubmit={go} className="stack reason" data-testid={testId}>
       {children}
       <label>
-        Reason (recorded with the action)
+        {reasonLabel}
         <textarea
           value={reason}
           maxLength={500}
@@ -139,6 +144,10 @@ export async function act(
 ): Promise<string | null> {
   try {
     const r = await adminApi(path, { method, body });
+    if (r.status === 401) {
+      toSignIn();
+      return 'Your session ended. Sign in again.';
+    }
     return r.status >= 200 && r.status < 300 ? null : problemTitle(r.body);
   } catch {
     return 'No connection. Try again.';

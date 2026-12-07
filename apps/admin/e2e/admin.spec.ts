@@ -85,6 +85,11 @@ test.afterAll(async () => {
     `begin; set local app.audit_purge = 'on';
      delete from private.moderation_actions where target_user = any(${list}) or actor_id = any(${list}); commit;`,
   );
+  // The audit lines this run wrote (staff decisions, the reveal), also kept for the record.
+  await sql(
+    `begin; set local app.audit_purge = 'on';
+     delete from private.audit_log where actor_id = any(${list}) or target_id = any(${list}::text[]); commit;`,
+  );
   await sql('delete from public.reports where reporter_id = any($1::uuid[])', [people]);
   await sql('delete from auth.users where id = any($1::uuid[])', [people]);
 });
@@ -96,10 +101,20 @@ test('an admin signs in, decides a report and reveals a number with a reason', a
     await page.getByTestId('phone').fill(adminPhone.slice(2));
     await page.getByTestId('send-code').click();
     await expect(page.getByTestId('code')).toBeVisible();
-    const { otp } = (await (
-      await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone: adminPhone } })
-    ).json()) as { otp: string };
-    await page.getByTestId('code').fill(otp);
+    let otp: string | undefined;
+    await expect
+      .poll(
+        async () => {
+          const res = await page.request.post(`${API}/dev/sms-outbox/latest`, {
+            data: { phone: adminPhone },
+          });
+          otp = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
+          return otp;
+        },
+        { message: 'OTP reached the dev outbox', timeout: 15_000 },
+      )
+      .toMatch(/^\d{6}$/);
+    await page.getByTestId('code').fill(otp!);
     await page.getByTestId('verify').click();
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });

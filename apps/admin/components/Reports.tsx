@@ -10,7 +10,7 @@ import { useStaff } from './context';
 type Queue = z.infer<typeof AdminReportQueue>;
 type Detail = z.infer<typeof AdminReportDetail>;
 
-const REASONS: Record<string, string> = {
+export const REASONS: Record<string, string> = {
   harassment: 'Harassment',
   threat_safety: 'Threat to safety',
   scam_payment: 'Scam or payment',
@@ -37,10 +37,19 @@ export function ReportQueue() {
   const { state } = useLoad<Queue>(`/reports?${q.toString()}`);
   const rows = useMemo(() => (state.kind === 'ok' ? state.data.data : []), [state]);
 
+  // The highlighted row stays on screen.
+  useEffect(() => {
+    document
+      .querySelector('[data-testid="report-queue"] tr[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [selected, rows]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.target instanceof HTMLSelectElement) return;
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+        return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('a, button, input, select, textarea, [contenteditable]')) return;
       if (e.key === 'j') setSelected((i) => Math.min(i + 1, rows.length - 1));
       if (e.key === 'k') setSelected((i) => Math.max(i - 1, 0));
       if (e.key === 'Enter' && rows[selected]) router.push(`/reports/${rows[selected]!.id}`);
@@ -131,7 +140,14 @@ export function ReportQueue() {
               </table>
               <div className="pager">
                 {cursor && (
-                  <button type="button" className="link" onClick={() => setCursor(null)}>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setCursor(null);
+                      setSelected(0);
+                    }}
+                  >
                     First page
                   </button>
                 )}
@@ -139,7 +155,10 @@ export function ReportQueue() {
                   <button
                     type="button"
                     className="secondary"
-                    onClick={() => setCursor(data.page.nextCursor)}
+                    onClick={() => {
+                      setCursor(data.page.nextCursor);
+                      setSelected(0);
+                    }}
                   >
                     Next page
                   </button>
