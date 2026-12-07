@@ -503,7 +503,7 @@ Reviewers check, in this order:
 | Contract | OpenAPI diff (`oasdiff`) | Breaking API changes blocked unless versioned | Every PR touching API |
 | Web E2E | Playwright | Critical web journeys | Every PR to `main` (smoke) + nightly (full) |
 | Mobile E2E | Maestro flows on an Android emulator | Onboarding, swipe-to-match, chat, listing creation | Nightly + before release |
-| Load | k6 | Deck, swipes, messages at 5× expected peak | Before each major release |
+| Load | k6 | Deck, swipes, messages at 5× expected peak: `PEAK_RPS=<n> pnpm --filter @flatrimony/api perf:load` (`apps/api/perf/load.ts`; the peak is the founder's number) | Before each major release |
 | Security | Semgrep, gitleaks, dependency audit, OWASP ZAP baseline | SAST, secrets, vulnerable dependencies, DAST | Every PR (Semgrep, gitleaks, audit); nightly (ZAP on staging) |
 | Accessibility | axe (Playwright), manual TalkBack checks | WCAG issues | Every PR (web smoke) + before release |
 

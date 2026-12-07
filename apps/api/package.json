@@ -14,7 +14,8 @@
     "test": "vitest run --coverage --exclude \"test/integration/**\" --exclude \"test/e2e/**\"",
     "test:integration": "vitest run test/integration",
     "test:e2e": "vitest run test/e2e",
-    "perf:discovery": "tsx --env-file-if-exists=.env.local perf/discovery.ts"
+    "perf:discovery": "tsx --env-file-if-exists=.env.local perf/discovery.ts",
+    "perf:load": "tsx --env-file-if-exists=.env.local perf/load.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.1",
