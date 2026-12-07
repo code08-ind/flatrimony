@@ -12,11 +12,11 @@ founder account, vendor or decision), **Later** (planned for a later task or rel
 
 | Check | Where | Fails on |
 | --- | --- | --- |
-| Database posture: RLS on every exposed table, no client writes, anon reads only `ref`, a policy on every readable table, `private` and `auth` unreachable, pinned `search_path` on callable functions, no `SECURITY DEFINER` for anon, views as invoker, every bucket private | `supabase/tests/0031_security_posture.test.sql` (CI `db`) | Any table, grant, function or bucket that breaks a rule (the failure names it) |
+| Database posture: RLS on every exposed table (`public`, `ref`, `graphql_public`), no client writes, anon reads only `ref`, a policy on every readable table, `private` and `auth` unreachable, pinned `search_path` on callable functions, no client-callable `SECURITY DEFINER` function, views as invoker, every bucket private and no client storage policies | `supabase/tests/0031_security_posture.test.sql` (CI `db`) | Any table, grant, function or bucket that breaks a rule (the failure names it) |
 | Per-table row access (who reads which rows, incl. other members' rows) | `supabase/tests/0004_0005_profiles_identity.test.sql` and the table's own pgTAP file (below) | A member reading another member's row |
 | Object-level authorisation (BOLA) through HTTP | `apps/api/test/integration/*.db.test.ts` (each module tests another member's ids → `404`) | A cross-member read or write |
 | OWASP ZAP baseline (passive) of the web app and the API | `scripts/zap-baseline.mjs` (CI `web-e2e-smoke`) | Any high-risk alert |
-| Content Security Policy: a nonce per page, no violations | `apps/web/e2e/csp.spec.ts`, `apps/web/test/csp.test.ts` | A page without the policy or a blocked script |
+| Content Security Policy: a nonce on every page (404s included), no violations | `apps/web/e2e/csp.spec.ts`, `apps/web/test/csp.test.ts`; every web E2E spec reports violations (`apps/web/e2e/fixtures.ts`) | A page without the policy, or anything the policy blocks on any page a test opens |
 | Secret scan, SAST, dependency audit | CI `security`: gitleaks, Semgrep `p/default`, `pnpm audit --audit-level high`; Dependabot (`.github/dependabot.yml`) | A secret, a Semgrep finding, a high advisory |
 
 ### Row access coverage (tables clients can read)
@@ -50,7 +50,7 @@ Every other table in `public` has no client grants (API only). The readable ones
 | TLS everywhere; HSTS | Partial | HSTS (2 years, preload) on the web app (`apps/web/next.config.ts`); TLS terminates at Cloudflare and Cloud Run (staging blocked on accounts, T1.10) |
 | Certificate pinning in the app | Later | docs/03 §14: pin to the intermediate or public key with backup pins; decide once production domains exist |
 | RLS on every table, tested automatically | Done | Above |
-| Sensitive columns encrypted, keys outside the database | Done | AES-256-GCM (`packages/field-crypto`) for trusted contacts' numbers, flat addresses, shared numbers and verification references; keys from Secret Manager (`FIELD_ENCRYPTION_KEY`); lookup hashes HMAC-SHA-256 with a pepper |
+| Sensitive columns encrypted, keys outside the database | Done | AES-256-GCM (`packages/field-crypto`) for the DigiLocker-verified name, flat addresses, trusted contacts' numbers and safety alert links; the key from Secret Manager (`FIELD_ENCRYPTION_KEY`); lookup hashes HMAC-SHA-256 with a pepper. Gaps: the key cannot be rotated yet (one `v1` key; see docs/runbooks/security-incident.md), and `verifications.provider_ref` is stored in plain text |
 | Exact flat location only after consent | Done | `listings.location_public` (rough area) in discovery; the address only through an accepted address share (T5.4) |
 | Photo metadata stripped | Done | Re-encoded as WebP without metadata (`apps/api/src/lib/image.ts`) |
 | Data in India | Blocked | Supabase Mumbai and GCP `asia-south1` (docs/03); accounts are the founder's (T0.x) |
@@ -102,19 +102,26 @@ Every other table in `public` has no client grants (API only). The readable ones
 | Privacy policy and consent screens reviewed by a lawyer | Founder | T6.11 / T0.10 |
 | Public page for reporting security bugs | Partial | `SECURITY.md` (GitHub private vulnerability reporting: the repository owner turns it on in Settings → Security); a page on the website needs the founder's security contact address |
 
-## ZAP baseline results (3 Dec 2026, local stack)
+## ZAP baseline results (7 Dec 2026, local stack)
 
-No high or medium findings on the API (informational only). On the web app, accepted:
+`node scripts/zap-baseline.mjs` (ZAP 2.17.1, passive scan, one minute of spidering per target):
+**no high-risk findings.**
+
+Web app (`/en`), accepted:
 
 - **CSP: style-src unsafe-inline (Medium):** Next.js and React set inline styles; styles cannot
   run code, and scripts need the nonce.
-- **CSP header not set on `robots.txt` and `sitemap.xml` (Medium):** plain text files, not
-  documents; the policy applies to every page.
 - **Cross-Origin-Embedder-Policy missing (Low):** COEP `require-corp` would block the signed
   photo URLs from Storage, whose headers we do not control.
-- **Big redirect (Low):** `/` redirects to the visitor's language with a short HTML body; it
-  holds no personal data.
-- **Storable/cacheable content (Informational):** public pages and `GET /v1/config`.
+- **Big redirect (Low):** `/` redirects to `/en` with a short HTML body; it holds no personal
+  data.
+- **Storable and cacheable content (Informational):** Next.js's static files under
+  `/_next/static` (meant to be cached) and the `/` redirect. Pages themselves are `no-store`.
+
+API: the baseline only reaches the public, unauthenticated surface (`GET /v1/config` and what it
+links to); the result is one informational alert (`/v1/config` is cacheable, by design). Signed-in
+routes are covered by the BOLA integration tests; an authenticated ZAP API scan (`zap-api-scan.py`
+with an OpenAPI description) is a follow-up.
 
 ## OWASP MASVS (L1) review of the Android app
 
@@ -123,7 +130,7 @@ No high or medium findings on the API (informational only). On the web app, acce
 | STORAGE | Done | Session in `expo-secure-store` (`apps/mobile/src/storage.ts`); logs carry ids only; screenshots blocked on profiles and chats |
 | CRYPTO | Done | No custom crypto in the app; TLS only |
 | AUTH | Done | Phone OTP; the server checks every request; short tokens with rotating refresh |
-| NETWORK | Partial | HTTPS only: plain HTTP is allowed only in the local E2E build (`app.config.ts`); certificate pinning later (above) |
+| NETWORK | Partial | HTTPS only in release builds: plain HTTP is allowed only in the local E2E build and in debug builds (for Metro) (`app.config.ts`); certificate pinning later (above) |
 | PLATFORM | Done | Deep links only to known routes; notification data carries ids and keys, no personal data |
 | CODE | Partial | Dependencies scanned; R8 for release (above) |
 | RESILIENCE | Blocked | Play Integrity needs the Play Console project |

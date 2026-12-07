@@ -31,10 +31,20 @@ Contact details live in the founder's password manager, not in this repository.
 1. **Open a private log.** Time-stamped notes from now on: what was seen, by whom, what was done.
    Keep it out of public channels and out of GitHub issues.
 2. **Contain.**
-   - Leaked key: rotate it at once (Secret Manager, then redeploy). Supabase service-role or JWT
-     keys: rotate in the dashboard; every session is signed out. Field encryption key: add a new
-     key version (each stored value starts with its key's version byte, packages/field-crypto) and
-     re-encrypt the columns with it (a one-off script).
+   - Leaked API secret (hash pepper, webhook or proxy secret, a vendor key): rotate it in Secret
+     Manager and redeploy.
+   - Leaked Supabase service-role or secret key: rotate it in the dashboard, then update Secret
+     Manager and redeploy. This does not sign anyone out.
+   - Leaked JWT signing key: rotate it in the dashboard and revoke the old key, so tokens it signed
+     stop verifying (the API reads the JWKS). Refresh tokens survive a key rotation: to sign
+     everyone out, also revoke the sessions (`delete from auth.sessions`; the API notices within
+     its 60-second session cache).
+   - Leaked field encryption key (`FIELD_ENCRYPTION_KEY`): **not supported yet.** Today there is
+     one key (`v1`), `packages/field-crypto` decrypts version 1 only, and every encrypted column
+     checks that version byte. Rotation needs a keyring that decrypts by version, those CHECKs
+     relaxed, and a script that re-encrypts each column; build it before launch (docs/07, T6.6
+     follow-up). Until then: restrict access to the secret and treat the encrypted columns as
+     exposed for reporting.
    - Compromised account: revoke its sessions (`delete from auth.sessions where user_id = …`), pause
      or ban it (admin app, or SQL with an audit log entry).
    - Abuse: tighten the rate limit or block at Cloudflare.

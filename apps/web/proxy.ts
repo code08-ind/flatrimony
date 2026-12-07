@@ -2,7 +2,7 @@
  * Runs before every page (Next.js 16 "proxy", formerly middleware): gives the request a fresh
  * nonce and sets the Content Security Policy that uses it (lib/server/csp.ts). Next.js reads the
  * policy from the request headers and puts the nonce on its scripts, so pages render per request.
- * API routes, static files and prefetches skip it (they are not documents).
+ * Only the API proxy, Next.js's static files and its own prefetches skip it.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { webConfig } from './lib/server/config';
@@ -24,12 +24,12 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source:
-        '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|webp|ico|txt|xml)$).*)',
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' },
-      ],
+      // Every document, 404s included. Skipped: the API proxy (JSON, its headers forwarded as they
+      // are) and Next.js's own static files and images.
+      source: '/((?!api/|_next/static|_next/image|favicon.ico).*)',
+      // App Router prefetches carry this header; a browser's own prefetch of a document does not
+      // skip the policy (it may become the page).
+      missing: [{ type: 'header', key: 'next-router-prefetch' }],
     },
   ],
 };

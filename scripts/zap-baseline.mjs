@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-// Pinned by digest (supply chain, docs/03 §14); update deliberately.
+// ZAP 2.17.1 (`stable`), pinned by digest (supply chain, docs/03 §14); update deliberately.
 const IMAGE =
   'ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c';
 const host = process.env.ZAP_HOST ?? 'localhost';
@@ -49,7 +49,8 @@ for (const [i, target] of targets.entries()) {
         '-J',
         report,
       ],
-      { stdio: ['ignore', 'ignore', 'inherit'] },
+      // ZAP's own output (progress and errors) goes to the log, so a failed scan says why.
+      { stdio: ['ignore', 'inherit', 'inherit'] },
     );
   } catch (err) {
     // -I: warnings never fail the run; anything else (an unreachable target) does.

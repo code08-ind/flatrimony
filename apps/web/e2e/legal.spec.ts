@@ -5,7 +5,7 @@
  * (they were 404s before).
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { messages } from '@flatrimony/i18n';
 
 const PAGES = ['terms', 'privacy', 'community-standards', 'tenancy-guidelines'] as const;
