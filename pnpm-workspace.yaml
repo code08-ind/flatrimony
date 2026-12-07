@@ -35,14 +35,8 @@ trustPolicyExclude:
   - ua-parser-js@1.0.41
 blockExoticSubdeps: true
 
-# Reviewed audit exceptions, each with an end date (founder decision 2026-12-01).
-auditConfig:
-  ignoreGhsas:
-    # cross-spawn < 7.1.0: command injection on Windows only. Here it is dev tooling only (ESLint,
-    # the Expo CLI); nothing shipped uses it and CI runs on Linux. The fix, 7.1.0, was published on
-    # 2026-11-28 and is under the 7-day minimumReleaseAge until 2026-12-05. On or after that date:
-    # override cross-spawn to the patched 7.1.x and remove this entry.
-    - GHSA-ghv9-86vm-4v8m
+# Reviewed audit exceptions, each with an end date (founder decision 2026-12-01). None open:
+# the cross-spawn exception ended with its override below (2026-12-07).
 
 # One React for every app: React Native's renderer requires the exact version Expo SDK 58
 # ships with (19.3.0). Bump together with the Expo SDK.
@@ -51,5 +45,9 @@ overrides:
   # the Expo CLI and Metro dev servers. Patched lines, both published on 2026-11-12.
   'ws@>=7.0.0 <7.5.14': 7.5.14
   'ws@>=8.0.0 <8.23.0': 8.23.0
+  # cross-spawn GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f (high, Windows-only
+  # command and argument injection), reached only through dev tooling (ESLint, the Expo CLI).
+  # 7.1.2, published on 2026-11-29, clears the 7-day minimumReleaseAge.
+  'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
   react: 19.3.0
   react-dom: 19.3.0

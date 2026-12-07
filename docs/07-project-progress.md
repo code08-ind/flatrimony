@@ -21,7 +21,7 @@
 | Next milestone | M6 — Admin, privacy and hardening (T6.1 moderation tables done, #84; T6.4 broker risk done in code, auto-pause off until the founder sets the threshold, #85; T6.5 data export, account deletion and retention done). M5 done (T5.1–T5.9, #67–#83, Android checkpoint #83); M4 done in code (#58–#65); the real DigiLocker provider waits on T0.7, the email vendor on the founder |
 | Biggest risk right now | External dependencies with lead time: DLT SMS registration, DigiLocker provider onboarding, Razorpay KYC, Play developer account |
 | Decisions pending | ADR-0007 (custom domains), ADR-0008 (metro/transit commute data), ADR-0012 (Android billing), name clearance, Google Places key and map tile host (T2.8), commute approximation speeds (T2.9) |
-| Reminder | **On or after 5 Dec 2026:** override `cross-spawn` to the patched 7.1.x and remove `GHSA-ghv9-86vm-4v8m` from `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` (Windows-only advisory in dev tooling, ignored until the fix passes the 7-day release-age rule; founder decision 2026-12-01) |
+| Reminder | None open. (Done 7 Dec 2026: `cross-spawn` overridden to the patched 7.1.2 and its audit exception removed; two more Windows-only cross-spawn advisories closed with it.) |
 
 ## 2. Phases and milestones
 
