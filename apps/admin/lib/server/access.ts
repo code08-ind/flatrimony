@@ -29,7 +29,7 @@ export function accessConfig(env: Record<string, string | undefined> = process.e
   };
 }
 
-export type AccessVerdict = 'allow' | 'deny' | 'not_configured';
+export type AccessVerdict = 'allow' | 'deny' | 'not_configured' | 'unavailable';
 
 const keySets = new Map<string, JWTVerifyGetKey>();
 function keysFor(teamDomain: string): JWTVerifyGetKey {
@@ -43,7 +43,8 @@ function keysFor(teamDomain: string): JWTVerifyGetKey {
 
 /**
  * allow: a valid Access token for this application (or local development without Access);
- * deny: none, or not valid; not_configured: Access settings missing outside local.
+ * deny: none, or not valid; not_configured: Access settings missing outside local; unavailable:
+ * Cloudflare's signing keys could not be fetched (try again; not the visitor's fault).
  */
 export async function checkAccess(
   token: string | null,
@@ -58,9 +59,21 @@ export async function checkAccess(
       issuer: `https://${config.teamDomain}`,
       audience: config.aud,
       algorithms: ['RS256'],
+      // A few seconds of clock skew between Cloudflare and this server is not an invalid token.
+      clockTolerance: 30,
     });
     return 'allow';
-  } catch {
+  } catch (err) {
+    const code = (err as { code?: unknown }).code;
+    // The keys could not be fetched (a timeout or a network error): an outage, not a forgery.
+    if (code === 'ERR_JWKS_TIMEOUT' || err instanceof TypeError) {
+      console.error('cloudflare access: signing keys unavailable');
+      return 'unavailable';
+    }
+    // The reason only (never the token): expired, wrong audience, bad signature, …
+    console.warn(
+      `cloudflare access: token refused (${typeof code === 'string' ? code : 'invalid'})`,
+    );
     return 'deny';
   }
 }

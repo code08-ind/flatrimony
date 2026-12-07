@@ -67,3 +67,21 @@ describe('Cloudflare Access in front of the admin app', () => {
     ).toEqual(config);
   });
 });
+
+describe('what skips the Access check', () => {
+  it('only the public build assets, exactly', async () => {
+    const { isPublicAsset } = await import('../proxy');
+    expect(isPublicAsset('/_next/static/chunks/app.js')).toBe(true);
+    expect(isPublicAsset('/favicon.ico')).toBe(true);
+    for (const p of [
+      '/favicon.icoX',
+      '/favicon_ico',
+      '/_next/staticX',
+      '/_next/image',
+      '/_next/imageX',
+      '/',
+      '/api/v1/admin/me',
+    ])
+      expect(isPublicAsset(p), p).toBe(false);
+  });
+});

@@ -98,3 +98,9 @@ variable "admin_access_ip_ranges" {
   type        = list(string)
   default     = []
 }
+
+variable "admin_access_idp_id" {
+  description = "The Zero Trust login method (identity provider) staff use for the admin app: one that reports MFA in amr (e.g. Okta or Microsoft Entra ID). See infra/terraform/README.md."
+  type        = string
+  default     = ""
+}
