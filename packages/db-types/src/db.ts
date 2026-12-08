@@ -584,6 +584,23 @@ export interface PrivateUserContact {
   user_id: string;
 }
 
+export interface PrivateWaitlist {
+  area_slug: string | null;
+  budget: string | null;
+  /**
+   * The mobile number (+91…) or email address, encrypted with FIELD_ENCRYPTION_KEY, bound to contact_hash.
+   */
+  contact_enc: Buffer;
+  contact_hash: Buffer;
+  contact_kind: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  locale: string;
+  notice_version: string;
+  persona: string;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface ProfilePhotos {
   created_at: Generated<Timestamp>;
   has_face: boolean | null;
@@ -797,6 +814,7 @@ export interface DB {
   'private.safety_location_points': PrivateSafetyLocationPoints;
   'private.staff_roles': PrivateStaffRoles;
   'private.user_contact': PrivateUserContact;
+  'private.waitlist': PrivateWaitlist;
   profile_photos: ProfilePhotos;
   profiles: Profiles;
   'ref.app_config': RefAppConfig;

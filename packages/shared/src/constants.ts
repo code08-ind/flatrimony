@@ -97,6 +97,8 @@ export const RATE_LIMITS = {
   emailVerificationConfirm: { limit: 30, windowMs: 60 * 60_000 },
   /** Creating listing drafts (an owner lists one room, rarely a few; T3.5). */
   listingCreate: { limit: 10, windowMs: 24 * 60 * 60_000 },
+  /** Joining the waitlist, per IP (T0.4): a household or an office may share one address. */
+  waitlist: { limit: 20, windowMs: 60 * 60_000 },
 } as const;
 
 /**

@@ -1,0 +1,50 @@
+/**
+ * The landing page and waitlist (W01; T0.4): both languages load with nothing serious for axe;
+ * the form explains what is missing, then joins through the web server and says so; the hidden
+ * bot field stays out of the way.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { messages } from '@flatrimony/i18n';
+import { expect, test } from './fixtures';
+
+for (const locale of ['en', 'hi'] as const) {
+  test(`landing /${locale}`, async ({ page }) => {
+    const m = messages[locale].landing;
+    expect((await page.goto(`/${locale}`))?.status()).toBe(200);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(m.titleEnd);
+    await expect(page.getByRole('heading', { name: m.form.title })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(
+      violations
+        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+    ).toEqual([]);
+  });
+}
+
+test('the waitlist form: what is missing, then joined', async ({ page }) => {
+  const f = messages.en.landing.form;
+  await page.goto('/en#waitlist');
+  const submit = page.getByTestId('waitlist-submit');
+  await submit.click();
+  await expect(page.getByText(f.personaRequired)).toBeVisible();
+  await expect(page.getByText(f.contactInvalid)).toBeVisible();
+
+  await page.getByRole('radio', { name: f.personas.student }).check();
+  await page.getByLabel(f.budget).selectOption('10k_15k');
+  // A fresh number each run (the test database keeps entries).
+  const n = String(Date.now()).slice(-8);
+  await page.getByLabel(f.contact).fill(`98${n}`);
+  await submit.click();
+  await expect(page.getByTestId('waitlist-done')).toContainText(f.successTitle);
+  await expect(page.getByRole('heading', { name: f.successTitle })).toBeFocused();
+});
+
+test('the hidden bot field is not reachable by keyboard or visible', async ({ page }) => {
+  await page.goto('/en#waitlist');
+  const trap = page.locator('input[name="website"]');
+  await expect(trap).toHaveAttribute('tabindex', '-1');
+  await expect(trap).not.toBeInViewport();
+});

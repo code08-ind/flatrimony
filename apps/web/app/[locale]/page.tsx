@@ -1,40 +1,49 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { isLocale, t } from '@flatrimony/i18n';
+import { ReferenceData } from '@flatrimony/shared';
+import { isLocale, t, type Locale } from '@flatrimony/i18n';
+import { Landing } from '../../components/landing/Landing';
+import { WEB_APP_VERSION, webConfig } from '../../lib/server/config';
 
-// Placeholder home (docs/03 §19) with the way in to sign-in; the real landing page is W01.
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  if (!isLocale(locale)) return {};
+  return {
+    title: `${t(locale, 'app.name')} — ${t(locale, 'landing.titleStart')} ${t(locale, 'landing.titleEnd')}`,
+    description: t(locale, 'landing.lead'),
+    alternates: { languages: { en: '/en', hi: '/hi' } },
+  };
+}
+
+/** The areas for the waitlist form, from the API's reference data; none if it does not answer. */
+async function areas(locale: Locale): Promise<{ slug: string; name: string; city: string }[]> {
+  try {
+    const res = await fetch(`${webConfig().apiUrl}/v1/reference`, {
+      headers: {
+        'accept-language': locale,
+        'x-app-platform': 'web',
+        'x-app-version': WEB_APP_VERSION,
+      },
+      signal: AbortSignal.timeout(3_000),
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return [];
+    const parsed = ReferenceData.safeParse(await res.json());
+    return parsed.success
+      ? parsed.data.areas.map((a) => ({ slug: a.slug, name: a.name, city: a.city }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+// The landing page and waitlist (W01; T0.4).
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return (
-    <main className="shell">
-      <p className="wordmark">{t(locale, 'app.name')}</p>
-      <h1 className="tagline">{t(locale, 'app.tagline')}</h1>
-      <p className="lead">{t(locale, 'app.notDating')}</p>
-      <p className="muted">{t(locale, 'app.promise')}</p>
-      <p>
-        <Link className="pill primary" href={`/${locale}/sign-in`} data-testid="get-started">
-          {t(locale, 'web.getStarted')}
-        </Link>
-      </p>
-      <nav className="langs" aria-label={t(locale, 'language.choose')}>
-        <Link
-          className="pill secondary"
-          href="/en"
-          hrefLang="en"
-          aria-current={locale === 'en' ? 'page' : undefined}
-        >
-          {t(locale, 'language.continueEnglish')}
-        </Link>
-        <Link
-          className="pill secondary"
-          href="/hi"
-          hrefLang="hi"
-          aria-current={locale === 'hi' ? 'page' : undefined}
-        >
-          {t(locale, 'language.continueHindi')}
-        </Link>
-      </nav>
-    </main>
-  );
+  return <Landing locale={locale} areas={await areas(locale)} />;
 }

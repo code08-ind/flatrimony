@@ -966,6 +966,12 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 
 Webhook handlers respond `200` quickly after durable storage and process asynchronously; they never trust payload fields without re-fetching from the provider where the provider supports it.
 
+### 8.23 Waitlist (public, T0.4)
+
+| Method | Path | Auth | Behaviour |
+| --- | --- | --- | --- |
+| POST | `/waitlist` | none | Join the Phase 0 waitlist from the landing page (W01). Body: `contact` (an Indian mobile in any common form, or an email address), `persona` (`professional`, `student`, `women_only`, `relocating`), `areaSlug` (a `ref.areas` slug or `null` for "somewhere else"), `budget` (a band or `null`), `locale`, and `website` (a field people never see; when filled, the entry is dropped). → `202 { "status": "joined" }`, the same answer for a new contact, a repeat (which updates the entry) or a dropped one. The contact is HMAC'd (one entry per number or mailbox; `name+x@` counts as `name@`) and stored encrypted; never logged. 20 per IP per hour. The web app calls it through its server (`/api/v1/waitlist`, POST only) |
+
 ## 9. Realtime channels
 
 Clients subscribe with the Supabase client using the same access token. RLS restricts rows.

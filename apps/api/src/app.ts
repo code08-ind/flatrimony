@@ -35,6 +35,8 @@ import { notificationRoutes } from './modules/notifications/routes.js';
 import { moderationRoutes } from './modules/moderation/routes.js';
 import { privacyRoutes } from './modules/privacy/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
+import { waitlistRoutes } from './modules/waitlist/routes.js';
+import type { WaitlistRepository } from './modules/waitlist/repository.js';
 import type { AdminRepository } from './modules/admin/repository.js';
 import type { PrivacyRepository } from './modules/privacy/repository.js';
 import type { ModerationRepository } from './modules/moderation/repository.js';
@@ -151,6 +153,8 @@ export interface BuildOptions {
   adminRepo?: (deps: { hasher: IdentifierHasher; cipher: FieldCipher }) => AdminRepository;
   /** In-app notifications, devices and push settings (Postgres in server.ts). */
   notificationsRepo?: NotificationsRepository;
+  /** The Phase 0 waitlist (Postgres in server.ts), with the field cipher. Not served without it. */
+  waitlistRepo?: (deps: { cipher: FieldCipher }) => WaitlistRepository;
   /** Texts to trusted contacts (default: the mock; the vendor waits on DLT, T0.6). */
   safetyTexter?: SafetyTexter;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
@@ -197,6 +201,7 @@ const REDACT = [
   'body.phone',
   'body.otp',
   'body.email',
+  'body.contact',
   'body.token',
   'body.device.deviceId',
   'body.device.pushToken',
@@ -228,6 +233,7 @@ export async function buildApp({
   notificationsRepo,
   moderationRepo,
   adminRepo,
+  waitlistRepo,
   privacyRepo,
   exportStorage,
   listingRepo,
@@ -484,6 +490,9 @@ export async function buildApp({
 
   // Reports, blocks and unmatching (T5.8).
   if (moderationRepo) await app.register(moderationRoutes, { prefix: '/v1', repo: moderationRepo });
+  // The Phase 0 waitlist (T0.4): no account; the contact is hashed and encrypted.
+  if (waitlistRepo)
+    await app.register(waitlistRoutes, { prefix: '/v1', repo: waitlistRepo({ cipher }), hasher });
 
   // Notifications: the in-app centre, devices and push settings (T5.7).
   if (notificationsRepo)

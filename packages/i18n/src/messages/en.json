@@ -1395,5 +1395,119 @@
       "noPhone": "We couldn't find your phone number. Sign in again, then try.",
       "error": "We couldn't delete your account. Try again."
     }
+  },
+  "landing": {
+    "nav": {
+      "label": "Main",
+      "how": "How it works",
+      "why": "Why Flatrimony",
+      "join": "Join the waitlist",
+      "language": "हिंदी"
+    },
+    "badge": "Delhi NCR · Launching soon",
+    "titleStart": "Know how they live",
+    "titleEnd": "before you sign.",
+    "lead": "Verified flatmates in Delhi NCR, matched on budget, commute and habits.",
+    "notDating": "Flatmates, not dating.",
+    "ctaJoin": "Join the waitlist",
+    "ctaHow": "How it works",
+    "trust": {
+      "label": "What every member gets",
+      "digilocker": "DigiLocker-verified",
+      "brokerFree": "Broker-free",
+      "womenOnly": "Women-only spaces"
+    },
+    "sample": {
+      "label": "An example match card",
+      "example": "Example",
+      "matchScore": "Match score",
+      "match": "{percent}% match",
+      "verified": "Verified",
+      "name": "Meera, 28",
+      "rent": "₹21,500/month",
+      "sleep": "Asleep by 11 PM",
+      "clean": "Cleans daily",
+      "commute": "18 min to the office"
+    },
+    "vs": {
+      "title": "You vs your flatmate",
+      "lead": "Match on everyday habits before you sign an 11-month agreement.",
+      "you": "You",
+      "them": "Them",
+      "sleep": "Sleep schedule",
+      "sleepYou": "Lights out at 11 PM",
+      "sleepThem": "Up till 2 AM",
+      "kitchen": "Kitchen and chores",
+      "kitchenYou": "Dishes done right away",
+      "kitchenThem": "Cleans on Sundays… maybe",
+      "note": "Your Rishta report shows where you agree and where you differ."
+    },
+    "steps": {
+      "title": "Before you sign anything",
+      "lead": "Three steps that keep you and your deposit safe.",
+      "step": "Step {number}",
+      "chatTitle": "Chat in the app",
+      "chatBody": "Talk about sleep, work hours and your commute. Your number stays hidden until you choose to share it.",
+      "verifyTitle": "Government ID via DigiLocker",
+      "verifyBody": "Identity verified with DigiLocker; work email optional.",
+      "meetTitle": "Meet first (Pehli Mulaqat)",
+      "meetBody": "Meet in a busy public place before paying anything."
+    },
+    "why": {
+      "title": "Why it's different",
+      "digilockerTitle": "DigiLocker-verified",
+      "digilockerBody": "Every member verifies their identity with DigiLocker.",
+      "videoTitle": "Real video walkthroughs",
+      "videoBody": "Room videos are recorded in the app, so you see the flat as it is today.",
+      "brokersTitle": "No brokers",
+      "brokersBody": "No brokers and no landlords: only people who live in the flat, or want to.",
+      "commuteTitle": "Commute matching",
+      "commuteBody": "See how long the trip from each flat to your office or college takes.",
+      "womenTitle": "Women-only spaces",
+      "womenBody": "Women-only rooms are visible only to DigiLocker-verified women.",
+      "safetyTitle": "Pehli Mulaqat safety tools",
+      "safetyBody": "Share your live location with trusted contacts during a visit, and send an SOS if you need help."
+    },
+    "form": {
+      "title": "Join the Delhi NCR waitlist",
+      "lead": "We'll tell you when Flatrimony opens in your area.",
+      "persona": "I'm a…",
+      "personas": {
+        "professional": "Working professional",
+        "student": "Student",
+        "women_only": "Looking for a women-only flat",
+        "relocating": "Relocating to NCR"
+      },
+      "area": "Preferred area",
+      "areaChoose": "Choose an area",
+      "areaOther": "Somewhere else in NCR",
+      "budget": "Rent budget (your share, per month)",
+      "budgetChoose": "Choose a budget",
+      "budgets": {
+        "under_10k": "Under ₹10,000",
+        "10k_15k": "₹10,000 – ₹15,000",
+        "15k_20k": "₹15,000 – ₹20,000",
+        "20k_25k": "₹20,000 – ₹25,000",
+        "25k_35k": "₹25,000 – ₹35,000",
+        "over_35k": "Over ₹35,000"
+      },
+      "contact": "WhatsApp number or email",
+      "contactPlaceholder": "98765 43210 or name@company.com",
+      "contactInvalid": "Enter a 10-digit Indian mobile number or an email address.",
+      "personaRequired": "Choose what describes you.",
+      "submit": "Join the waitlist",
+      "sending": "Joining…",
+      "notice": "We'll only use this to tell you when we launch in your area. See our <privacy>Privacy Policy</privacy>.",
+      "successTitle": "You're on the list",
+      "successBody": "We'll message you when Flatrimony opens in your area.",
+      "rateLimited": "Too many tries from this network. Try again in an hour.",
+      "failed": "That didn't go through. Check your connection and try again.",
+      "website": "Leave this empty"
+    },
+    "footer": {
+      "about": "Verified flatmate matching for Delhi NCR.",
+      "legal": "Legal",
+      "emergency": "In an emergency, call 112."
+    }
   }
 }
