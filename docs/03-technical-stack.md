@@ -791,7 +791,7 @@ Rules:
 | Worker | `gcloud run jobs update worker --image <previous digest>` | < 2 min |
 | Mobile JS | `eas update:republish` previous update to the channel | < 5 min (users get it on next launch) |
 | Mobile native | Halt Play staged rollout; ship a fix build | Hours–days |
-| Database | **Forward-fix only** (new migration). For data loss, restore from backup/PITR into a new project and copy data back (runbook). | Varies |
+| Database | **Forward-fix only** (new migration). For data loss, restore from backup/PITR into a new project and copy data back (docs/runbooks/restore-drill.md). | Varies |
 
 ### 12.4 Hotfix process
 
@@ -883,7 +883,7 @@ This section turns spec section 7 into concrete engineering controls.
 | Recovery Point Objective (RPO) | ≤ 24 h at launch (≤ 5 min with PITR) |
 | Recovery Time Objective (RTO) | ≤ 4 h |
 | Storage | R2 and Supabase Storage objects are not versioned by default — enable object versioning/lifecycle where supported; move-in log photos are critical (keep 2 years after stay end) |
-| Restore drill | Quarterly: restore the latest backup into a scratch project, run smoke tests, record time taken |
+| Restore drill | Quarterly: restore the latest backup into a scratch project, run smoke tests, record time taken (docs/runbooks/restore-drill.md; `scripts/restore-drill.mjs`) |
 | Infrastructure | Terraform can recreate GCP/Cloudflare resources; secrets inventory documented (values in Secret Manager) |
 
 ## 17. Cost plan (launch budget under ₹5,000/month)
