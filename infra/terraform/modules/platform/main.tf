@@ -7,7 +7,7 @@ locals {
   # staging from main, production from a release tag (v*), after the environment's reviewer approves.
   deploy_conditions = {
     staging    = "assertion.repository == \"${var.github_repository}\" && assertion.ref == \"refs/heads/main\" && assertion.environment == \"staging\""
-    production = "assertion.repository == \"${var.github_repository}\" && assertion.ref.startsWith(\"refs/tags/v\") && assertion.environment == \"production\""
+    production = "assertion.repository == \"${var.github_repository}\" && assertion.ref.startsWith(\"refs/tags/v\") && assertion.environment == \"production\" && assertion.job_workflow_ref.startsWith(\"${var.github_repository}/.github/workflows/deploy-production.yml@\")"
   }
 
   services = toset([
@@ -219,9 +219,17 @@ resource "google_cloud_run_v2_service" "svc" {
     }
   }
 
-  # CI rolls out new images; Terraform must not revert them.
+  # CI rolls out new images and moves traffic (canary, rollback); Terraform must not revert them.
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, client, client_version]
+    ignore_changes = [
+      template[0].containers[0].image,
+      template[0].revision,
+      template[0].labels,
+      template[0].annotations,
+      traffic,
+      client,
+      client_version,
+    ]
   }
 
   depends_on = [google_project_service.apis]
@@ -264,7 +272,15 @@ resource "google_cloud_run_v2_service" "routing" {
 
   # routing-build.yml rolls out new images; Terraform must not revert them.
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, client, client_version]
+    ignore_changes = [
+      template[0].containers[0].image,
+      template[0].revision,
+      template[0].labels,
+      template[0].annotations,
+      traffic,
+      client,
+      client_version,
+    ]
   }
 
   depends_on = [google_project_service.apis]

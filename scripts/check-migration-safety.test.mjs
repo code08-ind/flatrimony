@@ -35,6 +35,13 @@ test('flags what the running version may still use', () => {
     'alter table public.profiles alter column bio type varchar(100);': "changes a column's type",
     'alter table public.profiles alter column bio set data type text;': "changes a column's type",
     'alter table public.profiles alter column bio set not null;': 'makes a column required',
+    'alter table public.profiles add column city text not null;': 'adds a required column',
+    'alter table public.profiles add column if not exists a int, add column city text not null;':
+      'adds a required column',
+    'drop extension pg_trgm;': 'drops',
+    'do $$ begin if exists (select 1) then alter table public.t drop column c; end if; end $$;':
+      'drops a column',
+    'do $fn1$ begin truncate public.t; end $fn1$;': 'truncates a table',
   };
   for (const [sql, why] of Object.entries(cases)) {
     const found = findContractions(sql);
@@ -52,6 +59,18 @@ alter table public.profiles alter column bio drop not null;
 alter table public.profiles alter column bio set default '';`;
   assert.deepEqual(findContractions(sql), []);
   assert.deepEqual(findContractions('drop index public.messages_match_created_idx;'), []);
+  assert.deepEqual(
+    findContractions(
+      "alter table public.t add column a text not null default '', add column b int;",
+    ),
+    [],
+  );
+  assert.deepEqual(findContractions('alter table public.t alter column g drop expression;'), []);
+  assert.deepEqual(findContractions("select E'it\\'s; drop table x';"), []);
+  assert.deepEqual(
+    findContractions('create function f() returns void language sql as $f1$ delete from t; $f1$;'),
+    [],
+  );
   assert.deepEqual(findContractions('drop policy p on public.t; drop trigger tr on public.t;'), []);
   assert.deepEqual(
     findContractions(
@@ -61,8 +80,15 @@ alter table public.profiles alter column bio set default '';`;
   );
 });
 
-test('every migration so far is expand-only', () => {
+test('every migration so far is expand-only, but one from before launch', () => {
+  // 0015 added required columns to private.email_verifications while it was still empty, before
+  // any release; the check runs only on new migrations, so it stays as it is.
+  const known = { '20261127000015_email_verification.sql': 1 };
   const dir = path.join(root, 'supabase/migrations');
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')))
-    assert.deepEqual(findContractions(readFileSync(path.join(dir, f), 'utf8')), [], f);
+    assert.equal(
+      findContractions(readFileSync(path.join(dir, f), 'utf8')).length,
+      known[f] ?? 0,
+      f,
+    );
 });

@@ -11,8 +11,10 @@
 //     the share of 5xx answers and the p95 latency, with the thresholds of the alerts
 //     (modules/platform/monitoring.tf): over 2% with at least 3 errors, or over 800 ms with at
 //     least 6 requests a minute.
-// Exits 1 at the first breach, or after 3 failed probes in a row; 0 when the time is up. Little
-// traffic is not a failure: the probes still run. The token comes from ACCESS_TOKEN or gcloud.
+// Exits 1 at the first breach, after 3 failed probes in a row, or when the metrics could not be
+// read 3 rounds in a row; 0 when the time is up. Little traffic is not a failure: the probes still
+// run (and count in the metrics). Cloud Run metrics arrive a few minutes late, so the last rounds
+// see part of the traffic. The token comes from ACCESS_TOKEN or gcloud.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -23,6 +25,7 @@ export const LIMITS = {
   p95Ms: 800,
   minRequestsPerMinute: 6,
   probeFailuresInARow: 3,
+  metricsFailuresInARow: 3,
 };
 
 /** PromQL for one revision's errors, requests (5-minute increase) and p95 latency (ms). */
@@ -67,6 +70,12 @@ async function main() {
     console.error('--project, --revision and --url are required');
     process.exit(2);
   }
+  const minutes = Number(values.minutes);
+  const interval = Number(values.interval);
+  if (!(minutes > 0 && minutes <= 60) || !(interval >= 10 && interval <= 600)) {
+    console.error('--minutes must be 1 to 60 and --interval 10 to 600');
+    process.exit(2);
+  }
   if (!/^[a-z0-9-]+$/.test(values.revision)) {
     console.error('--revision must be a Cloud Run revision name');
     process.exit(2);
@@ -100,8 +109,9 @@ async function main() {
     return null;
   };
 
-  const end = Date.now() + Number(values.minutes) * 60_000;
+  const end = Date.now() + minutes * 60_000;
   let failedProbes = 0;
+  let failedMetrics = 0;
   for (let round = 1; ; round++) {
     const probeFailure = await probe();
     failedProbes = probeFailure ? failedProbes + 1 : 0;
@@ -113,9 +123,14 @@ async function main() {
     try {
       const [errors, requests, p95] = await Promise.all([q.errors, q.requests, q.p95].map(promql));
       numbers = { errors: errors ?? 0, requests: requests ?? 0, p95 };
+      failedMetrics = 0;
     } catch (err) {
-      // Metrics unavailable this round: say so, keep probing (the alerts still watch).
+      failedMetrics += 1;
       console.log(`round ${round}: metrics unavailable (${err.message})`);
+      if (failedMetrics >= LIMITS.metricsFailuresInARow) {
+        console.error(`canary FAIL: metrics unavailable ${failedMetrics} rounds in a row`);
+        process.exit(1);
+      }
     }
     if (numbers) {
       const why = breach(numbers);
@@ -128,7 +143,7 @@ async function main() {
       }
     }
     if (Date.now() >= end) break;
-    await new Promise((r) => setTimeout(r, Number(values.interval) * 1000));
+    await new Promise((r) => setTimeout(r, interval * 1000));
   }
   console.log('canary PASS');
 }

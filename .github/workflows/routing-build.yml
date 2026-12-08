@@ -2,6 +2,7 @@
 # OpenStreetMap extract. Rebuilt monthly and on demand; pull requests that change apps/routing build
 # and smoke-test it without pushing. Deploying needs the staging GCP project (T1.10/T1.12): skipped
 # unless the repository variable STAGING_ENABLED is "true" (see deploy-staging.yml for the secrets).
+# Production's routing image is not deployed by any workflow yet (docs/runbooks/release.md).
 name: routing-build
 
 on:
@@ -30,6 +31,9 @@ jobs:
     name: routing-build
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Deploying needs the staging environment (Workload Identity Federation only accepts jobs in it,
+    # and its secrets live there); pull requests only build and test, outside any environment.
+    environment: ${{ github.event_name != 'pull_request' && 'staging' || '' }}
     steps:
       - name: Free disk space (OpenStreetMap extracts and tiles)
         run: |

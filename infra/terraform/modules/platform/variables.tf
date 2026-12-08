@@ -23,6 +23,11 @@ variable "api_min_instances" {
   description = "The API's minimum instances (docs/03 §4.2: 0 in staging, 0 or 1 in production, decided by latency; 1 costs an always-on instance)."
   type        = number
   default     = 0
+
+  validation {
+    condition     = contains([0, 1], var.api_min_instances)
+    error_message = "api_min_instances must be 0 or 1 (docs/03 §4.2)."
+  }
 }
 
 variable "region" {
