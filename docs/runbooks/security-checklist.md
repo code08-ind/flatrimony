@@ -87,7 +87,7 @@ Every other table in `public` has no client grants (API only). The readable ones
 | Control | Status | Evidence / gap |
 | --- | --- | --- |
 | Security events in a store the app cannot edit | Done | `private.audit_log` (append-only; deletes need the retention flag): deletions, exports, address and number shares, moderation, purges |
-| Alerts on OTP spikes, reports, scraping | Done in code | T6.9: alerts on API errors, latency and uptime, dead jobs and the backlog, every SOS and new safety report, and OTP guard requests over a founder-set threshold (`infra/terraform/envs/staging/monitoring.tf`; docs/runbooks/monitoring.md). **Blocked** on the GCP project (T1.10); scraping patterns beyond the rate limits are not alerted yet |
+| Alerts on OTP spikes, reports, scraping | Done in code | T6.9: alerts on API errors, latency and uptime, dead jobs, a stopped worker and the backlog, SOS and new or escalated safety reports, and OTP SMS sent over a founder-set threshold (`infra/terraform/envs/staging/monitoring.tf`; docs/runbooks/monitoring.md). **Blocked** on the GCP project (T1.10); scraping patterns beyond the rate limits are not alerted yet |
 | Incident plan, CERT-In duty | Done (plan) | docs/runbooks/security-incident.md; deadlines to confirm with a lawyer |
 
 ## Spec §7.7 Before launch

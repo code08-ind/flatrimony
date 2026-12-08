@@ -828,7 +828,7 @@ Rules:
 | API latency | p95 > 800 ms for 10 min | Email |
 | Uptime | `/healthz` fails from 2 regions for 3 min | Push + email |
 | Job backlog | Oldest pending job > 30 min | Email |
-| SOS triggered | Any `sos_triggered` event | Push to founder immediately |
+| SOS triggered | Any `safety.sos` event | Push to founder immediately |
 | Safety report | New safety report | Push |
 | Crash spike | Crash-free sessions < 99% for a release | Email |
 | Budget | 50/80/100% of monthly budget | Email |

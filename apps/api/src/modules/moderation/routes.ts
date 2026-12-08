@@ -58,8 +58,10 @@ export const moderationRoutes: FastifyPluginAsyncZod<ModerationRoutesOptions> = 
           reason: req.body.reason,
           priority,
           created: out.created,
-          // A new safety report (harassment, threats; 2-hour SLA) alerts the founder (docs/03 §13.3).
-          ...(priority === 1 && out.created ? { event: 'safety.report' } : {}),
+          escalated: out.escalated,
+          // A new safety report (harassment, threats; 2-hour SLA), or an open report moved up to
+          // safety priority, alerts the founder (docs/03 §13.3).
+          ...(priority === 1 && (out.created || out.escalated) ? { event: 'safety.report' } : {}),
         },
         'report',
       );

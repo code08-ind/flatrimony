@@ -15,7 +15,8 @@ import { reportPriority, type CreateReportRequest, type MyReport } from '@flatri
 import type { Database } from '../../lib/db.js';
 
 export type ReportOutcome =
-  { status: 'ok'; created: boolean; reportId: string } | { status: 'not_found' };
+  | { status: 'ok'; created: boolean; escalated: boolean; reportId: string }
+  | { status: 'not_found' };
 
 export type UnmatchOutcome = { status: 'ok'; closedNow: boolean } | { status: 'not_found' };
 
@@ -137,7 +138,8 @@ export function pgModerationRepository(db: Database): ModerationRepository {
         if (!inserted[0]) {
           // Reported again: the open report keeps the most serious reason given (a safety reason
           // moves it up the queue); details already given are kept.
-          await sql`update public.reports set reason = ${r.reason}::public.report_reason,
+          const raised =
+            await sql`update public.reports set reason = ${r.reason}::public.report_reason,
                                               priority = ${reportPriority(r.reason)}
                      where reporter_id = ${reporterId} and target_type = ${r.targetType}::public.report_target
                        and target_id = ${r.targetId} and status in ('open', 'in_review')
@@ -150,7 +152,9 @@ export function pgModerationRepository(db: Database): ModerationRepository {
             .where('target_id', '=', r.targetId)
             .where('status', 'in', ['open', 'in_review'])
             .executeTakeFirstOrThrow();
-          return { status: 'ok', created: false, reportId: existing.id };
+          // Moved up to safety priority: alerts like a new safety report (routes.ts).
+          const escalated = Number(raised.numAffectedRows ?? 0) > 0;
+          return { status: 'ok', created: false, escalated, reportId: existing.id };
         }
         const made = inserted[0];
         // A broker report is a broker signal too (FR-CHAT-05; docs/04 §6.10).
@@ -164,7 +168,7 @@ export function pgModerationRepository(db: Database): ModerationRepository {
               details: JSON.stringify({ reportId: made.id }),
             })
             .execute();
-        return { status: 'ok', created: true, reportId: made.id };
+        return { status: 'ok', created: true, escalated: false, reportId: made.id };
       });
     },
 

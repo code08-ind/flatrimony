@@ -112,8 +112,14 @@ variable "alert_email" {
   default     = ""
 }
 
-variable "otp_requests_alert_per_10min" {
-  description = "Alert when OTP guard requests exceed this many in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
+variable "alert_mobile_channel_ids" {
+  description = "Notification channel ids of the Google Cloud mobile app (created by the app at sign-in, so not managed here): the urgent alerts push to them. See docs/runbooks/monitoring.md."
+  type        = list(string)
+  default     = []
+}
+
+variable "otp_sms_alert_per_10min" {
+  description = "Alert when more OTP SMS than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
   type        = number
   default     = 0
 }

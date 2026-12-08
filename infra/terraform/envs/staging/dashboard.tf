@@ -10,9 +10,9 @@ locals {
     { title = "API latency p95 (ms)", query = "histogram_quantile(0.95, sum by (le) (rate(run_googleapis_com:request_latencies_bucket{monitored_resource=\"cloud_run_revision\",service_name=\"api\"}[5m])))" },
     { title = "API latency p99 (ms)", query = "histogram_quantile(0.99, sum by (le) (rate(run_googleapis_com:request_latencies_bucket{monitored_resource=\"cloud_run_revision\",service_name=\"api\"}[5m])))" },
     { title = "Cloud Run instances by service", query = "sum by (service_name) (run_googleapis_com:container_instance_count{monitored_resource=\"cloud_run_revision\"})" },
-    { title = "Worker jobs out of attempts", query = "sum(increase(logging_googleapis_com:user_${google_logging_metric.jobs_dead.name}{monitored_resource=\"cloud_run_job\"}[1h]))" },
+    { title = "Dead-job alert lines per hour (by kind)", query = "sum by (kind) (increase(logging_googleapis_com:user_${google_logging_metric.jobs_dead.name}{monitored_resource=\"cloud_run_job\"}[1h]))" },
     { title = "Oldest pending job (minutes, p99)", query = "histogram_quantile(0.99, sum by (le) (rate(logging_googleapis_com:user_${google_logging_metric.job_backlog_minutes.name}_bucket{monitored_resource=\"cloud_run_job\"}[30m])))" },
-    { title = "OTP guard requests per 10 minutes", query = "sum(increase(logging_googleapis_com:user_${google_logging_metric.otp_requests.name}{monitored_resource=\"cloud_run_revision\"}[10m]))" },
+    { title = "OTP SMS sent per 10 minutes", query = "sum(increase(logging_googleapis_com:user_${google_logging_metric.otp_sent.name}{monitored_resource=\"cloud_run_revision\"}[10m]))" },
   ]
 }
 

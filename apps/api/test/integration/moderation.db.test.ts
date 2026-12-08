@@ -21,6 +21,12 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
   let db: Database;
   let app: FastifyInstance;
   const users: string[] = [];
+  const logs: string[] = [];
+  /** The `report` log lines tagged for the safety-report alert (infra monitoring.tf). */
+  const safetyEvents = (reportId: string) =>
+    logs
+      .map((l) => JSON.parse(l) as { event?: string; reportId?: string })
+      .filter((l) => l.event === 'safety.report' && l.reportId === reportId).length;
 
   async function member(name: string): Promise<string> {
     const id = randomUUID();
@@ -77,6 +83,7 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
       env: loadEnv({ ...process.env, NODE_ENV: 'test', APP_ENV: 'local' }),
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       moderationRepo: pgModerationRepository(db),
+      logStream: { write: (line: string) => void logs.push(line) },
     });
   });
 
@@ -87,6 +94,31 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
     }
     await app?.close();
     await db?.destroy();
+  });
+
+  it('alerts when an open report moves up to safety priority, not for a lower reason', async () => {
+    const meera = await member('Meera');
+    const vikram = await member('Vikram');
+    await match(meera, vikram);
+    const first = await report(meera, {
+      targetType: 'user',
+      targetId: vikram,
+      reason: 'fake_profile',
+    });
+    expect(first.statusCode).toBe(201);
+    const id = first.json().reportId as string;
+    expect(safetyEvents(id)).toBe(0);
+    const raised = await report(meera, {
+      targetType: 'user',
+      targetId: vikram,
+      reason: 'threat_safety',
+    });
+    expect(raised.statusCode).toBe(200);
+    expect(raised.json().reportId).toBe(id);
+    expect(safetyEvents(id)).toBe(1);
+    // Already at safety priority: reporting again does not alert again.
+    await report(meera, { targetType: 'user', targetId: vikram, reason: 'harassment' });
+    expect(safetyEvents(id)).toBe(1);
   });
 
   it('reports what the member came across: safety first, once, a broker report is a signal', async () => {
@@ -124,6 +156,8 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
     const again = await report(asha, { targetType: 'user', targetId: rohan, reason: 'harassment' });
     expect(again.statusCode).toBe(200);
     expect(again.json().reportId).toBe(id);
+    // The safety alert fired once, for the new report, not for the repeat.
+    expect(safetyEvents(id)).toBe(1);
 
     // A message the other member sent; a broker report adds a broker signal.
     const onMessage = await report(asha, {
