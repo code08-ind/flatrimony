@@ -1,0 +1,24 @@
+# Copy to terraform.tfvars (git-ignored). Values come from the founder's GCP account.
+project_id         = "flatrimony-prod"
+billing_account_id = ""   # e.g. 0X0X0X-0X0X0X-0X0X0X
+# monthly_budget_inr = <founder sets>
+
+# 0 or 1 (docs/03 §4.2: decide by latency; 1 keeps an instance always on, at a cost).
+# api_min_instances = 0
+
+# Supabase project URL for the worker (photo upload sweep, a launch gate); required outside local.
+supabase_url = "https://<project-ref>.supabase.co"
+
+# Cloudflare Access for the admin app (T6.3). The API token goes in CLOUDFLARE_API_TOKEN, not here.
+# cloudflare_account_id  = ""
+# cloudflare_team_domain = "<team>.cloudflareaccess.com"
+# admin_hostname         = "admin.<domain>"
+# admin_access_emails    = ["<staff email>"]
+# admin_access_idp_id    = ""   # the Zero Trust login method id of an IdP that reports MFA
+# admin_access_ip_ranges = []   # optional office/VPN ranges, e.g. ["203.0.113.0/24"]
+
+# Monitoring (T6.9): where alerts go, the mobile app's channel ids for push (see
+# docs/runbooks/monitoring.md), and the OTP abuse threshold once known (0: no alert).
+# alert_email              = "<founder email>"
+# alert_mobile_channel_ids = []
+# otp_sms_alert_per_10min  = 0

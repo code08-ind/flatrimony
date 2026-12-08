@@ -21,7 +21,7 @@ locals {
 resource "cloudflare_zero_trust_list" "admin_ips" {
   count       = local.access_enabled && length(var.admin_access_ip_ranges) > 0 ? 1 : 0
   account_id  = var.cloudflare_account_id
-  name        = "Flatrimony admin IP ranges (staging)"
+  name        = "Flatrimony admin IP ranges (${var.environment})"
   type        = "IP"
   description = "Where staff may reach the admin app from (FR-ADM-01)."
   items       = [for r in var.admin_access_ip_ranges : { value = r }]
@@ -30,7 +30,7 @@ resource "cloudflare_zero_trust_list" "admin_ips" {
 resource "cloudflare_zero_trust_access_policy" "admin_staff" {
   count            = local.access_enabled ? 1 : 0
   account_id       = var.cloudflare_account_id
-  name             = "Flatrimony staff (staging)"
+  name             = "Flatrimony staff (${var.environment})"
   decision         = "allow"
   session_duration = "12h"
   # Who: the listed staff email addresses (their app roles still come from private.staff_roles).
@@ -46,7 +46,7 @@ resource "cloudflare_zero_trust_access_policy" "admin_staff" {
 resource "cloudflare_zero_trust_access_application" "admin" {
   count                = local.access_enabled ? 1 : 0
   account_id           = var.cloudflare_account_id
-  name                 = "Flatrimony admin (staging)"
+  name                 = "Flatrimony admin (${var.environment})"
   domain               = var.admin_hostname
   type                 = "self_hosted"
   app_launcher_visible = false

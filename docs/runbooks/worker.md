@@ -1,7 +1,7 @@
 # Worker: background jobs and scheduled tasks (T1.14)
 
 The worker (`apps/worker`) is a Cloud Run Job. Cloud Scheduler starts it every 5 minutes with
-`tick` and daily at 02:30 IST with `daily` (`infra/terraform/envs/staging`). Each run:
+`tick` and daily at 02:30 IST with `daily` (`infra/terraform/modules/platform`). Each run:
 
 1. releases job locks older than 15 minutes (a run that crashed or timed out);
 2. runs the scheduled tasks of its mode;

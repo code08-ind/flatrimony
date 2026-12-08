@@ -1,0 +1,134 @@
+# Inputs of the platform module (infra/terraform/modules/platform/variables.tf), set per
+# environment in terraform.tfvars.
+
+variable "project_id" {
+  description = "GCP project id for production (e.g. flatrimony-prod). Created by the founder."
+  type        = string
+}
+
+variable "api_min_instances" {
+  description = "The API's minimum instances (docs/03 §4.2: 0 in staging, 0 or 1 in production, decided by latency; 1 costs an always-on instance)."
+  type        = number
+  default     = 0
+}
+
+variable "region" {
+  description = "All compute stays in Mumbai (docs/03 §1, NFR-PRIV-01)."
+  type        = string
+  default     = "asia-south1"
+}
+
+variable "github_repository" {
+  description = "owner/repo allowed to deploy through Workload Identity Federation."
+  type        = string
+  default     = "code08-ind/flatrimony"
+}
+
+variable "billing_account_id" {
+  description = "Billing account for the budget alert. Leave empty to skip the budget until it exists."
+  type        = string
+  default     = ""
+}
+
+variable "monthly_budget_inr" {
+  description = "Monthly budget for alerts at 50/80/100%. Set by the founder; no default on purpose."
+  type        = number
+  default     = null
+}
+
+variable "placeholder_image" {
+  description = "Image used when Terraform first creates a service; CI deploys real images afterwards."
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
+variable "secret_ids" {
+  description = "Secret Manager secrets the API, worker and web app read (values are added outside Terraform)."
+  type        = list(string)
+  default = [
+    "DATABASE_URL",
+    "DATABASE_URL_DIRECT",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "FIELD_ENCRYPTION_KEY",
+    "HASH_PEPPER",
+    "SEND_SMS_HOOK_SECRETS",
+    "GOOGLE_PLACES_API_KEY",
+    # Shared by the web app's server and the API: the API rate-limits web users by their own IP.
+    "WEB_PROXY_SECRET",
+    # Standard Webhooks secret(s) the DigiLocker provider signs its webhooks with (T3.1).
+    "DIGILOCKER_WEBHOOK_SECRETS",
+    # Cloudflare R2 API token (S3 access key pair) for walkthrough videos (T3.6; docs/runbooks/r2-walkthroughs.md).
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    # Transactional email vendor key for work/college email links (T3.3; vendor not chosen yet).
+    "EMAIL_API_KEY",
+  ]
+}
+
+variable "supabase_url" {
+  description = "Supabase project URL (https://<ref>.supabase.co) for the worker's Storage tasks (required: the worker refuses to start without it outside local)."
+  type        = string
+  default     = ""
+}
+
+variable "web_app_url" {
+  description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety text retries."
+  type        = string
+  default     = ""
+}
+
+# --- Cloudflare Access for the admin app (T6.3; cloudflare.tf) ---------------------------------
+variable "cloudflare_account_id" {
+  description = "Cloudflare account id. Empty: no Access application yet, and the admin app refuses every request."
+  type        = string
+  default     = ""
+}
+
+variable "cloudflare_team_domain" {
+  description = "Cloudflare Zero Trust team domain (<team>.cloudflareaccess.com), for the admin app to verify Access tokens."
+  type        = string
+  default     = ""
+}
+
+variable "admin_hostname" {
+  description = "The admin app's hostname behind Cloudflare (admin.staging.<domain> or admin.<domain>; ADR-0007)."
+  type        = string
+  default     = ""
+}
+
+variable "admin_access_emails" {
+  description = "Staff email addresses allowed through Cloudflare Access (their roles still come from private.staff_roles)."
+  type        = list(string)
+  default     = []
+}
+
+variable "admin_access_ip_ranges" {
+  description = "Optional IP allow-list (CIDR ranges) for the admin app (FR-ADM-01). Empty: any network, with sign-in and a second factor."
+  type        = list(string)
+  default     = []
+}
+
+variable "admin_access_idp_id" {
+  description = "The Zero Trust login method (identity provider) staff use for the admin app: one that reports MFA in amr (e.g. Okta or Microsoft Entra ID). See infra/terraform/README.md."
+  type        = string
+  default     = ""
+}
+
+# --- Monitoring (T6.9; monitoring.tf) -------------------------------------------------------------
+variable "alert_email" {
+  description = "Where alerts go (the founder's email). Empty: alerts open incidents in the console only."
+  type        = string
+  default     = ""
+}
+
+variable "alert_mobile_channel_ids" {
+  description = "Notification channel ids of the Google Cloud mobile app (created by the app at sign-in, so not managed here): the urgent alerts push to them. See docs/runbooks/monitoring.md."
+  type        = list(string)
+  default     = []
+}
+
+variable "otp_sms_alert_per_10min" {
+  description = "Alert when more OTP SMS than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
+  type        = number
+  default     = 0
+}

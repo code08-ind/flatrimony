@@ -32,6 +32,8 @@ jobs:
         run: pnpm format:check
       - name: Build, typecheck, lint, unit tests
         run: pnpm turbo run build typecheck lint test
+      - name: Script tests (migration safety, canary check)
+        run: node --test scripts/*.test.mjs
 
   db:
     name: db
@@ -204,6 +206,11 @@ jobs:
         run: terraform fmt -check -recursive infra/terraform
       - name: Terraform validate (staging)
         working-directory: infra/terraform/envs/staging
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+      - name: Terraform validate (production)
+        working-directory: infra/terraform/envs/prod
         run: |
           terraform init -backend=false -input=false
           terraform validate

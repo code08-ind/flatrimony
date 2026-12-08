@@ -1,9 +1,18 @@
 # Infrastructure (Terraform)
 
-`envs/staging` defines the Google Cloud side of staging (docs/03 §4.2, T1.10): APIs, Artifact Registry,
-service accounts, Workload Identity Federation for GitHub Actions, Secret Manager containers, Cloud Run
-services (`api`, `web`, `admin`), the `worker` Cloud Run Job, Cloud Scheduler (`worker-tick`,
-`worker-daily`) and budget alerts.
+`modules/platform` defines one environment's Google Cloud side (docs/03 §4.2): APIs, Artifact
+Registry, service accounts, Workload Identity Federation for GitHub Actions, Secret Manager
+containers, Cloud Run services (`api`, `web`, `admin`, `routing`), the `worker` Cloud Run Job,
+Cloud Scheduler (`worker-tick`, `worker-daily`), budget alerts, monitoring and Cloudflare Access.
+`envs/staging` (T1.10) and `envs/prod` (T6.8) call it with their own state, variables and settings.
+They differ only in:
+
+|                                        | staging                                       | production                                                       |
+| -------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| Who may deploy (WIF)                   | `main`, from the GitHub `staging` environment | a `v*` tag, from the `production` environment (founder approval) |
+| Deletion protection (services, worker) | off                                           | on                                                               |
+| API minimum instances                  | 0                                             | `api_min_instances` (0 or 1, docs/03 §4.2)                       |
+| `APP_ENV`, names                       | staging                                       | production                                                       |
 
 **Status: Blocked** until the founder creates the GCP project, billing account and a versioned GCS
 state bucket. Nothing here has been applied.
@@ -16,12 +25,12 @@ terraform plan
 ```
 
 After `apply`, copy the `wif_provider` and `deployer_service_account` outputs into the GitHub
-`staging` environment (see `.github/workflows/deploy-staging.yml`). Production (`envs/prod`) follows
-in T6.8. Routing (Valhalla) is added with T2.9.
+`staging` environment (see `.github/workflows/deploy-staging.yml`). Production is the same in
+`envs/prod` (`prefix=prod`); its pipeline and one-time setup: docs/runbooks/release.md.
 
 ## Monitoring and alerts (T6.9)
 
-`envs/staging/monitoring.tf` and `dashboard.tf`: alerts on API server errors (over 2% for 5
+`modules/platform/monitoring.tf` and `dashboard.tf` (both environments): alerts on API server errors (over 2% for 5
 minutes), latency (p95 over 800 ms for 10 minutes) and uptime (`/healthz` from 2 regions for 3
 minutes), dead jobs, a stopped worker (no finished run for 30 minutes) and the job backlog (over
 30 minutes), SOS and new or escalated safety reports, and OTP SMS sent over
@@ -31,7 +40,7 @@ minutes), dead jobs, a stopped worker (no finished run for 30 minutes) and the j
 
 ## Cloudflare Access for the admin app (T6.3)
 
-`envs/staging/cloudflare.tf` puts the admin app behind Cloudflare Access: staff sign in with the
+`modules/platform/cloudflare.tf` puts the admin app behind Cloudflare Access: staff sign in with the
 organisation's identity provider (only that one) and a second factor (and, optionally, only from
 listed IP ranges), and Access adds a signed token to each request. The admin app checks that token
 on every request (`apps/admin/lib/server/access.ts`) and refuses everything without one except

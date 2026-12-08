@@ -1,5 +1,5 @@
 # apps/worker/Dockerfile — the worker Cloud Run Job (docs/03 §9.1, ADR-0006). Multi-stage, non-root.
-# Cloud Scheduler starts it with the argument `tick` or `daily` (infra/terraform/envs/staging).
+# Cloud Scheduler starts it with the argument `tick` or `daily` (infra/terraform/modules/platform, used by envs/staging and envs/prod).
 FROM node:22-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable

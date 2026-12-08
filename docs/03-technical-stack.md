@@ -719,7 +719,7 @@ jobs:
 Differences from staging:
 
 1. `environment: production` with **required reviewer** (the founder) → manual approval gate.
-2. Migrations run first and must be **expand-only** (no drops/renames of columns still read by the running version). A CI check (`scripts/check-migration-safety.ts`) blocks destructive statements unless the PR carries the label `contract-migration` and the previous release no longer uses the column.
+2. Migrations run first and must be **expand-only** (no drops/renames of columns still read by the running version). A CI check (`scripts/check-migration-safety.mjs`, workflow `migration-safety`) blocks destructive statements unless the PR carries the label `contract-migration` and the previous release no longer uses the column.
 3. Deploy with `--no-traffic --tag rc`, run smoke tests against the `rc` URL, then:
    ```bash
    gcloud run services update-traffic api --region asia-south1 --to-tags rc=10
