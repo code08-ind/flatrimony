@@ -266,7 +266,7 @@ resource "google_monitoring_alert_policy" "job_backlog" {
   }
 
   documentation {
-    content   = "Jobs are still waiting more than 30 minutes after a worker run: the runs hit their time limit and cannot keep up (a stopped worker raises the "Worker has not finished a run" alert instead). Runbook: docs/runbooks/worker.md."
+    content   = "Jobs are still waiting more than 30 minutes after a worker run: the runs hit their time limit and cannot keep up (a stopped worker raises the worker-stopped alert instead). Runbook: docs/runbooks/worker.md."
     mime_type = "text/markdown"
   }
 
