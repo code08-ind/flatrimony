@@ -6,7 +6,7 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 7.0"
     }
-    # Cloudflare Access in front of the admin app (T6.3; cloudflare.tf).
+    # Cloudflare Access in front of the admin app (T6.3; modules/platform/cloudflare.tf).
     cloudflare = {
       source  = "cloudflare/cloudflare"
       version = "~> 5.0"

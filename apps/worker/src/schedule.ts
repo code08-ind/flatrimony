@@ -1,6 +1,6 @@
 /**
  * What each run does (docs/04 §11). `tick` (every 5 minutes) and `daily` (02:30 IST) are started by
- * Cloud Scheduler (infra/terraform/envs/staging). Job kinds and tasks are added by the tasks that
+ * Cloud Scheduler (infra/terraform/modules/platform, used by envs/staging and envs/prod). Job kinds and tasks are added by the tasks that
  * need them: `commute.compute` (T2.9) is here; `media.process` (photo processing off the request
  * path), reminders and purges (M5/M6) come with theirs. Listing expiry and its reminder (T3.10) run
  * on every tick; spent work/college email links (T3.3) are purged daily.

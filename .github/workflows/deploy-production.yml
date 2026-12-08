@@ -1,0 +1,246 @@
+# Production CD on a release tag vX.Y.Z, after the founder approves (docs/03 §10.3, T6.8).
+# Procedure, rollback and what each step does: docs/runbooks/release.md.
+#
+# BLOCKED until the founder creates the production accounts. The job is skipped unless the
+# repository variable PRODUCTION_ENABLED is "true". To enable, configure the GitHub environment
+# `production` with the founder as required reviewer (the approval gate; Workload Identity
+# Federation only accepts this environment from a v* tag: infra/terraform/modules/platform), and:
+#   secrets: SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SEND_SMS_HOOK_SECRETS,
+#            GCP_WIF_PROVIDER, GCP_DEPLOYER_SA, GCP_PROJECT_ID
+#   vars:    PRODUCTION_ENABLED=true, API_URL, WEB_URL
+# and the environment `production-mobile` (tags v* only, no reviewer: it runs only after the
+# approved deploy) with the secret EXPO_TOKEN. Each job holds only what it needs: the deploy job
+# has Google credentials but installs no packages; the release and mobile jobs have no Google
+# credentials.
+# infra/terraform/envs/prod creates the GCP side.
+name: deploy-production
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # -eo pipefail: a failing command in a pipe fails the step
+
+env:
+  REGION: asia-south1
+  REGISTRY: asia-south1-docker.pkg.dev
+  VERSION: ${{ github.ref_name }}
+
+jobs:
+  deploy:
+    name: deploy
+    if: vars.PRODUCTION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation; no JSON keys exist (docs/03 §10.1)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the previous release tag, and main
+          persist-credentials: false
+
+      # 0. Only a vX.Y.Z tag on main is released.
+      - name: The tag is a release on main
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must be vX.Y.Z"; exit 1; }
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$VERSION is not on main"; exit 1; }
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # 1. Migrations since the last release must be expand-only: the old code keeps serving while
+      #    they run. A contract migration needs `contract-migration` in the tag's message (an
+      #    annotated tag), after the release before it stopped using what it removes.
+      - name: Migrations are expand-only
+        run: |
+          # checkout may leave the tag lightweight; fetch the annotated tag to read its message.
+          git fetch --quiet --force origin "+refs/tags/$VERSION:refs/tags/$VERSION"
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -z "$prev" ]; then echo "first release: every migration ran in staging first"; exit 0; fi
+          allow=""
+          if git tag -l --format='%(contents)' "$VERSION" | grep -q 'contract-migration'; then allow="--allow-contract"; fi
+          node scripts/check-migration-safety.mjs --base "$prev" $allow
+
+      # 2. Images, built before any credentials exist on the runner (the build runs package code).
+      - name: Build images
+        run: |
+          for svc in api web admin worker; do
+            docker build -f "apps/$svc/Dockerfile" -t "flatrimony/$svc:$GITHUB_SHA" .
+          done
+
+      # 3. Database (forward-fix only: there is no automatic way back; docs/03 §12.3).
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+      - name: Migrate database
+        run: |
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          supabase db push
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SEND_SMS_HOOK_SECRETS: ${{ secrets.SEND_SMS_HOOK_SECRETS }}
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Push images (tagged with the commit and the version)
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          gcloud auth configure-docker "$REGISTRY" --quiet
+          for svc in api web admin worker; do
+            base="$REGISTRY/$PROJECT/flatrimony/$svc"
+            docker tag "flatrimony/$svc:$GITHUB_SHA" "$base:$GITHUB_SHA"
+            docker tag "flatrimony/$svc:$GITHUB_SHA" "$base:$VERSION"
+            docker push --all-tags "$base"
+          done
+
+      # 4. What serves now, for the rollback: each service must have one revision at 100%.
+      - name: Record the serving revisions
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          for svc in api web admin; do
+            json=$(gcloud run services describe "$svc" --region "$REGION" --project "$PROJECT" --format=json)
+            rev=$(jq -r '[.status.traffic[] | select(.percent == 100) | .revisionName // empty] | if length == 1 then .[0] else empty end' <<<"$json")
+            [ -n "$rev" ] || { echo "::error::$svc has no single revision at 100% (a split traffic?): settle it first (docs/runbooks/release.md)"; exit 1; }
+            echo "PREV_${svc^^}=$rev" >> "$GITHUB_ENV"
+          done
+          json=$(gcloud run jobs describe worker --region "$REGION" --project "$PROJECT" --format=json)
+          img=$(jq -r '.spec.template.spec.template.spec.containers[0].image // .template.template.containers[0].image // empty' <<<"$json")
+          [ -n "$img" ] || { echo "::error::cannot read the worker's current image"; exit 1; }
+          echo "PREV_WORKER_IMAGE=$img" >> "$GITHUB_ENV"
+
+      # 5. New revisions with no traffic, reachable at their `rc` tag URL.
+      - name: Deploy release candidates (no traffic)
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          for svc in api web admin; do
+            gcloud run deploy "$svc" --region "$REGION" --project "$PROJECT" \
+              --image "$REGISTRY/$PROJECT/flatrimony/$svc:$GITHUB_SHA" --no-traffic --tag rc --quiet
+            json=$(gcloud run services describe "$svc" --region "$REGION" --project "$PROJECT" --format=json)
+            url=$(jq -r '.status.traffic[] | select(.tag == "rc") | .url // empty' <<<"$json")
+            rev=$(jq -r '.status.traffic[] | select(.tag == "rc") | .revisionName // empty' <<<"$json")
+            [ -n "$url" ] && [ -n "$rev" ] || { echo "::error::no rc tag on $svc"; exit 1; }
+            echo "RC_URL_${svc^^}=$url" >> "$GITHUB_ENV"
+            echo "RC_REV_${svc^^}=$rev" >> "$GITHUB_ENV"
+          done
+
+      - name: Smoke tests on the release candidates
+        run: node scripts/smoke.mjs --base-url "$RC_URL_API" --web-url "$RC_URL_WEB"
+
+      # 6. Canary: 10% of the API's traffic for 15 minutes, watched like the alerts.
+      - name: Canary (10% of API traffic)
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          gcloud run services update-traffic api --region "$REGION" --project "$PROJECT" --to-tags rc=10 --quiet
+          node scripts/canary-check.mjs --project "$PROJECT" --revision "$RC_REV_API" --url "$RC_URL_API" --minutes 15
+
+      # 7. Everyone on the new version; then the worker.
+      - name: Promote
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          for svc in api web admin; do
+            n="RC_REV_${svc^^}"
+            gcloud run services update-traffic "$svc" --region "$REGION" --project "$PROJECT" \
+              --to-revisions "${!n}=100" --quiet
+          done
+          echo "PROMOTED=true" >> "$GITHUB_ENV"
+          gcloud run jobs update worker --region "$REGION" --project "$PROJECT" \
+            --image "$REGISTRY/$PROJECT/flatrimony/worker:$GITHUB_SHA" --quiet
+
+      - name: Smoke tests on the public URLs
+        run: node scripts/smoke.mjs --base-url "${{ vars.API_URL }}" --web-url "${{ vars.WEB_URL }}"
+
+      # Any failure, time-out or cancel from here back: traffic and the worker as they were, and the
+      # rc tag off the failed revisions (it is a public URL).
+      - name: Roll back
+        if: (failure() || cancelled()) && env.PREV_API != ''
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          for svc in api web admin; do
+            n="PREV_${svc^^}"
+            gcloud run services update-traffic "$svc" --region "$REGION" --project "$PROJECT" \
+              --to-revisions "${!n}=100" --remove-tags rc --quiet
+          done
+          if [ "${PROMOTED:-}" = "true" ]; then
+            gcloud run jobs update worker --region "$REGION" --project "$PROJECT" --image "$PREV_WORKER_IMAGE" --quiet
+          fi
+          echo "::error::$VERSION rolled back; the database migrations stay (forward-fix: docs/runbooks/release.md)"
+
+      # 8. Deploy marker (docs/03 §10.3 step 5).
+      - name: Deploy marker
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          gcloud logging write deploys \
+            "{\"event\":\"deploy.completed\",\"version\":\"$VERSION\",\"sha\":\"$GITHUB_SHA\"}" \
+            --payload-type=json --severity=NOTICE --project "$PROJECT"
+
+  # 9. Release notes: may write to the repository, holds no Google credentials.
+  release:
+    name: release
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release view "$VERSION" --repo "$REPO" >/dev/null 2>&1 && { echo "release exists"; exit 0; }
+          gh release create "$VERSION" --repo "$REPO" --verify-tag --generate-notes
+
+  # 10. Mobile JS update to 10% of the production channel; widen it by hand (runbook). Installs
+  #     packages, so it holds only the Expo token. Source maps go to Sentry once Sentry exists.
+  mobile:
+    name: mobile
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-mobile
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: EAS Update (production channel, 10%)
+        if: hashFiles('apps/mobile/eas.json') != ''
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_ENV: production
+        run: |
+          pnpm turbo run build --filter=@flatrimony/mobile^...
+          npx --yes eas-cli@27.5.0 update --channel production --message "$VERSION" \
+            --rollout-percentage 10 --non-interactive

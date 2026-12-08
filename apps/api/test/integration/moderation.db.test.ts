@@ -22,7 +22,7 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
   let app: FastifyInstance;
   const users: string[] = [];
   const logs: string[] = [];
-  /** The `report` log lines tagged for the safety-report alert (infra monitoring.tf). */
+  /** The `report` log lines tagged for the safety-report alert (infra/terraform/modules/platform/monitoring.tf). */
   const safetyEvents = (reportId: string) =>
     logs
       .map((l) => JSON.parse(l) as { event?: string; reportId?: string })

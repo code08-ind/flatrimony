@@ -1,7 +1,7 @@
 # Monitoring and alerts
 
 What each alert means and what to do (docs/03 §13; T6.9). The alerts and the operations dashboard
-are defined in Terraform (`infra/terraform/envs/staging/monitoring.tf`, `dashboard.tf`) and go to
+are defined in Terraform (`infra/terraform/modules/platform/monitoring.tf`, `dashboard.tf`, for staging and production) and go to
 `alert_email`. The urgent ones (uptime, 5xx, SOS, safety reports, OTP abuse; docs/03 §13.3) also
 push to the phone, once its channel is listed in Terraform:
 

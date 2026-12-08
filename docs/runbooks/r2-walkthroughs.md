@@ -17,7 +17,7 @@ endpoint and its `r2-walkthroughs` bucket (`supabase/config.toml`; create it wit
    uploads immediately.
 3. Create an R2 API token with **Object Read & Write** on this bucket only. Put the access key id and
    secret in Secret Manager as `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (listed in
-   `infra/terraform/envs/staging/variables.tf`).
+   `infra/terraform/modules/platform/variables.tf`).
 4. Set on the API: `R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com`, `R2_REGION=auto`,
    `R2_BUCKET=r2-walkthroughs` (the default).
 
