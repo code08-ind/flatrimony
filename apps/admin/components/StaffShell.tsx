@@ -89,14 +89,39 @@ export function StaffShell({ children }: { children: ReactNode }) {
               );
             })}
           </ul>
-          <div className="signed-in stack">
-            <p className="muted small">Signed in as {state.role}</p>
+          <div className="account">
+            <div className="account-who">
+              <span className="account-avatar" aria-hidden="true">
+                {state.role === 'admin' ? 'A' : 'M'}
+              </span>
+              <span className="account-text">
+                <span className="small muted">Signed in as</span>
+                <span className="account-role">
+                  {state.role === 'admin' ? 'Admin' : 'Moderator'}
+                </span>
+              </span>
+            </div>
             <button
               type="button"
-              className="link"
+              className="sign-out"
               onClick={() => void out()}
               data-testid="sign-out"
             >
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="M16 17l5-5-5-5" />
+                <path d="M21 12H9" />
+              </svg>
               Sign out
             </button>
           </div>
