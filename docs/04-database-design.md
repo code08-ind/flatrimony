@@ -1568,6 +1568,10 @@ Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) 
 
 `private.banned_identities.action_id`: the ban action that made each banned hash, so an upheld appeal against that ban removes exactly its rows (phone, devices, DigiLocker) and nothing else. `private.apply_review_hold` (0030) now lifts a review hold on a `restore` only when the restore is not an appeal's (no `details.appealOf`) or the appealed action was the pause itself: upholding an appeal against an old warning leaves an account held for broker review held.
 
+### 15.27 The Phase 0 waitlist (T0.4, migration file 0033)
+
+`private.waitlist`: one row per contact (`contact_hash`, HMAC with HASH_PEPPER under its own `waitlist_*` kinds, so it never equals an account, ban or work-email hash; unique); the mobile number or email address only encrypted (`contact_enc`, FIELD_ENCRYPTION_KEY, bound to the hash); `persona`, `area_slug` (a `ref.areas` slug, not a foreign key, so areas can change), `budget` band, `locale`, and the version of the notice shown next to the form (`notice_version`). API only (no client grants; RLS on). Joining again updates the row. Retention waits on the founder and the lawyer (T0.15); nothing is purged yet.
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:

@@ -23,3 +23,4 @@ export * from './schemas/notifications.js';
 export * from './schemas/moderation.js';
 export * from './schemas/privacy.js';
 export * from './schemas/admin.js';
+export * from './schemas/waitlist.js';
