@@ -187,7 +187,7 @@ Ticket IDs (`FLT-n`) are assigned when GitHub Issues are created; until then tas
 
 #### Founder's security actions, checked at the go/no-go review (T7.5)
 
-Recorded at T6.6 (docs/runbooks/security-checklist.md). Tick each one before launch.
+Recorded at T6.6 (docs/runbooks/security-checklist.md); S7–S9 at T6.8 (docs/runbooks/release.md). Tick each one before launch.
 
 | # | Action | Why | Status |
 | --- | --- | --- | --- |
@@ -197,6 +197,9 @@ Recorded at T6.6 (docs/runbooks/security-checklist.md). Tick each one before lau
 | S4 | Have the lawyer confirm the **breach reporting deadlines** for CERT-In and under DPDP | docs/runbooks/security-incident.md; risk R10 | Open |
 | S5 | Decide **how a banned member appeals** (they cannot sign in, so not from the app): a support address or form | PRD §9.4 (members can appeal any action); T6.2 | Open |
 | S6 | Give the **expected peak** (requests a second at the busiest hour, or concurrent members) for the load test at 5× | docs/03 §8 (k6 at 5× expected peak); T6.7. The only figure in the docs is 10,000 daily actives (NFR-SCALE-01) | Open |
+| S7 | Create the GitHub **`production-mobile` environment** (deployment tags `v*` only, no reviewer) with the secret `EXPO_TOKEN` | The production pipeline's app update runs in it, apart from the Google credentials; docs/runbooks/release.md; T6.8 | Open |
+| S8 | **Protect `v*` tags** with a GitHub ruleset so only maintainers can create them | A `v*` tag starts a production release (after approval); T6.8 | Open |
+| S9 | Before the first production `terraform apply`, run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` in `infra/terraform/envs/prod` and commit the lock file | The lock file pins only the Google provider (copied from staging, which never added Cloudflare); docs/runbooks/release.md; T6.8 | Open |
 
 ### v1.1 and v1.2 (summary — expand into tasks after L2)
 

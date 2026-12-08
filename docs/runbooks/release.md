@@ -11,6 +11,9 @@ deployed; the workflow is skipped until `PRODUCTION_ENABLED` is `true`.
 
 ## One-time setup (founder)
 
+The GitHub and Terraform steps below that are not done yet are tracked as S7–S9 in docs/07
+(founder's actions, checked at the go/no-go review, T7.5).
+
 1. Create the GCP project, billing and a versioned GCS bucket for state. Then:
 
    ```bash
