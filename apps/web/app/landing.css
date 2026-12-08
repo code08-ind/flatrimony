@@ -1,6 +1,6 @@
 /* Landing page and waitlist (W01; T0.4). Design tokens only. */
+/* Content width: 1120px (W01). */
 .landing {
-  --landing-max: 1120px;
   background: var(--color-bg-surface);
 }
 
@@ -43,7 +43,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  max-width: var(--landing-max);
+  max-width: 1120px;
   margin: 0 auto;
   padding: var(--space-4) var(--layout-web-side-padding);
   background: var(--color-bg-surface);
@@ -113,7 +113,7 @@
   grid-template-columns: 1.2fr 1fr;
   gap: var(--space-12);
   align-items: center;
-  max-width: var(--landing-max);
+  max-width: 1120px;
   margin: 0 auto;
   padding: var(--space-16) var(--layout-web-side-padding);
 }
@@ -286,7 +286,7 @@
 
 /* Sections */
 .landing-section {
-  max-width: var(--landing-max);
+  max-width: 1120px;
   margin: 0 auto;
   padding: var(--space-16) var(--layout-web-side-padding);
 }
@@ -297,7 +297,7 @@
 }
 
 .landing-band > * {
-  max-width: var(--landing-max);
+  max-width: 1120px;
   margin-left: auto;
   margin-right: auto;
 }
@@ -580,7 +580,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-8);
-  max-width: var(--landing-max);
+  max-width: 1120px;
   margin: 0 auto;
   padding: var(--space-12) var(--layout-web-side-padding);
 }
