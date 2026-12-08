@@ -9,6 +9,8 @@ locals {
     "iam.googleapis.com",
     "sts.googleapis.com",
     "billingbudgets.googleapis.com",
+    "monitoring.googleapis.com",
+    "logging.googleapis.com",
   ])
 
   service_accounts = {

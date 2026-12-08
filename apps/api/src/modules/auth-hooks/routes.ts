@@ -189,7 +189,10 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
         if (!decision.ok) {
           deliveries.delete(verdict.id);
           // One answer for "banned" and "over the limit" (no oracle). No retry-after: retrying cannot help.
-          req.log.info({ userId: payload.user.id }, 'send-sms hook: OTP refused by policy');
+          req.log.info(
+            { userId: payload.user.id, event: 'otp.refused' },
+            'send-sms hook: OTP refused by policy',
+          );
           return hookError(reply, 403, 'OTP not available for this number');
         }
       }
@@ -219,8 +222,15 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
 
       deliveries.set(verdict.id, { state: 'done', at: now });
       opts.gate?.recordSent(phone);
+      // `event: 'otp.sent'` feeds the SMS-pumping alert (infra monitoring.tf): every SMS goes
+      // through this hook, whether or not the client called /v1/auth/otp-guard first.
       req.log.info(
-        { userId: payload.user.id, provider: opts.provider.name, webhookId: verdict.id },
+        {
+          userId: payload.user.id,
+          provider: opts.provider.name,
+          webhookId: verdict.id,
+          event: 'otp.sent',
+        },
         'OTP SMS sent',
       );
       return reply.code(200).type('application/json').send({});

@@ -24,6 +24,7 @@ async function setup(
   opts: { provider?: SmsProvider; appEnv?: 'local' | 'staging'; now?: () => number } = {},
 ) {
   const outbox = mockSmsProvider({ now: () => (opts.now?.() ?? NOW) * 1000 });
+  const logs: string[] = [];
   const env = loadEnv({
     NODE_ENV: 'test',
     SEND_SMS_HOOK_SECRETS: SECRETS,
@@ -49,9 +50,10 @@ async function setup(
     ...(opts.appEnv === 'staging' ? { sessionLookup: async () => true } : {}),
     smsProvider: opts.provider ?? outbox,
     now: () => (opts.now?.() ?? NOW) * 1000,
+    logStream: { write: (line: string) => void logs.push(line) },
   });
   open.push(app);
-  return { app, outbox };
+  return { app, outbox, logs };
 }
 
 /** A bare hook instance with tunable options (timeouts, failure caps). */
@@ -190,6 +192,18 @@ describe('Send SMS hook', () => {
     open.push(app);
     const body = payload();
     expect((await post(app, body, signed(body, { key: second }))).statusCode).toBe(200);
+  });
+
+  it('tags each SMS sent with event otp.sent, for the SMS-pumping alert (once per send)', async () => {
+    const { app, logs } = await setup();
+    const body = payload();
+    const headers = signed(body);
+    await post(app, body, headers);
+    await post(app, body, headers); // replayed delivery: not sent again, not counted again
+    const sent = logs.map((l) => JSON.parse(l)).filter((l) => l.event === 'otp.sent');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].msg).toBe('OTP SMS sent');
+    expect(JSON.stringify(sent[0])).not.toMatch(/\+91|otp":/);
   });
 
   it('does not send twice for a replayed delivery (same webhook-id)', async () => {

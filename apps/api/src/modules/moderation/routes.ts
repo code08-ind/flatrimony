@@ -18,6 +18,7 @@ import {
   CreateReportRequest,
   MyReportList,
   RATE_LIMITS,
+  reportPriority,
   ReportCreated,
 } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
@@ -49,12 +50,18 @@ export const moderationRoutes: FastifyPluginAsyncZod<ModerationRoutesOptions> = 
     async (req, reply) => {
       const out = await repo.report(req.user!.id, req.body);
       if (out.status === 'not_found') throw new ApiError('not_found', { title: 'Not found' });
+      const priority = reportPriority(req.body.reason);
       req.log.info(
         {
           reportId: out.reportId,
           targetType: req.body.targetType,
           reason: req.body.reason,
+          priority,
           created: out.created,
+          escalated: out.escalated,
+          // A new safety report (harassment, threats; 2-hour SLA), or an open report moved up to
+          // safety priority, alerts the founder (docs/03 §13.3).
+          ...(priority === 1 && (out.created || out.escalated) ? { event: 'safety.report' } : {}),
         },
         'report',
       );

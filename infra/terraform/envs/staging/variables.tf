@@ -104,3 +104,22 @@ variable "admin_access_idp_id" {
   type        = string
   default     = ""
 }
+
+# --- Monitoring (T6.9; monitoring.tf) -------------------------------------------------------------
+variable "alert_email" {
+  description = "Where alerts go (the founder's email). Empty: alerts open incidents in the console only."
+  type        = string
+  default     = ""
+}
+
+variable "alert_mobile_channel_ids" {
+  description = "Notification channel ids of the Google Cloud mobile app (created by the app at sign-in, so not managed here): the urgent alerts push to them. See docs/runbooks/monitoring.md."
+  type        = list(string)
+  default     = []
+}
+
+variable "otp_sms_alert_per_10min" {
+  description = "Alert when more OTP SMS than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
+  type        = number
+  default     = 0
+}

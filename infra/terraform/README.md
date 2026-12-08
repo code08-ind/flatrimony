@@ -19,6 +19,16 @@ After `apply`, copy the `wif_provider` and `deployer_service_account` outputs in
 `staging` environment (see `.github/workflows/deploy-staging.yml`). Production (`envs/prod`) follows
 in T6.8. Routing (Valhalla) is added with T2.9.
 
+## Monitoring and alerts (T6.9)
+
+`envs/staging/monitoring.tf` and `dashboard.tf`: alerts on API server errors (over 2% for 5
+minutes), latency (p95 over 800 ms for 10 minutes) and uptime (`/healthz` from 2 regions for 3
+minutes), dead jobs, a stopped worker (no finished run for 30 minutes) and the job backlog (over
+30 minutes), SOS and new or escalated safety reports, and OTP SMS sent over
+`otp_sms_alert_per_10min` (once the founder sets it); and the operations dashboard. Alerts go to
+`alert_email`; the urgent ones also push to the Google Cloud mobile app's channels in
+`alert_mobile_channel_ids`. What each one means: docs/runbooks/monitoring.md.
+
 ## Cloudflare Access for the admin app (T6.3)
 
 `envs/staging/cloudflare.tf` puts the admin app behind Cloudflare Access: staff sign in with the
