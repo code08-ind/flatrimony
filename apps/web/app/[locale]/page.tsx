@@ -28,7 +28,8 @@ async function areas(locale: Locale): Promise<{ slug: string; name: string; city
         'x-app-platform': 'web',
         'x-app-version': WEB_APP_VERSION,
       },
-      signal: AbortSignal.timeout(3_000),
+      // Short: the page should not wait on the API (the form then offers "somewhere else").
+      signal: AbortSignal.timeout(1_000),
       next: { revalidate: 300 },
     });
     if (!res.ok) return [];

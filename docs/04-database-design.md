@@ -1570,7 +1570,7 @@ Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) 
 
 ### 15.27 The Phase 0 waitlist (T0.4, migration file 0033)
 
-`private.waitlist`: one row per contact (`contact_hash`, HMAC with HASH_PEPPER, unique); the mobile number or email address only encrypted (`contact_enc`, FIELD_ENCRYPTION_KEY, bound to the hash); `persona`, `area_slug` (a `ref.areas` slug, not a foreign key, so areas can change), `budget` band, `locale`, and the version of the notice shown next to the form (`notice_version`). API only (no client grants; RLS on). Joining again updates the row. Retention waits on the founder and the lawyer (T0.15); nothing is purged yet.
+`private.waitlist`: one row per contact (`contact_hash`, HMAC with HASH_PEPPER under its own `waitlist_*` kinds, so it never equals an account, ban or work-email hash; unique); the mobile number or email address only encrypted (`contact_enc`, FIELD_ENCRYPTION_KEY, bound to the hash); `persona`, `area_slug` (a `ref.areas` slug, not a foreign key, so areas can change), `budget` band, `locale`, and the version of the notice shown next to the form (`notice_version`). API only (no client grants; RLS on). Joining again updates the row. Retention waits on the founder and the lawyer (T0.15); nothing is purged yet.
 
 ## 16. Testing the database
 

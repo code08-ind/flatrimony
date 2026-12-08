@@ -26,7 +26,8 @@ create table private.waitlist (
   constraint waitlist_contact_kind_chk check (contact_kind in ('phone', 'email')),
   constraint waitlist_contact_hash_len_chk check (octet_length(contact_hash) = 32),
   constraint waitlist_persona_chk check (persona in ('professional', 'student', 'women_only', 'relocating')),
-  constraint waitlist_area_slug_chk check (area_slug is null or area_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+  constraint waitlist_area_slug_chk check (area_slug is null
+    or (char_length(area_slug) <= 64 and area_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$')),
   constraint waitlist_budget_chk check (budget is null or budget in
     ('under_10k', '10k_15k', '15k_20k', '20k_25k', '25k_35k', 'over_35k')),
   constraint waitlist_locale_chk check (locale in ('en', 'hi')),

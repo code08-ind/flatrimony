@@ -40,6 +40,7 @@ export function Landing({
         'rateLimited',
         'failed',
         'website',
+        'optional',
       ].map((k) => [k, m(`form.${k}`)]),
     ),
     personas: Object.fromEntries(WAITLIST_PERSONAS.map((p) => [p, m(`form.personas.${p}`)])),
@@ -55,7 +56,8 @@ export function Landing({
   }));
 
   const why = ['digilocker', 'video', 'brokers', 'commute', 'women', 'safety'] as const;
-  const steps = ['chat', 'verify', 'meet'] as const;
+  // Verified before chat (spec §2.1): DigiLocker first.
+  const steps = ['verify', 'chat', 'meet'] as const;
 
   return (
     <div className="landing">

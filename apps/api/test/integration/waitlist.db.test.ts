@@ -32,7 +32,7 @@ describe.skipIf(!url)('waitlist (Postgres)', () => {
   it('keeps one encrypted row per contact and updates it on a second join', async () => {
     const repo = pgWaitlistRepository(db, cipher);
     const phone = `+9198${String(Date.now()).slice(-8)}`;
-    const contactHash = hash('phone', phone);
+    const contactHash = hash('waitlist_phone', phone);
     hashes.push(contactHash);
     const entry = {
       contact: { kind: 'phone' as const, value: phone },

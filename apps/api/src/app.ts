@@ -492,7 +492,12 @@ export async function buildApp({
   if (moderationRepo) await app.register(moderationRoutes, { prefix: '/v1', repo: moderationRepo });
   // The Phase 0 waitlist (T0.4): no account; the contact is hashed and encrypted.
   if (waitlistRepo)
-    await app.register(waitlistRoutes, { prefix: '/v1', repo: waitlistRepo({ cipher }), hasher });
+    await app.register(waitlistRoutes, {
+      prefix: '/v1',
+      repo: waitlistRepo({ cipher }),
+      hasher,
+      isArea: async (slug) => (await repo.referenceData('en')).areas.some((a) => a.slug === slug),
+    });
 
   // Notifications: the in-app centre, devices and push settings (T5.7).
   if (notificationsRepo)

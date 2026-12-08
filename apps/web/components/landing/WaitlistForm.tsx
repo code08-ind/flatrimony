@@ -32,6 +32,7 @@ export interface WaitlistCopy {
   rateLimited: string;
   failed: string;
   website: string;
+  optional: string;
 }
 
 const OTHER = 'other';
@@ -89,7 +90,8 @@ export function WaitlistForm({
         requestAnimationFrame(() => done.current?.focus());
         return;
       }
-      setErrors({ form: res.status === 429 ? copy.rateLimited : copy.failed });
+      if (res.status === 422) setErrors({ contact: copy.contactInvalid });
+      else setErrors({ form: res.status === 429 ? copy.rateLimited : copy.failed });
     } catch {
       setErrors({ form: copy.failed });
     }
@@ -108,10 +110,7 @@ export function WaitlistForm({
 
   return (
     <form className="waitlist-form" onSubmit={(e) => void submit(e)} noValidate>
-      <fieldset
-        className="waitlist-personas"
-        aria-describedby={errors.persona ? `${id}-persona-error` : undefined}
-      >
+      <fieldset className="waitlist-personas">
         <legend>{copy.persona}</legend>
         <div className="chips">
           {WAITLIST_PERSONAS.map((p, i) => (
@@ -122,7 +121,13 @@ export function WaitlistForm({
                 name="persona"
                 value={p}
                 checked={persona === p}
-                onChange={() => setPersona(p)}
+                required
+                aria-invalid={errors.persona ? true : undefined}
+                aria-describedby={errors.persona ? `${id}-persona-error` : undefined}
+                onChange={() => {
+                  setPersona(p);
+                  setErrors((e) => ({ ...e, persona: undefined }));
+                }}
               />
               {copy.personas[p]}
             </label>
@@ -136,7 +141,9 @@ export function WaitlistForm({
       </fieldset>
 
       <div className="field">
-        <label htmlFor={`${id}-area`}>{copy.area}</label>
+        <label htmlFor={`${id}-area`}>
+          {copy.area} <span className="optional">{copy.optional}</span>
+        </label>
         <select id={`${id}-area`} value={area} onChange={(e) => setArea(e.target.value)}>
           <option value="">{copy.areaChoose}</option>
           {areas.map((group) => (
@@ -153,7 +160,9 @@ export function WaitlistForm({
       </div>
 
       <div className="field">
-        <label htmlFor={`${id}-budget`}>{copy.budget}</label>
+        <label htmlFor={`${id}-budget`}>
+          {copy.budget} <span className="optional">{copy.optional}</span>
+        </label>
         <select id={`${id}-budget`} value={budget} onChange={(e) => setBudget(e.target.value)}>
           <option value="">{copy.budgetChoose}</option>
           {WAITLIST_BUDGETS.map((b) => (
@@ -169,8 +178,9 @@ export function WaitlistForm({
         <input
           id={`${id}-contact`}
           type="text"
-          inputMode="email"
+          inputMode="text"
           autoComplete="email"
+          required
           placeholder={copy.contactPlaceholder}
           value={contact}
           maxLength={254}
@@ -189,7 +199,17 @@ export function WaitlistForm({
       <div className="waitlist-trap" aria-hidden="true">
         <label>
           {copy.website}
-          <input ref={website} type="text" name="website" tabIndex={-1} autoComplete="off" />
+          {/* A meaningless name and ignore hints, so autofill and password managers leave it. */}
+          <input
+            ref={website}
+            type="text"
+            name="hp_x1"
+            tabIndex={-1}
+            autoComplete="off"
+            data-1p-ignore=""
+            data-lpignore="true"
+            data-form-type="other"
+          />
         </label>
       </div>
 
@@ -198,15 +218,6 @@ export function WaitlistForm({
           {errors.form}
         </p>
       ) : null}
-
-      <button
-        type="submit"
-        className="pill primary waitlist-submit"
-        disabled={state === 'sending'}
-        data-testid="waitlist-submit"
-      >
-        {state === 'sending' ? copy.sending : copy.submit}
-      </button>
 
       <p className="waitlist-notice">
         {parseRich(copy.notice, ['privacy']).map((part, i) =>
@@ -219,6 +230,15 @@ export function WaitlistForm({
           ),
         )}
       </p>
+
+      <button
+        type="submit"
+        className="pill primary waitlist-submit"
+        disabled={state === 'sending'}
+        data-testid="waitlist-submit"
+      >
+        {state === 'sending' ? copy.sending : copy.submit}
+      </button>
     </form>
   );
 }

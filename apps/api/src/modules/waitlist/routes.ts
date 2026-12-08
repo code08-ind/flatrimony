@@ -14,16 +14,19 @@ import {
   WAITLIST_NOTICE_VERSION,
 } from '@flatrimony/shared';
 import type { IdentifierHasher } from '../../lib/hashing.js';
+import { ApiError } from '../../plugins/errors.js';
 import type { WaitlistRepository } from './repository.js';
 
 export interface WaitlistRoutesOptions {
   repo: WaitlistRepository;
   hasher: IdentifierHasher;
+  /** Is this a ref.areas slug? Unknown slugs would skew the per-area counts. */
+  isArea: (slug: string) => Promise<boolean>;
 }
 
 export const waitlistRoutes: FastifyPluginAsyncZod<WaitlistRoutesOptions> = async (
   app,
-  { repo, hasher },
+  { repo, hasher, isArea },
 ) => {
   app.post(
     '/waitlist',
@@ -43,17 +46,25 @@ export const waitlistRoutes: FastifyPluginAsyncZod<WaitlistRoutesOptions> = asyn
       const body = req.body;
       // The hidden field: people leave it empty, bots fill it in.
       if (body.website) {
-        req.log.info({ dropped: 'honeypot' }, 'waitlist join dropped');
+        req.log.info({ event: 'waitlist.dropped', reason: 'honeypot' }, 'waitlist join dropped');
         return { status: 'joined' as const };
       }
+      if (body.areaSlug !== null && !(await isArea(body.areaSlug)))
+        throw new ApiError('validation.failed', {
+          title: 'Validation failed',
+          detail: 'Unknown area',
+          errors: [
+            { path: 'areaSlug', code: 'unknown_area', message: 'Choose an area from the list' },
+          ],
+        });
       const contact = parseWaitlistContact(body.contact)!; // validated by the schema
       const created = await repo.join({
         contact,
         // One mailbox, one entry: name+x@ and name@ are the same person.
-        contactHash: hasher(
-          contact.kind,
-          contact.kind === 'email' ? normaliseEmail(contact.value)!.canonical : contact.value,
-        ),
+        contactHash:
+          contact.kind === 'email'
+            ? hasher('waitlist_email', normaliseEmail(contact.value)!.canonical)
+            : hasher('waitlist_phone', contact.value),
         persona: body.persona,
         areaSlug: body.areaSlug,
         budget: body.budget,

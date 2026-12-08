@@ -42,9 +42,12 @@ test('the waitlist form: what is missing, then joined', async ({ page }) => {
   await expect(page.getByRole('heading', { name: f.successTitle })).toBeFocused();
 });
 
-test('the hidden bot field is not reachable by keyboard or visible', async ({ page }) => {
+test('the hidden bot field is out of reach of keyboards, eyes and autofill', async ({ page }) => {
   await page.goto('/en#waitlist');
-  const trap = page.locator('input[name="website"]');
+  // A meaningless name and ignore hints, so autofill and password managers leave it empty.
+  const trap = page.locator('input[name="hp_x1"]');
   await expect(trap).toHaveAttribute('tabindex', '-1');
+  await expect(trap).toHaveAttribute('autocomplete', 'off');
+  await expect(trap).toHaveAttribute('data-lpignore', 'true');
   await expect(trap).not.toBeInViewport();
 });

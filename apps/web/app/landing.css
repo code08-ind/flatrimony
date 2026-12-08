@@ -296,10 +296,16 @@
   background: var(--color-bg-app);
 }
 
-.landing-band > * {
+.landing .landing-band > h2,
+.landing .landing-band > .landing-section-lead,
+.landing .landing-band > .steps-grid {
   max-width: 1120px;
   margin-left: auto;
   margin-right: auto;
+}
+
+.landing .landing-band > .landing-section-lead {
+  max-width: 36em;
 }
 
 .landing-section-lead {
@@ -539,6 +545,12 @@
   cursor: default;
 }
 
+.landing .optional {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: var(--font-weight-regular);
+}
+
 .landing .waitlist-notice {
   font-size: 13px;
   color: var(--color-text-secondary);
@@ -628,7 +640,7 @@
   }
 
   .landing-nav,
-  .landing-signin {
+  .landing-join {
     display: none;
   }
 

@@ -7,7 +7,9 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { normaliseIndianMobile } from './phone.js';
 
 export type IdentifierHasher = (
-  kind: 'phone' | 'device' | 'digilocker' | 'email',
+  // waitlist_*: the same canonical forms as phone and email, but their own hashes, so waitlist
+  // entries cannot be matched to accounts, bans or work emails (T0.4 review).
+  kind: 'phone' | 'device' | 'digilocker' | 'email' | 'waitlist_phone' | 'waitlist_email',
   value: string,
 ) => Buffer;
 
@@ -17,7 +19,7 @@ export function createIdentifierHasher(pepper: string): IdentifierHasher {
   // canonicalised first ('91…' and '+91…' are the same number), or bans would silently miss.
   return (kind, value) => {
     let input = value;
-    if (kind === 'phone') {
+    if (kind === 'phone' || kind === 'waitlist_phone') {
       const canonical = normaliseIndianMobile(value);
       if (!canonical) throw new Error('Not an Indian mobile number');
       input = canonical;
@@ -25,7 +27,7 @@ export function createIdentifierHasher(pepper: string): IdentifierHasher {
       // One identity, one hash, however a provider formats the id (case, width, spaces): the
       // one-account rule and DigiLocker bans depend on it (T3.1 review).
       input = value.normalize('NFKC').trim().toLowerCase();
-    } else if (kind === 'email') {
+    } else if (kind === 'email' || kind === 'waitlist_email') {
       // Callers pass the canonical address (normaliseEmail: lower case, no +tag); trimmed and
       // lower-cased again so a slip cannot split one mailbox into two hashes.
       input = value.trim().toLowerCase();

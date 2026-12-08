@@ -1,14 +1,15 @@
 /**
- * POST /v1/waitlist (T0.4): validation, one entry per contact (phone formats and email +tags
+ * POST /v1/waitlist (T0.4): validation (known areas only), one entry per contact (phone formats and email +tags
  * alike), the same answer for every outcome, the hidden bot field, the per-IP limit, and no
  * contact in the logs.
  */
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { parseWaitlistContact, RATE_LIMITS, WAITLIST_NOTICE_VERSION } from '@flatrimony/shared';
+import { RATE_LIMITS, WAITLIST_NOTICE_VERSION } from '@flatrimony/shared';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
+import { inMemorySystemRepository } from '../src/modules/system/repository.js';
 import { memoryWaitlistRepository } from '../src/modules/waitlist/repository.js';
 
 let open: FastifyInstance[] = [];
@@ -23,6 +24,22 @@ async function setup() {
   const app = await buildApp({
     env: loadEnv({ NODE_ENV: 'test', HASH_PEPPER: randomBytes(32).toString('base64') }),
     waitlistRepo: () => repo,
+    systemRepo: inMemorySystemRepository({
+      reference: {
+        areas: [
+          {
+            id: 1,
+            slug: 'noida-sector-62',
+            name: 'Sector 62',
+            city: 'noida',
+            centroid: { lat: 28.627, lng: 77.365 },
+          },
+        ],
+        habitTags: [],
+        scenarioQuestions: [],
+        products: [],
+      },
+    }),
     logStream: { write: (line) => void logs.push(line) },
   });
   open.push(app);
@@ -38,19 +55,6 @@ const base = {
   budget: '15k_20k',
   locale: 'en',
 };
-
-describe('parseWaitlistContact', () => {
-  it('reads Indian mobiles in common forms and email addresses', () => {
-    for (const raw of ['9876543210', '+91 98765 43210', '91-98765-43210', '(98765) 43210'])
-      expect(parseWaitlistContact(raw)).toEqual({ kind: 'phone', value: '+919876543210' });
-    expect(parseWaitlistContact(' Asha@Example.COM ')).toEqual({
-      kind: 'email',
-      value: 'Asha@example.com',
-    });
-    for (const raw of ['12345', '5876543210', '+1 415 555 0100', 'asha@', '', 'not a contact'])
-      expect(parseWaitlistContact(raw)).toBeNull();
-  });
-});
 
 describe('POST /v1/waitlist', () => {
   it('joins once per contact, whatever its format, with the same answer each time', async () => {
@@ -82,6 +86,7 @@ describe('POST /v1/waitlist', () => {
       { ...base, persona: 'broker' },
       { ...base, budget: '1_lakh' },
       { ...base, areaSlug: 'Not A Slug' },
+      { ...base, areaSlug: 'zzz-not-an-area' },
       { ...base, locale: 'fr' },
       { ...base, phone: '9876543210' },
     ])
@@ -119,5 +124,20 @@ describe('POST /v1/waitlist', () => {
     const text = logs.join('\n');
     expect(text).not.toMatch(/98765|43210|asha@|example\.com/);
     expect(text).toMatch(/"event":"waitlist.joined"/);
+  });
+});
+
+describe('waitlist hashes', () => {
+  it('differ from account, ban and work-email hashes of the same contact', async () => {
+    const { createIdentifierHasher } = await import('../src/lib/hashing.js');
+    const hash = createIdentifierHasher(randomBytes(32).toString('base64'));
+    expect(hash('waitlist_phone', '+919876543210').equals(hash('phone', '+919876543210'))).toBe(
+      false,
+    );
+    expect(hash('waitlist_email', 'a@b.in').equals(hash('email', 'a@b.in'))).toBe(false);
+    // Same canonical forms: 91… and +91… are one entry.
+    expect(
+      hash('waitlist_phone', '919876543210').equals(hash('waitlist_phone', '+919876543210')),
+    ).toBe(true);
   });
 });

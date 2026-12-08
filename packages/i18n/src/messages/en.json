@@ -1447,7 +1447,7 @@
       "lead": "Three steps that keep you and your deposit safe.",
       "step": "Step {number}",
       "chatTitle": "Chat in the app",
-      "chatBody": "Talk about sleep, work hours and your commute. Your number stays hidden until you choose to share it.",
+      "chatBody": "Chat opens once you are both verified. Your number stays hidden until you both choose to share it.",
       "verifyTitle": "Government ID via DigiLocker",
       "verifyBody": "Identity verified with DigiLocker; work email optional.",
       "meetTitle": "Meet first (Pehli Mulaqat)",
@@ -1458,7 +1458,7 @@
       "digilockerTitle": "DigiLocker-verified",
       "digilockerBody": "Every member verifies their identity with DigiLocker.",
       "videoTitle": "Real video walkthroughs",
-      "videoBody": "Room videos are recorded in the app, so you see the flat as it is today.",
+      "videoBody": "Room videos are recorded in the app, so you see the real flat, not stock photos.",
       "brokersTitle": "No brokers",
       "brokersBody": "No brokers and no landlords: only people who live in the flat, or want to.",
       "commuteTitle": "Commute matching",
@@ -1497,12 +1497,13 @@
       "personaRequired": "Choose what describes you.",
       "submit": "Join the waitlist",
       "sending": "Joining…",
-      "notice": "We'll only use this to tell you when we launch in your area. See our <privacy>Privacy Policy</privacy>.",
       "successTitle": "You're on the list",
       "successBody": "We'll message you when Flatrimony opens in your area.",
       "rateLimited": "Too many tries from this network. Try again in an hour.",
       "failed": "That didn't go through. Check your connection and try again.",
-      "website": "Leave this empty"
+      "website": "Leave this empty",
+      "optional": "(optional)",
+      "notice": "We use this only to tell you when Flatrimony opens in your area, and to count, in total, where and what people are looking for. See our <privacy>Privacy Policy</privacy>."
     },
     "footer": {
       "about": "Verified flatmate matching for Delhi NCR.",
