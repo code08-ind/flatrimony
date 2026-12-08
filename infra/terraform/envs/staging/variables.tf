@@ -1,6 +1,15 @@
+# Inputs of the platform module (infra/terraform/modules/platform/variables.tf), set per
+# environment in terraform.tfvars.
+
 variable "project_id" {
   description = "GCP project id for staging (e.g. flatrimony-staging). Created by the founder."
   type        = string
+}
+
+variable "api_min_instances" {
+  description = "The API's minimum instances (docs/03 §4.2: 0 in staging, 0 or 1 in production, decided by latency; 1 costs an always-on instance)."
+  type        = number
+  default     = 0
 }
 
 variable "region" {
@@ -82,7 +91,7 @@ variable "cloudflare_team_domain" {
 }
 
 variable "admin_hostname" {
-  description = "The admin app's hostname behind Cloudflare (e.g. admin.staging.<domain>; ADR-0007)."
+  description = "The admin app's hostname behind Cloudflare (admin.staging.<domain> or admin.<domain>; ADR-0007)."
   type        = string
   default     = ""
 }

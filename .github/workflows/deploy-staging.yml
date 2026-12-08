@@ -6,7 +6,7 @@
 #   secrets: SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SEND_SMS_HOOK_SECRETS,
 #            GCP_WIF_PROVIDER, GCP_DEPLOYER_SA, GCP_PROJECT_ID, EXPO_TOKEN
 #   vars:    STAGING_ENABLED=true, API_URL, WEB_URL
-# The Terraform in infra/terraform/envs/staging creates the GCP side (WIF, Artifact
+# The Terraform in infra/terraform/envs/staging (modules/platform) creates the GCP side (WIF, Artifact
 # Registry, service accounts, Cloud Run services, worker job, scheduler).
 name: deploy-staging
 

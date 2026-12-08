@@ -1,0 +1,34 @@
+# Expand-only migrations (docs/03 §10.3 step 2, §11; T6.8): production runs migrations while the
+# old code still serves. Fails a pull request whose new migrations drop, truncate, rename or narrow
+# anything, unless it carries the `contract-migration` label, and any that changes or deletes an
+# existing migration. Runs again when labels change.
+name: migration-safety
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths: ['supabase/migrations/**', 'scripts/check-migration-safety.mjs']
+
+permissions:
+  contents: read
+
+jobs:
+  migration-safety:
+    name: migration-safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check the migrations
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          CONTRACT: ${{ contains(github.event.pull_request.labels.*.name, 'contract-migration') }}
+        run: |
+          allow=""
+          if [ "$CONTRACT" = "true" ]; then allow="--allow-contract"; fi
+          node scripts/check-migration-safety.mjs --base "origin/$BASE_REF" $allow

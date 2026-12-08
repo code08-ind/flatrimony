@@ -18,7 +18,7 @@ locals {
 
 resource "google_monitoring_dashboard" "operations" {
   dashboard_json = jsonencode({
-    displayName = "Flatrimony operations (staging)"
+    displayName = "Flatrimony operations (${var.environment})"
 
     mosaicLayout = {
       columns = 12

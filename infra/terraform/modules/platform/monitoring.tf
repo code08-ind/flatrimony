@@ -1,5 +1,5 @@
 # --- Monitoring: alerts and the dashboard (docs/03 §13; T6.9) -------------------------------------
-# Cloud Monitoring on the staging project. Alerts go to alert_email; the urgent ones (uptime, 5xx,
+# Cloud Monitoring on the environment's project. Alerts go to alert_email; the urgent ones (uptime, 5xx,
 # SOS, safety reports, OTP abuse; docs/03 §13.3) also go to the Google Cloud mobile app's channels
 # listed in alert_mobile_channel_ids (the app creates that channel; see the runbook). Without either
 # the policies still open incidents in the console. Log-based alerts read the structured logs the
@@ -18,7 +18,7 @@ locals {
 
 resource "google_monitoring_notification_channel" "email" {
   count        = var.alert_email == "" ? 0 : 1
-  display_name = "Founder email (staging alerts)"
+  display_name = "Founder email (${var.environment} alerts)"
   type         = "email"
   labels       = { email_address = var.alert_email }
 
@@ -28,7 +28,7 @@ resource "google_monitoring_notification_channel" "email" {
 # --- API: errors, latency, uptime ---------------------------------------------------------------
 
 resource "google_monitoring_alert_policy" "api_errors" {
-  display_name          = "API 5xx above 2% for 5 minutes (staging)"
+  display_name          = "API 5xx above 2% for 5 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.push_channels
 
@@ -50,7 +50,7 @@ resource "google_monitoring_alert_policy" "api_errors" {
 }
 
 resource "google_monitoring_alert_policy" "api_latency" {
-  display_name          = "API p95 latency above 800 ms for 10 minutes (staging)"
+  display_name          = "API p95 latency above 800 ms for 10 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.alert_channels
 
@@ -72,7 +72,7 @@ resource "google_monitoring_alert_policy" "api_latency" {
 }
 
 resource "google_monitoring_uptime_check_config" "api_health" {
-  display_name     = "API /healthz (staging)"
+  display_name     = "API /healthz (${var.environment})"
   timeout          = "10s"
   period           = "60s"
   selected_regions = ["ASIA_PACIFIC", "EUROPE", "USA_VIRGINIA"]
@@ -93,7 +93,7 @@ resource "google_monitoring_uptime_check_config" "api_health" {
 }
 
 resource "google_monitoring_alert_policy" "api_uptime" {
-  display_name          = "API /healthz failing from 2 regions for 3 minutes (staging)"
+  display_name          = "API /healthz failing from 2 regions for 3 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.push_channels
 
@@ -181,7 +181,7 @@ resource "google_logging_metric" "worker_ticks" {
 }
 
 resource "google_monitoring_alert_policy" "worker_stopped" {
-  display_name          = "Worker has not finished a run for 30 minutes (staging)"
+  display_name          = "Worker has not finished a run for 30 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.alert_channels
 
@@ -209,7 +209,7 @@ resource "google_monitoring_alert_policy" "worker_stopped" {
 }
 
 resource "google_monitoring_alert_policy" "jobs_dead" {
-  display_name          = "Worker jobs out of attempts (staging)"
+  display_name          = "Worker jobs out of attempts (${var.environment})"
   combiner              = "OR"
   notification_channels = local.alert_channels
 
@@ -245,7 +245,7 @@ resource "google_monitoring_alert_policy" "jobs_dead" {
 }
 
 resource "google_monitoring_alert_policy" "job_backlog" {
-  display_name          = "Oldest pending job older than 30 minutes (staging)"
+  display_name          = "Oldest pending job older than 30 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.alert_channels
 
@@ -276,7 +276,7 @@ resource "google_monitoring_alert_policy" "job_backlog" {
 # --- Safety: SOS and new safety reports (pushed at once) ------------------------------------------
 
 resource "google_monitoring_alert_policy" "sos" {
-  display_name          = "SOS raised (staging)"
+  display_name          = "SOS raised (${var.environment})"
   combiner              = "OR"
   notification_channels = local.push_channels
 
@@ -304,7 +304,7 @@ resource "google_monitoring_alert_policy" "sos" {
 }
 
 resource "google_monitoring_alert_policy" "safety_report" {
-  display_name          = "New safety report (staging)"
+  display_name          = "New safety report (${var.environment})"
   combiner              = "OR"
   notification_channels = local.push_channels
 
@@ -350,7 +350,7 @@ resource "google_logging_metric" "otp_sent" {
 
 resource "google_monitoring_alert_policy" "otp_abuse" {
   count                 = var.otp_sms_alert_per_10min > 0 ? 1 : 0
-  display_name          = "OTP SMS sent above the threshold in 10 minutes (staging)"
+  display_name          = "OTP SMS sent above the threshold in 10 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.push_channels
 

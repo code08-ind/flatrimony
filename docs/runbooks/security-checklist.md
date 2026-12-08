@@ -41,7 +41,7 @@ Every other table in `public` has no client grants (API only). The readable ones
 | Sign out of all devices | Partial | Account deletion revokes every session (T6.5); a "sign out everywhere" button is not built |
 | Session bound to the device; new OTP on a new device and before a number change | Partial | Every request checks the session still exists (revocation); a deletion needs an OTP from the last 5 minutes. Device binding and number change are not built (no number change flow exists) |
 | App lock (PIN or biometric) | Later | Optional in the spec |
-| Admin accounts: separate login, 2FA, allow-list, every action logged | Partial | Roles in `private.staff_roles`, checked on every request, and every moderation action audited (T6.1, T6.2); staff sign in to the admin app with a phone code (12-hour sessions); Cloudflare Access in front with the identity provider, a required second factor and an optional IP allow-list, its token verified by the admin app on every request (T6.3; `infra/terraform/envs/staging/cloudflare.tf`). **Blocked** on the Cloudflare account, an identity provider that reports MFA, the admin domain and how it reaches the service (`infra/terraform/README.md`); the IP allow-list is optional until the founder gives office/VPN ranges |
+| Admin accounts: separate login, 2FA, allow-list, every action logged | Partial | Roles in `private.staff_roles`, checked on every request, and every moderation action audited (T6.1, T6.2); staff sign in to the admin app with a phone code (12-hour sessions); Cloudflare Access in front with the identity provider, a required second factor and an optional IP allow-list, its token verified by the admin app on every request (T6.3; `infra/terraform/modules/platform/cloudflare.tf`). **Blocked** on the Cloudflare account, an identity provider that reports MFA, the admin domain and how it reaches the service (`infra/terraform/README.md`); the IP allow-list is optional until the founder gives office/VPN ranges |
 
 ## Spec §7.3 Data and storage
 
@@ -87,7 +87,7 @@ Every other table in `public` has no client grants (API only). The readable ones
 | Control | Status | Evidence / gap |
 | --- | --- | --- |
 | Security events in a store the app cannot edit | Done | `private.audit_log` (append-only; deletes need the retention flag): deletions, exports, address and number shares, moderation, purges |
-| Alerts on OTP spikes, reports, scraping | Done in code | T6.9: alerts on API errors, latency and uptime, dead jobs, a stopped worker and the backlog, SOS and new or escalated safety reports, and OTP SMS sent over a founder-set threshold (`infra/terraform/envs/staging/monitoring.tf`; docs/runbooks/monitoring.md). **Blocked** on the GCP project (T1.10); scraping patterns beyond the rate limits are not alerted yet |
+| Alerts on OTP spikes, reports, scraping | Done in code | T6.9: alerts on API errors, latency and uptime, dead jobs, a stopped worker and the backlog, SOS and new or escalated safety reports, and OTP SMS sent over a founder-set threshold (`infra/terraform/modules/platform/monitoring.tf`; docs/runbooks/monitoring.md). **Blocked** on the GCP project (T1.10); scraping patterns beyond the rate limits are not alerted yet |
 | Incident plan, CERT-In duty | Done (plan) | docs/runbooks/security-incident.md; deadlines to confirm with a lawyer |
 
 ## Spec §7.7 Before launch

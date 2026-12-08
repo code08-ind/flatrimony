@@ -222,7 +222,7 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
 
       deliveries.set(verdict.id, { state: 'done', at: now });
       opts.gate?.recordSent(phone);
-      // `event: 'otp.sent'` feeds the SMS-pumping alert (infra monitoring.tf): every SMS goes
+      // `event: 'otp.sent'` feeds the SMS-pumping alert (infra/terraform/modules/platform/monitoring.tf): every SMS goes
       // through this hook, whether or not the client called /v1/auth/otp-guard first.
       req.log.info(
         {
