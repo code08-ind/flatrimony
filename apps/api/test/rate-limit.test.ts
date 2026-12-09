@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { RATE_LIMITS } from '@flatrimony/shared';
 import { buildApp } from '../src/app.js';
@@ -76,6 +77,38 @@ describe('rate limiting', () => {
     for (let i = 0; i <= limit; i++) last = await app.inject({ method: 'GET', url: '/test/open' });
     expect(last!.statusCode).toBe(429);
     await app.close();
+  });
+
+  it('local test runs may lift the per-IP limit (one address for the whole E2E suite)', async () => {
+    const { app } = await setup(undefined, { LOCAL_IP_RATE_LIMIT_PER_MINUTE: '1000' });
+    const { limit } = RATE_LIMITS.globalPerIp;
+    let last;
+    for (let i = 0; i <= limit; i++) last = await app.inject({ method: 'GET', url: '/test/open' });
+    expect(last!.statusCode).toBe(200);
+    expect(last!.headers['ratelimit-limit']).toBe('1000');
+    await app.close();
+  });
+
+  it('refuses the lifted per-IP limit outside local runs', () => {
+    const staging = {
+      NODE_ENV: 'production',
+      APP_ENV: 'staging',
+      DATABASE_URL: 'postgres://u:p@h:5432/d',
+      SUPABASE_JWT_ISSUER: 'https://x.supabase.co/auth/v1',
+      SUPABASE_JWT_SECRET: randomBytes(32).toString('hex'),
+      HASH_PEPPER: randomBytes(32).toString('base64'),
+      SUPABASE_URL: 'https://x.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: randomBytes(24).toString('hex'),
+      FIELD_ENCRYPTION_KEY: `v1:${randomBytes(32).toString('base64')}`,
+      DIGILOCKER_WEBHOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
+      SEND_SMS_HOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
+      PUBLIC_API_URL: 'https://api.staging.test',
+      WEB_APP_URL: 'https://app.staging.test',
+    };
+    expect(() => loadEnv(staging)).not.toThrow();
+    expect(() => loadEnv({ ...staging, LOCAL_IP_RATE_LIMIT_PER_MINUTE: '1000' })).toThrow(
+      'LOCAL_IP_RATE_LIMIT_PER_MINUTE is for local test runs only',
+    );
   });
 
   it('never limits exempt routes (health checks, SOS)', async () => {

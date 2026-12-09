@@ -36,6 +36,8 @@ export interface RateLimitOptions {
   store: RateLimitStore;
   /** Shared with the web app's server (WEB_PROXY_SECRET); enables the forwarded client IP. */
   trustedProxySecret?: string;
+  /** Local test runs only (env LOCAL_IP_RATE_LIMIT_PER_MINUTE): the per-IP limit a minute. */
+  globalPerIpLimit?: number;
   now?: () => number;
 }
 
@@ -47,7 +49,7 @@ interface Verdict {
 }
 
 export const rateLimitPlugin = fp<RateLimitOptions>(
-  async (app: FastifyInstance, { store, now = Date.now, trustedProxySecret }) => {
+  async (app: FastifyInstance, { store, now = Date.now, trustedProxySecret, globalPerIpLimit }) => {
     const secret = trustedProxySecret ? Buffer.from(trustedProxySecret) : null;
     /** The socket (or trusted front end) address, or the web server's forwarded client IP. */
     function clientIp(req: FastifyRequest): string {
@@ -78,7 +80,9 @@ export const rateLimitPlugin = fp<RateLimitOptions>(
 
       const ip = clientIp(req);
       const verdicts: Verdict[] = [];
-      const g = RATE_LIMITS.globalPerIp;
+      const g = globalPerIpLimit
+        ? { limit: globalPerIpLimit, windowMs: 60_000 }
+        : RATE_LIMITS.globalPerIp;
       verdicts.push(await check(`ip:${ip}`, g.limit, g.windowMs, t));
       if (req.user) {
         const u = RATE_LIMITS.perUser;

@@ -127,7 +127,10 @@ jobs:
       - name: Start the API
         working-directory: apps/api
         run: |
-          nohup node --env-file=.env.local dist/server.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          # The whole suite comes from this runner's one IP: lift the API's per-IP limit (local
+          # runs only; the API refuses it elsewhere). Without it, late tests got 429s.
+          LOCAL_IP_RATE_LIMIT_PER_MINUTE=5000 \
+            nohup node --env-file=.env.local dist/server.js > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://127.0.0.1:8080/readyz > /dev/null && exit 0
             sleep 1
