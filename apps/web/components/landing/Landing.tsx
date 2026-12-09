@@ -356,6 +356,11 @@ export function Landing({
                     </li>
                   ),
                 )}
+                <li>
+                  <Link href={`/${locale}/delete-account`}>
+                    {t(locale, 'web.deleteAccount.footerLink')}
+                  </Link>
+                </li>
                 <li className="lp-footer-note">{m('footer.emergency')}</li>
               </ul>
             </nav>
