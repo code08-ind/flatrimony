@@ -10,6 +10,8 @@ import { expect, test } from './fixtures';
 for (const locale of ['en', 'hi'] as const) {
   test(`landing /${locale}`, async ({ page }) => {
     const m = messages[locale].landing;
+    // Axe checks the settled page: mid-animation, fading text reads as low contrast.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     expect((await page.goto(`/${locale}`))?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(m.titleEnd);
     await expect(page.getByRole('heading', { name: m.steps.verifyTitle })).toBeVisible();
@@ -51,4 +53,25 @@ test('the hidden bot field is out of reach of keyboards, eyes and autofill', asy
   await expect(trap).toHaveAttribute('autocomplete', 'off');
   await expect(trap).toHaveAttribute('data-lpignore', 'true');
   await expect(trap).not.toBeInViewport();
+});
+
+test('the page animates, and stays still for people who ask for reduced motion', async ({
+  page,
+}) => {
+  await page.goto('/en');
+  await expect(page.locator('.landing')).toHaveClass(/lp-motion/);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe(
+    'smooth',
+  );
+  // Scrolling a section into view reveals it.
+  const steps = page.locator('.lp-step').first();
+  await steps.scrollIntoViewIfNeeded();
+  await expect(steps).toHaveClass(/is-visible/);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.locator('.landing')).not.toHaveClass(/lp-motion/);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe(
+    'auto',
+  );
 });

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getMessage, t, type Locale, type MessageKey } from '@flatrimony/i18n';
 import { WAITLIST_BUDGETS, WAITLIST_PERSONAS } from '@flatrimony/shared';
 import { Icon, Logo, type IconName } from './icons';
+import { LandingMotion } from './LandingMotion';
 import { WaitlistForm, type WaitlistCopy } from './WaitlistForm';
 import '../../app/landing.css';
 
@@ -77,6 +78,7 @@ export function Landing({
 
   return (
     <div className="landing">
+      <LandingMotion />
       <header className="lp-header">
         <div className="lp-wrap lp-header-row">
           <Link href={`/${locale}`} className="lp-brand">
@@ -207,13 +209,13 @@ export function Landing({
 
         <section className="lp-section lp-white" aria-labelledby="vs-title">
           <div className="lp-wrap">
-            <div className="lp-heading">
+            <div className="lp-heading" data-reveal>
               <h2 id="vs-title">{m('vs.title')}</h2>
               <p>{m('vs.lead')}</p>
             </div>
             <div className="lp-vs-grid">
               {vs.map(({ key, icon }) => (
-                <div className="lp-vs-card" key={key}>
+                <div className="lp-vs-card" key={key} data-reveal>
                   <div className="lp-vs-head">
                     <h3>{m(`vs.${key}.title`)}</h3>
                     <span className="lp-tone-purple">
@@ -251,13 +253,13 @@ export function Landing({
         <section id="safety" className="lp-section lp-cream" aria-labelledby="how-title">
           <span id="how-it-works" className="lp-anchor" />
           <div className="lp-wrap">
-            <div className="lp-heading">
+            <div className="lp-heading" data-reveal>
               <h2 id="how-title">{m('steps.title')}</h2>
               <p>{m('steps.lead')}</p>
             </div>
             <ol className="lp-steps">
               {steps.map(({ key, icon, tone }, i) => (
-                <li className={`lp-step lp-step-${tone}`} key={key}>
+                <li className={`lp-step lp-step-${tone}`} key={key} data-reveal>
                   <span className="lp-step-icon">
                     <Icon name={icon} />
                   </span>
@@ -274,13 +276,13 @@ export function Landing({
 
         <section id="why-different" className="lp-section lp-white" aria-labelledby="why-title">
           <div className="lp-wrap">
-            <div className="lp-heading">
+            <div className="lp-heading" data-reveal>
               <h2 id="why-title">{m('why.title')}</h2>
               <p>{m('why.lead')}</p>
             </div>
             <ul className="lp-why">
               {why.map(({ key, icon, tone }) => (
-                <li className="lp-why-card" key={key}>
+                <li className="lp-why-card" key={key} data-reveal>
                   <span className={`lp-why-icon lp-tone-${tone}`}>
                     <Icon name={icon} size={30} />
                   </span>
@@ -294,9 +296,11 @@ export function Landing({
 
         <section id="waitlist-section" className="lp-waitlist" aria-labelledby="waitlist-title">
           <div className="lp-waitlist-inner">
-            <h2 id="waitlist-title">{m('form.title')}</h2>
+            <h2 id="waitlist-title" data-reveal>
+              {m('form.title')}
+            </h2>
             <p className="lp-waitlist-lead">{m('form.lead')}</p>
-            <div className="lp-form-card">
+            <div className="lp-form-card" data-reveal>
               <WaitlistForm locale={locale} areas={groups} copy={copy} />
             </div>
           </div>
@@ -305,7 +309,7 @@ export function Landing({
 
       <footer className="lp-footer">
         <div className="lp-wrap">
-          <div className="lp-footer-grid">
+          <div className="lp-footer-grid" data-reveal>
             <div className="lp-footer-brand">
               <Link href={`/${locale}`} className="lp-brand lp-brand-sm">
                 <Logo size={32} />

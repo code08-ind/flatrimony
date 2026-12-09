@@ -1196,3 +1196,195 @@
     transform: none;
   }
 }
+
+/*
+ * Motion (founder request, 9 Dec 2026): smooth scrolling to in-page links, a hero entrance, a
+ * floating example card, sections that fade up as they scroll in (LandingMotion marks the page
+ * .lp-motion, so without JavaScript nothing is hidden), and cards that lift on hover. All of it
+ * is off for people who ask their system for reduced motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+
+  /* Hero entrance, one after another */
+  .landing .lp-hero-text > * {
+    animation: lp-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .landing .lp-hero-text > :nth-child(2) {
+    animation-delay: 0.08s;
+  }
+
+  .landing .lp-hero-text > :nth-child(3) {
+    animation-delay: 0.16s;
+  }
+
+  .landing .lp-hero-text > :nth-child(4) {
+    animation-delay: 0.24s;
+  }
+
+  .landing .lp-hero-text > :nth-child(5) {
+    animation-delay: 0.32s;
+  }
+
+  .landing .lp-accent svg path {
+    stroke-dasharray: 200;
+    stroke-dashoffset: 200;
+    animation: lp-draw 0.9s 0.6s ease-out forwards;
+  }
+
+  .landing .lp-phone-wrap {
+    animation: lp-rise 0.9s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .landing .lp-phone {
+    animation: lp-float 6s 1.2s ease-in-out infinite;
+  }
+
+  .landing .lp-score {
+    animation: lp-pop 0.6s 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  }
+
+  .landing .lp-photo-tags li {
+    animation: lp-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  .landing .lp-photo-tags li:nth-child(1) {
+    animation-delay: 0.9s;
+  }
+
+  .landing .lp-photo-tags li:nth-child(2) {
+    animation-delay: 1s;
+  }
+
+  .landing .lp-photo-tags li:nth-child(3) {
+    animation-delay: 1.1s;
+  }
+
+  /* Sections fade up as they scroll in; cards in a row follow one another */
+  .landing.lp-motion [data-reveal] {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow var(--motion-fast) ease;
+  }
+
+  .landing.lp-motion [data-reveal].is-visible {
+    opacity: 1;
+    transform: none;
+  }
+
+  .landing.lp-motion :is(.lp-vs-grid, .lp-steps, .lp-why) > :nth-child(2) {
+    transition-delay: 0.1s;
+  }
+
+  .landing.lp-motion :is(.lp-vs-grid, .lp-steps, .lp-why) > :nth-child(3) {
+    transition-delay: 0.2s;
+  }
+
+  .landing.lp-motion .lp-why > :nth-child(4) {
+    transition-delay: 0.05s;
+  }
+
+  .landing.lp-motion .lp-why > :nth-child(5) {
+    transition-delay: 0.15s;
+  }
+
+  .landing.lp-motion .lp-why > :nth-child(6) {
+    transition-delay: 0.25s;
+  }
+
+  /* Hover: cards lift, icons wake up, arrows nudge */
+  .landing .lp-vs-card,
+  .landing .lp-step,
+  .landing .lp-why-card {
+    transition:
+      opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 0.35s ease;
+  }
+
+  .landing .lp-vs-card:hover,
+  .landing .lp-step:hover,
+  .landing .lp-why-card:hover,
+  .landing.lp-motion [data-reveal].is-visible:is(.lp-vs-card, .lp-step, .lp-why-card):hover {
+    transform: translateY(-6px);
+    box-shadow: var(--elevation-3);
+    transition-delay: 0s;
+  }
+
+  .landing .lp-step-icon,
+  .landing .lp-why-icon {
+    transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  .landing .lp-step:hover .lp-step-icon,
+  .landing .lp-why-card:hover .lp-why-icon {
+    transform: scale(1.12) rotate(-6deg);
+  }
+
+  .landing .lp-btn .lp-icon,
+  .landing .waitlist-submit .lp-icon {
+    transition: transform var(--motion-fast) ease;
+  }
+
+  .landing .lp-btn:hover .lp-icon,
+  .landing .waitlist-submit:hover:not(:disabled) .lp-icon {
+    transform: translateX(4px);
+  }
+
+  .landing .chip {
+    transition:
+      color var(--motion-fast) ease,
+      background-color var(--motion-fast) ease,
+      transform var(--motion-fast) ease;
+  }
+
+  .landing .chip:hover {
+    transform: translateY(-2px);
+  }
+
+  .landing .waitlist-done {
+    animation: lp-pop 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  }
+}
+
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lp-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lp-float {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes lp-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
