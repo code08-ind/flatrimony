@@ -12,6 +12,7 @@ for (const locale of ['en', 'hi'] as const) {
     const m = messages[locale].landing;
     expect((await page.goto(`/${locale}`))?.status()).toBe(200);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(m.titleEnd);
+    await expect(page.getByRole('heading', { name: m.steps.verifyTitle })).toBeVisible();
     await expect(page.getByRole('heading', { name: m.form.title })).toBeVisible();
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -33,13 +34,13 @@ test('the waitlist form: what is missing, then joined', async ({ page }) => {
   await expect(page.getByText(f.contactInvalid)).toBeVisible();
 
   await page.getByRole('radio', { name: f.personas.student }).check();
-  await page.getByLabel(f.budget).selectOption('10k_15k');
+  await page.getByLabel(f.budget).selectOption('12k_18k');
   // A fresh number each run (the test database keeps entries).
   const n = String(Date.now()).slice(-8);
   await page.getByLabel(f.contact).fill(`98${n}`);
   await submit.click();
-  await expect(page.getByTestId('waitlist-done')).toContainText(f.successTitle);
-  await expect(page.getByRole('heading', { name: f.successTitle })).toBeFocused();
+  await expect(page.getByTestId('waitlist-done')).toContainText(f.successBody);
+  await expect(page.getByRole('status')).toBeFocused();
 });
 
 test('the hidden bot field is out of reach of keyboards, eyes and autofill', async ({ page }) => {

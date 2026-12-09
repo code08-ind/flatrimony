@@ -1400,15 +1400,18 @@
     "nav": {
       "label": "Main",
       "how": "How it works",
-      "why": "Why Flatrimony",
+      "safety": "Safety",
+      "owners": "For room owners",
+      "areas": "Areas",
       "join": "Join the waitlist",
-      "language": "हिंदी"
+      "signIn": "Sign in",
+      "languages": "Language"
     },
     "badge": "Delhi NCR · Launching soon",
     "titleStart": "Know how they live",
     "titleEnd": "before you sign.",
-    "lead": "Verified flatmates in Delhi NCR, matched on budget, commute and habits.",
-    "notDating": "Flatmates, not dating.",
+    "lead": "Verified flatmates in Delhi NCR, matched on budget, commute and habits —",
+    "notDating": "flatmates, not dating.",
     "ctaJoin": "Join the waitlist",
     "ctaHow": "How it works",
     "trust": {
@@ -1419,86 +1422,98 @@
     },
     "sample": {
       "label": "An example match card",
-      "example": "Example",
       "matchScore": "Match score",
+      "harmony": "High Harmony",
       "match": "{percent}% match",
       "verified": "Verified",
       "name": "Meera, 28",
-      "rent": "₹21,500/month",
-      "sleep": "Asleep by 11 PM",
-      "clean": "Cleans daily",
-      "commute": "18 min to the office"
+      "role": "DLF CyberCity · UX Designer",
+      "rent": "₹21,500/mo",
+      "sleep": "🌙 11 PM Sleep",
+      "clean": "🧹 Daily clean",
+      "commute": "🚇 18 min to desk"
     },
     "vs": {
       "title": "You vs your flatmate",
-      "lead": "Match on everyday habits before you sign an 11-month agreement.",
-      "you": "You",
-      "them": "Them",
-      "sleep": "Sleep schedule",
-      "sleepYou": "Lights out at 11 PM",
-      "sleepThem": "Up till 2 AM",
-      "kitchen": "Kitchen and chores",
-      "kitchenYou": "Dishes done right away",
-      "kitchenThem": "Cleans on Sundays… maybe",
-      "note": "Your Rishta report shows where you agree and where you differ."
+      "lead": "Match on the unsaid daily micro-realities before committing to an 11-month agreement.",
+      "sleep": {
+        "title": "Sleep Schedule",
+        "aTitle": "11:00 PM Lights Out 🌙",
+        "aBody": "Needs pitch dark & quiet. Gym at 6:30 AM before work.",
+        "aTag": "Early Riser",
+        "bTitle": "2:00 AM Creative Sprint 🎧",
+        "bBody": "Late-night designer. Lo-fi beats, adrak chai, snoozes till 9 AM.",
+        "bTag": "Night Owl",
+        "footLabel": "AC Temperature Preference",
+        "footValue": "21°C vs 25°C"
+      },
+      "kitchen": {
+        "title": "Kitchen & Chore Rhythm",
+        "aTitle": "Cleans Instantly ✨",
+        "aBody": "Dishes wiped in 20 mins. Colour-coded fridge & tidy counters.",
+        "aTag": "Pantry Pro",
+        "bTitle": "Cleans on Sunday... Maybe 🧽",
+        "bBody": "“Bhai maid subah kar degi.” Casual tidying, zero daily friction.",
+        "bTag": "Relaxed Dynamic",
+        "footLabel": "Dietary Kitchen Setup",
+        "footValue": "Strict Pure Veg vs Non-Veg OK"
+      }
     },
     "steps": {
       "title": "Before you sign anything",
-      "lead": "Three steps that keep you and your deposit safe.",
-      "step": "Step {number}",
+      "lead": "Three guarded milestones to protect your personal safety and security deposit.",
+      "step": "Milestone {number}",
+      "verifyTitle": "Govt ID via DigiLocker",
+      "verifyBody": "Identity verified with DigiLocker before anyone can chat; work email optional.",
       "chatTitle": "Chat in the app",
-      "chatBody": "Chat opens once you are both verified. Your number stays hidden until you both choose to share it.",
-      "verifyTitle": "Government ID via DigiLocker",
-      "verifyBody": "Identity verified with DigiLocker; work email optional.",
-      "meetTitle": "Meet first (Pehli Mulaqat)",
-      "meetBody": "Meet in a busy public place before paying anything."
+      "chatBody": "Filter potential flatmates on sleep hours, WFH routine and commute, with no phone number shared until you both approve.",
+      "meetTitle": "Meet First (Pehli Mulaqat)",
+      "meetBody": "Meet first in a busy public place before paying anything."
     },
     "why": {
       "title": "Why it's different",
-      "digilockerTitle": "DigiLocker-verified",
+      "lead": "Match on the unsaid daily micro-realities before committing to an 11-month agreement.",
+      "digilockerTitle": "DigiLocker Authenticated",
       "digilockerBody": "Every member verifies their identity with DigiLocker.",
-      "videoTitle": "Real video walkthroughs",
-      "videoBody": "Room videos are recorded in the app, so you see the real flat, not stock photos.",
-      "brokersTitle": "No brokers",
-      "brokersBody": "No brokers and no landlords: only people who live in the flat, or want to.",
-      "commuteTitle": "Commute matching",
-      "commuteBody": "See how long the trip from each flat to your office or college takes.",
+      "videoTitle": "Real Video Walkthroughs",
+      "videoBody": "Walkthroughs are recorded in the app, so you see the light, the space and the rooms before you travel across NCR.",
+      "brokersTitle": "Strictly Zero Brokerage",
+      "brokersBody": "No brokerage, ever.",
+      "commuteTitle": "Door-to-Desk Commute Match",
+      "commuteBody": "See the travel time from each flat to your office or college, by metro, car, two-wheeler or on foot.",
       "womenTitle": "Women-only spaces",
       "womenBody": "Women-only rooms are visible only to DigiLocker-verified women.",
       "safetyTitle": "Pehli Mulaqat safety tools",
-      "safetyBody": "Share your live location with trusted contacts during a visit, and send an SOS if you need help."
+      "safetyBody": "Pehli Mulaqat safety tools: live location to trusted contacts and SOS during visits."
     },
     "form": {
-      "title": "Join the Delhi NCR waitlist",
-      "lead": "We'll tell you when Flatrimony opens in your area.",
+      "title": "Join the Delhi NCR waitlist.",
+      "lead": "We'll tell you when Flatrimony opens in your sector.",
       "persona": "I'm a…",
       "personas": {
-        "professional": "Working professional",
+        "professional": "Working Professional",
         "student": "Student",
-        "women_only": "Looking for a women-only flat",
+        "women_only": "Female-Only Flatmate",
         "relocating": "Relocating to NCR"
       },
-      "area": "Preferred area",
+      "area": "Preferred Hub / Area",
       "areaChoose": "Choose an area",
       "areaOther": "Somewhere else in NCR",
-      "budget": "Rent budget (your share, per month)",
+      "budget": "Room Rent Budget",
       "budgetChoose": "Choose a budget",
       "budgets": {
-        "under_10k": "Under ₹10,000",
-        "10k_15k": "₹10,000 – ₹15,000",
-        "15k_20k": "₹15,000 – ₹20,000",
-        "20k_25k": "₹20,000 – ₹25,000",
-        "25k_35k": "₹25,000 – ₹35,000",
-        "over_35k": "Over ₹35,000"
+        "12k_18k": "₹12,000 - ₹18,000 / mo",
+        "18k_25k": "₹18,000 - ₹25,000 / mo",
+        "25k_35k": "₹25,000 - ₹35,000 / mo",
+        "over_35k": "₹35,000+ / mo"
       },
-      "contact": "WhatsApp number or email",
-      "contactPlaceholder": "98765 43210 or name@company.com",
+      "contact": "WhatsApp or Work Email",
+      "contactPlaceholder": "+91 98765 43210 or name@company.com",
       "contactInvalid": "Enter a 10-digit Indian mobile number or an email address.",
       "personaRequired": "Choose what describes you.",
       "submit": "Join the waitlist",
       "sending": "Joining…",
-      "successTitle": "You're on the list",
-      "successBody": "We'll message you when Flatrimony opens in your area.",
+      "successBody": "You're on the list! We'll message you when Flatrimony opens in your area.",
       "rateLimited": "Too many tries from this network. Try again in an hour.",
       "failed": "That didn't go through. Check your connection and try again.",
       "website": "Leave this empty",
@@ -1506,9 +1521,20 @@
       "notice": "We use this only to tell you when Flatrimony opens in your area, and to count, in total, where and what people are looking for. See our <privacy>Privacy Policy</privacy>."
     },
     "footer": {
-      "about": "Verified flatmate matching for Delhi NCR.",
-      "legal": "Legal",
-      "emergency": "In an emergency, call 112."
+      "about": "Verified flatmate matching for Delhi NCR. Living together made compatible, verified and peaceful.",
+      "badge": "DigiLocker-verified members",
+      "hubs": "Hubs",
+      "safety": "Safety & Trust",
+      "safetyItems": {
+        "digilocker": "DigiLocker Verification",
+        "women": "Women-only spaces",
+        "brokers": "Zero Broker Policy",
+        "report": "Rishta report"
+      },
+      "legal": "Legal & Guidelines",
+      "emergency": "In an emergency, call 112.",
+      "copyright": "© {year} Flatrimony",
+      "made": "Made with ♥ in Delhi NCR"
     }
   }
 }

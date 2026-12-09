@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { parseRich } from '@flatrimony/client';
+import { Icon } from './icons';
 import {
   parseWaitlistContact,
   WAITLIST_BUDGETS,
@@ -27,7 +28,6 @@ export interface WaitlistCopy {
   submit: string;
   sending: string;
   notice: string;
-  successTitle: string;
   successBody: string;
   rateLimited: string;
   failed: string;
@@ -59,7 +59,7 @@ export function WaitlistForm({
   const [errors, setErrors] = useState<{ persona?: string; contact?: string; form?: string }>({});
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle');
   const website = useRef<HTMLInputElement>(null);
-  const done = useRef<HTMLHeadingElement>(null);
+  const done = useRef<HTMLParagraphElement>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -101,10 +101,10 @@ export function WaitlistForm({
   if (state === 'done')
     return (
       <div className="waitlist-done" data-testid="waitlist-done">
-        <h3 ref={done} tabIndex={-1}>
-          {copy.successTitle}
-        </h3>
-        <p>{copy.successBody}</p>
+        <Icon name="checkCircle" size={20} />
+        <p ref={done} tabIndex={-1} role="status">
+          {copy.successBody}
+        </p>
       </div>
     );
 
@@ -219,26 +219,29 @@ export function WaitlistForm({
         </p>
       ) : null}
 
-      <p className="waitlist-notice">
-        {parseRich(copy.notice, ['privacy']).map((part, i) =>
-          part.tag === 'privacy' ? (
-            <Link key={i} href={`/${locale}/privacy`}>
-              {part.text}
-            </Link>
-          ) : (
-            <span key={i}>{part.text}</span>
-          ),
-        )}
-      </p>
-
       <button
         type="submit"
-        className="pill primary waitlist-submit"
+        className="waitlist-submit"
         disabled={state === 'sending'}
         data-testid="waitlist-submit"
       >
-        {state === 'sending' ? copy.sending : copy.submit}
+        <span>{state === 'sending' ? copy.sending : copy.submit}</span>
+        <Icon name="arrowRight" size={18} />
       </button>
+      <p className="waitlist-notice">
+        <Icon name="shieldCheck" size={16} />
+        <span>
+          {parseRich(copy.notice, ['privacy']).map((part, i) =>
+            part.tag === 'privacy' ? (
+              <Link key={i} href={`/${locale}/privacy`}>
+                {part.text}
+              </Link>
+            ) : (
+              <span key={i}>{part.text}</span>
+            ),
+          )}
+        </span>
+      </p>
     </form>
   );
 }

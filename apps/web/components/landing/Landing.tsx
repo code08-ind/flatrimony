@@ -1,14 +1,17 @@
 import Link from 'next/link';
 import { getMessage, t, type Locale, type MessageKey } from '@flatrimony/i18n';
 import { WAITLIST_BUDGETS, WAITLIST_PERSONAS } from '@flatrimony/shared';
+import { Icon, Logo, type IconName } from './icons';
 import { WaitlistForm, type WaitlistCopy } from './WaitlistForm';
 import '../../app/landing.css';
 
 /**
- * The landing page with the waitlist (W01; T0.4). Copy follows the design without its invented
- * details (statistics, metro lines, a "founding cohort" promise, a stock photo of a person: docs/09
- * #5, #6); the match card is a labelled example drawn in CSS. Areas come from the API's reference
- * data; without it the form offers "somewhere else" only.
+ * The landing page with the waitlist, laid out as the design (W01; T0.4). Its wording follows the
+ * design except where the design is not true of the product (founder decision, 9 Dec 2026):
+ * DigiLocker comes before chat; no early-access promise; no claims about metro lines or sound in
+ * walkthroughs (they are recorded without it); a drawn card instead of the unlicensed photo
+ * (T0.13); no placeholder grievance officer or year. The women-only icon is purple: Rishta pink
+ * is for likes only. Areas (the form and the footer's hubs) come from the API's reference data.
  */
 export function Landing({
   locale,
@@ -18,7 +21,6 @@ export function Landing({
   areas: { slug: string; name: string; city: string }[];
 }) {
   const m = (key: string) => getMessage(locale, `landing.${key}` as MessageKey);
-  const other: Locale = locale === 'en' ? 'hi' : 'en';
   const copy: WaitlistCopy = {
     ...Object.fromEntries(
       [
@@ -35,7 +37,6 @@ export function Landing({
         'submit',
         'sending',
         'notice',
-        'successTitle',
         'successBody',
         'rateLimited',
         'failed',
@@ -55,165 +56,317 @@ export function Landing({
     areas: list,
   }));
 
-  const why = ['digilocker', 'video', 'brokers', 'commute', 'women', 'safety'] as const;
   // Verified before chat (spec §2.1): DigiLocker first.
-  const steps = ['verify', 'chat', 'meet'] as const;
+  const steps: { key: string; icon: IconName; tone: string }[] = [
+    { key: 'verify', icon: 'shieldCheck', tone: 'green' },
+    { key: 'chat', icon: 'chats', tone: 'purple' },
+    { key: 'meet', icon: 'coffee', tone: 'lime' },
+  ];
+  const why: { key: string; icon: IconName; tone: string }[] = [
+    { key: 'digilocker', icon: 'idBadge', tone: 'purple' },
+    { key: 'video', icon: 'video', tone: 'purple' },
+    { key: 'brokers', icon: 'rupee', tone: 'green' },
+    { key: 'commute', icon: 'train', tone: 'purple' },
+    { key: 'women', icon: 'lockKey', tone: 'purple' },
+    { key: 'safety', icon: 'handshake', tone: 'purple' },
+  ];
+  const vs = [
+    { key: 'sleep', icon: 'moonStars' as IconName },
+    { key: 'kitchen', icon: 'sparkle' as IconName },
+  ];
 
   return (
     <div className="landing">
-      <header className="landing-header">
-        <Link href={`/${locale}`} className="landing-logo">
-          <span className="landing-logo-mark" aria-hidden="true">
-            F
-          </span>
-          {t(locale, 'app.name')}
-        </Link>
-        <nav aria-label={m('nav.label')} className="landing-nav">
-          <a href="#how">{m('nav.how')}</a>
-          <a href="#why">{m('nav.why')}</a>
-        </nav>
-        <div className="landing-actions">
-          <Link href={`/${other}`} hrefLang={other} lang={other} className="landing-lang">
-            {m('nav.language')}
+      <header className="lp-header">
+        <div className="lp-wrap lp-header-row">
+          <Link href={`/${locale}`} className="lp-brand">
+            <Logo size={40} />
+            <span>{t(locale, 'app.name')}</span>
           </Link>
-          <Link href={`/${locale}/sign-in`} className="landing-signin" data-testid="get-started">
-            {t(locale, 'web.getStarted')}
-          </Link>
-          <a href="#waitlist" className="pill primary landing-join">
-            {m('nav.join')}
-          </a>
+          <nav aria-label={m('nav.label')} className="lp-nav">
+            <a href="#how-it-works">{m('nav.how')}</a>
+            <a href="#safety">{m('nav.safety')}</a>
+            <a href="#why-different">{m('nav.owners')}</a>
+            <a href="#waitlist-section">{m('nav.areas')}</a>
+          </nav>
+          <div className="lp-actions">
+            <Link href={`/${locale}/sign-in`} className="lp-signin" data-testid="get-started">
+              {t(locale, 'web.getStarted')}
+            </Link>
+            <nav className="lp-lang" aria-label={m('nav.languages')}>
+              <Link
+                href="/en"
+                hrefLang="en"
+                lang="en"
+                aria-current={locale === 'en' ? 'page' : undefined}
+              >
+                EN
+              </Link>
+              <span aria-hidden="true">|</span>
+              <Link
+                href="/hi"
+                hrefLang="hi"
+                lang="hi"
+                aria-current={locale === 'hi' ? 'page' : undefined}
+              >
+                हिन्दी
+              </Link>
+            </nav>
+            <a href="#waitlist-section" className="lp-btn lp-btn-sm">
+              {m('nav.join')}
+            </a>
+          </div>
         </div>
       </header>
 
       <main>
-        <section className="landing-hero">
-          <div className="landing-hero-text">
-            <p className="landing-badge">
-              <span aria-hidden="true" className="landing-dot" />
-              {m('badge')}
-            </p>
-            <h1>
-              {m('titleStart')} <span className="landing-accent">{m('titleEnd')}</span>
-            </h1>
-            <p className="landing-lead">
-              {m('lead')} <strong>{m('notDating')}</strong>
-            </p>
-            <p className="landing-ctas">
-              <a href="#waitlist" className="pill primary">
-                {m('ctaJoin')}
-              </a>
-              <a href="#how" className="pill secondary">
-                {m('ctaHow')}
-              </a>
-            </p>
-            <ul className="landing-trust" aria-label={m('trust.label')}>
-              <li>{m('trust.digilocker')}</li>
-              <li>{m('trust.brokerFree')}</li>
-              <li>{m('trust.womenOnly')}</li>
-            </ul>
-          </div>
-
-          <figure className="landing-sample" aria-label={m('sample.label')}>
-            <div className="sample-score">
-              <span>{m('sample.matchScore')}</span>
-              <strong>{t(locale, 'landing.sample.match', { percent: 94 })}</strong>
+        <div className="lp-cream">
+          <section className="lp-wrap lp-hero">
+            <div className="lp-hero-text">
+              <p className="lp-badge">
+                <span className="lp-dot" aria-hidden="true" />
+                {m('badge')}
+              </p>
+              <h1>
+                {m('titleStart')}
+                <br />
+                <span className="lp-accent">
+                  {m('titleEnd')}
+                  <svg viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M2 9.5C65 2.5 135 3 198 8.5" />
+                  </svg>
+                </span>
+              </h1>
+              <p className="lp-lead">
+                {m('lead')} <strong>{m('notDating')}</strong>
+              </p>
+              <p className="lp-ctas">
+                <a href="#waitlist-section" className="lp-btn lp-btn-lg">
+                  <span>{m('ctaJoin')}</span>
+                  <Icon name="arrowRight" size={18} />
+                </a>
+                <a href="#how-it-works" className="lp-btn-outline">
+                  <Icon name="playCircle" size={22} />
+                  <span>{m('ctaHow')}</span>
+                </a>
+              </p>
+              <ul className="lp-trust" aria-label={m('trust.label')}>
+                <li className="lp-tone-green">
+                  <Icon name="shieldCheck" />
+                  {m('trust.digilocker')}
+                </li>
+                <li className="lp-tone-purple">
+                  <Icon name="prohibit" />
+                  {m('trust.brokerFree')}
+                </li>
+                <li className="lp-tone-purple">
+                  <Icon name="users" />
+                  {m('trust.womenOnly')}
+                </li>
+              </ul>
             </div>
-            <div className="sample-card">
-              <div className="sample-top">
-                <span className="sample-chip">{m('sample.verified')}</span>
-              </div>
-              <div className="sample-body">
-                <p className="sample-name">{m('sample.name')}</p>
-                <p className="sample-rent">{m('sample.rent')}</p>
-                <ul>
-                  <li>{m('sample.sleep')}</li>
-                  <li>{m('sample.clean')}</li>
-                  <li>{m('sample.commute')}</li>
-                </ul>
-              </div>
-            </div>
-            <figcaption className="sample-caption">{m('sample.example')}</figcaption>
-          </figure>
-        </section>
 
-        <section className="landing-section" aria-labelledby="vs-title">
-          <h2 id="vs-title">{m('vs.title')}</h2>
-          <p className="landing-section-lead">{m('vs.lead')}</p>
-          <div className="vs-grid">
-            {(['sleep', 'kitchen'] as const).map((k) => (
-              <div className="vs-card" key={k}>
-                <h3>{m(`vs.${k}`)}</h3>
-                <div className="vs-pair">
-                  <p className="vs-you">
-                    <span>{m('vs.you')}</span>
-                    {m(`vs.${k}You`)}
-                  </p>
-                  <p className="vs-them">
-                    <span>{m('vs.them')}</span>
-                    {m(`vs.${k}Them`)}
-                  </p>
+            <figure className="lp-phone-wrap" aria-label={m('sample.label')}>
+              <div className="lp-phone">
+                <div className="lp-photo">
+                  <div className="lp-photo-scrim" />
+                  <div className="lp-photo-top">
+                    <span className="lp-chip-lime">
+                      <Icon name="lightning" size={14} />
+                      {t(locale, 'landing.sample.match', { percent: 94 })}
+                    </span>
+                    <span className="lp-chip-green">
+                      <Icon name="checkCircle" size={14} />
+                      {m('sample.verified')}
+                    </span>
+                  </div>
+                  <div className="lp-photo-bottom">
+                    <div className="lp-photo-row">
+                      <div>
+                        <p className="lp-photo-name">{m('sample.name')}</p>
+                        <p className="lp-photo-role">{m('sample.role')}</p>
+                      </div>
+                      <p className="lp-photo-rent">{m('sample.rent')}</p>
+                    </div>
+                    <ul className="lp-photo-tags">
+                      <li>{m('sample.sleep')}</li>
+                      <li>{m('sample.clean')}</li>
+                      <li>{m('sample.commute')}</li>
+                    </ul>
+                  </div>
                 </div>
               </div>
-            ))}
+              <div className="lp-score" aria-hidden="true">
+                <span>{m('sample.matchScore')}</span>
+                <strong>94%</strong>
+                <em>✦ {m('sample.harmony')}</em>
+              </div>
+            </figure>
+          </section>
+        </div>
+
+        <section className="lp-section lp-white" aria-labelledby="vs-title">
+          <div className="lp-wrap">
+            <div className="lp-heading">
+              <h2 id="vs-title">{m('vs.title')}</h2>
+              <p>{m('vs.lead')}</p>
+            </div>
+            <div className="lp-vs-grid">
+              {vs.map(({ key, icon }) => (
+                <div className="lp-vs-card" key={key}>
+                  <div className="lp-vs-head">
+                    <h3>{m(`vs.${key}.title`)}</h3>
+                    <span className="lp-tone-purple">
+                      <Icon name={icon} />
+                    </span>
+                  </div>
+                  <div className="lp-vs-pair">
+                    <div className={`lp-vs-a lp-vs-a-${key}`}>
+                      <div>
+                        <p className="lp-vs-title">{m(`vs.${key}.aTitle`)}</p>
+                        <p className="lp-vs-body">{m(`vs.${key}.aBody`)}</p>
+                      </div>
+                      <span className="lp-vs-tag">{m(`vs.${key}.aTag`)}</span>
+                    </div>
+                    <div className={`lp-vs-b lp-vs-b-${key}`}>
+                      <div>
+                        <p className="lp-vs-title">{m(`vs.${key}.bTitle`)}</p>
+                        <p className="lp-vs-body">{m(`vs.${key}.bBody`)}</p>
+                      </div>
+                      <span className="lp-vs-tag">{m(`vs.${key}.bTag`)}</span>
+                    </div>
+                  </div>
+                  <div className="lp-vs-foot">
+                    <span>{m(`vs.${key}.footLabel`)}</span>
+                    <span className={`lp-vs-value lp-vs-value-${key}`}>
+                      {m(`vs.${key}.footValue`)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-          <p className="landing-note">{m('vs.note')}</p>
         </section>
 
-        <section id="how" className="landing-section landing-band" aria-labelledby="how-title">
-          <h2 id="how-title">{m('steps.title')}</h2>
-          <p className="landing-section-lead">{m('steps.lead')}</p>
-          <ol className="steps-grid">
-            {steps.map((s, i) => (
-              <li className="step-card" key={s}>
-                <span className="step-number">
-                  {t(locale, 'landing.steps.step', { number: String(i + 1).padStart(2, '0') })}
-                </span>
-                <h3>{m(`steps.${s}Title`)}</h3>
-                <p>{m(`steps.${s}Body`)}</p>
-              </li>
-            ))}
-          </ol>
+        <section id="safety" className="lp-section lp-cream" aria-labelledby="how-title">
+          <span id="how-it-works" className="lp-anchor" />
+          <div className="lp-wrap">
+            <div className="lp-heading">
+              <h2 id="how-title">{m('steps.title')}</h2>
+              <p>{m('steps.lead')}</p>
+            </div>
+            <ol className="lp-steps">
+              {steps.map(({ key, icon, tone }, i) => (
+                <li className={`lp-step lp-step-${tone}`} key={key}>
+                  <span className="lp-step-icon">
+                    <Icon name={icon} />
+                  </span>
+                  <span className="lp-step-label">
+                    {t(locale, 'landing.steps.step', { number: String(i + 1).padStart(2, '0') })}
+                  </span>
+                  <h3>{m(`steps.${key}Title`)}</h3>
+                  <p>{m(`steps.${key}Body`)}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
 
-        <section id="why" className="landing-section" aria-labelledby="why-title">
-          <h2 id="why-title">{m('why.title')}</h2>
-          <ul className="why-grid">
-            {why.map((w) => (
-              <li className="why-card" key={w}>
-                <h3>{m(`why.${w}Title`)}</h3>
-                <p>{m(`why.${w}Body`)}</p>
-              </li>
-            ))}
-          </ul>
+        <section id="why-different" className="lp-section lp-white" aria-labelledby="why-title">
+          <div className="lp-wrap">
+            <div className="lp-heading">
+              <h2 id="why-title">{m('why.title')}</h2>
+              <p>{m('why.lead')}</p>
+            </div>
+            <ul className="lp-why">
+              {why.map(({ key, icon, tone }) => (
+                <li className="lp-why-card" key={key}>
+                  <span className={`lp-why-icon lp-tone-${tone}`}>
+                    <Icon name={icon} size={30} />
+                  </span>
+                  <h3>{m(`why.${key}Title`)}</h3>
+                  <p>{m(`why.${key}Body`)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
-        <section id="waitlist" className="landing-waitlist" aria-labelledby="waitlist-title">
-          <h2 id="waitlist-title">{m('form.title')}</h2>
-          <p className="landing-section-lead">{m('form.lead')}</p>
-          <div className="waitlist-card">
-            <WaitlistForm locale={locale} areas={groups} copy={copy} />
+        <section id="waitlist-section" className="lp-waitlist" aria-labelledby="waitlist-title">
+          <div className="lp-waitlist-inner">
+            <h2 id="waitlist-title">{m('form.title')}</h2>
+            <p className="lp-waitlist-lead">{m('form.lead')}</p>
+            <div className="lp-form-card">
+              <WaitlistForm locale={locale} areas={groups} copy={copy} />
+            </div>
           </div>
         </section>
       </main>
 
-      <footer className="landing-footer">
-        <div>
-          <p className="landing-logo">{t(locale, 'app.name')}</p>
-          <p className="muted-small">{m('footer.about')}</p>
-          <p className="muted-small">{m('footer.emergency')}</p>
+      <footer className="lp-footer">
+        <div className="lp-wrap">
+          <div className="lp-footer-grid">
+            <div className="lp-footer-brand">
+              <Link href={`/${locale}`} className="lp-brand lp-brand-sm">
+                <Logo size={32} />
+                <span>{t(locale, 'app.name')}</span>
+              </Link>
+              <p>{m('footer.about')}</p>
+              <span className="lp-chip-green">
+                <Icon name="shieldCheck" size={14} />
+                {m('footer.badge')}
+              </span>
+            </div>
+            {groups.length ? (
+              <div>
+                <p className="lp-footer-title">{m('footer.hubs')}</p>
+                <ul>
+                  {groups.slice(0, 4).map((g) => (
+                    <li key={g.city}>
+                      {g.areas
+                        .slice(0, 2)
+                        .map((a) => a.name)
+                        .join(' & ')}
+                      , {g.city}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <div>
+              <p className="lp-footer-title">{m('footer.safety')}</p>
+              <ul className="lp-footer-checks">
+                {(['digilocker', 'women', 'brokers', 'report'] as const).map((k) => (
+                  <li key={k}>
+                    <span className="lp-tone-green">
+                      <Icon name="check" size={16} />
+                    </span>
+                    {m(`footer.safetyItems.${k}`)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <nav aria-label={m('footer.legal')}>
+              <p className="lp-footer-title">{m('footer.legal')}</p>
+              <ul>
+                {(['tenancy-guidelines', 'privacy', 'terms', 'community-standards'] as const).map(
+                  (p) => (
+                    <li key={p}>
+                      <Link href={`/${locale}/${p}`}>{t(locale, `web.legalPage.titles.${p}`)}</Link>
+                    </li>
+                  ),
+                )}
+                <li className="lp-footer-note">{m('footer.emergency')}</li>
+              </ul>
+            </nav>
+          </div>
+          <div className="lp-footer-bottom">
+            <p>
+              {t(locale, 'landing.footer.copyright', { year: String(new Date().getFullYear()) })}
+            </p>
+            <p>{m('footer.made')}</p>
+          </div>
         </div>
-        <nav aria-label={m('footer.legal')}>
-          <p className="landing-footer-title">{m('footer.legal')}</p>
-          <ul>
-            {(['terms', 'privacy', 'community-standards', 'tenancy-guidelines'] as const).map(
-              (p) => (
-                <li key={p}>
-                  <Link href={`/${locale}/${p}`}>{t(locale, `web.legalPage.titles.${p}`)}</Link>
-                </li>
-              ),
-            )}
-          </ul>
-        </nav>
       </footer>
     </div>
   );
