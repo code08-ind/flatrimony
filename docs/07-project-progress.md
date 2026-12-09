@@ -178,7 +178,7 @@ Ticket IDs (`FLT-n`) are assigned when GitHub Issues are created; until then tas
 
 | ID | Task | Status |
 | --- | --- | --- |
-| T7.1 | Play Console listing (EN/HI), data safety form, content rating, screenshots | Not started |
+| T7.1 | Play Console listing (EN/HI), data safety form, content rating, screenshots | Drafted; **Blocked** on the Play account (T0.8), the legal pages (T6.11), the domain (T0.3) and a build for screenshots — docs/launch/play-store.md: the listing in English and Hindi (Hindi needs fluent review, T0.12), the data safety answers written from the code and migrations (what is collected, why, optional or not; no third-party sharing while PostHog and Sentry are not set up), the IARC answers (18+ only; members chat; location only to chosen trusted contacts), other declarations, and the graphics list. **Gaps before submitting:** a web page to request account deletion (Play requires one; the app has it), a reviewer test account, the privacy URL and support email |
 | T7.2 | Closed testing with required testers and duration | Not started |
 | T7.3 | Seed supply: onboard first room owners in 2–3 NCR hubs | Not started |
 | T7.4 | Launch content: reel-style video, Instagram handle, waitlist email | Not started |
@@ -200,6 +200,22 @@ Recorded at T6.6 (docs/runbooks/security-checklist.md); S7–S9 at T6.8 (docs/ru
 | S7 | Create the GitHub **`production-mobile` environment** (deployment tags `v*` only, no reviewer) with the secret `EXPO_TOKEN` | The production pipeline's app update runs in it, apart from the Google credentials; docs/runbooks/release.md; T6.8 | Open |
 | S8 | **Protect `v*` tags** with a GitHub ruleset so only maintainers can create them | A `v*` tag starts a production release (after approval); T6.8 | Open |
 | S9 | Before the first production `terraform apply`, run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` in `infra/terraform/envs/prod` and commit the lock file | The lock file pins only the Google provider (copied from staging, which never added Cloudflare); docs/runbooks/release.md; T6.8 | Open |
+
+#### Left for the end: blocked on the founder or the lawyer (checked at the go/no-go review, T7.5)
+
+Recorded on 8 Dec 2026 at the founder's request: everything else that can be built is done first; these wait until last. Each unblocks work already built and marked Blocked above.
+
+| # | Item | Who | What it unblocks |
+| --- | --- | --- | --- |
+| E1 | **T0.3** Name clearance: trademark search, domains, social handles | Founder | Publishing the landing page (T0.4), custom domains (ADR-0007), Cloudflare Access for admin (T6.3), the production Android package id |
+| E2 | **T0.5** Validation target and channel plan | Founder | Phase 0's exit criterion (waitlist target reached) |
+| E3 | **T0.6** SMS provider and DLT registration | Founder | Real OTPs and safety texts (mock until then), SMS Retriever auto-read |
+| E4 | **T0.7** DigiLocker provider, sandbox access, pricing | Founder | Real identity verification (mock until then) |
+| E5 | **T0.8** Google Play developer account; Play billing policy for Move Pass | Founder | Play Integrity, closed testing (T7.2), the store listing (T7.1) |
+| E6 | **T0.9** Timing of company registration | Founder | DigiLocker direct, Razorpay, the grievance officer |
+| E7 | **T0.10** Lawyer review plan | Founder and lawyer | E8, and S4 above |
+| E8 | **T6.11** Legal pages live after the lawyer's review (Terms, Privacy, Community Standards, Tenancy Guidelines, grievance contact) | Lawyer, then publish | Sign-up (the API refuses bootstrap without published versions), the waitlist notice and retention (T0.4), the data safety form (T7.1) |
+| E9 | The founder's actions **S1–S9** above | Founder | The go/no-go review |
 
 ### v1.1 and v1.2 (summary — expand into tasks after L2)
 
