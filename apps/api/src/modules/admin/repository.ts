@@ -129,12 +129,34 @@ export interface AdminRepository {
     reason: string,
   ): Promise<'ok' | 'not_found' | 'type_mismatch'>;
   metrics(days: number, now: Date): Promise<MetricsRow>;
+  /** Play review accounts (T7.1; 0035). */
+  reviewAccounts(): Promise<ReviewAccountRow[]>;
+  /**
+   * Marks the account with this test number as a review account: verified without DigiLocker,
+   * matched with the other review accounts. not_found: no account with a profile for the number.
+   */
+  markReviewAccount(
+    staff: Staff,
+    phone: string,
+    gender: 'female' | 'male',
+  ): Promise<
+    | { status: 'ok'; userId: string; matchesCreated: number }
+    | { status: 'not_found' }
+    | { status: 'really_verified' }
+  >;
   auditLog(q: {
     actorId?: string;
     targetId?: string;
     cursor?: string;
     limit: number;
   }): Promise<{ rows: AuditRow[]; nextCursor: string | null }>;
+}
+
+export interface ReviewAccountRow {
+  userId: string;
+  displayName: string;
+  gender: 'female' | 'male' | null;
+  createdAt: Date;
 }
 
 export interface ReportDetailRow {
@@ -1180,6 +1202,92 @@ export function pgAdminRepository(
           })
           .execute();
         return 'ok' as const;
+      });
+    },
+
+    async reviewAccounts() {
+      const { rows } = await sql<{
+        user_id: string;
+        display_name: string;
+        verified_gender: 'female' | 'male' | null;
+        created_at: Date;
+      }>`select r.user_id, p.display_name, p.verified_gender, r.created_at
+           from private.review_accounts r join public.profiles p on p.id = r.user_id
+          order by r.created_at`.execute(db);
+      return rows.map((r) => ({
+        userId: r.user_id,
+        displayName: r.display_name,
+        gender: r.verified_gender,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async markReviewAccount(staff, phone, gender) {
+      return db.transaction().execute(async (tx) => {
+        // Supabase Auth keeps the number without its '+'.
+        const user = (
+          await sql<{ id: string; dob: string | null }>`
+            select p.id, p.date_of_birth::text as dob from auth.users u
+              join public.profiles p on p.id = u.id
+             where u.phone = ${phone.replace(/^\+/, '')} and p.deleted_at is null
+             for update of p`.execute(tx)
+        ).rows[0];
+        if (!user) return { status: 'not_found' as const };
+        const userId = user.id;
+        const placeholder = deps.hasher('digilocker', `play-review-account:${userId}`);
+        // Never over a real DigiLocker identity: this is for test numbers only.
+        const existing = (
+          await sql<{
+            hash: Buffer;
+          }>`select digilocker_id_hash as hash from private.identity_records
+                                      where user_id = ${userId}`.execute(tx)
+        ).rows[0];
+        if (existing && !existing.hash.equals(placeholder))
+          return { status: 'really_verified' as const };
+        // Recorded as verified without DigiLocker: a placeholder name, and an id hash that no real
+        // DigiLocker identity can have (the documented exception, docs/07 T7.1).
+        await sql`
+          insert into private.identity_records
+                 (user_id, verified_name_enc, verified_dob, verified_gender, digilocker_id_hash)
+          values (${userId}, ${deps.cipher.encrypt('Play review account', userId)},
+                  ${user.dob ?? '1995-01-01'}::date, ${gender}::public.verified_gender,
+                  ${placeholder})
+          on conflict (user_id) do update
+            set verified_gender = excluded.verified_gender`.execute(tx);
+        await sql`
+          update public.profiles
+             set is_identity_verified = true, verified_gender = ${gender}::public.verified_gender,
+                 date_of_birth = coalesce(date_of_birth, ${user.dob ?? '1995-01-01'}::date),
+                 category = case when category = 'women_only' and ${gender} <> 'female'
+                                 then 'professional'::public.user_category else category end
+           where id = ${userId}`.execute(tx);
+        await sql`insert into private.review_accounts (user_id, created_by)
+                  values (${userId}, ${staff.id}) on conflict (user_id) do nothing`.execute(tx);
+        // A match with every other review account, ready to chat (reviewers try chat and
+        // meet-ups with each other; they never meet real members).
+        const created = await sql<{ id: string }>`
+          insert into public.matches (user_a, user_b, kind, score, breakdown, status)
+          select least(${userId}::uuid, r.user_id), greatest(${userId}::uuid, r.user_id),
+                 'person', 100, '{}'::jsonb, 'chatting'
+            from private.review_accounts r
+           where r.user_id <> ${userId}
+             and not exists (
+               select 1 from public.matches m
+                where m.user_a = least(${userId}::uuid, r.user_id)
+                  and m.user_b = greatest(${userId}::uuid, r.user_id))
+          returning id`.execute(tx);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.review_account.mark',
+            target_type: 'user',
+            target_id: userId,
+            metadata: JSON.stringify({ gender, matchesCreated: created.rows.length }),
+          })
+          .execute();
+        return { status: 'ok' as const, userId, matchesCreated: created.rows.length };
       });
     },
 

@@ -433,7 +433,9 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
                 or (pr.flatmate_gender_pref = 'male_only' and ${vGender}::text is distinct from 'male')
                 or exists (select 1 from public.blocks b
                             where (b.blocker_id = ${viewerId} and b.blocked_id = p.id)
-                               or (b.blocker_id = p.id and b.blocked_id = ${viewerId})))
+                               or (b.blocker_id = p.id and b.blocked_id = ${viewerId}))
+                -- Play review accounts and real members never see each other (0035)
+                or not private.same_review_world(${viewerId}, p.id))
         union
         select t.id from unnest(${sql.val(list)}::uuid[]) as t(id)
          where not exists (select 1 from public.profiles p where p.id = t.id)`.execute(db);
