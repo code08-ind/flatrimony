@@ -309,6 +309,9 @@ export async function buildApp({
   await app.register(rateLimitPlugin, {
     store: limiter,
     ...(env.WEB_PROXY_SECRET ? { trustedProxySecret: env.WEB_PROXY_SECRET } : {}),
+    ...(env.LOCAL_IP_RATE_LIMIT_PER_MINUTE
+      ? { globalPerIpLimit: env.LOCAL_IP_RATE_LIMIT_PER_MINUTE }
+      : {}),
     ...(now ? { now } : {}),
   });
   await app.register(idempotencyPlugin, {

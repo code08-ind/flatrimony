@@ -118,7 +118,13 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const { otp } = (await (
     await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
   ).json()) as { otp: string };
-  const session = (await (await auth('verify', { type: 'sms', phone, token: otp })).json()) as {
+  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  // Supabase limits code checks per IP; say so rather than fail later without a session.
+  expect(
+    sessionRes.ok(),
+    `verify: ${sessionRes.status()} ${(await sessionRes.text()).slice(0, 200)}`,
+  ).toBe(true);
+  const session = (await sessionRes.json()) as {
     access_token: string;
   };
   const headers = {
