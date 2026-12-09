@@ -39,7 +39,7 @@ describe.skipIf(!url)('waitlist (Postgres)', () => {
       contactHash,
       persona: 'student' as const,
       areaSlug: 'noida-sector-62',
-      budget: '10k_15k' as const,
+      budget: '12k_18k' as const,
       locale: 'hi' as const,
       noticeVersion: 'waitlist-test',
     };

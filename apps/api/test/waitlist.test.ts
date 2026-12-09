@@ -52,7 +52,7 @@ const base = {
   contact: '98765 43210',
   persona: 'professional',
   areaSlug: 'noida-sector-62',
-  budget: '15k_20k',
+  budget: '18k_25k',
   locale: 'en',
 };
 

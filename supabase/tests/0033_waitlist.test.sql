@@ -12,7 +12,7 @@ select ok(
 );
 
 insert into private.waitlist (contact_kind, contact_hash, contact_enc, persona, area_slug, budget, locale, notice_version)
-values ('phone', decode(repeat('ab', 32), 'hex'), '\x01', 'professional', 'noida-sector-62', '15k_20k', 'en', 'waitlist-test');
+values ('phone', decode(repeat('ab', 32), 'hex'), '\x01', 'professional', 'noida-sector-62', '18k_25k', 'en', 'waitlist-test');
 
 select throws_ok(
   $$insert into private.waitlist (contact_kind, contact_hash, contact_enc, persona, locale, notice_version)

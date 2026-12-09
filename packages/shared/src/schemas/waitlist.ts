@@ -10,17 +10,10 @@ export const WAITLIST_PERSONAS = ['professional', 'student', 'women_only', 'relo
 export type WaitlistPersona = (typeof WAITLIST_PERSONAS)[number];
 
 /**
- * Monthly rent bands (per person) offered on the form. Form choices only, to learn what people
- * look for; the founder may change them (docs/07 T0.4).
+ * Monthly room rent bands offered on the form, as in the design (W01). Form choices only, to
+ * learn what people look for; the founder may change them (docs/07 T0.4). Migration 0034.
  */
-export const WAITLIST_BUDGETS = [
-  'under_10k',
-  '10k_15k',
-  '15k_20k',
-  '20k_25k',
-  '25k_35k',
-  'over_35k',
-] as const;
+export const WAITLIST_BUDGETS = ['12k_18k', '18k_25k', '25k_35k', 'over_35k'] as const;
 export type WaitlistBudget = (typeof WAITLIST_BUDGETS)[number];
 
 /**
