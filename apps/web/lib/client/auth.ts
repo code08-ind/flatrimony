@@ -26,6 +26,11 @@ async function authError(res: Response): Promise<AuthError> {
 export function webAuthClient(
   config: { supabaseUrl: string; supabaseAnonKey: string },
   fetchImpl: Fetch = (url, init) => fetchWithTimeout(url, init),
+  /**
+   * false: only existing accounts get a code (the deletion page). A number without an account
+   * then gets the same answer as one with an account, so the page does not tell who has one.
+   */
+  { createUser = true }: { createUser?: boolean } = {},
 ): AuthClient {
   const headers = { apikey: config.supabaseAnonKey, 'content-type': 'application/json' };
   return {
@@ -33,9 +38,14 @@ export function webAuthClient(
       const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/otp`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ phone, create_user: true }),
+        body: JSON.stringify({ phone, create_user: createUser }),
       });
-      return { error: res.ok ? null : await authError(res) };
+      if (res.ok) return { error: null };
+      const error = await authError(res);
+      // "Signups not allowed": no account with this number. Answer as if a code was sent.
+      if (!createUser && error.status === 422 && error.code === 'otp_disabled')
+        return { error: null };
+      return { error };
     },
     async verifyOtp({ phone, token, type }) {
       const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/verify`, {

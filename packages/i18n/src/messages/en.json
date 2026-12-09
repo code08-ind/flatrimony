@@ -540,6 +540,16 @@
       "home": "Go to Flatrimony",
       "tooManyTitle": "Too many tries",
       "tooManyBody": "Too many links were opened from this network. Wait an hour, then open the link again: it still works."
+    },
+    "deleteAccount": {
+      "title": "Delete your account",
+      "intro": "Enter the mobile number of your Flatrimony account. We'll send a code to it to make sure it's you.",
+      "appNote": "You can also do this in the app: Profile → Privacy → Delete account.",
+      "doneTitle": "Your account is being deleted",
+      "doneBody": "Your profile is hidden and your chats have ended. Everything else is deleted by {date}, except the minimal records the law requires us to keep.",
+      "noProfile": "There is no Flatrimony profile for this number, so there is nothing to delete.",
+      "home": "Back to Flatrimony",
+      "footerLink": "Delete your account"
     }
   },
   "verification": {

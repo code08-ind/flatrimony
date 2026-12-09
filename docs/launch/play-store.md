@@ -132,7 +132,7 @@ sends on purpose (a chat message, location sent to their own trusted contacts).
 | --- | --- | --- |
 | Does the app collect or share any of the required user data types? | Yes | See below |
 | Is all collected data encrypted in transit? | Yes | HTTPS only; plain HTTP exists only in local test builds (`app.config.ts`) |
-| Can users ask for their data to be deleted? | Yes | Profile → Privacy → Delete account (FR-PRIV-02; purged within 30 days). Play also wants a **web link** for deletion requests: not built yet (see section 5) |
+| Can users ask for their data to be deleted? | Yes | Profile → Privacy → Delete account in the app, or on the web at `https://<domain>/en/delete-account` (`/hi/…` in Hindi): a fresh phone code, then a confirmation (FR-PRIV-02; purged within 30 days) |
 | Shared with third parties? | No | Only service providers; product analytics (PostHog) and crash reports (Sentry) are not set up. If they are added, update this form first |
 
 **Data types**
@@ -174,7 +174,7 @@ sign up). Not designed for children; not in the Families programme.
 | --- | --- |
 | User-generated content | Members can report and block from every profile, listing and chat; reports are reviewed (safety reports within 2 hours, 9 AM–11 PM IST); see Community Standards (T6.11) |
 | Permissions | Camera (walkthrough recording), location while in use (safety sharing), notifications. No microphone, no storage, no background location, no contacts |
-| Account deletion | In the app; web link needed (section 5) |
+| Account deletion | In the app, and on the web at `/en/delete-account` |
 | Government ID | DigiLocker through a licensed provider, with explicit consent (PRD §13) |
 | Ads | None |
 | News, health, financial features | None |
@@ -182,8 +182,6 @@ sign up). Not designed for children; not in the Families programme.
 
 ## 5. Gaps before submitting
 
-- A **web page to request account deletion** (Play's data deletion requirement): the web app has no
-  deletion flow yet (the API has `POST /v1/me/deletion`; it needs a recent phone OTP).
 - A **reviewer test account** that can pass sign-in and verification without a real number or
   DigiLocker.
 - The Privacy Policy URL, support email and website (T6.11, S2, T0.3).
