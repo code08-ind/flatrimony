@@ -174,8 +174,33 @@
   text-decoration: none;
 }
 
-.landing .lp-signin {
+.landing .lp-signin,
+.landing .lp-nav a,
+.landing .lp-btn,
+.landing .lp-brand {
   white-space: nowrap;
+}
+
+/* Two narrow columns (1024–1279px): a smaller headline, and the tile further onto the card, so
+   the two never touch. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .landing .lp-hero h1 {
+    font-size: 54px;
+  }
+
+  .landing .lp-score {
+    left: -72px;
+  }
+}
+
+@media (max-width: 1199px) {
+  .landing .lp-nav {
+    gap: 20px;
+  }
+
+  .landing .lp-actions {
+    gap: 12px;
+  }
 }
 
 .landing .lp-nav a:hover,
@@ -339,10 +364,16 @@
   padding: 16px 0;
 }
 
+.landing .lp-phone-stack {
+  position: relative;
+  width: 300px;
+  max-width: 100%;
+}
+
 .landing .lp-phone {
   position: relative;
   z-index: 2;
-  width: 300px;
+  width: 100%;
   padding: 14px;
   border-radius: var(--radius-xl);
   background: var(--color-bg-surface);
@@ -482,7 +513,8 @@
   position: absolute;
   z-index: 3;
   top: -16px;
-  left: -32px;
+  /* On the card's top-left corner, overlapping it a little (as in the design), at every width. */
+  left: -107px;
   width: 128px;
   padding: 20px;
   border-radius: var(--radius-md);
@@ -1106,6 +1138,10 @@
 
   .landing .lp-hero h1 {
     font-size: 54px;
+  }
+
+  .landing .lp-nav {
+    display: none;
   }
 
   .landing .lp-vs-grid,

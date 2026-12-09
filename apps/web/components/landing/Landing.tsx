@@ -169,39 +169,41 @@ export function Landing({
             </div>
 
             <figure className="lp-phone-wrap" aria-label={m('sample.label')}>
-              <div className="lp-phone">
-                <div className="lp-photo">
-                  <div className="lp-photo-scrim" />
-                  <div className="lp-photo-top">
-                    <span className="lp-chip-lime">
-                      <Icon name="lightning" size={14} />
-                      {t(locale, 'landing.sample.match', { percent: 94 })}
-                    </span>
-                    <span className="lp-chip-green">
-                      <Icon name="checkCircle" size={14} />
-                      {m('sample.verified')}
-                    </span>
-                  </div>
-                  <div className="lp-photo-bottom">
-                    <div className="lp-photo-row">
-                      <div>
-                        <p className="lp-photo-name">{m('sample.name')}</p>
-                        <p className="lp-photo-role">{m('sample.role')}</p>
-                      </div>
-                      <p className="lp-photo-rent">{m('sample.rent')}</p>
+              <div className="lp-phone-stack">
+                <div className="lp-phone">
+                  <div className="lp-photo">
+                    <div className="lp-photo-scrim" />
+                    <div className="lp-photo-top">
+                      <span className="lp-chip-lime">
+                        <Icon name="lightning" size={14} />
+                        {t(locale, 'landing.sample.match', { percent: 94 })}
+                      </span>
+                      <span className="lp-chip-green">
+                        <Icon name="checkCircle" size={14} />
+                        {m('sample.verified')}
+                      </span>
                     </div>
-                    <ul className="lp-photo-tags">
-                      <li>{m('sample.sleep')}</li>
-                      <li>{m('sample.clean')}</li>
-                      <li>{m('sample.commute')}</li>
-                    </ul>
+                    <div className="lp-photo-bottom">
+                      <div className="lp-photo-row">
+                        <div>
+                          <p className="lp-photo-name">{m('sample.name')}</p>
+                          <p className="lp-photo-role">{m('sample.role')}</p>
+                        </div>
+                        <p className="lp-photo-rent">{m('sample.rent')}</p>
+                      </div>
+                      <ul className="lp-photo-tags">
+                        <li>{m('sample.sleep')}</li>
+                        <li>{m('sample.clean')}</li>
+                        <li>{m('sample.commute')}</li>
+                      </ul>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="lp-score" aria-hidden="true">
-                <span>{m('sample.matchScore')}</span>
-                <strong>94%</strong>
-                <em>✦ {m('sample.harmony')}</em>
+                <div className="lp-score" aria-hidden="true">
+                  <span>{m('sample.matchScore')}</span>
+                  <strong>94%</strong>
+                  <em>✦ {m('sample.harmony')}</em>
+                </div>
               </div>
             </figure>
           </section>
