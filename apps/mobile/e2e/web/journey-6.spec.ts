@@ -189,7 +189,8 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   ];
   for (const [path, method, data] of writes) {
     const res = await page.request[method](`${API}/v1${path}`, { headers, data });
-    expect(res.ok(), path).toBe(true);
+    // Say why a setup call failed (status and the start of the answer: no personal data in it).
+    expect(res.ok(), `${path}: ${res.status()} ${(await res.text()).slice(0, 300)}`).toBe(true);
   }
   return session;
 }
@@ -267,7 +268,8 @@ async function signedUp(
   ];
   for (const [path, method, data] of writes) {
     const res = await page.request[method](`${API}/v1${path}`, { headers, data });
-    expect(res.ok(), path).toBe(true);
+    // Say why a setup call failed (status and the start of the answer: no personal data in it).
+    expect(res.ok(), `${path}: ${res.status()} ${(await res.text()).slice(0, 300)}`).toBe(true);
   }
   await seed([
     [
