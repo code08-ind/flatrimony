@@ -2,6 +2,9 @@
  * The web session cookie (docs/05 §2).
  *   POST   { accessToken, refreshToken } → 204, tokens stored in HttpOnly cookies
  *   DELETE → 204, the session is revoked at Supabase and the cookies cleared (sign out)
+ *   DELETE ?scope=global → the API first stops pushes to every phone of the member, then every
+ *     session ends at Supabase (sign out of all devices);
+ *     502 if Supabase did not confirm it, and the cookies stay so the member can try again
  *
  * The browser verifies the OTP with Supabase itself (so Supabase's per-IP limits apply to the
  * user, not this server) and hands the tokens over once; it keeps no copy.
@@ -13,6 +16,7 @@ import { webConfig } from '../../../lib/server/config';
 import {
   ACCESS_COOKIE,
   cookieOptions,
+  forgetAllDevices,
   needsRefresh,
   REFRESH_COOKIE,
   refreshTokens,
@@ -56,8 +60,9 @@ export async function POST(req: Request) {
   return new NextResponse(null, { status: 204, headers: { 'cache-control': 'no-store' } });
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   if (!(await fromThisSite())) return problem(403, 'forbidden', 'Forbidden');
+  const global = new URL(req.url).searchParams.get('scope') === 'global';
   const config = webConfig();
   const jar = await cookies();
   let access = jar.get(ACCESS_COOKIE)?.value;
@@ -67,7 +72,14 @@ export async function DELETE() {
     const renewed = await refreshTokens(config, refresh);
     if (typeof renewed === 'object') access = renewed.accessToken;
   }
-  if (access) await revokeSession(config, access);
+  // All devices: the phones stop getting pushes first, then every session ends.
+  if (global && !(access && (await forgetAllDevices(config, access))))
+    return problem(502, 'auth.sign_out_failed', 'Sign-out failed');
+  const revoked = access
+    ? await revokeSession(config, access, fetch, global ? 'global' : 'local')
+    : false;
+  // Every device was asked for: a sign-out that may not have reached the others must say so.
+  if (global && !revoked) return problem(502, 'auth.sign_out_failed', 'Sign-out failed');
   jar.delete(ACCESS_COOKIE);
   jar.delete(REFRESH_COOKIE);
   return new NextResponse(null, { status: 204, headers: { 'cache-control': 'no-store' } });

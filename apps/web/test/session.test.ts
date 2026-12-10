@@ -7,6 +7,7 @@ import {
   REFRESH_MARGIN_MS,
   refreshTokens,
   revokeSession,
+  forgetAllDevices,
   sameOrigin,
   tokenExpiry,
 } from '../lib/server/session';
@@ -93,7 +94,7 @@ describe('refreshing and revoking at Supabase', () => {
     ).toBe('unavailable');
     expect(await refreshTokens({ supabaseUrl: '', supabaseAnonKey: '' }, 'R')).toBe('unavailable');
   });
-  it('sign-out revokes the session and never throws', async () => {
+  it('sign-out revokes this session and never throws', async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
     await revokeSession(supabase, 'A', fetchImpl);
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
@@ -103,7 +104,31 @@ describe('refreshing and revoking at Supabase', () => {
       revokeSession(supabase, 'A', async () => {
         throw new TypeError('offline');
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
+  });
+  it('sign-out of all devices asks Supabase for every session, and says whether it happened', async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    await expect(revokeSession(supabase, 'A', fetchImpl, 'global')).resolves.toBe(true);
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe(
+      'https://auth.test/auth/v1/logout?scope=global',
+    );
+    await expect(
+      revokeSession(supabase, 'A', async () => new Response(null, { status: 500 }), 'global'),
+    ).resolves.toBe(false);
+  });
+  it("sign-out of all devices first stops every phone's pushes at the API", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
+    await expect(forgetAllDevices({ apiUrl: 'https://api.test' }, 'A', fetchImpl)).resolves.toBe(
+      true,
+    );
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method]).toEqual(['https://api.test/v1/devices', 'DELETE']);
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer A');
+    await expect(
+      forgetAllDevices({ apiUrl: 'https://api.test' }, 'A', async () => {
+        throw new TypeError('offline');
+      }),
+    ).resolves.toBe(false);
   });
 });
 
