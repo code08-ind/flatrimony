@@ -385,7 +385,21 @@
       "languages": "Languages you speak",
       "dobNote": "Your date of birth is set. DigiLocker verification will confirm it once it opens.",
       "nameRequired": "Enter your first name.",
-      "languagesMax": "You can add up to {max} languages."
+      "languagesMax": "You can add up to {max} languages.",
+      "studies": "Your studies",
+      "studiesNote": "Both are optional.",
+      "college": "College or university",
+      "collegePlaceholder": "Name of your college",
+      "collegeInvalid": "Enter the college name (up to {max} characters).",
+      "courseEnd": "Course ends",
+      "month": "MM",
+      "year": "YYYY",
+      "monthLabel": "Month the course ends",
+      "yearLabel": "Year the course ends",
+      "courseEndIncomplete": "Enter the month (1–12) and the year, or leave both empty.",
+      "courseEndInvalid": "Enter a month from 1 to 12.",
+      "courseEndRange": "Enter a year from {from} to {to}.",
+      "courseEndShort": "Course ends {date}"
     },
     "habitsMore": {
       "title": "More about your habits",
