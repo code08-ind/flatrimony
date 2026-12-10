@@ -658,3 +658,32 @@ input[aria-invalid='true'] {
     animation-duration: 3s;
   }
 }
+
+/* Confirm dialog (listing editor, sign-out of all devices) */
+.dialog {
+  max-width: 420px;
+  width: calc(100% - 2 * var(--space-4));
+  border: 0;
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--elevation-3);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dialog::backdrop {
+  background: var(--glass-dark-fill);
+}
+
+.dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
