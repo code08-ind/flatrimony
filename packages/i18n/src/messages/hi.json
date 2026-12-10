@@ -1149,7 +1149,14 @@
         "identityVerified": "DigiLocker से वेरिफ़ाइड",
         "identityNot": "अभी वेरिफ़ाइड नहीं",
         "badges": "बैज",
-        "memberSince": "कब से सदस्य"
+        "memberSince": "कब से सदस्य",
+        "femaleVerified": "वेरिफ़ाइड महिला",
+        "habits": "पिछले फ़्लैटमेट्स ने जिन आदतों की पुष्टि की",
+        "pastStays": "Flatrimony पर पिछले ठहराव",
+        "pastStaysCount": "{count, plural, one {# ठहराव} other {# ठहराव}}",
+        "references": "रेफ़रेंस",
+        "referencesYes": "पिछले फ़्लैटमेट्स के निजी रेफ़रेंस हैं",
+        "noneYet": "अभी कोई नहीं"
       }
     },
     "errors": {

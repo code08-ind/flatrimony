@@ -1149,7 +1149,14 @@
         "identityVerified": "Verified with DigiLocker",
         "identityNot": "Not verified yet",
         "badges": "Badges",
-        "memberSince": "Member since"
+        "memberSince": "Member since",
+        "femaleVerified": "Verified woman",
+        "habits": "Habits confirmed by past flatmates",
+        "pastStays": "Past stays on Flatrimony",
+        "pastStaysCount": "{count, plural, one {# stay} other {# stays}}",
+        "references": "References",
+        "referencesYes": "Has private references from past flatmates",
+        "noneYet": "None yet"
       }
     },
     "errors": {

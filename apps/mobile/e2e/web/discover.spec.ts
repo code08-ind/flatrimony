@@ -296,6 +296,10 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
     await expect(passport).toContainText(d.detail.passport.identityVerified);
     await expect(passport).toContainText(messages.en.verification.email.verified.work);
     await expect(passport).toContainText(d.detail.passport.memberSince);
+    await expect(passport).toContainText(d.detail.passport.femaleVerified);
+    // Stays, confirmations and references arrive with v1.1.
+    await expect(passport).toContainText(d.detail.passport.pastStays);
+    await expect(passport).toContainText(d.detail.passport.noneYet);
     await passport.scrollIntoViewIfNeeded();
     await shot(page, 'detail-passport');
     await page.getByRole('button', { name: d.detail.back }).first().click();

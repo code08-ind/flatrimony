@@ -1,0 +1,32 @@
+import type { MessageKey } from '@flatrimony/i18n';
+import type { PassportSummary } from '@flatrimony/shared';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * What profile detail shows of a member's Flatmate Passport (FR-PASS-01; docs/06 §8.6, §8.13):
+ * the verification badges (identity, verified woman, work and college email), habits past flatmates
+ * confirmed as "Tidy · 3", past stays and whether there are references. Until v1.1 (Passport:
+ * stays and confirmations) the API sends none of the last three, so they read "None yet".
+ */
+export function passportFacts(p: PassportSummary, t: T) {
+  const has = (type: PassportSummary['badges'][number]['type']) =>
+    p.badges.some((b) => b.type === type);
+  const none = t('discover.detail.passport.noneYet');
+  return {
+    identity: p.identityVerified
+      ? t('discover.detail.passport.identityVerified')
+      : t('discover.detail.passport.identityNot'),
+    badges: [
+      ...(has('female_verified') ? [t('discover.detail.passport.femaleVerified')] : []),
+      ...(has('work_verified') ? [t('verification.email.verified.work')] : []),
+      ...(has('student_verified') ? [t('verification.email.verified.college')] : []),
+    ],
+    habits: p.habitConfirmations
+      .filter((h) => h.confirmedBy > 0)
+      .map((h) => `${h.label} · ${h.confirmedBy}`),
+    pastStays:
+      p.pastStays > 0 ? t('discover.detail.passport.pastStaysCount', { count: p.pastStays }) : none,
+    references: p.hasReferences ? t('discover.detail.passport.referencesYes') : none,
+  };
+}
