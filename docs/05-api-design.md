@@ -747,6 +747,8 @@ Sharing (T5.4; FR-CHAT-03, FR-LST-06):
 | GET | `/matches/{matchId}/messages?cursor=&limit=50` | member | Newest first; cursor on `(createdAt, id)` | FR-CHAT-02 |
 | POST | `/matches/{matchId}/messages` | verified member (both verified) | Send message | FR-CHAT-01, 02, 04, 05 |
 | POST | `/matches/{matchId}/read` | member | `{ upToMessageId }` marks read | FR-CHAT-02 |
+| GET | `/matches/{matchId}/house-rules` | member | The house-rules quiz: `{ mine, theirsAnswered, theirs }`; `theirs` stays `null` until the caller has answered (nobody copies). `404` for a closed match, like its chat | FR-CHAT-09 |
+| PUT | `/matches/{matchId}/house-rules` | member | All five answers `{ guests, cleaning, bills, quiet, groceries }` (options in `HOUSE_RULES`, packages/shared) → the same view. An open match with both members verified (the chat's rule: `403 verification.required` / `verification.other_party_pending`) | FR-CHAT-09 |
 | POST | `/matches/{matchId}/messages/image-upload-url` | verified member | P1 image messages | FR-CHAT-02 |
 
 `POST /matches/{matchId}/messages` (header `Idempotency-Key`):

@@ -44,7 +44,7 @@ import { useMe } from '../../src/me';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
-import { CalendarBlank, PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
+import { CalendarBlank, House, PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 import { useSecureScreen } from '../../src/ui/useSecureScreen';
 
@@ -56,6 +56,15 @@ type Row = { type: 'message'; message: Message } | { type: 'pending'; pending: P
  * the bottom with receipts and warnings, and the composer, or why the caller cannot write yet
  * (verify, waiting for the other member to verify, chat ended). Screenshots are off (Android).
  */
+/** Icebreaker prompts (FR-CHAT-09), shown while the chat is empty. */
+const ICEBREAKERS = [
+  'chat.icebreakers.one',
+  'chat.icebreakers.two',
+  'chat.icebreakers.three',
+  'chat.icebreakers.four',
+  'chat.icebreakers.five',
+] as const;
+
 export default function ChatScreen() {
   const { t, locale } = useT();
   const { matchId } = useLocalSearchParams<{ matchId: string }>();
@@ -403,10 +412,26 @@ export default function ChatScreen() {
           }
           ListEmptyComponent={
             match && !blocker ? (
-              <View>
+              <View style={styles.empty}>
                 <Text style={[textStyle('body', locale), styles.muted, styles.center]}>
                   {t('chat.empty', { name: match.other.displayName })}
                 </Text>
+                {/* Icebreakers (FR-CHAT-09; docs/06 §8.9): a tap writes one into the composer. */}
+                <Text style={[textStyle('label', locale), styles.muted]}>
+                  {t('chat.icebreakers.title')}
+                </Text>
+                <View style={styles.icebreakers} testID="chat-icebreakers">
+                  {ICEBREAKERS.map((key) => (
+                    <Pressable
+                      key={key}
+                      onPress={() => setDraft(t(key))}
+                      accessibilityRole="button"
+                      style={styles.icebreaker}
+                    >
+                      <Text style={[textStyle('body', locale), styles.primary]}>{t(key)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             ) : undefined
           }
@@ -447,23 +472,43 @@ export default function ChatScreen() {
                   }
                 />
               ) : null}
-              {match &&
-              !activeMeetup(meetups, new Date()) &&
-              match.status !== 'moving_in' &&
-              // One question at a time: "Still interested?" first, then plan another if wanted.
-              !(decision?.open && decision.mine === null) ? (
-                <Pressable
-                  style={styles.planChip}
-                  onPress={() => openPlanner()}
-                  accessibilityRole="button"
-                  testID="meetup-plan"
-                >
-                  <CalendarBlank size={18} color={theme.color.brand.primary} />
-                  <Text style={[textStyle('label', locale), styles.primary]}>
-                    {t('meetup.plan')}
-                  </Text>
-                </Pressable>
-              ) : null}
+              <View style={styles.chipRow}>
+                {match &&
+                !activeMeetup(meetups, new Date()) &&
+                match.status !== 'moving_in' &&
+                // One question at a time: "Still interested?" first, then plan another if wanted.
+                !(decision?.open && decision.mine === null) ? (
+                  <Pressable
+                    style={styles.planChip}
+                    onPress={() => openPlanner()}
+                    accessibilityRole="button"
+                    testID="meetup-plan"
+                  >
+                    <CalendarBlank size={18} color={theme.color.brand.primary} />
+                    <Text style={[textStyle('label', locale), styles.primary]}>
+                      {t('meetup.plan')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {match ? (
+                  <Pressable
+                    style={styles.planChip}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/chat/house-rules',
+                        params: { matchId, name: match.other.displayName },
+                      })
+                    }
+                    accessibilityRole="button"
+                    testID="house-rules-open"
+                  >
+                    <House size={18} color={theme.color.brand.primary} />
+                    <Text style={[textStyle('label', locale), styles.primary]}>
+                      {t('houseRules.chip')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
               {sharing && match ? (
                 <ShareBar
                   state={sharing}
@@ -545,6 +590,17 @@ function Avatar({ name, url, verified }: { name: string; url: string | null; ver
 }
 
 const styles = StyleSheet.create({
+  empty: { gap: theme.space['3'] },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space['2'] },
+  icebreakers: { gap: theme.space['2'] },
+  icebreaker: {
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.color.border.default,
+    backgroundColor: theme.color.bg.surface,
+    paddingHorizontal: theme.space['4'],
+    paddingVertical: theme.space['3'],
+  },
   safe: { flex: 1, backgroundColor: theme.color.bg.app },
   padded: { padding: theme.layout.screenPaddingMobile, gap: theme.space['4'] },
   flex: { flex: 1 },
