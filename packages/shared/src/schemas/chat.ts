@@ -121,3 +121,39 @@ export type MatchPage = z.infer<typeof MatchPage>;
 /** `GET /matches/{matchId}`: the chat header, with the Rishta report from match time. */
 export const MatchDetail = MatchSummary.extend({ rishta: RishtaReport }).strict();
 export type MatchDetail = z.infer<typeof MatchDetail>;
+
+/**
+ * The house-rules quiz (FR-CHAT-09): five questions both members of a match answer in chat. The
+ * answers are compared side by side once both have answered; a member sees the other's answers
+ * only after giving their own, so nobody copies.
+ */
+export const HOUSE_RULES = {
+  guests: ['never_overnight', 'with_notice', 'any_time'],
+  cleaning: ['rota', 'own_mess', 'hired_help'],
+  bills: ['equal', 'by_use'],
+  quiet: ['after_10pm', 'after_midnight', 'no_fixed'],
+  groceries: ['shared', 'separate', 'mix'],
+} as const;
+export type HouseRuleQuestion = keyof typeof HOUSE_RULES;
+export const HOUSE_RULE_QUESTIONS = Object.keys(HOUSE_RULES) as HouseRuleQuestion[];
+
+export const HouseRulesAnswers = z
+  .object({
+    guests: z.enum(HOUSE_RULES.guests),
+    cleaning: z.enum(HOUSE_RULES.cleaning),
+    bills: z.enum(HOUSE_RULES.bills),
+    quiet: z.enum(HOUSE_RULES.quiet),
+    groceries: z.enum(HOUSE_RULES.groceries),
+  })
+  .strict();
+export type HouseRulesAnswers = z.infer<typeof HouseRulesAnswers>;
+
+/** `GET|PUT /v1/matches/{matchId}/house-rules`. `theirs` stays null until `mine` is set. */
+export const HouseRules = z
+  .object({
+    mine: HouseRulesAnswers.nullable(),
+    theirsAnswered: z.boolean(),
+    theirs: HouseRulesAnswers.nullable(),
+  })
+  .strict();
+export type HouseRules = z.infer<typeof HouseRules>;

@@ -11,7 +11,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MatchDetail, MatchPage, Message, MessagePage } from '@flatrimony/shared';
+import { HouseRules, MatchDetail, MatchPage, Message, MessagePage } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
@@ -447,6 +447,78 @@ describe.skipIf(!url)('matches and messages (Postgres)', () => {
     );
     expect(hi.rishta.agreements[0]!.label).toBe('सोने का समय मिलता-जुलता');
     expect(hi.rishta.biggestGap).toMatchObject({ label: 'सफ़ाई', you: 'रोज़' });
+  });
+
+  it('the house-rules quiz: theirs shows only once I have answered; chat rules apply (FR-CHAT-09)', async () => {
+    const a = await member('Meher');
+    const b = await member('Tara');
+    const outsider = await member('Ira');
+    const m = await match(a, b);
+    const rules = (user: string, method: 'GET' | 'PUT' = 'GET', payload?: object) =>
+      app.inject({
+        method,
+        url: `/v1/matches/${m}/house-rules`,
+        headers: headers(user),
+        ...(payload ? { payload } : {}),
+      });
+    const aAnswers = {
+      guests: 'with_notice',
+      cleaning: 'rota',
+      bills: 'equal',
+      quiet: 'after_10pm',
+      groceries: 'separate',
+    };
+    const bAnswers = { ...aAnswers, guests: 'any_time', groceries: 'shared' };
+
+    expect(HouseRules.parse((await rules(a)).json())).toEqual({
+      mine: null,
+      theirsAnswered: false,
+      theirs: null,
+    });
+    expect(HouseRules.parse((await rules(b, 'PUT', bAnswers)).json())).toEqual({
+      mine: bAnswers,
+      theirsAnswered: false,
+      theirs: null,
+    });
+    // Tara answered: Meher is told so, but sees nothing of it until she answers herself.
+    expect((await rules(a)).json()).toEqual({ mine: null, theirsAnswered: true, theirs: null });
+    expect((await rules(a, 'PUT', aAnswers)).json()).toEqual({
+      mine: aAnswers,
+      theirsAnswered: true,
+      theirs: bAnswers,
+    });
+    // Answers can change; only known options, all five questions.
+    expect((await rules(a, 'PUT', { ...aAnswers, bills: 'by_use' })).json().mine.bills).toBe(
+      'by_use',
+    );
+    expect((await rules(a, 'PUT', { ...aAnswers, bills: 'whatever' })).statusCode).toBe(422);
+    expect((await rules(a, 'PUT', { guests: 'any_time' })).statusCode).toBe(422);
+    expect((await rules(a, 'PUT', { ...aAnswers, extra: 'x' })).statusCode).toBe(422);
+    // Not a member: 404, for reading and for answering.
+    expect((await rules(outsider)).statusCode).toBe(404);
+    expect((await rules(outsider, 'PUT', aAnswers)).statusCode).toBe(404);
+
+    // Both must be verified to answer (it is part of the chat).
+    const pending = await member('Noor', { verified: false });
+    const unverifiedMatch = await match(a, pending);
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/v1/matches/${unverifiedMatch}/house-rules`,
+      headers: headers(a),
+      payload: aAnswers,
+    });
+    expect(res.json().code).toBe('verification.other_party_pending');
+    // A closed match's quiz is gone, like its chat.
+    const closed = await match(b, outsider, b, 'closed');
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/matches/${closed}/house-rules`,
+          headers: headers(b),
+        })
+      ).statusCode,
+    ).toBe(404);
   });
 
   it('messages page newest first with a cursor', async () => {
