@@ -178,7 +178,7 @@ Ticket IDs (`FLT-n`) are assigned when GitHub Issues are created; until then tas
 
 | ID | Task | Status |
 | --- | --- | --- |
-| T7.1 | Play Console listing (EN/HI), data safety form, content rating, screenshots | Drafted; **Blocked** on the Play account (T0.8), the legal pages (T6.11), the domain (T0.3) and a build for screenshots — docs/launch/play-store.md: the listing in English and Hindi (Hindi needs fluent review, T0.12), the data safety answers written from the code and migrations (what is collected, why, optional or not; no third-party sharing while PostHog and Sentry are not set up), the IARC answers (18+ only; members chat; location only to chosen trusted contacts), other declarations, and the graphics list. **Web deletion page (9 Dec 2026):** `/en/delete-account` and `/hi/delete-account` (linked from the landing footer): the number, a fresh code (the code step never creates an account and answers the same for numbers without one), a confirmation, then `POST /v1/me/deletion` and sign-out; E2E-tested. **Gaps before submitting:** a reviewer test account, the privacy URL and support email |
+| T7.1 | Play Console listing (EN/HI), data safety form, content rating, screenshots | Drafted; **Blocked** on the Play account (T0.8), the legal pages (T6.11), the domain (T0.3) and a build for screenshots — docs/launch/play-store.md: the listing in English and Hindi (Hindi needs fluent review, T0.12), the data safety answers written from the code and migrations (what is collected, why, optional or not; no third-party sharing while PostHog and Sentry are not set up), the IARC answers (18+ only; members chat; location only to chosen trusted contacts), other declarations, and the graphics list. **Web deletion page (9 Dec 2026):** `/en/delete-account` and `/hi/delete-account` (linked from the landing footer): the number, a fresh code (the code step never creates an account and answers the same for numbers without one), a confirmation, then `POST /v1/me/deletion` and sign-out; E2E-tested. **Review accounts (9 Dec 2026, founder: pre-verified and walled off):** two accounts for Play's reviewers, signed in with Supabase test numbers and marked by an admin (admin app → Settings → Play review accounts; `POST /v1/admin/review-accounts`): verified without DigiLocker (the one documented exception to "DigiLocker only", for Play review only), matched with each other ready to chat, and walled off from real members in the decks, the visibility check and by database triggers (migration 0035); refused for an account that verified with DigiLocker; audited. Setup and the Play "App access" text: docs/launch/play-store.md §6. **Gaps before submitting:** the privacy URL and support email |
 | T7.2 | Closed testing with required testers and duration | Not started |
 | T7.3 | Seed supply: onboard first room owners in 2–3 NCR hubs | Not started |
 | T7.4 | Launch content: reel-style video, Instagram handle, waitlist email | Not started |
@@ -187,7 +187,7 @@ Ticket IDs (`FLT-n`) are assigned when GitHub Issues are created; until then tas
 
 #### Founder's security actions, checked at the go/no-go review (T7.5)
 
-Recorded at T6.6 (docs/runbooks/security-checklist.md); S7–S9 at T6.8 (docs/runbooks/release.md). Tick each one before launch.
+Recorded at T6.6 (docs/runbooks/security-checklist.md); S7–S9 at T6.8 (docs/runbooks/release.md); S10 at T7.1 (docs/launch/play-store.md). Tick each one before launch.
 
 | # | Action | Why | Status |
 | --- | --- | --- | --- |
@@ -200,6 +200,7 @@ Recorded at T6.6 (docs/runbooks/security-checklist.md); S7–S9 at T6.8 (docs/ru
 | S7 | Create the GitHub **`production-mobile` environment** (deployment tags `v*` only, no reviewer) with the secret `EXPO_TOKEN` | The production pipeline's app update runs in it, apart from the Google credentials; docs/runbooks/release.md; T6.8 | Open |
 | S8 | **Protect `v*` tags** with a GitHub ruleset so only maintainers can create them | A `v*` tag starts a production release (after approval); T6.8 | Open |
 | S9 | Before the first production `terraform apply`, run `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` in `infra/terraform/envs/prod` and commit the lock file | The lock file pins only the Google provider (copied from staging, which never added Cloudflare); docs/runbooks/release.md; T6.8 | Open |
+| S10 | Before Play review: add two **test phone numbers** with fixed codes in Supabase Auth (production), sign in with each in the app, then mark them in the admin app (Settings → Play review accounts), and paste the App access text into Play Console | docs/launch/play-store.md §6; T7.1 | Open |
 
 #### Left for the end: blocked on the founder or the lawyer (checked at the go/no-go review, T7.5)
 
@@ -215,7 +216,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | E6 | **T0.9** Timing of company registration | Founder | DigiLocker direct, Razorpay, the grievance officer |
 | E7 | **T0.10** Lawyer review plan | Founder and lawyer | E8, and S4 above |
 | E8 | **T6.11** Legal pages live after the lawyer's review (Terms, Privacy, Community Standards, Tenancy Guidelines, grievance contact) | Lawyer, then publish | Sign-up (the API refuses bootstrap without published versions), the waitlist notice and retention (T0.4), the data safety form (T7.1) |
-| E9 | The founder's actions **S1–S9** above | Founder | The go/no-go review |
+| E9 | The founder's actions **S1–S10** above | Founder | The go/no-go review |
 
 ### v1.1 and v1.2 (summary — expand into tasks after L2)
 
@@ -286,6 +287,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 2 Dec 2026 | `ws` is overridden to the patched 7.5.14 and 8.23.0 for GHSA-37g9-w4hg-h9qr (high; reached only through the Expo CLI and Metro); both releases were past the 7-day release-age rule | `pnpm-workspace.yaml`, #75 |
 | 2 Dec 2026 | A flat's exact address shows only when both sides agree: in a room match the seeker asks and the owner shares, in either order (FR-LST-06); room matches only | docs/05 §8.9, T5.4 |
 | 1 Dec 2026 | The Windows-only `cross-spawn` advisory (GHSA-ghv9-86vm-4v8m) is ignored until its fix passes the 7-day release-age rule (on or after 5 Dec) | `pnpm-workspace.yaml`, #66 |
+| 9 Dec 2026 | Google Play's reviewers get two review accounts verified by an admin instead of DigiLocker (the only exception to "identity is verified with DigiLocker only"), matched with each other and walled off from real members | docs/launch/play-store.md §6, migration 0035, T7.1 |
 
 ## 7. Weekly status report template
 

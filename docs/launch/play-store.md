@@ -178,12 +178,38 @@ sign up). Not designed for children; not in the Families programme.
 | Government ID | DigiLocker through a licensed provider, with explicit consent (PRD §13) |
 | Ads | None |
 | News, health, financial features | None |
-| App access for review | A reviewer test account and instructions (a test number with a fixed OTP and a mock verification): needed before review, not set up |
+| App access for review | Two review accounts (section 6) |
 
 ## 5. Gaps before submitting
 
-- A **reviewer test account** that can pass sign-in and verification without a real number or
-  DigiLocker.
 - The Privacy Policy URL, support email and website (T6.11, S2, T0.3).
 - Screenshots and the feature graphic from a real build.
 - Fluent review of the Hindi listing (T0.12).
+
+## 6. App access: the review accounts
+
+Play's reviewers need to reach every feature, but chat, numbers and meet-ups open only to
+DigiLocker-verified members, which a reviewer cannot be. The founder chose (9 Dec 2026) two
+**review accounts**: verified by an admin instead of DigiLocker, matched with each other, and walled
+off from real members (migration 0035): neither sees real members in Discover, real members never
+see them, and the database refuses any like or match across the wall.
+
+**Setting them up (founder, once the production project exists; S10 in docs/07):**
+
+1. In Supabase → Authentication → Providers → Phone, add two **test phone numbers** with a fixed
+   code each (they never receive a text). Use numbers no real person has.
+2. In the app, sign in with each test number and finish onboarding (for example "Play Reviewer A"
+   and "Play Reviewer B").
+3. In the admin app → Settings → **Play review accounts**, enter each test number with the gender
+   to record. Each becomes verified, and the two are matched with a chat ready.
+
+**Play Console → App content → App access → "All or some functionality is restricted":**
+
+> Sign in with +91 &lt;test number A&gt;, code &lt;code A&gt;. A second account, +91 &lt;test number B&gt;,
+> code &lt;code B&gt;, is already matched with the first: open Rishtas to chat, share numbers or plan a
+> Pehli Mulaqat. Identity verification (DigiLocker) is done for these accounts; real members verify
+> with DigiLocker in the app. The accounts see only each other, not real members.
+
+Never mark a real member's number: the admin action refuses an account that verified with
+DigiLocker. If Play changes reviewers' needs, review accounts can be removed by deleting the
+accounts in the app.

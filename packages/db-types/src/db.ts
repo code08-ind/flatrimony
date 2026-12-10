@@ -549,6 +549,12 @@ export interface PrivateModerationActions {
   target_user: string | null;
 }
 
+export interface PrivateReviewAccounts {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  user_id: string;
+}
+
 export interface PrivateSafetyAlerts {
   attempts: Generated<number>;
   contact_id: string | null;
@@ -810,6 +816,7 @@ export interface DB {
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
+  'private.review_accounts': PrivateReviewAccounts;
   'private.safety_alerts': PrivateSafetyAlerts;
   'private.safety_location_points': PrivateSafetyLocationPoints;
   'private.staff_roles': PrivateStaffRoles;
