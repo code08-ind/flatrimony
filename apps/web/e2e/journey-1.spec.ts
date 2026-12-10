@@ -179,8 +179,17 @@ test('journey 1 on the web: sign up with OTP → onboarding → saved', async ({
     expect(res.status()).toBe(403);
   });
 
+  await test.step('sign out of all devices asks first; cancelling keeps you signed in', async () => {
+    await page.getByTestId('sign-out-all').click();
+    const dialog = page.getByRole('dialog', { name: en.signOut.allConfirmTitle });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: en.common.cancel }).click();
+    await expect(dialog).toBeHidden();
+    expect((await context.cookies()).some((c) => c.name.startsWith('fl_'))).toBe(true);
+  });
+
   await test.step('sign out → signed-in pages send you to sign-in', async () => {
-    await page.getByRole('button', { name: en.web.signOut }).click();
+    await page.getByRole('button', { name: en.web.signOut, exact: true }).click();
     await expect(page).toHaveURL(/\/en$/);
     expect((await context.cookies()).filter((c) => c.name.startsWith('fl_'))).toEqual([]);
     await page.goto('/en/onboarding');

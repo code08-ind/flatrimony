@@ -74,7 +74,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
           // The session is no longer valid (or the account is gone): sign out instead of retrying,
           // first taking this phone off the member's pushes (best effort: the token may be dead).
           await forgetDevice();
-          await supabase?.auth.signOut().catch(() => {});
+          await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
         } else if (!quiet) setState({ status: 'error', me: null });
       } catch {
         if (seq === latest.current && !quiet) setState({ status: 'error', me: null });

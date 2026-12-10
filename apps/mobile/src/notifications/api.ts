@@ -76,3 +76,6 @@ export async function forgetDevice(): Promise<void> {
     null,
   ).catch(() => undefined);
 }
+
+/** Sign-out of all devices: none of the member's phones gets pushes any more. */
+export const forgetAllDevices = () => call<void>('/devices', { method: 'DELETE' }, null);

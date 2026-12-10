@@ -88,7 +88,7 @@
    - With `WEB_PROXY_SECRET` set on both sides, the web server sends `X-Flatrimony-Proxy-Secret` and `X-Flatrimony-Client-IP` (taken from its own trusted `X-Forwarded-For` entry), and the API's rate limits count that IP. Without the matching secret the header is ignored. The secret is redacted from the API's logs.
    - `DELETE /api/session` signs out: it renews an expired access token if needed, revokes the session at Supabase (`scope=local`) and clears the cookies. The page also forgets any unsaved onboarding answers, on sign-out and on every new sign-in.
 4. **Bootstrap:** after the first OTP login, the client calls `POST /v1/me/bootstrap` once to create the profile row, record consents and register the device.
-5. **Logout:** client calls `supabase.auth.signOut({ scope: 'local' | 'global' })` and `DELETE /v1/devices/current`.
+5. **Logout (FR-AUTH-04):** this device: `DELETE /v1/devices/current`, then `supabase.auth.signOut({ scope: 'local' })`. All devices (after a confirmation): `DELETE /v1/devices` (every phone stops getting pushes), then `signOut({ scope: 'global' })`; a failure in either step is shown and the member stays signed in. The website does both steps in `DELETE /api/session?scope=global` (502 `auth.sign_out_failed` if either is not confirmed; the cookies stay).
 
 ### `POST /v1/auth/otp-guard` (public)
 
@@ -843,6 +843,7 @@ Implementation notes (T5.8):
 | --- | --- | --- | --- | --- |
 | PUT | `/devices/current` | user | Upsert `{ deviceId, platform, appVersion, pushToken? }` (Play Integrity goes with sign-up and listing actions, not here) | FR-NOTIF-01 |
 | DELETE | `/devices/current` | user | Remove push token on logout | FR-AUTH-04 |
+| DELETE | `/devices` | user | Sign-out of all devices: clear the push token of every one of the member's devices → `204` | FR-AUTH-04 |
 | GET | `/notifications?cursor=` | user | In-app notifications | FR-NOTIF-02 |
 | POST | `/notifications/read` | user | `{ ids: [] }` or `{ all: true }` | FR-NOTIF-02 |
 | GET | `/me/notification-settings` | user | Per-type toggles + quiet hours | FR-NOTIF-03 |
@@ -850,7 +851,7 @@ Implementation notes (T5.8):
 
 Implementation notes (T5.7):
 
-- **Devices:** `PUT /devices/current` `{ deviceId, platform, appVersion, pushToken? }` → `204` (the device id is HMAC'd; a push token, and the installation, belong to one member at a time: signing in as someone else on the same phone stops the first member's pushes). `DELETE /devices/current { deviceId }` → `204` clears its push token.
+- **Devices:** `PUT /devices/current` `{ deviceId, platform, appVersion, pushToken? }` → `204` (the device id is HMAC'd; a push token, and the installation, belong to one member at a time: signing in as someone else on the same phone stops the first member's pushes). `DELETE /devices/current { deviceId }` → `204` clears its push token. `DELETE /devices` → `204` clears the push tokens of all the member's devices (sign-out of all devices).
 - **The centre:** `GET /notifications?cursor=` → `{ data: [{ id, type, titleKey, params, deepLink, readAt, createdAt }], nextCursor, unreadCount }`, 30 a page, newest first (an unknown cursor is `422`). The app words each one from `titleKey` and `params`. `GET /notifications/unread` → `{ count }` for the tab badge. `POST /notifications/read` `{ ids }` (1–100, one's own only; others' ids are ignored) or `{ all: true }` → `{ count }` (unread left). Reading a chat (`POST /matches/{id}/read`) also marks that chat's "new message" notification read.
 - **Settings:** `GET/PUT /me/notification-settings` `{ mutedCategories, quietHours, quietStart, quietEnd }` (categories `matches`, `messages` (also numbers and addresses), `meetups`, `listings`, `account`; "HH:00" or "HH:30" India time, start ≠ end; defaults: nothing muted, quiet 23:00–08:00). Safety is never a category: always pushed, quiet hours or not.
 - **Push** (worker, every tick): each new notification once, to every device of the member with a push token, titled in the member's language (`message.received` names the sender, "New message from Meera", never the message, FR-NOTIF-04), `data: { type, notificationId, deepLink }`, Android channel per category (`safety` high importance). Held through quiet hours, given up after a day or once read (also when read while being sent); a chat's push names the sender only for an open match. The app takes the phone's token off the member's pushes before it signs out. The sender is a mock until the Expo account and EAS project exist (T1.12): the app gets no push token without them, and the worker never uses the mock in production.

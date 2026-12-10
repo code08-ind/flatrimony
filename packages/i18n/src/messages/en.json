@@ -1546,5 +1546,16 @@
       "copyright": "© {year} Flatrimony",
       "made": "Made with ♥ in Delhi NCR"
     }
+  },
+  "signOut": {
+    "title": "Signing out",
+    "sub": "Sign out of this phone, or of every phone and browser at once if you think someone else has your account.",
+    "thisDevice": "Sign out",
+    "allDevices": "Sign out of all devices",
+    "busy": "Signing out…",
+    "allConfirmTitle": "Sign out of all devices?",
+    "allConfirmBody": "You will be signed out on every phone and browser, this one included, and they stop getting notifications. You need a code to sign in again.",
+    "allConfirm": "Sign out everywhere",
+    "error": "Could not sign out. Check your connection and try again."
   }
 }

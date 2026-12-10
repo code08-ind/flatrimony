@@ -96,14 +96,16 @@ export function getDeviceId(): string {
 }
 
 /**
- * Signs out on this site: the server revokes the session and clears its cookies. False when that
+ * Signs out on this site (`global`: on every phone and browser, which also stop getting pushes):
+ * the server revokes the session(s) and clears its cookies. False when that
  * did not happen (offline, refused): the page must not carry on as if signed out.
  */
-export async function signOut(): Promise<boolean> {
+export async function signOut(scope: 'local' | 'global' = 'local'): Promise<boolean> {
   // The unsaved onboarding answers belong to this person: never to whoever signs in next.
   resetDraft();
   try {
-    const res = await fetch('/api/session', { method: 'DELETE', credentials: 'same-origin' });
+    const url = scope === 'global' ? '/api/session?scope=global' : '/api/session';
+    const res = await fetch(url, { method: 'DELETE', credentials: 'same-origin' });
     return res.ok;
   } catch {
     return false;

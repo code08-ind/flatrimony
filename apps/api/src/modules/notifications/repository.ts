@@ -25,6 +25,8 @@ export interface NotificationsRepository {
   putDevice(userId: string, d: DeviceWrite): Promise<void>;
   /** Sign-out: this installation stops getting the member's pushes. */
   forgetDevice(userId: string, deviceHash: Buffer): Promise<void>;
+  /** Sign-out of every device: none of the member's installations gets pushes any more. */
+  forgetAllDevices(userId: string): Promise<void>;
   page(
     userId: string,
     cursor: { at: string; id: string } | null,
@@ -89,6 +91,15 @@ export function pgNotificationsRepository(db: Database): NotificationsRepository
         .set({ push_token: null })
         .where('user_id', '=', userId)
         .where('device_hash', '=', deviceHash)
+        .execute();
+    },
+
+    async forgetAllDevices(userId) {
+      await db
+        .updateTable('devices')
+        .set({ push_token: null })
+        .where('user_id', '=', userId)
+        .where('push_token', 'is not', null)
         .execute();
     },
 

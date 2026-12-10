@@ -2,6 +2,7 @@
  * Notifications and devices (T5.7; FR-NOTIF-01..03; docs/05 §8.14):
  *   PUT    /v1/devices/current            this installation and its push token (or none)
  *   DELETE /v1/devices/current            sign-out: this installation stops getting pushes
+ *   DELETE /v1/devices                    sign-out of all devices: none of them gets pushes
  *   GET    /v1/notifications?cursor=      the in-app centre, newest first, with the unread count
  *   GET    /v1/notifications/unread       the unread count alone (the tab badge)
  *   POST   /v1/notifications/read         `{ ids }` or `{ all: true }`
@@ -84,6 +85,18 @@ export const notificationRoutes: FastifyPluginAsyncZod<NotificationRoutesOptions
     { onRequest: app.requireUser, schema: { body: ForgetDevice } },
     async (req, reply) => {
       await repo.forgetDevice(req.user!.id, hasher('device', req.body.deviceId));
+      return reply.code(204).send();
+    },
+  );
+
+  app.delete(
+    '/devices',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'devices', limit: 30, windowMs: 60 * 60_000 } },
+    },
+    async (req, reply) => {
+      await repo.forgetAllDevices(req.user!.id);
       return reply.code(204).send();
     },
   );

@@ -110,6 +110,28 @@ describe.skipIf(!url)('notifications (Postgres)', () => {
     expect(rows.rows[0]!.n).toBe(1);
   });
 
+  it("sign-out of all devices: every one of the member's phones stops getting pushes, no one else's", async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const phone = (pushToken: string) => ({
+      deviceId: `device-${randomUUID()}`,
+      platform: 'android',
+      appVersion: '0.1.0',
+      pushToken,
+    });
+    const ashaTokens = [randomUUID(), randomUUID()].map((id) => `ExponentPushToken[${id}]`);
+    const meeraToken = `ExponentPushToken[${randomUUID()}]`;
+    for (const t of ashaTokens) await call(asha, 'PUT', '/devices/current', phone(t));
+    await call(meera, 'PUT', '/devices/current', phone(meeraToken));
+
+    expect((await call(asha, 'DELETE', '/devices')).statusCode).toBe(204);
+    const left = await sql<{ user_id: string }>`select user_id from public.devices
+      where push_token in (${sql.join([...ashaTokens, meeraToken])})`.execute(db);
+    expect(left.rows.map((r) => r.user_id)).toEqual([meera]);
+    // Signed out: no call.
+    expect((await app.inject({ method: 'DELETE', url: '/v1/devices' })).statusCode).toBe(401);
+  });
+
   it("the centre: newest first, paged, with the unread count; read marks one's own only", async () => {
     const kavya = await member('Kavya');
     const other = await member('Other');

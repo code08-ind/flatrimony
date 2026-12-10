@@ -91,18 +91,40 @@ export async function refreshTokens(
     : 'unavailable';
 }
 
-/** Ends this session at Supabase (its refresh token stops working). Best effort. */
+/**
+ * Ends this session at Supabase (its refresh token stops working), or with `global` every session
+ * of the member. True when Supabase confirmed it; never throws.
+ */
 export async function revokeSession(
   config: Pick<WebConfig, 'supabaseUrl' | 'supabaseAnonKey'>,
   accessToken: string,
   fetchImpl: FetchLike = fetch,
-): Promise<void> {
-  if (!config.supabaseUrl || !config.supabaseAnonKey) return;
-  await fetchImpl(`${config.supabaseUrl}/auth/v1/logout?scope=local`, {
+  scope: 'local' | 'global' = 'local',
+): Promise<boolean> {
+  if (!config.supabaseUrl || !config.supabaseAnonKey) return false;
+  const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/logout?scope=${scope}`, {
     method: 'POST',
     headers: { apikey: config.supabaseAnonKey, authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(5_000),
-  }).catch(() => undefined);
+  }).catch(() => null);
+  return !!res && res.ok;
+}
+
+/**
+ * Sign-out of all devices, first step: the API stops pushes to every phone of the member (it clears
+ * their push tokens). True when the API confirmed it; never throws.
+ */
+export async function forgetAllDevices(
+  config: Pick<WebConfig, 'apiUrl'>,
+  accessToken: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<boolean> {
+  const res = await fetchImpl(`${config.apiUrl}/v1/devices`, {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => null);
+  return !!res && res.ok;
 }
 
 /**
