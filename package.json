@@ -19,7 +19,8 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "prepare": "husky",
-    "dev:secrets": "node scripts/dev-secrets.mjs"
+    "dev:secrets": "node scripts/dev-secrets.mjs",
+    "check": "bash scripts/check-local.sh"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
