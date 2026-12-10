@@ -49,6 +49,12 @@ async function setup(
     // Outside local the app needs the session revocation check.
     ...(opts.appEnv === 'staging' ? { sessionLookup: async () => true } : {}),
     smsProvider: opts.provider ?? outbox,
+    // A member whose sign-in code was checked a minute ago (phone-change tests).
+    jwtVerifier: async (token: string) => ({
+      id: token.split('.')[0]!,
+      appRole: 'user',
+      otpAt: NOW - 60,
+    }),
     now: () => (opts.now?.() ?? NOW) * 1000,
     logStream: { write: (line: string) => void logs.push(line) },
   });
@@ -140,12 +146,42 @@ describe('Send SMS hook', () => {
     expect(outbox.latest(PHONE, NOW * 1000)).toBe('561166');
   });
 
-  it('sends to sms.phone (the NEW number during a phone change), not user.phone', async () => {
+  it('a phone-change code for a NEW number is refused until the API confirmed the old one (FR-AUTH-03)', async () => {
     const { app, outbox } = await setup();
-    const body = payload(PHONE, '123456', { phone: '919900000000' });
-    expect((await post(app, body, signed(body))).statusCode).toBe(200);
-    expect(outbox.latest('+919900000000', NOW * 1000)).toBe('123456');
+    const user = randomUUID();
+    const change = (otp: string) =>
+      JSON.stringify({
+        user: { id: user, phone: PHONE.slice(1), aud: 'authenticated', role: 'authenticated' },
+        sms: { otp, phone: '919900000000' },
+      });
+    const refused = change('123456');
+    const res = await post(app, refused, signed(refused));
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({
+      error: { http_code: 403, message: 'Confirm your current number first' },
+    });
+    expect(outbox.sentCount).toBe(0);
+
+    // The old number confirmed (a sign-in code a minute ago): the change is granted for that number.
+    const granted = await app.inject({
+      method: 'POST',
+      url: '/v1/me/phone-change',
+      headers: { authorization: `Bearer ${user}.t.t` },
+      payload: { newPhone: '+919900000000' },
+    });
+    expect(granted.statusCode).toBe(204);
+    const sent = change('654321');
+    expect((await post(app, sent, signed(sent))).statusCode).toBe(200);
+    // To sms.phone (the new number), not user.phone.
+    expect(outbox.latest('+919900000000', NOW * 1000)).toBe('654321');
     expect(outbox.latest(PHONE, NOW * 1000)).toBeUndefined();
+
+    // Only that number: another new number is still refused.
+    const other = JSON.stringify({
+      user: { id: user, phone: PHONE.slice(1) },
+      sms: { otp: '111111', phone: '919911111111' },
+    });
+    expect((await post(app, other, signed(other))).statusCode).toBe(403);
   });
 
   it.each([

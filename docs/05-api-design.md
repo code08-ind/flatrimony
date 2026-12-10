@@ -866,6 +866,7 @@ Implementation notes (T5.7):
 | DELETE | `/me/consents/{purpose}` | user | Withdraw (`204`). `terms`/`privacy` cannot be withdrawn here: `409 conflict`, use the account deletion flow | FR-PRIV-03 |
 | POST | `/me/data-export` | user | `202 { requestId }` (the pending request again while one is being built); `429 rate_limited` (with `Retry-After`) after 3 requests in 7 days. The member is notified when it is ready (`account.export_ready`) | FR-PRIV-01 |
 | GET | `/me/data-exports` | user | `{ data: [{ id, status: pending \| ready \| failed \| expired, createdAt, readyAt, expiresAt, files: [{ name, kind: data \| photo, url }] }] }`, the last 5, newest first; `files` only while ready, each a signed link valid 24 hours; files are kept 7 days | FR-PRIV-01 |
+| POST | `/me/phone-change` | user | `{ newPhone }` (E.164 Indian mobile) → `204`: grants a phone-number change to that number for 10 minutes; needs a phone OTP sign-in within the last 5 minutes (`403 auth.recent_login_required`); the current number is `409 auth.phone_same`. The app then calls Supabase `updateUser({ phone })` (Auth texts the new number through the Send SMS hook, which refuses a code to a new number without a live grant) and `verifyOtp({ type: 'phone_change' })` | FR-AUTH-03 |
 | POST | `/me/deletion` | user | `202 { status: "scheduled", purgeAfter }`; needs a phone OTP sign-in within the last 5 minutes (the newest `otp` entry of the JWT's `amr`), else `403 auth.recent_login_required`. The account is hidden at once and purged 29 days later (so within the 30 days); asking again returns the same date | FR-PRIV-02 |
 
 **T6.5 notes.** Deleting the account ends the member's sessions, closes their chats (the other member sees only that the Rishta ended), removes their listings and stops their pushes; the app confirms with a fresh code to the member's phone, then signs out. Export files live in the private `data-exports` bucket; the export never holds other members' messages or any encrypted, hashed or exact-location field (docs/04 §15.25).
@@ -1050,6 +1051,7 @@ Every endpoint implementation must satisfy:
 | `auth.banned` | 403 | Identity banned |
 | `auth.otp_rate_limited` | 429 | Too many OTP requests |
 | `auth.recent_login_required` | 403 | Re-verify OTP for sensitive action |
+| `auth.phone_same` | 409 | `POST /me/phone-change` with the account's current number |
 | `account.suspended` | 403 | Temporarily suspended (`suspendedUntil` in body) |
 | `account.under_review` | 403 | `PATCH /me` with `isPaused: false` while the account is paused pending moderator review (T6.4) |
 | `profile.underage` | 422 | Under 18 |

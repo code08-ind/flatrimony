@@ -7,6 +7,7 @@ export const ERROR_CATALOGUE = {
   'auth.banned': 403,
   'auth.otp_rate_limited': 429,
   'auth.recent_login_required': 403,
+  'auth.phone_same': 409,
   'account.suspended': 403,
   'account.under_review': 403,
   'profile.underage': 422,

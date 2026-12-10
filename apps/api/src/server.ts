@@ -3,6 +3,7 @@ import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
 import { pgSystemRepository } from './modules/system/pg-repository.js';
 import { pgBansRepository } from './modules/auth/bans.js';
+import { pgPhoneChangeRepository } from './modules/auth/phone-change.js';
 import { cachedSessionLookup, pgSessionLookup } from './modules/auth/sessions.js';
 import { pgMeRepository } from './modules/me/repository.js';
 import { pgVerificationRepository } from './modules/verification/repository.js';
@@ -34,6 +35,7 @@ const app = await buildApp({
     ? {
         systemRepo: pgSystemRepository(db),
         bansRepo: pgBansRepository(db),
+        phoneChangeRepo: pgPhoneChangeRepository(db),
         // A signed-out or revoked session's token stops working (docs/05 §2).
         sessionLookup: cachedSessionLookup(pgSessionLookup(db)),
         meRepo: pgMeRepository(db),

@@ -19,6 +19,7 @@ import { verifyWebhook } from '../../lib/standard-webhooks.js';
 import type { MockSmsProvider, SmsProvider } from '../../lib/sms.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import type { SendSmsGate } from '../auth/otp-guard.js';
+import type { PhoneChangeGate } from '../auth/phone-change.js';
 
 // Supabase sends a 6-digit OTP (Auth's SMS OTP length, default 6). If that setting ever changes,
 // change this pattern with it, or every hook call fails and nobody can sign in.
@@ -57,6 +58,11 @@ export interface SendSmsHookOptions {
   gate?: SendSmsGate;
   /** Give up on the gate (DB lookup) after this long and fail closed. */
   gateTimeoutMs?: number;
+  /**
+   * FR-AUTH-03: a code for a NEW number (a phone-number change) is sent only while the API's grant
+   * names it, i.e. after the old number was confirmed. Without this option such codes are refused.
+   */
+  phoneChange?: PhoneChangeGate;
 }
 
 const REPLAY_WINDOW_SECONDS = 600; // > 2 × the 5-minute timestamp tolerance
@@ -173,6 +179,35 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
 
       // Claim the delivery BEFORE any await, so a concurrent duplicate sees it in flight.
       deliveries.set(verdict.id, { state: 'in_flight', at: now });
+
+      // A phone-number change (FR-AUTH-03): Auth texts the new number while user.phone is the old
+      // one. Only after the API confirmed the old number for exactly this new one.
+      if (normaliseIndianMobile(payload.user.phone) !== phone) {
+        let allowed = false;
+        try {
+          allowed = opts.phoneChange
+            ? await withDeadline(
+                opts.phoneChange.allows(payload.user.id, phone),
+                opts.gateTimeoutMs ?? 1_000,
+              )
+            : false;
+        } catch (err) {
+          deliveries.delete(verdict.id);
+          req.log.error(
+            { userId: payload.user.id, error: (err as Error).name },
+            'send-sms hook: phone change check failed',
+          );
+          return hookError(reply, 500, 'OTP policy check failed');
+        }
+        if (!allowed) {
+          deliveries.delete(verdict.id);
+          req.log.info(
+            { userId: payload.user.id, event: 'phone_change.refused' },
+            'send-sms hook: phone change without a confirmed old number',
+          );
+          return hookError(reply, 403, 'Confirm your current number first');
+        }
+      }
 
       if (opts.gate) {
         let decision;

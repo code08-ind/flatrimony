@@ -46,6 +46,12 @@ import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
 import { memoryBansRepository, type BansRepository } from './modules/auth/bans.js';
 import { createSendSmsGate, otpGuardRoutes } from './modules/auth/otp-guard.js';
+import {
+  createPhoneChangeGate,
+  memoryPhoneChangeRepository,
+  phoneChangeRoutes,
+  type PhoneChangeRepository,
+} from './modules/auth/phone-change.js';
 import { memorySlidingWindowStore, type SlidingWindowStore } from './lib/sliding-window.js';
 import { inMemorySystemRepository, type SystemRepository } from './modules/system/repository.js';
 import { meRoutes } from './modules/me/routes.js';
@@ -109,6 +115,8 @@ export interface BuildOptions {
   smsProvider?: SmsProvider;
   /** Banned identities (Postgres in server.ts; in-memory default). */
   bansRepo?: BansRepository;
+  /** FR-AUTH-03 phone-number change grants (Postgres in server.ts). */
+  phoneChangeRepo?: PhoneChangeRepository;
   /** OTP counters (sliding windows; in-memory default). */
   otpStore?: SlidingWindowStore;
   /** Profiles and consents (Postgres in server.ts). Without it the /v1/me routes are not served. */
@@ -218,6 +226,7 @@ export async function buildApp({
   now,
   smsProvider,
   bansRepo,
+  phoneChangeRepo,
   otpStore,
   meRepo,
   verificationRepo,
@@ -328,6 +337,7 @@ export async function buildApp({
   const hasher = createIdentifierHasher(env.HASH_PEPPER ?? ephemeralPepper());
   const bans = bansRepo ?? memoryBansRepository();
   const otpCounters = otpStore ?? memorySlidingWindowStore();
+  const phoneChanges = phoneChangeRepo ?? memoryPhoneChangeRepository();
   await app.register(otpGuardRoutes, {
     prefix: '/v1',
     hasher,
@@ -474,6 +484,14 @@ export async function buildApp({
       await app.register(devSafetyOutboxRoutes, { texter });
   }
 
+  // Changing the phone number: the old number confirmed here, the new one by Auth (FR-AUTH-03).
+  await app.register(phoneChangeRoutes, {
+    prefix: '/v1',
+    repo: phoneChanges,
+    hasher,
+    ...(now ? { now } : {}),
+  });
+
   // Data export and account deletion (T6.5).
   if (privacyRepo)
     await app.register(privacyRoutes, {
@@ -544,6 +562,11 @@ export async function buildApp({
       keys,
       provider: sms,
       gate: createSendSmsGate({ hasher, bans, store: otpCounters, ...(now ? { now } : {}) }),
+      phoneChange: createPhoneChangeGate({
+        repo: phoneChanges,
+        hasher,
+        ...(now ? { now } : {}),
+      }),
       ...(now ? { nowSeconds: () => Math.floor(now() / 1000) } : {}),
     });
   }
