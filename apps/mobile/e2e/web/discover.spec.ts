@@ -305,6 +305,15 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
     await page.getByRole('button', { name: d.detail.back }).first().click();
   });
 
+  await test.step('Asha hides her age: her profile shows her name only (FR-PRIV-04)', async () => {
+    await expect(page.getByTestId('detail-name')).toHaveCount(0);
+    await query('update public.profiles set hide_age = true where id = $1', [asha]);
+    await page.getByRole('button', { name: d.card.openDetails.replace('{name}', 'Asha') }).click();
+    await expect(page.getByTestId('detail-name')).toHaveText('Asha');
+    await query('update public.profiles set hide_age = false where id = $1', [asha]);
+    await page.getByRole('button', { name: d.detail.back }).first().click();
+  });
+
   await test.step('liking Asha back: It’s a Rishta!', async () => {
     await page.getByTestId('deck-like').click();
     await expect(page.getByTestId('match-sheet')).toBeVisible();

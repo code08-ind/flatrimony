@@ -632,6 +632,10 @@ export interface Profiles {
   display_name: string;
   has_college_badge: Generated<boolean>;
   has_work_badge: Generated<boolean>;
+  /**
+   * FR-PRIV-04: when true, other members are not shown this member's age
+   */
+  hide_age: Generated<boolean>;
   hold_was_paused: Generated<boolean>;
   id: string;
   intent: UserIntent;

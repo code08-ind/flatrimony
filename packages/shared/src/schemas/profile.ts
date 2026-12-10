@@ -142,6 +142,8 @@ export const Me = z.object({
   isIdentityVerified: z.boolean(),
   badges: z.array(Badge),
   isPaused: z.boolean(),
+  /** FR-PRIV-04: other members are not shown this member's age (absent means false). */
+  hideAge: z.boolean().optional(),
   biodataCompletion: z.number().int().min(0).max(100),
   photos: z.array(Photo).max(LIMITS.profilePhotos.max),
   preferences: Preferences.optional(),

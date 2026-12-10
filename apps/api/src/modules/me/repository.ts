@@ -83,6 +83,7 @@ export interface ProfileUpdate {
   collegeName?: string | null;
   courseEndDate?: string | null;
   isPaused?: boolean;
+  hideAge?: boolean;
 }
 
 export interface StoredPhoto {
@@ -539,6 +540,7 @@ export function pgMeRepository(db: Database): MeRepository {
         isIdentityVerified: p.is_identity_verified,
         badges,
         isPaused: p.is_paused,
+        hideAge: p.hide_age,
         biodataCompletion: p.biodata_completion,
         // Photo URLs are signed per request; uploads and signing arrive with T2.10.
         photos: [],
@@ -629,6 +631,7 @@ export function pgMeRepository(db: Database): MeRepository {
             ...(u.collegeName !== undefined ? { college_name: u.collegeName } : {}),
             ...(u.courseEndDate !== undefined ? { course_end_date: u.courseEndDate } : {}),
             ...(u.isPaused !== undefined ? { is_paused: u.isPaused } : {}),
+            ...(u.hideAge !== undefined ? { hide_age: u.hideAge } : {}),
           })
           .where('id', '=', userId)
           .$if(ifVersion !== undefined, (q) =>

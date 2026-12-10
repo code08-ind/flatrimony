@@ -220,6 +220,21 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       expect(card.locked).toBeUndefined();
     });
 
+    it('a member who hides their age shows none on cards or profile detail (FR-PRIV-04)', async () => {
+      const shown = (await deck(woman, 'rooms')).data.find((c) => c.person.id === owner)!;
+      expect(shown.person.age).toBeGreaterThanOrEqual(18);
+      await sql`update public.profiles set hide_age = true where id = ${owner}`.execute(db);
+      try {
+        const detail = ProfileDetail.parse((await get(woman, `/profiles/${owner}`)).json());
+        expect(detail.profile.age).toBeNull();
+        // The cache keeps only the deck's order; cards are filled from the profile on each read.
+        const card = (await deck(woman, 'rooms')).data.find((c) => c.person.id === owner)!;
+        expect(card.person.age).toBeNull();
+      } finally {
+        await sql`update public.profiles set hide_age = false where id = ${owner}`.execute(db);
+      }
+    });
+
     it('in Hindi too', async () => {
       const res = await get(woman, '/discover/deck?mode=rooms&limit=5', 'hi');
       const page = DeckPage.parse(res.json());

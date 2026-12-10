@@ -30,6 +30,8 @@ export interface MemberFacts {
   verifiedGender: VerifiedGender | null;
   hasWorkBadge: boolean;
   hasCollegeBadge: boolean;
+  /** FR-PRIV-04: other members see no age. */
+  hideAge?: boolean;
   createdAt: Date;
   lastActiveAt: Date;
   lifestyle: Lifestyle;
@@ -186,6 +188,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           'p.verified_gender',
           'p.has_work_badge',
           'p.has_college_badge',
+          'p.hide_age',
           'p.created_at',
           'p.last_active_at',
           sql<string>`l.bedtime::text`.as('bedtime'),
@@ -241,6 +244,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         verifiedGender: p.verified_gender,
         hasWorkBadge: p.has_work_badge,
         hasCollegeBadge: p.has_college_badge,
+        hideAge: p.hide_age,
         createdAt: new Date(p.created_at),
         lastActiveAt: new Date(p.last_active_at),
         lifestyle: toLifestyle(p as unknown as LifestyleRow),
