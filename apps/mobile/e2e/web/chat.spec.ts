@@ -232,7 +232,7 @@ test('chat: the Rishtas tab, a warning, sending with masking, receipts and a liv
     [kavya],
   );
   const withMeera = await matchWith(viewer, meera);
-  await matchWith(viewer, riya);
+  const withRiya = await matchWith(viewer, riya);
   const withKavya = await matchWith(viewer, kavya);
   await say(withMeera, meera, 'Hi Ritu! Is your move-in still December?');
   const scam = await say(withMeera, meera, 'Please pay the advance token to block the room', true);
@@ -327,5 +327,52 @@ test('chat: the Rishtas tab, a warning, sending with masking, receipts and a liv
     );
     await expect(page.getByTestId('chat-input')).toHaveCount(0);
     await shot(page, 'blocked');
+  });
+
+  await test.step('an empty chat offers icebreakers; a tap writes one (FR-CHAT-09)', async () => {
+    await page.goto(`/chat/${withRiya}`);
+    await expect(page.getByTestId('chat-icebreakers')).toBeVisible();
+    await page.getByRole('button', { name: c.icebreakers.two }).click();
+    await expect(page.getByTestId('chat-input')).toHaveValue(c.icebreakers.two);
+    await shot(page, 'icebreakers');
+  });
+
+  await test.step('the house-rules quiz: Riya answered; mine first, then both side by side', async () => {
+    await query(
+      `insert into private.house_rules_answers (match_id, user_id, answers) values ($1, $2, $3::jsonb)`,
+      [
+        withRiya,
+        riya,
+        JSON.stringify({
+          guests: 'with_notice',
+          cleaning: 'rota',
+          bills: 'by_use',
+          quiet: 'after_10pm',
+          groceries: 'shared',
+        }),
+      ],
+    );
+    const hr = messages.en.houseRules;
+    await page.getByTestId('house-rules-open').click();
+    await expect(page.getByText(hr.theirsHidden.replace('{name}', 'Riya'))).toBeVisible();
+    await expect(page.getByTestId('house-rules-save')).toBeDisabled();
+    for (const option of [
+      hr.options.with_notice,
+      hr.options.rota,
+      hr.options.equal,
+      hr.options.after_10pm,
+      hr.options.separate,
+    ])
+      await page.getByRole('radio', { name: option }).click();
+    await page.getByTestId('house-rules-save').click();
+    const compare = page.getByTestId('house-rules-compare');
+    await expect(compare).toContainText('You agree on 3 of 5');
+    await compare.scrollIntoViewIfNeeded();
+    await shot(page, 'house-rules');
+    const saved = await query(
+      'select answers from private.house_rules_answers where match_id = $1 and user_id = $2',
+      [withRiya, viewer],
+    );
+    expect(saved.rows[0]!.answers).toMatchObject({ bills: 'equal', groceries: 'separate' });
   });
 });

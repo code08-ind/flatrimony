@@ -1261,6 +1261,14 @@
       "confirmRequestBody": "{name} will see that you asked. The exact address shows once they share it.",
       "confirmShowTitle": "See the flat's exact address?",
       "confirmShowBody": "{name} will know you looked."
+    },
+    "icebreakers": {
+      "title": "Not sure how to start? Tap one to write it.",
+      "one": "What does a normal weekday look like for you?",
+      "two": "Are you more of a morning person or a night owl?",
+      "three": "How do you like to split chores at home?",
+      "four": "What made you pick this part of the city?",
+      "five": "How often do you have friends over?"
     }
   },
   "meetup": {
@@ -1620,5 +1628,44 @@
       "expired": "It has been more than 5 minutes. Confirm your current number again.",
       "failed": "Could not change the number. Check your connection and try again."
     }
+  },
+  "houseRules": {
+    "chip": "House rules quiz",
+    "title": "House rules quiz",
+    "intro": "Five quick questions. {name} answers them too; you see each other's answers once you have both answered.",
+    "questions": {
+      "guests": "Overnight guests",
+      "cleaning": "Cleaning",
+      "bills": "Bills",
+      "quiet": "Quiet hours",
+      "groceries": "Groceries"
+    },
+    "options": {
+      "never_overnight": "No overnight guests",
+      "with_notice": "With a heads-up",
+      "any_time": "Any time",
+      "rota": "A rota",
+      "own_mess": "Everyone cleans up after themselves",
+      "hired_help": "Shared paid help",
+      "equal": "Split equally",
+      "by_use": "By what each uses",
+      "after_10pm": "After 10 PM",
+      "after_midnight": "After midnight",
+      "no_fixed": "No fixed time",
+      "shared": "Shared",
+      "separate": "Separate",
+      "mix": "Some shared"
+    },
+    "save": "Save my answers",
+    "saved": "Your answers are saved.",
+    "waiting": "Waiting for {name} to answer.",
+    "theirsHidden": "{name} has answered. Save yours to see theirs.",
+    "compare": "You and {name}",
+    "you": "You",
+    "same": "Same",
+    "differ": "Talk about this",
+    "sameCount": "{count, plural, one {You agree on # of 5} other {You agree on # of 5}}",
+    "loadError": "Could not load the quiz.",
+    "error": "Could not save. Check your connection and try again."
   }
 }

@@ -8,6 +8,7 @@
  */
 import { sql, type RawBuilder } from 'kysely';
 import { checkMessage, EARLY_MESSAGES, type ContentReason } from '@flatrimony/shared';
+import type { Json } from '@flatrimony/db-types';
 import type { Database } from '../../lib/db.js';
 
 export const DEFAULT_NEW_CONVERSATION_LIMIT = 10;
@@ -100,6 +101,14 @@ export interface ChatRepository {
     clientId: string;
     body: string;
   }): Promise<SendOutcome>;
+  /** Both members' house-rules quiz answers (FR-CHAT-09), unchecked JSON; null when not given. */
+  houseRules(
+    matchId: string,
+    callerId: string,
+    otherId: string,
+  ): Promise<{ mine: unknown; theirs: unknown }>;
+  /** Saves (or replaces) the caller's answers. */
+  saveHouseRules(matchId: string, callerId: string, answers: object): Promise<void>;
 }
 
 /** Midnight in India, today (the conversation cap resets then). */
@@ -291,6 +300,30 @@ export function pgChatRepository(db: Database): ChatRepository {
   }
 
   return {
+    async houseRules(matchId, callerId, otherId) {
+      const rows = await db
+        .selectFrom('private.house_rules_answers')
+        .select(['user_id', 'answers'])
+        .where('match_id', '=', matchId)
+        .where('user_id', 'in', [callerId, otherId])
+        .execute();
+      const of = (id: string) => rows.find((r) => r.user_id === id)?.answers ?? null;
+      return { mine: of(callerId), theirs: of(otherId) };
+    },
+
+    async saveHouseRules(matchId, callerId, answers) {
+      const json = sql<Json>`${JSON.stringify(answers)}::jsonb`;
+      await db
+        .insertInto('private.house_rules_answers')
+        .values({ match_id: matchId, user_id: callerId, answers: json })
+        .onConflict((oc) =>
+          oc
+            .columns(['match_id', 'user_id'])
+            .doUpdateSet({ answers: json, updated_at: sql`now()` }),
+        )
+        .execute();
+    },
+
     async match(matchId, callerId) {
       const { rows } = await matchQuery(callerId, { where: sql`m.id = ${matchId}` }).execute(db);
       return rows[0] ? toMatch(rows[0], callerId) : null;

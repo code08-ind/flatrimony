@@ -5,6 +5,9 @@
  *   GET  /v1/matches/{matchId}/messages?cursor=     newest first; the other member's arrive "delivered"
  *   POST /v1/matches/{matchId}/messages             send (Idempotency-Key; both members verified)
  *   POST /v1/matches/{matchId}/read                 { upToMessageId }: read receipts
+ *   GET  /v1/matches/{matchId}/house-rules          the house-rules quiz (FR-CHAT-09): mine, and
+ *                                                   theirs only once I have answered
+ *   PUT  /v1/matches/{matchId}/house-rules          my answers (an open match, both verified)
  *
  * Anyone but the match's two members gets 404 (no existence leak), and so does a member of a
  * closed match for its messages (unmatching ends the chat for both, FR-CHAT-07) or of a match with
@@ -17,6 +20,8 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { RishtaFacts } from '@flatrimony/matching';
 import {
+  HouseRules,
+  HouseRulesAnswers,
   MatchDetail,
   MatchesQuery,
   MatchPage,
@@ -390,6 +395,57 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       const read = await repo.markRead(match.id, callerId, req.body.upToMessageId);
       if (read === null) throw notFound();
       return { read };
+    },
+  );
+
+  /** The quiz as the caller may see it: the other member's answers only after their own. */
+  const houseRulesView = (stored: { mine: unknown; theirs: unknown }): HouseRules => {
+    const mine = HouseRulesAnswers.safeParse(stored.mine);
+    const theirs = HouseRulesAnswers.safeParse(stored.theirs);
+    return {
+      mine: mine.success ? mine.data : null,
+      theirsAnswered: theirs.success,
+      theirs: mine.success && theirs.success ? theirs.data : null,
+    };
+  };
+
+  app.get(
+    '/matches/:matchId/house-rules',
+    {
+      onRequest: app.requireUser,
+      schema: { params: MatchParams, response: { 200: HouseRules } },
+    },
+    async (req) => {
+      const callerId = req.user!.id;
+      const match = await memberMatch(req.params.matchId, callerId);
+      if (match.status === 'closed') throw notFound();
+      return houseRulesView(await repo.houseRules(match.id, callerId, match.other.id));
+    },
+  );
+
+  app.put(
+    '/matches/:matchId/house-rules',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'house-rules', limit: 30, windowMs: 60 * 60_000 } },
+      schema: { params: MatchParams, body: HouseRulesAnswers, response: { 200: HouseRules } },
+    },
+    async (req) => {
+      const callerId = req.user!.id;
+      const match = await memberMatch(req.params.matchId, callerId);
+      if (match.status === 'closed') throw notFound();
+      if (match.callerSuspended)
+        throw new ApiError('account.suspended', { title: 'Account suspended' });
+      // Answered in chat, so the chat's rule applies: both members DigiLocker-verified (FR-CHAT-01).
+      if (!match.callerVerified)
+        throw new ApiError('verification.required', { title: 'Verify to start chatting' });
+      if (!match.other.verified)
+        throw new ApiError('verification.other_party_pending', {
+          title: 'Waiting for them to verify',
+        });
+      await repo.saveHouseRules(match.id, callerId, req.body);
+      req.log.info({ matchId: match.id, event: 'house_rules.answered' }, 'house rules answered');
+      return houseRulesView(await repo.houseRules(match.id, callerId, match.other.id));
     },
   );
 };

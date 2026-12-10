@@ -488,6 +488,13 @@ export interface PrivateEmailVerifications {
   verification_id: string;
 }
 
+export interface PrivateHouseRulesAnswers {
+  answers: Json;
+  match_id: string;
+  updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface PrivateIdentityRecords {
   digilocker_id_hash: Buffer;
   user_id: string;
@@ -822,6 +829,7 @@ export interface DB {
   'private.broker_signals': PrivateBrokerSignals;
   'private.data_exports': PrivateDataExports;
   'private.email_verifications': PrivateEmailVerifications;
+  'private.house_rules_answers': PrivateHouseRulesAnswers;
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
