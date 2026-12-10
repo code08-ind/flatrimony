@@ -1142,7 +1142,22 @@
       "languages": "भाषाएँ",
       "notFound": "यह प्रोफ़ाइल अब उपलब्ध नहीं है।",
       "back": "वापस",
-      "gapLine": "{label}: आप {you} · {name} {them}"
+      "gapLine": "{label}: आप {you} · {name} {them}",
+      "passport": {
+        "title": "फ़्लैटमेट पासपोर्ट",
+        "identity": "पहचान",
+        "identityVerified": "DigiLocker से वेरिफ़ाइड",
+        "identityNot": "अभी वेरिफ़ाइड नहीं",
+        "badges": "बैज",
+        "memberSince": "कब से सदस्य",
+        "femaleVerified": "वेरिफ़ाइड महिला",
+        "habits": "पिछले फ़्लैटमेट्स ने जिन आदतों की पुष्टि की",
+        "pastStays": "Flatrimony पर पिछले ठहराव",
+        "pastStaysCount": "{count, plural, one {# ठहराव} other {# ठहराव}}",
+        "references": "रेफ़रेंस",
+        "referencesYes": "पिछले फ़्लैटमेट्स के निजी रेफ़रेंस हैं",
+        "noneYet": "अभी कोई नहीं"
+      }
     },
     "errors": {
       "network": "इंटरनेट नहीं है। फिर कोशिश करें।",

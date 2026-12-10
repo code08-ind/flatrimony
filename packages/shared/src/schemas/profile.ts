@@ -125,6 +125,7 @@ export const PassportSummary = z.object({
   pastStays: z.number().int().nonnegative(),
   hasReferences: z.boolean(),
 });
+export type PassportSummary = z.infer<typeof PassportSummary>;
 
 export const Me = z.object({
   id: Uuid,
