@@ -901,3 +901,17 @@ table.queue td.zero {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Scenario question editor (FR-ADM-07): one option per line: id, English, Hindi, scale, remove. */
+.option-row {
+  display: grid;
+  grid-template-columns: 1fr 2fr 2fr 5rem auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

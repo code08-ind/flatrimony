@@ -21,6 +21,7 @@ import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { pgAdminRepository } from '../../src/modules/admin/repository.js';
+import { pgSystemRepository } from '../../src/modules/system/pg-repository.js';
 
 const url = process.env.DATABASE_URL;
 const NOW = Date.now();
@@ -693,5 +694,124 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     expect(actions).toEqual(
       expect.arrayContaining(['moderation.report.actioned', 'moderation.listing.approve']),
     );
+  });
+
+  it('admins add and change scenario questions; options members chose stay; audited (FR-ADM-07)', async () => {
+    const id = `e2e_scenario_${Math.floor(Math.random() * 1e6)}`;
+    const question = {
+      attribute: 'guests',
+      promptEn: 'A friend asks to stay for a week. What do you say?',
+      promptHi: 'एक दोस्त एक हफ़्ते रुकना चाहता है। आप क्या कहेंगे?',
+      options: [
+        { id: 'sure', labelEn: 'Sure', labelHi: 'ज़रूर', value: 1 },
+        {
+          id: 'ask_flatmates',
+          labelEn: 'I ask my flatmates first',
+          labelHi: 'पहले फ़्लैटमेट्स से पूछूँगा',
+          value: 0.5,
+        },
+        { id: 'no', labelEn: 'No', labelHi: 'नहीं', value: 0 },
+      ],
+      sortOrder: 50,
+      isActive: true,
+    };
+    const send = (who: string, method: 'POST' | 'PUT', url: string, payload: object) =>
+      app.inject({ method, url: `/v1${url}`, headers: as(who), payload });
+    try {
+      // Admins only.
+      expect(
+        (
+          await send(modId, 'POST', '/admin/scenario-questions', {
+            ...question,
+            id,
+            reason: 'New question',
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect((await get(modId, '/admin/scenario-questions')).statusCode).toBe(404);
+      // Checked: at least two options, unique ids, values 0..1, a reason.
+      for (const bad of [
+        { ...question, id, options: question.options.slice(0, 1), reason: 'x x x' },
+        { ...question, id, options: [question.options[0], question.options[0]], reason: 'x x x' },
+        {
+          ...question,
+          id,
+          options: [{ ...question.options[0], value: 2 }, question.options[1]],
+          reason: 'x x x',
+        },
+        { ...question, id },
+      ])
+        expect((await send(adminId, 'POST', '/admin/scenario-questions', bad)).statusCode).toBe(
+          422,
+        );
+
+      expect(
+        (
+          await send(adminId, 'POST', '/admin/scenario-questions', {
+            ...question,
+            id,
+            reason: 'Founder approved',
+          })
+        ).statusCode,
+      ).toBe(201);
+      expect(
+        (
+          await send(adminId, 'POST', '/admin/scenario-questions', {
+            ...question,
+            id,
+            reason: 'Again',
+          })
+        ).statusCode,
+      ).toBe(409);
+      const listed = (await get(adminId, '/admin/scenario-questions'))
+        .json()
+        .data.find((q: { id: string }) => q.id === id);
+      expect(listed).toMatchObject({ ...question, id, answers: 0 });
+      // Members see it in the reference data.
+      const ref = await pgSystemRepository(db).referenceData('en');
+      expect(ref.scenarioQuestions.map((q) => q.id)).toContain(id);
+
+      // A member answers "no": that option cannot be removed, but the question can be turned off.
+      const member = await account('Scenario Answerer');
+      await sql`insert into public.scenario_answers (user_id, question_id, option_id) values (${member}, ${id}, 'no')`.execute(
+        db,
+      );
+      const withoutNo = { ...question, options: question.options.slice(0, 2), reason: 'Drop no' };
+      expect(
+        (await send(adminId, 'PUT', `/admin/scenario-questions/${id}`, withoutNo)).statusCode,
+      ).toBe(409);
+      const off = {
+        ...question,
+        isActive: false,
+        promptEn: 'A friend asks to stay a week?',
+        reason: 'Pause it',
+      };
+      expect((await send(adminId, 'PUT', `/admin/scenario-questions/${id}`, off)).statusCode).toBe(
+        204,
+      );
+      expect(
+        (await send(adminId, 'PUT', '/admin/scenario-questions/no_such_question', off)).statusCode,
+      ).toBe(404);
+      const after = (await get(adminId, '/admin/scenario-questions'))
+        .json()
+        .data.find((q: { id: string }) => q.id === id);
+      expect(after).toMatchObject({
+        isActive: false,
+        promptEn: 'A friend asks to stay a week?',
+        answers: 1,
+      });
+      const audit = await sql<{ action: string; reason: string }>`
+        select action, metadata ->> 'reason' as reason from private.audit_log
+         where target_type = 'scenario_question' and target_id = ${id} order by created_at`.execute(
+        db,
+      );
+      expect(audit.rows).toEqual([
+        { action: 'admin.scenario.create', reason: 'Founder approved' },
+        { action: 'admin.scenario.update', reason: 'Pause it' },
+      ]);
+    } finally {
+      await sql`delete from public.scenario_answers where question_id = ${id}`.execute(db);
+      await sql`delete from ref.scenario_questions where id = ${id}`.execute(db);
+    }
   });
 });

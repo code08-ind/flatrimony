@@ -77,6 +77,9 @@ test.beforeAll(async () => {
   reportId = r.rows[0].id as string;
 });
 
+/** The scenario question this run adds (FR-ADM-07), removed afterwards. */
+const scenarioId = `e2e_scenario_${Date.now()}`;
+
 test.afterAll(async () => {
   const people = Object.values(ids);
   // Moderation actions are kept for the record: removing test ones needs the purge flag (uuids only).
@@ -90,6 +93,7 @@ test.afterAll(async () => {
     `begin; set local app.audit_purge = 'on';
      delete from private.audit_log where actor_id = any(${list}) or target_id = any(${list}::text[]); commit;`,
   );
+  await sql('delete from ref.scenario_questions where id = $1', [scenarioId]);
   await sql('delete from public.reports where reporter_id = any($1::uuid[])', [people]);
   await sql('delete from auth.users where id = any($1::uuid[])', [people]);
 });
@@ -151,5 +155,38 @@ test('an admin signs in, decides a report and reveals a number with a reason', a
       [ids.rohan],
     );
     expect(audit.rows).toEqual([{ reason: 'Safety follow-up on a scam report' }]);
+  });
+
+  await test.step('an admin adds a scenario question in English and Hindi, with a reason (FR-ADM-07)', async () => {
+    await page.goto('/config');
+    const scenarios = page.getByTestId('scenarios');
+    await expect(scenarios).toBeVisible();
+    await scenarios.getByTestId('scenario-add').click();
+    await page.getByTestId('scenario-new-id').fill(scenarioId);
+    await page
+      .getByTestId('scenario-new-prompt-en')
+      .fill('Guests are over at midnight. What happens?');
+    await page.getByTestId('scenario-new-prompt-hi').fill('आधी रात को मेहमान आए हैं। क्या होगा?');
+    for (const [i, [id, en, hi]] of [
+      ['fine', 'That is fine', 'ठीक है'],
+      ['not_late', 'Not that late', 'इतनी देर से नहीं'],
+    ].entries()) {
+      const row = page.getByTestId(`scenario-new-option-${i}`);
+      await row.getByLabel(`Option ${i + 1} id`).fill(id!);
+      await row.getByLabel(`Option ${i + 1} in English`).fill(en!);
+      await row.getByLabel(`Option ${i + 1} in Hindi`).fill(hi!);
+    }
+    await page.getByTestId('scenario-new-reason').fill('Founder-approved scenario');
+    await page.getByRole('button', { name: 'Add question' }).click();
+    await expect(page.getByTestId(`scenario-${scenarioId}`)).toContainText(
+      'Guests are over at midnight. What happens?',
+    );
+    const row = await sql('select options from ref.scenario_questions where id = $1', [scenarioId]);
+    expect(row.rows[0].options.map((o: { id: string }) => o.id)).toEqual(['fine', 'not_late']);
+    const audit = await sql(
+      `select metadata ->> 'reason' as reason from private.audit_log where action = 'admin.scenario.create' and target_id = $1`,
+      [scenarioId],
+    );
+    expect(audit.rows).toEqual([{ reason: 'Founder-approved scenario' }]);
   });
 });

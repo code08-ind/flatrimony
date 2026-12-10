@@ -4,8 +4,8 @@
  * display names, never raw phone numbers or addresses unless revealed (FR-ADM-04).
  */
 import { z } from 'zod';
-import { ENUMS, ListingStatus, ReportReason, ReportTarget } from '../enums.js';
-import { IsoDateTime, Uuid } from '../primitives.js';
+import { ENUMS, LifestyleAttribute, ListingStatus, ReportReason, ReportTarget } from '../enums.js';
+import { humanText, IsoDateTime, Uuid } from '../primitives.js';
 
 export const StaffRole = z.enum(['moderator', 'admin']);
 export type StaffRole = z.infer<typeof StaffRole>;
@@ -420,3 +420,54 @@ export const ReviewAccountList = z.object({ data: z.array(ReviewAccount) }).stri
 export const ReviewAccountMarked = z
   .object({ userId: Uuid, matchesCreated: z.number().int().min(0) })
   .strict();
+
+/** A scenario question's or option's id: lower case, digits and underscores ('sink_dishes_10pm'). */
+const ScenarioId = z.string().regex(/^[a-z][a-z0-9_]{2,40}$/, 'Lower case, digits and _ (3–41)');
+
+/** An option's id: the same characters, at least two ('no'). */
+const ScenarioOptionId = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{1,40}$/, 'Lower case, digits and _ (2–41)');
+
+export const ScenarioOption = z
+  .object({
+    id: ScenarioOptionId,
+    labelEn: humanText(80),
+    labelHi: humanText(80),
+    /** Where the answer sits on the attribute's scale, 0..1 (matching uses it, FR-BIO-06). */
+    value: z.number().min(0).max(1),
+  })
+  .strict();
+
+const ScenarioFields = z.object({
+  attribute: LifestyleAttribute,
+  promptEn: humanText(200),
+  promptHi: humanText(200),
+  options: z
+    .array(ScenarioOption)
+    .min(2)
+    .max(5)
+    .refine((o) => new Set(o.map((x) => x.id)).size === o.length, 'Option ids must be unique'),
+  sortOrder: z.number().int().min(0).max(100),
+  isActive: z.boolean(),
+});
+
+/**
+ * Scenario questions editable from admin (FR-ADM-07; admins): `POST /admin/scenario-questions`
+ * adds one, `PUT /admin/scenario-questions/{id}` changes one, each with a reason (audited).
+ */
+export const ScenarioQuestionCreate = ScenarioFields.extend({
+  id: ScenarioId,
+  reason: Reason,
+}).strict();
+export type ScenarioQuestionCreate = z.infer<typeof ScenarioQuestionCreate>;
+export const ScenarioQuestionUpdate = ScenarioFields.extend({ reason: Reason }).strict();
+export type ScenarioQuestionUpdate = z.infer<typeof ScenarioQuestionUpdate>;
+
+export const AdminScenarioQuestion = ScenarioFields.extend({
+  id: ScenarioId,
+  /** How many members answered it (options they chose cannot be removed). */
+  answers: z.number().int().nonnegative(),
+}).strict();
+export type AdminScenarioQuestion = z.infer<typeof AdminScenarioQuestion>;
+export const AdminScenarioList = z.object({ data: z.array(AdminScenarioQuestion) }).strict();
