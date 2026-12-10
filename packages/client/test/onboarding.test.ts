@@ -10,6 +10,7 @@ import {
   habitsComplete,
   isComplete,
   monthGrid,
+  parseCourseEnd,
   parseDob,
   preferencesBody,
   presetWindow,
@@ -298,5 +299,22 @@ describe('review fixes (T2.6)', () => {
     expect(readMe(baseMe)).toEqual(baseMe);
     expect(readMe({ nope: true })).toBeNull();
     expect(readMe(null)).toBeNull();
+  });
+});
+
+describe('course end (FR-BIO-09)', () => {
+  const today = '2026-12-10';
+  it("month and year → the month's last day", () => {
+    expect(parseCourseEnd('6', '2028', today)).toEqual({ ok: true, iso: '2028-06-30' });
+    expect(parseCourseEnd('02', '2028', today)).toEqual({ ok: true, iso: '2028-02-29' });
+    expect(parseCourseEnd('12', '2025', today)).toEqual({ ok: true, iso: '2025-12-31' });
+  });
+  it('says what is wrong', () => {
+    expect(parseCourseEnd('', '2028', today)).toEqual({ ok: false, problem: 'incomplete' });
+    expect(parseCourseEnd('6', '28', today)).toEqual({ ok: false, problem: 'incomplete' });
+    expect(parseCourseEnd('13', '2028', today)).toEqual({ ok: false, problem: 'invalid' });
+    expect(parseCourseEnd('0', '2028', today)).toEqual({ ok: false, problem: 'invalid' });
+    expect(parseCourseEnd('6', '2024', today)).toEqual({ ok: false, problem: 'out_of_range' });
+    expect(parseCourseEnd('6', '2035', today)).toEqual({ ok: false, problem: 'out_of_range' });
   });
 });

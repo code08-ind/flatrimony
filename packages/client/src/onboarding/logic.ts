@@ -160,6 +160,29 @@ export function parseDob(
   return { ok: true, iso };
 }
 
+// ------------------------------------------------------------------ studies (FR-BIO-09)
+
+export type CourseEndProblem = 'incomplete' | 'invalid' | 'out_of_range';
+
+/**
+ * A student's course end, typed as month and year → the month's last day as an ISO date
+ * (profiles.course_end_date), or why not. From last year (just finished) to 8 years ahead.
+ */
+export function parseCourseEnd(
+  month: string,
+  year: string,
+  today: string,
+): { ok: true; iso: string } | { ok: false; problem: CourseEndProblem } {
+  if (!/^\d{1,2}$/.test(month) || !/^\d{4}$/.test(year))
+    return { ok: false, problem: 'incomplete' };
+  const m = Number(month);
+  const y = Number(year);
+  if (m < 1 || m > 12) return { ok: false, problem: 'invalid' };
+  const thisYear = Number(today.slice(0, 4));
+  if (y < thisYear - 1 || y > thisYear + 8) return { ok: false, problem: 'out_of_range' };
+  return { ok: true, iso: toIso(new Date(Date.UTC(y, m, 0))) };
+}
+
 // ------------------------------------------------------------------ budget
 
 /** Quick brackets on the budget screen (docs/designs M06), rent share per month in ₹. */

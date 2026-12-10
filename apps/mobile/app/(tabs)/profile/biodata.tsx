@@ -82,6 +82,12 @@ export default function BiodataEditor() {
     timeZone: 'UTC',
   });
   const day = (iso: string) => fmtDay.format(new Date(`${iso}T00:00:00Z`));
+  const fmtMonth = new Intl.DateTimeFormat(locale === 'hi' ? 'hi-IN' : 'en-IN', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const monthYear = (iso: string) => fmtMonth.format(new Date(`${iso}T00:00:00Z`));
   const areaNames = (me.preferences?.areaIds ?? [])
     .map((id) => reference.data?.areas.find((a) => a.id === id)?.name)
     .filter((n): n is string => !!n);
@@ -144,6 +150,18 @@ export default function BiodataEditor() {
             ...me.languages.map((l) => languageName(t, l)),
           ].join(' · ')}
         </Text>
+        {me.category === 'student' && (me.collegeName || me.courseEndDate) ? (
+          <Text style={[textStyle('body', locale), styles.strong]} testID="biodata-studies">
+            {[
+              me.collegeName,
+              me.courseEndDate
+                ? t('profile.basics.courseEndShort', { date: monthYear(me.courseEndDate) })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        ) : null}
         <Text style={[textStyle('body', locale), styles.muted]}>
           {me.bio ?? t('profile.editor.noBio')}
         </Text>
