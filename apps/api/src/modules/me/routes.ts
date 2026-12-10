@@ -4,7 +4,7 @@
  *                                 register the device. 201 when created, 200 when it existed.
  *   GET    /me                    the caller's Me object
  *   PATCH  /me                    display name, bio, languages, locale, intent, category,
- *                                 college fields, isPaused
+ *                                 college fields, isPaused, hideAge
  *   PUT    /me/preferences, /me/anchor, /me/lifestyle, /me/importance, /me/scenario-answers
  *                                 replace one part of the Flat Biodata (T2.7)
  *   DELETE /me/anchor             remove the office or college (needs at least one area, T2.8)

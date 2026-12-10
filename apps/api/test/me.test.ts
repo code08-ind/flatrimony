@@ -116,6 +116,7 @@ function fakeRepo(state: FakeState): MeRepository {
         isIdentityVerified: p.isIdentityVerified,
         badges: [],
         isPaused: p.row.isPaused ?? false,
+        hideAge: false,
         biodataCompletion: 10,
         photos: [],
         importance: {},
@@ -539,12 +540,14 @@ describe('GET and PATCH /v1/me', () => {
       displayName: 'Karan S',
       languages: ['hi', 'en'],
       isPaused: true,
+      hideAge: true,
     });
     expect(ok.statusCode).toBe(200);
     expect(state.updates[0]).toEqual({
       displayName: 'Karan S',
       languages: ['hi', 'en'],
       isPaused: true,
+      hideAge: true,
     });
     for (const bad of [
       {},
@@ -555,6 +558,7 @@ describe('GET and PATCH /v1/me', () => {
       { languages: ['hin'] },
       { displayName: '\u200b' },
       { bio: 'x'.repeat(301) },
+      { hideAge: 'yes' },
     ]) {
       const res = await call('PATCH', '/v1/me', bad);
       expect(res.statusCode, JSON.stringify(bad)).toBe(422);

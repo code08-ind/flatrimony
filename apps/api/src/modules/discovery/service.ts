@@ -209,7 +209,8 @@ export async function publicProfiles(
     out.set(m.id, {
       id: m.id,
       displayName: m.displayName,
-      age: m.dateOfBirth ? ageOn(m.dateOfBirth, today) : null,
+      // FR-PRIV-04: a member who hides their age shows none.
+      age: m.dateOfBirth && !m.hideAge ? ageOn(m.dateOfBirth, today) : null,
       category: m.category,
       intent: m.intent,
       ...(m.bio ? { bio: m.bio } : {}),

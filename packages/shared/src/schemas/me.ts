@@ -91,6 +91,7 @@ export const MePatch = z
     collegeName: humanText(LIMITS.collegeNameMaxChars).nullable(),
     courseEndDate: IsoDate.nullable(),
     isPaused: z.boolean(),
+    hideAge: z.boolean(),
   })
   .partial()
   // "Nothing to change" ({}) is checked by the API, so a rejected unknown key is the only error.

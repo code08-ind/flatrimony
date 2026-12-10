@@ -235,6 +235,7 @@ interface Me {
   isIdentityVerified: boolean;
   badges: Badge[];
   isPaused: boolean;
+  hideAge: boolean; // FR-PRIV-04: other members are shown no age
   biodataCompletion: number;          // 0..100
   photos: Photo[];
   preferences?: Preferences;
@@ -394,7 +395,7 @@ Clients compare `minSupportedAppVersion` and show a forced-update screen if need
 | --- | --- | --- | --- | --- |
 | POST | `/me/bootstrap` | user | Create profile on first login (idempotent) | FR-AUTH-06, FR-AUTH-09 |
 | GET | `/me` | user | Full `Me` object | FR-BIO-01 |
-| PATCH | `/me` | user | Update display name, bio, languages, locale, intent, category, college fields, `isPaused` | FR-BIO-01, FR-BIO-08 |
+| PATCH | `/me` | user | Update display name, bio, languages, locale, intent, category, college fields, `isPaused`, `hideAge` (Discover cards and profile detail then show `age: null`) | FR-BIO-01, FR-BIO-08, FR-PRIV-04 |
 | PUT | `/me/preferences` | user | Replace preferences (incl. `areaIds`) | FR-BIO-02 |
 | PUT | `/me/anchor` | user | Set office/college anchor; enqueues `commute.compute` | FR-BIO-03 |
 | DELETE | `/me/anchor` | user | Remove it with its commute zone and any waiting job; `409 conflict` without a preferred area (T2.8) | FR-BIO-03 |

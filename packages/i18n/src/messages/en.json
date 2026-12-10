@@ -475,6 +475,10 @@
       "ml": "Malayalam",
       "ur": "Urdu",
       "or": "Odia"
+    },
+    "hideAge": {
+      "title": "Hide my age",
+      "sub": "Other members will not see your age. You still see it here."
     }
   },
   "anchor": {

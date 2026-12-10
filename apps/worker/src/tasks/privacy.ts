@@ -72,6 +72,7 @@ export const SECTIONS: Section[] = [
       'has_work_badge',
       'has_college_badge',
       'is_paused',
+      'hide_age',
       'biodata_completion',
       'college_name',
       'course_end_date',

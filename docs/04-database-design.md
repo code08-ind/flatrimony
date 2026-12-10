@@ -272,6 +272,7 @@ create table public.profiles (
   has_work_badge     boolean not null default false,
   has_college_badge  boolean not null default false,
   is_paused          boolean not null default false,
+  hide_age           boolean not null default false,  -- FR-PRIV-04 (migration 0036): others see no age
   biodata_completion smallint not null default 0 check (biodata_completion between 0 and 100),
   college_name       text,                                   -- student category only
   course_end_date    date,                                   -- student category only

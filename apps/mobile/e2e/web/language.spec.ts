@@ -1,7 +1,8 @@
 /**
  * Changing the language later (FR-AUTH-05) on the app's web build against the real local stack:
  * the Profile tab's language choice switches the app at once and saves it to the profile, which
- * notifications and emails use; it is still Hindi after a reload.
+ * notifications and emails use; it is still Hindi after a reload. "Hide my age" (FR-PRIV-04)
+ * saves at once.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -130,7 +131,7 @@ const savedLocale = async () =>
     )
   ).rows[0]!.locale as string;
 
-test('change the language from Profile: the app switches and the profile keeps it', async ({
+test('Profile settings: the language switches and is kept; "Hide my age" saves', async ({
   page,
 }) => {
   const session = await onboardedUser(page);
@@ -159,4 +160,21 @@ test('change the language from Profile: the app switches and the profile keeps i
     .click();
   await expect(page.getByTestId('language-row')).toContainText(messages.en.language.title);
   await expect.poll(savedLocale).toBe('en');
+
+  // "Hide my age" (FR-PRIV-04) saves at once, and back.
+  const hidden = async () =>
+    (
+      await query(
+        'select p.hide_age from public.profiles p join auth.users u on u.id = p.id where u.phone = $1',
+        [phone.slice(1)],
+      )
+    ).rows[0]!.hide_age as boolean;
+  await expect(page.getByTestId('hide-age')).toContainText(messages.en.profile.hideAge.title);
+  expect(await hidden()).toBe(false);
+  await page.getByTestId('hide-age-switch').click();
+  await expect.poll(hidden).toBe(true);
+  await page.getByTestId('hide-age').scrollIntoViewIfNeeded();
+  await shot(page, 'hide-age');
+  await page.getByTestId('hide-age-switch').click();
+  await expect.poll(hidden).toBe(false);
 });
