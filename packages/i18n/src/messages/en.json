@@ -8,7 +8,12 @@
   "language": {
     "choose": "Choose language",
     "continueEnglish": "Continue in English",
-    "continueHindi": "हिंदी में आगे बढ़ें"
+    "continueHindi": "हिंदी में आगे बढ़ें",
+    "title": "App language",
+    "sub": "Notifications and emails from Flatrimony come in this language too.",
+    "english": "English",
+    "hindi": "हिंदी",
+    "error": "Could not change the language. Check your connection and try again."
   },
   "legal": {
     "agreePrefix": "By continuing you agree to our",
