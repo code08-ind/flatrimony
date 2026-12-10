@@ -393,3 +393,30 @@ export const AdminFailedVerification = z
 export const AdminFailedVerificationQueue = z
   .object({ data: z.array(AdminFailedVerification) })
   .strict();
+
+/**
+ * Play review accounts (T7.1; migration 0035): an admin marks the account signed in with a
+ * Supabase test number as a review account. It is recorded as verified without DigiLocker (the
+ * documented exception), matched with the other review accounts, and walled off from real members.
+ */
+export const ReviewAccountRequest = z
+  .object({
+    /** The test number set in Supabase Auth (+91…), not a member's number. */
+    phone: z.string().regex(/^\+91[6-9]\d{9}$/),
+    gender: z.enum(['female', 'male']),
+  })
+  .strict();
+export type ReviewAccountRequest = z.infer<typeof ReviewAccountRequest>;
+
+export const ReviewAccount = z
+  .object({
+    userId: Uuid,
+    displayName: z.string(),
+    gender: z.enum(['female', 'male']).nullable(),
+    createdAt: IsoDateTime,
+  })
+  .strict();
+export const ReviewAccountList = z.object({ data: z.array(ReviewAccount) }).strict();
+export const ReviewAccountMarked = z
+  .object({ userId: Uuid, matchesCreated: z.number().int().min(0) })
+  .strict();

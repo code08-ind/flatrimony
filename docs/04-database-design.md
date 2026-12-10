@@ -1572,6 +1572,10 @@ Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) 
 
 `private.waitlist`: one row per contact (`contact_hash`, HMAC with HASH_PEPPER under its own `waitlist_*` kinds, so it never equals an account, ban or work-email hash; unique); the mobile number or email address only encrypted (`contact_enc`, FIELD_ENCRYPTION_KEY, bound to the hash); `persona`, `area_slug` (a `ref.areas` slug, not a foreign key, so areas can change), `budget` band, `locale`, and the version of the notice shown next to the form (`notice_version`). API only (no client grants; RLS on). Joining again updates the row. Retention waits on the founder and the lawyer (T0.15); nothing is purged yet.
 
+### 15.28 Play review accounts (T7.1, migration file 0035)
+
+`private.review_accounts (user_id, created_by → auth.users, created_at)`: accounts Google Play's reviewers use, verified by an admin instead of DigiLocker (the founder's documented exception, 9 Dec 2026). `private.same_review_world(a, b)`: true when both or neither are review accounts. Both decks (`private.discovery_rooms`, `private.discovery_people`) and the API's visibility check (`unavailable`) use it; triggers on `public.swipes` and `public.matches` refuse a like or match across it (`review_world`). API only (RLS on, no client grants).
+
 ## 16. Testing the database
 
 - **pgTAP** tests in `supabase/tests/`:

@@ -2,7 +2,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import type { AdminConfigList, AdminMetrics, AuditLogPage } from '@flatrimony/shared';
+import type {
+  AdminConfigList,
+  AdminMetrics,
+  AuditLogPage,
+  ReviewAccountList,
+} from '@flatrimony/shared';
 import { useStaff } from './context';
 import { act, Loaded, ReasonForm, useLoad, when } from './ui';
 
@@ -100,7 +105,117 @@ export function Settings() {
           </ul>
         )}
       </Loaded>
+      <ReviewAccounts />
     </>
+  );
+}
+
+/**
+ * Play review accounts (T7.1): the accounts Google Play's reviewers sign in with, using the test
+ * numbers set in Supabase Auth. Marked here, they count as verified without DigiLocker and are
+ * matched with each other; real members never see them, and they never see real members.
+ */
+function ReviewAccounts() {
+  const { state, reload } = useLoad<z.infer<typeof ReviewAccountList>>('/review-accounts');
+  const [phone, setPhone] = useState('');
+  const [gender, setGender] = useState<'female' | 'male'>('female');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+
+  const submit = async () => {
+    setBusy(true);
+    setMessage(null);
+    const err = await act('/review-accounts', { phone: `+91${digits}`, gender });
+    setBusy(false);
+    if (err)
+      return setMessage({
+        error: true,
+        text:
+          err === 'Not found'
+            ? 'No account with a profile for this number. Sign in with it in the app and finish onboarding first.'
+            : err,
+      });
+    setPhone('');
+    setMessage({ error: false, text: 'Marked as a review account.' });
+    reload();
+  };
+
+  return (
+    <section className="card" aria-labelledby="review-title" data-testid="review-accounts">
+      <h2 id="review-title">Play review accounts</h2>
+      <p className="muted small">
+        For Google Play&apos;s reviewers only. Set the test numbers and their code in Supabase Auth
+        first, sign in with each in the app and finish onboarding, then mark them here. A review
+        account counts as verified without DigiLocker and is matched with the other review accounts;
+        real members never see it, and it never sees real members. Never mark a real member&apos;s
+        number.
+      </p>
+      <Loaded state={state}>
+        {(d) =>
+          d.data.length ? (
+            <ul className="stack small">
+              {d.data.map((r) => (
+                <li key={r.userId}>
+                  <Link href={`/users/${r.userId}`}>{r.displayName}</Link>{' '}
+                  <span className="muted">
+                    · {r.gender ?? 'no gender'} · marked {when(r.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">None yet.</p>
+          )
+        }
+      </Loaded>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          Test number (+91)
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="98765 43210"
+            data-testid="review-phone"
+          />
+        </label>
+        <label>
+          Gender to record
+          <select
+            value={gender}
+            onChange={(e) => setGender(e.target.value as 'female' | 'male')}
+            data-testid="review-gender"
+          >
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </label>
+        {message && (
+          <p
+            role={message.error ? 'alert' : 'status'}
+            className={message.error ? 'error' : 'muted'}
+          >
+            {message.text}
+          </p>
+        )}
+        <button
+          type="submit"
+          className="primary"
+          disabled={busy || !/^[6-9]\d{9}$/.test(digits)}
+          data-testid="review-mark"
+        >
+          Mark as review account
+        </button>
+      </form>
+    </section>
   );
 }
 
