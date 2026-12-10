@@ -75,7 +75,8 @@ describe.skipIf(!url)('Play review accounts (Postgres)', () => {
 
   afterAll(async () => {
     if (users.length) {
-      await sql`delete from private.staff_roles where user_id in (${sql.join(users)})`.execute(db);
+      // Staff roles go with their accounts: deleting a role first trips the last-admin guard
+      // on a database where this test's admin is the only one (CI).
       await sql`delete from private.review_accounts where user_id in (${sql.join(users)})`.execute(
         db,
       );

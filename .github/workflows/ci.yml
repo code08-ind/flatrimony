@@ -107,6 +107,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Throwaway local secrets (hook secret, hash pepper)
         run: pnpm dev:secrets
+      # Every test signs in from this one runner IP: the suite needs more than Auth's 30 sign-ins
+      # and 30 code checks per IP per 5 minutes and 30 texts an hour (supabase/config.toml, kept as is for local runs
+      # and as the documented settings). Without this, tests late in the run lost their session.
+      - name: Raise Auth's per-IP limits for the test run
+        run: |
+          sed -i -E 's/^(sign_in_sign_ups|token_verifications|sms_sent) = [0-9]+/\1 = 1000/' supabase/config.toml
+          grep -E '^(sign_in_sign_ups|token_verifications|sms_sent) = 1000' supabase/config.toml | wc -l | grep -qx 3
       - name: Start Supabase (Postgres, Auth, REST, Storage)
         run: >-
           pnpm exec supabase start
@@ -120,7 +127,10 @@ jobs:
       - name: Start the API
         working-directory: apps/api
         run: |
-          nohup node --env-file=.env.local dist/server.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          # The whole suite comes from this runner's one IP: lift the API's per-IP limit (local
+          # runs only; the API refuses it elsewhere). Without it, late tests got 429s.
+          LOCAL_IP_RATE_LIMIT_PER_MINUTE=5000 \
+            nohup node --env-file=.env.local dist/server.js > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://127.0.0.1:8080/readyz > /dev/null && exit 0
             sleep 1
