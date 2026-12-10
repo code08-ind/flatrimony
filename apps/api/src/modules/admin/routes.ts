@@ -38,6 +38,9 @@ import {
   ConfigUpdate,
   AdminListingQueue,
   AdminMe,
+  ReviewAccountList,
+  ReviewAccountMarked,
+  ReviewAccountRequest,
   AdminMemberView,
   AdminReportDetail,
   AdminReportQueue,
@@ -173,12 +176,12 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       const out = await repo.decideReport(req.staff!, req.params.id, req.body);
       if (out.status === 'not_found') throw notFound();
       if (out.status === 'own_report')
-        throw new ApiError('conflict', {
+        throw new ApiError('verification.identity_in_use', {
           title: 'Someone else decides this',
           detail: 'A report about you, or made by you, is decided by another moderator.',
         });
       if (out.status === 'already_decided')
-        throw new ApiError('conflict', {
+        throw new ApiError('verification.identity_in_use', {
           title: 'Already decided',
           detail: 'Someone decided this report first.',
         });
@@ -242,7 +245,8 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         req.body.reason,
       );
       if (out === 'not_found') throw notFound();
-      if (out === 'already_reviewed') throw new ApiError('conflict', { title: 'Already reviewed' });
+      if (out === 'already_reviewed')
+        throw new ApiError('verification.identity_in_use', { title: 'Already reviewed' });
       req.log.info(
         { actionId: req.params.id, outcome: req.body.outcome },
         'automatic action reviewed',
@@ -301,7 +305,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
     { onRequest: admin, schema: { params: Id, body: BanRequest, response: { 200: BanDone } } },
     async (req) => {
       if (req.params.id === req.staff!.id)
-        throw new ApiError('conflict', { title: 'Not your own account' });
+        throw new ApiError('verification.identity_in_use', { title: 'Not your own account' });
       const out = await repo.ban(req.staff!, req.params.id, req.body.reason);
       if (!out) throw notFound();
       req.log.info({ userId: req.params.id, actionId: out.actionId }, 'member banned');
@@ -335,9 +339,10 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         req.body.note,
       );
       if (out === 'not_found') throw notFound();
-      if (out === 'already_decided') throw new ApiError('conflict', { title: 'Already decided' });
+      if (out === 'already_decided')
+        throw new ApiError('verification.identity_in_use', { title: 'Already decided' });
       if (out === 'own_action')
-        throw new ApiError('conflict', {
+        throw new ApiError('verification.identity_in_use', {
           title: 'Someone else decides this',
           detail: 'An appeal is decided by a different moderator from the one who acted.',
         });
@@ -400,6 +405,38 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
     },
   );
 
+  // Play review accounts (T7.1): verified without DigiLocker, walled off from real members.
+  app.get(
+    '/admin/review-accounts',
+    { onRequest: admin, schema: { response: { 200: ReviewAccountList } } },
+    async () => ({
+      data: (await repo.reviewAccounts()).map((r) => ({
+        ...r,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    }),
+  );
+  app.post(
+    '/admin/review-accounts',
+    {
+      onRequest: admin,
+      schema: { body: ReviewAccountRequest, response: { 200: ReviewAccountMarked } },
+    },
+    async (req) => {
+      const out = await repo.markReviewAccount(req.staff!, req.body.phone, req.body.gender);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'really_verified')
+        throw new ApiError('verification.identity_in_use', {
+          title: 'A real member',
+          detail:
+            'This account is verified with DigiLocker: only test numbers become review accounts.',
+        });
+      // No number in the log: the user id and how many matches were made.
+      req.log.info({ userId: out.userId, matches: out.matchesCreated }, 'review account marked');
+      return { userId: out.userId, matchesCreated: out.matchesCreated };
+    },
+  );
+
   // The dashboard (FR-ADM-06).
   app.get(
     '/admin/metrics/daily',
@@ -422,7 +459,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       const out = await repo.createAppeal(req.user!.id, req.body.actionId, req.body.message);
       if (out.status === 'not_found') throw notFound();
       if (out.status === 'exists')
-        throw new ApiError('conflict', {
+        throw new ApiError('verification.identity_in_use', {
           title: 'Already appealed',
           detail: 'You can appeal an action once.',
         });

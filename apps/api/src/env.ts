@@ -107,6 +107,11 @@ export const EnvSchema = z.object({
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   /**
+   * Local runs only (refused elsewhere): a higher per-IP request limit than RATE_LIMITS.globalPerIp
+   * (300 a minute). The E2E suite makes every request from one address (CI's web-e2e-smoke).
+   */
+  LOCAL_IP_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).optional(),
+  /**
    * Shared with the web app's server, which calls the API for signed-in web users (docs/05 §2):
    * requests carrying it are rate-limited by the client IP the web server forwards. Unset: the
    * forwarded IP is ignored and all web users share the web server's per-IP limit.
@@ -228,6 +233,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error(
         'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required outside local development',
       );
+    if (env.LOCAL_IP_RATE_LIMIT_PER_MINUTE !== undefined)
+      throw new Error('LOCAL_IP_RATE_LIMIT_PER_MINUTE is for local test runs only');
   }
   return env;
 }

@@ -483,9 +483,10 @@ table.queue tr.overdue td:first-child {
 
 .pager {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-3);
   align-items: center;
-  margin-top: var(--space-4);
+  justify-content: flex-end;
+  margin-top: var(--space-5);
 }
 
 /* Detail pages */
@@ -608,5 +609,295 @@ table.queue tr.overdue td:first-child {
 
   .facts {
     grid-template-columns: 160px 1fr;
+  }
+}
+
+/* Page header: title, what the page is for, a count (every page) */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-6);
+  padding-bottom: var(--space-5);
+  border-bottom: var(--border-width-default) solid var(--color-border-default);
+}
+
+.page-header h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.page-header p {
+  max-width: 720px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.page-header .count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-brand-primary-subtle);
+  color: var(--color-brand-primary);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0;
+}
+
+.section-title {
+  margin-top: var(--space-2);
+}
+
+/* Empty queues say what they are for */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-2);
+  padding: var(--space-12) var(--space-6);
+  background: var(--color-bg-surface);
+  border: var(--border-width-default) dashed var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand-primary-subtle);
+  color: var(--color-brand-primary);
+  margin-bottom: var(--space-2);
+}
+
+.empty-title {
+  font-weight: var(--font-weight-bold);
+  font-size: 16px;
+  margin: 0;
+}
+
+.empty .muted {
+  max-width: 420px;
+  margin: 0;
+}
+
+/* Report priority */
+.prio {
+  display: inline-block;
+  min-width: 32px;
+  text-align: center;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+  background: var(--color-bg-app);
+  color: var(--color-text-secondary);
+}
+
+.prio-1 {
+  background: var(--semantic-status-error-bg);
+  color: var(--semantic-status-error-fg);
+}
+
+.prio-2 {
+  background: var(--semantic-status-pending-bg);
+  color: var(--semantic-status-pending-fg);
+}
+
+/* Listing cards */
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.risk {
+  flex: none;
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+  background: var(--semantic-status-pending-bg);
+  color: var(--semantic-status-pending-fg);
+}
+
+.risk-high {
+  background: var(--semantic-status-error-bg);
+  color: var(--semantic-status-error-fg);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: 0 0 var(--space-4);
+}
+
+.meta dt {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.meta dd {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Broker risk score */
+.score {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-bold);
+}
+
+.score-bar {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-bg-app);
+  overflow: hidden;
+}
+
+.score-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+}
+
+/* Audit log */
+.role {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  background: var(--color-bg-app);
+  color: var(--color-text-secondary);
+  text-transform: capitalize;
+}
+
+.role-admin {
+  background: var(--color-brand-primary-subtle);
+  color: var(--color-brand-primary);
+}
+
+.role-moderator {
+  background: var(--semantic-status-info-bg);
+  color: var(--semantic-status-info-fg);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.block {
+  display: block;
+}
+
+.chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+}
+
+.chips li {
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-app);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+/* Dashboard */
+.tile {
+  position: relative;
+}
+
+.tile-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-2);
+}
+
+.tone-purple {
+  background: var(--color-brand-primary-subtle);
+  color: var(--color-brand-primary);
+}
+
+.tone-amber {
+  background: var(--semantic-status-pending-bg);
+  color: var(--semantic-status-pending-fg);
+}
+
+.tone-blue {
+  background: var(--semantic-status-info-bg);
+  color: var(--semantic-status-info-fg);
+}
+
+.tone-green {
+  background: var(--semantic-status-verified-bg);
+  color: var(--semantic-status-verified-fg);
+}
+
+.totals {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+}
+
+.totals li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg-surface);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.totals strong {
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: var(--font-weight-extrabold);
+}
+
+table.queue td.num {
+  font-variant-numeric: tabular-nums;
+}
+
+table.queue td.zero {
+  color: var(--color-text-disabled);
+}
+
+@media (max-width: 1100px) {
+  .tiles,
+  .totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
