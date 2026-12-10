@@ -8,7 +8,7 @@
  * straight into the database (triggers off for that transaction), as the API's integration tests
  * do. Every run removes what it made.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -213,6 +213,25 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
   const lockedOwner = await member('Neha', 'have_room');
   await room(lockedOwner, 'female_only');
   const asha = await member('Asha');
+  // Asha speaks Hindi and English and confirmed a work email (her Passport badge, FR-PASS-01).
+  const workEmail = randomUUID();
+  await seed([
+    [
+      `insert into public.verifications (id, user_id, type, provider, status, started_at, completed_at)
+       values ($1, $2, 'work_email', 'internal_email', 'verified', now(), now())`,
+      [workEmail, asha],
+    ],
+    [
+      `insert into private.email_verifications
+         (verification_id, user_id, type, email_domain, token_hash, address_hash, expires_at, consumed_at)
+       values ($1, $2, 'work_email', 'example.com', $3, $4, now() + interval '1 day', now())`,
+      [workEmail, asha, randomBytes(32), randomBytes(32)],
+    ],
+    [
+      `update public.profiles set languages = '{hi,en}', has_work_badge = true where id = $1`,
+      [asha],
+    ],
+  ]);
   // Asha already liked the viewer: liking her back makes a match.
   await query(`insert into public.swipes (swiper_id, target_id, action) values ($1, $2, 'like')`, [
     asha,
@@ -264,13 +283,21 @@ test('discover: deck, a locked room, hints, a profile, a match and the list', as
     await shot(page, 'empty');
   });
 
-  await test.step('people: Asha’s profile with its Rishta report', async () => {
+  await test.step('people: Asha’s profile with its Rishta report, languages and Passport', async () => {
     await page.getByRole('radio', { name: d.views.people }).click();
     await expect(page.getByTestId(`deck-card-${asha}`)).toBeVisible();
     await page.getByRole('button', { name: d.card.openDetails.replace('{name}', 'Asha') }).click();
     await expect(page.getByTestId('detail-name')).toContainText('Asha');
     await expect(page.getByTestId('detail-rishta')).toContainText(d.detail.agreements);
     await shot(page, 'detail');
+    await expect(page.getByTestId('detail-languages')).toContainText('Hindi · English');
+    const passport = page.getByTestId('detail-passport');
+    await expect(passport).toContainText(d.detail.passport.title);
+    await expect(passport).toContainText(d.detail.passport.identityVerified);
+    await expect(passport).toContainText(messages.en.verification.email.verified.work);
+    await expect(passport).toContainText(d.detail.passport.memberSince);
+    await passport.scrollIntoViewIfNeeded();
+    await shot(page, 'detail-passport');
     await page.getByRole('button', { name: d.detail.back }).first().click();
   });
 

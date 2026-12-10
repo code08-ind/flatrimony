@@ -1142,7 +1142,15 @@
       "languages": "Languages",
       "notFound": "This profile is not available any more.",
       "back": "Back",
-      "gapLine": "{label}: you {you} · {name} {them}"
+      "gapLine": "{label}: you {you} · {name} {them}",
+      "passport": {
+        "title": "Flatmate Passport",
+        "identity": "Identity",
+        "identityVerified": "Verified with DigiLocker",
+        "identityNot": "Not verified yet",
+        "badges": "Badges",
+        "memberSince": "Member since"
+      }
     },
     "errors": {
       "network": "No connection. Try again.",

@@ -13,6 +13,7 @@ import {
   setPendingMatch,
 } from '../../src/discover/api';
 import { RoundButton } from '../../src/discover/RoundButton';
+import { languageName } from '../../src/profile/logic';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, SecondaryButton } from '../../src/ui/buttons';
@@ -263,6 +264,18 @@ export default function ProfileDetailScreen() {
           <Text style={[textStyle('body', locale), styles.primary]}>{profile.bio}</Text>
         </View>
       ) : null}
+      {profile.languages.length ? (
+        <View style={styles.card} testID="detail-languages">
+          <Text style={[textStyle('h2', locale), styles.primary]}>
+            {t('discover.detail.languages')}
+          </Text>
+          <Text style={[textStyle('body', locale), styles.primary]}>
+            {profile.languages.map((l) => languageName(t, l)).join(' · ')}
+          </Text>
+        </View>
+      ) : null}
+
+      <Passport passport={profile.passport} />
       {!target ? (
         <SecondaryButton
           label={t('discover.detail.back')}
@@ -282,6 +295,54 @@ function habitLabel(
 ): string {
   if (attribute === 'pets' && value === 'no') return t('onboarding.habits.no_pets');
   return t(`onboarding.habits.${value}` as MessageKey);
+}
+
+/**
+ * Flatmate Passport, v1.0 part (FR-PASS-01; docs/06 §8.6, §8.13): identity status, the email
+ * badges and member since. Plain and calm, like the other serious screens. Habit confirmations,
+ * references and past stays arrive with v1.1.
+ */
+function Passport({ passport }: { passport: ProfileDetail['profile']['passport'] }) {
+  const { t, locale } = useT();
+  const badges = [
+    ...(passport.badges.some((b) => b.type === 'work_verified')
+      ? [t('verification.email.verified.work')]
+      : []),
+    ...(passport.badges.some((b) => b.type === 'student_verified')
+      ? [t('verification.email.verified.college')]
+      : []),
+  ];
+  const since = new Intl.DateTimeFormat(locale === 'hi' ? 'hi-IN' : 'en-IN', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${passport.memberSince}T00:00:00Z`));
+  return (
+    <View style={styles.card} testID="detail-passport">
+      <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
+        {t('discover.detail.passport.title')}
+      </Text>
+      <View style={styles.fact}>
+        <Text style={[textStyle('body', locale), styles.muted]}>
+          {t('discover.detail.passport.identity')}
+        </Text>
+        <View style={styles.status}>
+          {passport.identityVerified ? (
+            <SealCheck size={18} color={theme.semantic.status.verified.fg} weight="fill" />
+          ) : null}
+          <Text style={[textStyle('label', locale), styles.primary]}>
+            {passport.identityVerified
+              ? t('discover.detail.passport.identityVerified')
+              : t('discover.detail.passport.identityNot')}
+          </Text>
+        </View>
+      </View>
+      {badges.length ? (
+        <Fact label={t('discover.detail.passport.badges')} value={badges.join(' · ')} />
+      ) : null}
+      <Fact label={t('discover.detail.passport.memberSince')} value={since} />
+    </View>
+  );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -320,6 +381,7 @@ const styles = StyleSheet.create({
   primary: { color: theme.color.text.primary },
   muted: { color: theme.color.text.secondary },
   fact: { flexDirection: 'row', justifyContent: 'space-between', gap: theme.space['3'] },
+  status: { flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] },
   actions: { gap: theme.space['2'] },
   buttons: { flexDirection: 'row', justifyContent: 'center', gap: theme.space['6'] },
 });
