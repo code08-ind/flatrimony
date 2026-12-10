@@ -9,40 +9,76 @@ import type {
   ReviewAccountList,
 } from '@flatrimony/shared';
 import { useStaff } from './context';
-import { act, Loaded, ReasonForm, useLoad, when } from './ui';
+import { act, EmptyState, Icon, Loaded, PageHeader, Pager, ReasonForm, useLoad, when } from './ui';
 
 /** The dashboard (FR-ADM-06): what needs attention now, and the last 14 days. */
 export function Dashboard() {
   const { state } = useLoad<z.infer<typeof AdminMetrics>>('/metrics/daily?days=14');
   return (
     <>
-      <h1>Dashboard</h1>
+      <PageHeader
+        title="Dashboard"
+        description="What needs attention now, and the last 14 days in India time."
+      />
       <Loaded state={state}>
         {(m) => (
           <>
             <ul className="tiles" data-testid="now">
-              <li className="card">
+              <li className="card tile">
+                <span className="tile-icon tone-purple">
+                  <Icon name="flag" />
+                </span>
                 <Link href="/reports">Open reports</Link>
                 <strong>{m.now.openReports}</strong>
-                {m.now.overdueReports > 0 && (
+                {m.now.overdueReports > 0 ? (
                   <span className="tag danger">{m.now.overdueReports} overdue</span>
+                ) : (
+                  <span className="muted small">None overdue</span>
                 )}
               </li>
-              <li className="card">
+              <li className="card tile">
+                <span className="tile-icon tone-amber">
+                  <Icon name="shield" />
+                </span>
                 <Link href="/brokers">Accounts on hold</Link>
                 <strong>{m.now.accountsOnHold}</strong>
+                <span className="muted small">Paused for broker risk</span>
               </li>
-              <li className="card">
+              <li className="card tile">
+                <span className="tile-icon tone-blue">
+                  <Icon name="scale" />
+                </span>
                 <Link href="/appeals">Open appeals</Link>
                 <strong>{m.now.openAppeals}</strong>
+                <span className="muted small">Waiting for a decision</span>
               </li>
-              <li className="card">
+              <li className="card tile">
+                <span className="tile-icon tone-green">
+                  <Icon name="home" />
+                </span>
                 <span>Active listings</span>
                 <strong>{m.now.activeListings}</strong>
+                <span className="muted small">Live in Discover</span>
               </li>
             </ul>
-            <h2>By day (India time)</h2>
-            <table className="queue">
+            <h2 className="section-title">Last 14 days</h2>
+            <ul className="totals">
+              {(
+                [
+                  ['signups', 'Sign-ups'],
+                  ['verifications', 'Verifications'],
+                  ['matches', 'Matches'],
+                  ['reports', 'Reports'],
+                  ['listingsPublished', 'Listings published'],
+                ] as const
+              ).map(([k, label]) => (
+                <li key={k}>
+                  <span className="muted small">{label}</span>
+                  <strong>{m.days.reduce((n, d) => n + d[k], 0)}</strong>
+                </li>
+              ))}
+            </ul>
+            <table className="queue days">
               <thead>
                 <tr>
                   <th>Day</th>
@@ -56,12 +92,20 @@ export function Dashboard() {
               <tbody>
                 {[...m.days].reverse().map((d) => (
                   <tr key={d.day}>
-                    <td>{d.day}</td>
-                    <td>{d.signups}</td>
-                    <td>{d.verifications}</td>
-                    <td>{d.matches}</td>
-                    <td>{d.reports}</td>
-                    <td>{d.listingsPublished}</td>
+                    <td className="when">{dayLabel(d.day)}</td>
+                    {(
+                      [
+                        d.signups,
+                        d.verifications,
+                        d.matches,
+                        d.reports,
+                        d.listingsPublished,
+                      ] as const
+                    ).map((n, i) => (
+                      <td key={i} className={n === 0 ? 'num zero' : 'num'}>
+                        {n}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -73,6 +117,16 @@ export function Dashboard() {
   );
 }
 
+/** "Tue, 9 Dec" for a yyyy-mm-dd India day. */
+function dayLabel(day: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
 /** Remote config (FR-ADM-07; admins): each key, edited with a reason. */
 export function Settings() {
   const staff = useStaff();
@@ -80,10 +134,10 @@ export function Settings() {
   if (staff.role !== 'admin') return <p className="muted">Admins only.</p>;
   return (
     <>
-      <h1>Settings</h1>
-      <p className="muted">
-        Apps read these within a minute. Every change is recorded with its reason.
-      </p>
+      <PageHeader
+        title="Settings"
+        description="Remote settings the apps read within a minute. Every change is recorded with its reason in the audit log."
+      />
       <Loaded state={state}>
         {(d) => (
           <ul className="cards">
@@ -249,6 +303,36 @@ function ConfigEdit({ k, value, done }: { k: string; value: unknown; done: () =>
   );
 }
 
+/** Audit actions in plain words; unknown ones show as recorded. */
+const AUDIT_ACTIONS: Record<string, string> = {
+  'moderation.report.actioned': 'Decided a report',
+  'moderation.action.warn': 'Warned a member',
+  'moderation.action.suspend': 'Suspended a member',
+  'moderation.action.ban': 'Banned a member',
+  'moderation.action.pause': 'Paused an account (broker risk)',
+  'moderation.action.remove_content': 'Removed content',
+  'moderation.action.restore': 'Restored an account',
+  'moderation.action.review': 'Reviewed an automatic pause',
+  'moderation.listing.approve': 'Approved a listing',
+  'moderation.listing.reject': 'Rejected a listing',
+  'moderation.appeal.decide': 'Decided an appeal',
+  'admin.config.update': 'Changed a setting',
+  'admin.staff.grant': 'Gave a staff role',
+  'admin.staff.revoke': 'Removed a staff role',
+  'admin.pii.phone': 'Revealed a phone number',
+  'admin.pii.address': 'Revealed an address',
+  'admin.review_account.mark': 'Marked a Play review account',
+  'account.deletion_requested': 'Asked to delete their account',
+  'pii.share.phone': 'Shared their number in a chat',
+  'pii.share.address': "Shared a flat's address",
+};
+
+/** A metadata value, short: objects and long text are trimmed. */
+function short(v: unknown): string {
+  const text = typeof v === 'string' ? v : JSON.stringify(v);
+  return text.length > 60 ? `${text.slice(0, 57)}…` : text;
+}
+
 /** The audit log (admins): who did what, newest first. */
 export function AuditLog() {
   const staff = useStaff();
@@ -259,56 +343,75 @@ export function AuditLog() {
   if (staff.role !== 'admin') return <p className="muted">Admins only.</p>;
   return (
     <>
-      <h1>Audit log</h1>
+      <PageHeader
+        title="Audit log"
+        description="Everything staff did, and every time personal data was shown or shared, newest first. It cannot be changed or deleted."
+      />
       <Loaded state={state}>
-        {(d) => (
-          <>
-            <table className="queue" data-testid="audit">
-              <thead>
-                <tr>
-                  <th>When</th>
-                  <th>Who</th>
-                  <th>What</th>
-                  <th>On</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.data.map((e) => (
-                  <tr key={e.id}>
-                    <td className="when">{when(e.createdAt)}</td>
-                    <td>
-                      {e.actorRole}
-                      {e.actorId ? (
-                        <span className="muted small"> {e.actorId.slice(0, 8)}</span>
-                      ) : null}
-                    </td>
-                    <td>{e.action}</td>
-                    <td>
-                      {e.targetType === 'user' && e.targetId ? (
-                        <Link href={`/users/${e.targetId}`}>member</Link>
-                      ) : (
-                        <span className="muted small">
-                          {e.targetType} {e.targetId?.slice(0, 8)}
-                        </span>
-                      )}
-                    </td>
-                    <td className="small">{e.metadata ? JSON.stringify(e.metadata) : ''}</td>
+        {(d) =>
+          d.data.length === 0 ? (
+            <EmptyState icon="list" title="Nothing recorded yet" />
+          ) : (
+            <>
+              <table className="queue" data-testid="audit">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Who</th>
+                    <th>What</th>
+                    <th>On</th>
+                    <th>Details</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {d.page.nextCursor && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setCursor(d.page.nextCursor)}
-              >
-                Older
-              </button>
-            )}
-          </>
-        )}
+                </thead>
+                <tbody>
+                  {d.data.map((e) => (
+                    <tr key={e.id}>
+                      <td className="when">{when(e.createdAt)}</td>
+                      <td>
+                        <span className={`role role-${e.actorRole}`}>{e.actorRole}</span>
+                        {e.actorId ? (
+                          <span className="muted small mono"> {e.actorId.slice(0, 8)}</span>
+                        ) : null}
+                      </td>
+                      <td>
+                        {AUDIT_ACTIONS[e.action] ?? e.action}
+                        {AUDIT_ACTIONS[e.action] && (
+                          <span className="muted small mono block">{e.action}</span>
+                        )}
+                      </td>
+                      <td>
+                        {e.targetType === 'user' && e.targetId ? (
+                          <Link href={`/users/${e.targetId}`}>Member</Link>
+                        ) : (
+                          <span className="muted small">
+                            {e.targetType} <span className="mono">{e.targetId?.slice(0, 8)}</span>
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {e.metadata && typeof e.metadata === 'object' ? (
+                          <ul className="chips">
+                            {Object.entries(e.metadata as Record<string, unknown>).map(([k, v]) => (
+                              <li key={k}>
+                                <span className="muted">{k}</span> {short(v)}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pager
+                older={!!d.page.nextCursor}
+                atNewest={!cursor}
+                onNewest={() => setCursor(null)}
+                onOlder={() => setCursor(d.page.nextCursor)}
+              />
+            </>
+          )
+        }
       </Loaded>
     </>
   );

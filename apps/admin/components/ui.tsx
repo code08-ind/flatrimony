@@ -153,3 +153,140 @@ export async function act(
     return 'No connection. Try again.';
   }
 }
+
+const ICONS: Record<string, ReactNode> = {
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="M3 11l9-7 9 7" />
+      <path d="M5 10v10h14V10" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <path d="M9 12l2 2 4-4" />
+    </>
+  ),
+  scale: (
+    <>
+      <path d="M12 3v18M5 21h14M6 7h12" />
+      <path d="M6 7l-3 6a3 3 0 0 0 6 0zM18 7l-3 6a3 3 0 0 0 6 0z" />
+    </>
+  ),
+  idCard: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="12" r="2.5" />
+      <path d="M14 10h4M14 14h4" />
+    </>
+  ),
+  list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
+  check: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M8 12l3 3 5-6" />
+    </>
+  ),
+};
+
+/** A line icon (24 × 24, currentColor), hidden from screen readers. */
+export function Icon({ name, size = 24 }: { name: keyof typeof ICONS; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+/** The top of every page: title, what the page is for, an optional count and actions. */
+export function PageHeader({
+  title,
+  description,
+  count,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  count?: number;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="page-header">
+      <div className="page-header-text">
+        <h1>
+          {title}
+          {count !== undefined && (
+            <span className="count" aria-label={`${count} shown`}>
+              {count}
+            </span>
+          )}
+        </h1>
+        {description && <p className="muted">{description}</p>}
+      </div>
+      {children && <div className="page-header-actions">{children}</div>}
+    </header>
+  );
+}
+
+/** What an empty queue means, rather than a bare "nothing here". */
+export function EmptyState({
+  icon,
+  title,
+  children,
+}: {
+  icon: keyof typeof ICONS;
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="empty" role="status">
+      <span className="empty-icon">
+        <Icon name={icon} size={28} />
+      </span>
+      <p className="empty-title">{title}</p>
+      {children && <p className="muted small">{children}</p>}
+    </div>
+  );
+}
+
+/** Paging under a list: back to the newest, and older. */
+export function Pager({
+  older,
+  onOlder,
+  onNewest,
+  atNewest,
+}: {
+  older: boolean;
+  onOlder: () => void;
+  onNewest: () => void;
+  atNewest: boolean;
+}) {
+  if (!older && atNewest) return null;
+  return (
+    <nav className="pager" aria-label="Pages">
+      <button type="button" className="secondary" onClick={onNewest} disabled={atNewest}>
+        ← Newest
+      </button>
+      <button type="button" className="secondary" onClick={onOlder} disabled={!older}>
+        Older →
+      </button>
+    </nav>
+  );
+}

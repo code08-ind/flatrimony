@@ -4,7 +4,17 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { z } from 'zod';
 import type { AdminReportDetail, AdminReportQueue } from '@flatrimony/shared';
-import { act, Loaded, MemberLink, ReasonForm, useLoad, when } from './ui';
+import {
+  act,
+  EmptyState,
+  Loaded,
+  MemberLink,
+  PageHeader,
+  Pager,
+  ReasonForm,
+  useLoad,
+  when,
+} from './ui';
 import { useStaff } from './context';
 
 type Queue = z.infer<typeof AdminReportQueue>;
@@ -60,7 +70,11 @@ export function ReportQueue() {
 
   return (
     <>
-      <h1>Reports</h1>
+      <PageHeader
+        title="Reports"
+        description="Safety reports (priority 1) are due within 2 hours, counted from 9 AM to 11 PM IST; others within 24 hours."
+        {...(state.kind === 'ok' ? { count: rows.length } : {})}
+      />
       <div className="filters">
         <label>
           Status
@@ -97,7 +111,14 @@ export function ReportQueue() {
       <Loaded state={state}>
         {(data) =>
           data.data.length === 0 ? (
-            <p className="muted">No reports here.</p>
+            <EmptyState
+              icon="flag"
+              title={status === 'open' ? 'No open reports' : 'No decided reports'}
+            >
+              {status === 'open'
+                ? 'When a member reports a profile, listing or message, it appears here, safety reports first.'
+                : 'Reports you or other staff decide are kept here with their outcome.'}
+            </EmptyState>
           ) : (
             <>
               <table className="queue" data-testid="report-queue">
@@ -118,7 +139,9 @@ export function ReportQueue() {
                       aria-selected={i === selected}
                       className={r.overdue ? 'overdue' : ''}
                     >
-                      <td>P{r.priority}</td>
+                      <td>
+                        <span className={`prio prio-${r.priority}`}>P{r.priority}</span>
+                      </td>
                       <td>
                         <Link href={`/reports/${r.id}`}>{REASONS[r.reason] ?? r.reason}</Link>{' '}
                         <span className="muted small">({r.targetType})</span>
@@ -138,32 +161,18 @@ export function ReportQueue() {
                   ))}
                 </tbody>
               </table>
-              <div className="pager">
-                {cursor && (
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      setCursor(null);
-                      setSelected(0);
-                    }}
-                  >
-                    First page
-                  </button>
-                )}
-                {data.page.nextCursor && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => {
-                      setCursor(data.page.nextCursor);
-                      setSelected(0);
-                    }}
-                  >
-                    Next page
-                  </button>
-                )}
-              </div>
+              <Pager
+                older={!!data.page.nextCursor}
+                atNewest={!cursor}
+                onNewest={() => {
+                  setCursor(null);
+                  setSelected(0);
+                }}
+                onOlder={() => {
+                  setCursor(data.page.nextCursor);
+                  setSelected(0);
+                }}
+              />
             </>
           )
         }
