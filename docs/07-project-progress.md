@@ -240,6 +240,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 ### 4.2 Definition of Done (ticket)
 
 - [ ] Code merged to `main` via reviewed PR with green CI.
+- [ ] `pnpm check` passed before the push (format, build, typecheck, lint, unit, script and migration-safety checks, pgTAP, DB types and integration tests; `--fresh` for database changes, as it resets the local database to CI's clean state).
 - [ ] Unit/integration/E2E tests added as per test plan.
 - [ ] Deployed to staging and verified against acceptance criteria.
 - [ ] EN and HI strings present; accessibility checklist passed for UI.
@@ -288,6 +289,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 2 Dec 2026 | `ws` is overridden to the patched 7.5.14 and 8.23.0 for GHSA-37g9-w4hg-h9qr (high; reached only through the Expo CLI and Metro); both releases were past the 7-day release-age rule | `pnpm-workspace.yaml`, #75 |
 | 2 Dec 2026 | A flat's exact address shows only when both sides agree: in a room match the seeker asks and the owner shares, in either order (FR-LST-06); room matches only | docs/05 §8.9, T5.4 |
 | 1 Dec 2026 | The Windows-only `cross-spawn` advisory (GHSA-ghv9-86vm-4v8m) is ignored until its fix passes the 7-day release-age rule (on or after 5 Dec) | `pnpm-workspace.yaml`, #66 |
+| 9 Dec 2026 | Not focusing on iPhone users for now (founder): v1.0 launches on Android; the website keeps the landing page, sign-in, onboarding, listings, email confirmation, deletion and legal pages, and the rest of the member app is not ported to the web until iPhone support is reopened. Supersedes "the web app covers iPhone users at launch" (PRD §2) | docs/launch/requirements-coverage.md |
 | 9 Dec 2026 | Google Play's reviewers get two review accounts verified by an admin instead of DigiLocker (the only exception to "identity is verified with DigiLocker only"), matched with each other and walled off from real members | docs/launch/play-store.md §6, migration 0035, T7.1 |
 
 ## 7. Weekly status report template
