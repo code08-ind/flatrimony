@@ -549,6 +549,13 @@ export interface PrivateModerationActions {
   target_user: string | null;
 }
 
+export interface PrivatePhoneChangeGrants {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  new_phone_hash: Buffer;
+  user_id: string;
+}
+
 export interface PrivateReviewAccounts {
   created_at: Generated<Timestamp>;
   created_by: string | null;
@@ -820,6 +827,7 @@ export interface DB {
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
+  'private.phone_change_grants': PrivatePhoneChangeGrants;
   'private.review_accounts': PrivateReviewAccounts;
   'private.safety_alerts': PrivateSafetyAlerts;
   'private.safety_location_points': PrivateSafetyLocationPoints;

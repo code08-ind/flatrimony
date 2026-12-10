@@ -26,6 +26,7 @@ import {
   type DataExport,
 } from '@flatrimony/shared';
 import { api } from '../../../src/api';
+import { ChangePhone } from '../../../src/profile/ChangePhone';
 import { useSession } from '../../../src/auth/session';
 import { config } from '../../../src/config';
 import { getDeviceId } from '../../../src/device';
@@ -199,6 +200,10 @@ export default function PrivacyScreen() {
           ))}
         </View>
       )}
+
+      <ChangePhone
+        phone={session?.user.phone ? `+${session.user.phone.replace(/^\+/, '')}` : null}
+      />
 
       <DeleteAccount
         phone={session?.user.phone ? `+${session.user.phone.replace(/^\+/, '')}` : null}

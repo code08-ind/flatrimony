@@ -1600,3 +1600,7 @@ Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) 
 | notifications | 3,000,000 | Purge read notifications after 90 days |
 
 These fit comfortably in a small managed Postgres instance with the indexes above; review at 50% of plan storage.
+
+### 15.29 Hiding age and phone-number changes (FR-PRIV-04, FR-AUTH-03; migration files 0036–0037)
+
+`public.profiles.hide_age boolean not null default false` (0036): when true, Discover cards and profile detail show other members `age: null`; the member's own profile still shows it, and the date of birth is unchanged. `private.phone_change_grants (user_id pk → auth.users on delete cascade, new_phone_hash bytea, expires_at, created_at)` (0037): after the API has seen a fresh sign-in code on the current number, a 10-minute grant names the new number by its HMAC (HASH_PEPPER, kind `phone`); the Send SMS hook texts a phone-change code only to a number a live grant names. One grant per account (a newer one replaces it); RLS on, no client grants.

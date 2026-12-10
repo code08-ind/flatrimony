@@ -1595,5 +1595,30 @@
     "allConfirmBody": "You will be signed out on every phone and browser, this one included, and they stop getting notifications. You need a code to sign in again.",
     "allConfirm": "Sign out everywhere",
     "error": "Could not sign out. Check your connection and try again."
+  },
+  "phoneChange": {
+    "title": "Phone number",
+    "current": "You sign in with {phone}.",
+    "start": "Change number",
+    "oldTitle": "First, confirm your current number",
+    "oldBody": "We will send a code to {phone}.",
+    "send": "Send code",
+    "code": "6-digit code",
+    "confirmOld": "Confirm",
+    "newTitle": "Your new number",
+    "newLabel": "New mobile number",
+    "newBody": "A code goes to the new number next.",
+    "sendNew": "Send code to new number",
+    "newCodeTitle": "Enter the code sent to {phone}",
+    "finish": "Change number",
+    "done": "Your number is now {phone}. Sign in with it from now on.",
+    "cancel": "Cancel",
+    "errors": {
+      "same": "That is already your number.",
+      "inUse": "This number cannot be used. Try another one.",
+      "invalid": "Enter a 10-digit Indian mobile number.",
+      "expired": "It has been more than 5 minutes. Confirm your current number again.",
+      "failed": "Could not change the number. Check your connection and try again."
+    }
   }
 }

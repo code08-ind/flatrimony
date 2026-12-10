@@ -37,3 +37,15 @@ export const DeletionAccepted = z
   .object({ status: z.literal('scheduled'), purgeAfter: IsoDateTime })
   .strict();
 export type DeletionAccepted = z.infer<typeof DeletionAccepted>;
+
+/** A phone-number change (FR-AUTH-03) may text the new number for this long after the old one was confirmed. */
+export const PHONE_CHANGE_GRANT_MINUTES = 10;
+
+/**
+ * `POST /v1/me/phone-change`: the old number is confirmed (a sign-in code within the last 5
+ * minutes); the new number, an Indian mobile in E.164, may now get Supabase Auth's change code.
+ */
+export const PhoneChangeRequest = z
+  .object({ newPhone: z.string().regex(/^\+91[6-9]\d{9}$/, 'An Indian mobile number') })
+  .strict();
+export type PhoneChangeRequest = z.infer<typeof PhoneChangeRequest>;
