@@ -8,7 +8,12 @@
   "language": {
     "choose": "भाषा चुनें",
     "continueEnglish": "Continue in English",
-    "continueHindi": "हिंदी में आगे बढ़ें"
+    "continueHindi": "हिंदी में आगे बढ़ें",
+    "title": "ऐप की भाषा",
+    "sub": "Flatrimony की सूचनाएँ और ईमेल भी इसी भाषा में आएँगे।",
+    "english": "English",
+    "hindi": "हिंदी",
+    "error": "भाषा नहीं बदल सकी। अपना कनेक्शन जाँचें और फिर से कोशिश करें।"
   },
   "legal": {
     "agreePrefix": "आगे बढ़कर आप हमारे",
