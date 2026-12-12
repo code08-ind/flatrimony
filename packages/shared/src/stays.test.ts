@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AddMoveInItemRequest,
+  PutDepositSharesRequest,
   FlagPassportItemRequest,
   LeaveStayRequest,
   ReferenceRequest,
@@ -68,5 +69,17 @@ describe('stays and the Passport (FR-PASS-02..06)', () => {
     expect(
       AddMoveInItemRequest.safeParse({ ...base, location: { lat: 28.5, lng: 77.1 } }).success,
     ).toBe(true);
+  });
+
+  it('deposit shares: whole rupees within bounds, paid to someone named', () => {
+    const share = { userId: id, amountInr: 25000, paidTo: ' The owner ' };
+    expect(PutDepositSharesRequest.parse({ shares: [share] }).shares[0]!.paidTo).toBe('The owner');
+    expect(PutDepositSharesRequest.safeParse({ shares: [] }).success).toBe(false);
+    expect(
+      PutDepositSharesRequest.safeParse({ shares: [{ ...share, amountInr: 10.5 }] }).success,
+    ).toBe(false);
+    expect(
+      PutDepositSharesRequest.safeParse({ shares: [{ ...share, amountInr: 5_000_001 }] }).success,
+    ).toBe(false);
   });
 });

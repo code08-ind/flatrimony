@@ -217,3 +217,43 @@ export const AddMoveInItemRequest = z
   })
   .strict();
 export type AddMoveInItemInput = z.input<typeof AddMoveInItemRequest>;
+
+/** Deposit shares (v1.1; FR-MOVE-03; docs/05 §8.17). Whole rupees. */
+export const DEPOSIT_LIMITS = { maxAmountInr: 5_000_000, paidToMaxChars: 80 } as const;
+
+export const DepositShare = z
+  .object({
+    userId: Uuid,
+    displayName: z.string(),
+    amountInr: z.number().int(),
+    paidTo: z.string(),
+    /** That member said it is right. */
+    acknowledged: z.boolean(),
+    recordedBy: Uuid.nullable(),
+    recordedAt: IsoDateTime,
+  })
+  .strict();
+export type DepositShare = z.infer<typeof DepositShare>;
+export const DepositShares = z
+  .object({ data: z.array(DepositShare), allAcknowledged: z.boolean() })
+  .strict();
+export type DepositShares = z.infer<typeof DepositShares>;
+
+/** `PUT /stays/{stayId}/deposit-shares`: every share at once (replaces the earlier record). */
+export const PutDepositSharesRequest = z
+  .object({
+    shares: z
+      .array(
+        z
+          .object({
+            userId: Uuid,
+            amountInr: z.number().int().min(0).max(DEPOSIT_LIMITS.maxAmountInr),
+            paidTo: z.string().trim().min(1).max(DEPOSIT_LIMITS.paidToMaxChars),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(20),
+  })
+  .strict();
+export type PutDepositSharesInput = z.input<typeof PutDepositSharesRequest>;

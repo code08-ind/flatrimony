@@ -1666,4 +1666,17 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - a place is stored only when the member adds one.
 - **Locking (API):** once every member living there has signed, the log is locked. `content_hash` is the SHA-256 of one line per item, oldest first: `id|sha256|room|note|takenAt|lat,lng`. A photo added or removed before then clears all signatures.
 - **Data export:** `moveInPhotosAdded` (what the member added and when) and `moveInSignatures`.
-- **Retention:** keeping logs 2 years after the stay ends (§12) is not built yet; it is a later worker job.
+- **Retention (§12):** the worker's daily `move_in.purge` deletes a log 2 years (730 days, IST) after its stay ended. It removes the photos from the bucket first, then the rows.
+
+### 15.35 Deposit shares (FR-MOVE-03; migration file 0043)
+
+`public.deposit_shares` follows §6.8, with these changes:
+
+- **`paid_to`:** required, 1–80 visible characters. The API hides contact details in it. It must never hold bank or card numbers, and the app says so.
+- **`amount_inr`:** whole rupees, 0–50,00,000 (a sanity bound).
+- **New columns:**
+  - `recorded_by`: who recorded the shares (set null when that account is purged);
+  - `acknowledged_at`: when that member confirmed their own share.
+- **Recording:** one member records every share at once, replacing the earlier record and clearing acknowledgements. The recorder's own share counts as acknowledged.
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `depositShares` (the member's own share).

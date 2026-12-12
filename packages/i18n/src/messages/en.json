@@ -1059,7 +1059,8 @@
       "reviewOpen": "Time to review your flatmates.",
       "reviewRevealed": "Your flatmate review is revealed.",
       "logSigned": "A flatmate signed the move-in log.",
-      "logLocked": "Everyone signed the move-in log. It is locked."
+      "logLocked": "Everyone signed the move-in log. It is locked.",
+      "depositRecorded": "A flatmate recorded the deposit shares. Check yours."
     }
   },
   "discover": {
@@ -1807,5 +1808,24 @@
     "errorLocked": "Everyone signed; the log can no longer change.",
     "errorPhoto": "That photo couldn't be added. Try again.",
     "roomNeeded": "Name the room or item first."
+  },
+  "deposits": {
+    "title": "Deposits",
+    "intro": "Record what each of you paid as deposit and to whom. Each person confirms their own share. Never enter bank or card details here.",
+    "tile": "Deposits",
+    "tileNone": "Not recorded yet",
+    "tileWaiting": "Waiting for everyone to confirm",
+    "tileDone": "Confirmed by everyone",
+    "amount": "Amount (₹)",
+    "paidTo": "Paid to",
+    "paidToPlaceholder": "The owner, Mr Sharma",
+    "save": "Save",
+    "saved": "Saved. Everyone confirms their own share.",
+    "confirm": "Yes, my share is right",
+    "confirmed": "Confirmed",
+    "notConfirmed": "Not confirmed yet",
+    "edit": "Change",
+    "error": "Something went wrong. Try again.",
+    "invalid": "Enter an amount and who it was paid to for everyone."
   }
 }

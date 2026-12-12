@@ -6,9 +6,11 @@ import {
   CurrentMoveInLog,
   CurrentReviewRound,
   CurrentStay,
+  DepositShares,
   MoveInLog,
   MyPassport,
   PhotoUploadUrlResponse,
+  type PutDepositSharesInput,
   Stay,
 } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
@@ -120,3 +122,15 @@ export const moveInUploadUrl = (logId: string, sizeBytes: number) =>
   );
 export const addMoveInItem = (logId: string, item: AddMoveInItemInput) =>
   call(`/move-in-logs/${logId}/items`, { method: 'POST', body: item, timeoutMs: 60_000 }, moveIn);
+
+const deposits = (b: unknown) => {
+  const p = DepositShares.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+/** Deposit shares of a stay (FR-MOVE-03). */
+export const fetchDeposits = (stayId: string) =>
+  call(`/stays/${stayId}/deposit-shares`, {}, deposits);
+export const putDeposits = (stayId: string, shares: PutDepositSharesInput['shares']) =>
+  call(`/stays/${stayId}/deposit-shares`, { method: 'PUT', body: { shares } }, deposits);
+export const acknowledgeDeposit = (stayId: string) =>
+  call(`/stays/${stayId}/deposit-shares/acknowledge`, { method: 'POST' }, deposits);

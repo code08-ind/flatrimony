@@ -376,6 +376,13 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    name: 'depositShares',
+    table: 'public.deposit_shares',
+    keep: ['stay_id', 'amount_inr', 'paid_to', 'recorded_at', 'acknowledged_at'],
+    omit: ['user_id', 'recorded_by'],
+    where: byUser('user_id'),
+  },
+  {
     name: 'reportsMade',
     table: 'public.reports',
     keep: ['id', 'target_type', 'target_id', 'match_id', 'reason', 'details', 'created_at'],
