@@ -25,6 +25,7 @@ export const ERROR_CATALOGUE = {
   'integrity.failed': 403,
   'swipe.already_swiped': 409,
   'swipe.daily_limit_reached': 403,
+  'swipe.nothing_to_rewind': 409,
   'match.closed': 409,
   'match.decision_not_open': 409,
   'message.too_long': 422,

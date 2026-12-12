@@ -4,10 +4,15 @@
  * no), so the next card never waits on the network.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { mergeCards, shouldPrefetch, type SwipeProblem } from '@flatrimony/client';
+import {
+  mergeCards,
+  shouldPrefetch,
+  type SwipeAction,
+  type SwipeProblem,
+} from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { DeckCard, DiscoveryMode, SwipeResponse } from '@flatrimony/shared';
-import { fetchDeck, rememberCards, sendSwipe, swipedElsewhere } from './api';
+import { fetchDeck, rememberCards, rewindSwipe, sendSwipe, swipedElsewhere } from './api';
 
 type Locale = 'en' | 'hi';
 
@@ -82,13 +87,16 @@ export function useDeck(
       void loadPage(false);
   }, [state.cards.length, state.hasMore, state.status, loadPage]);
 
+  /** The card answered last: Move Pass can bring it back (rewind, FR-PAY-01). */
+  const lastAnswered = useRef<DeckCard | null>(null);
   const swipe = useCallback(
-    async (card: DeckCard, action: 'like' | 'pass') => {
+    async (card: DeckCard, action: SwipeAction, note?: string) => {
       const key = (c: DeckCard) => `${c.person.id}|${c.listing?.id ?? ''}`;
       // Off the deck at once; back on top if the API says no.
       setState((s) => ({ ...s, cards: s.cards.filter((c) => key(c) !== key(card)) }));
-      const res = await sendSwipe(card, action, locale);
+      const res = await sendSwipe(card, action, locale, note);
       if (res.ok) {
+        lastAnswered.current = res.answer.matched ? null : card;
         if (res.answer.matched) on.matched(card, res.answer);
         return;
       }
@@ -111,5 +119,21 @@ export function useDeck(
     if (state.status === 'ready' && state.hasMore) void loadPage(false);
   }, [state.status, state.hasMore, loadPage]);
 
-  return { ...state, reload: () => loadPage(true), loadMore, swipe, dropAnswered };
+  /** Undo the last swipe (Move Pass): the card comes back on top. */
+  const rewind = useCallback(async (): Promise<boolean> => {
+    const back = await rewindSwipe();
+    const card = lastAnswered.current;
+    lastAnswered.current = null;
+    if (!back) return false;
+    if (
+      card &&
+      card.person.id === back.targetUserId &&
+      (card.listing?.id ?? null) === back.listingId
+    )
+      setState((s) => ({ ...s, cards: [card, ...s.cards] }));
+    else void loadPage(true);
+    return true;
+  }, [loadPage]);
+
+  return { ...state, reload: () => loadPage(true), loadMore, swipe, dropAnswered, rewind };
 }

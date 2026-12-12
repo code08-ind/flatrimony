@@ -174,3 +174,28 @@ export type SwipeResponse = z.infer<typeof SwipeResponse>;
 /** `GET /v1/likes/received/count`: likes waiting for the caller's answer (who: Move Pass, v1.1). */
 export const LikesReceivedCount = z.object({ count: z.number().int().nonnegative() });
 export type LikesReceivedCount = z.infer<typeof LikesReceivedCount>;
+
+/** `GET /likes/received` (Move Pass, FR-PAY-01): who liked the caller and has not been answered. */
+export const LikeReceived = z
+  .object({
+    person: PublicProfile,
+    likedAt: IsoDateTime,
+    superLike: z.boolean(),
+    /** A super like's note (contact details already hidden). */
+    note: z.string().nullable(),
+    /** The caller's room they liked, if it was a room. */
+    listingId: Uuid.nullable(),
+  })
+  .strict();
+export type LikeReceived = z.infer<typeof LikeReceived>;
+export const LikesReceived = z.object({ data: z.array(LikeReceived) }).strict();
+
+/** `POST /swipes/rewind` (Move Pass): the card that comes back. */
+export const RewindResponse = z
+  .object({
+    targetUserId: Uuid,
+    listingId: Uuid.nullable(),
+    action: z.enum(['like', 'pass', 'super_like']),
+  })
+  .strict();
+export type RewindResponse = z.infer<typeof RewindResponse>;

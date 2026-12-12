@@ -46,10 +46,14 @@ export type SwipeTarget = {
 };
 
 /** The request body for a card (room cards name their room: one swipe per room, FR-DISC-06). */
-export const swipeBody = (card: SwipeTarget, action: 'like' | 'pass') => ({
+export type SwipeAction = 'like' | 'pass' | 'super_like';
+
+/** A swipe's body; a super like (Move Pass) may carry a short note. */
+export const swipeBody = (card: SwipeTarget, action: SwipeAction, note?: string) => ({
   targetUserId: card.person.id,
   ...(card.listing ? { listingId: card.listing.id } : {}),
   action,
+  ...(action === 'super_like' && note?.trim() ? { note: note.trim() } : {}),
 });
 
 export type SwipeProblem =

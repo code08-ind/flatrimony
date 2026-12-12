@@ -474,6 +474,7 @@ export async function buildApp({
         prefix: '/v1',
         repo: discoveryRepo,
         swipes: swipeRepo,
+        ...(photoStorage ? { photos: photoStorage } : {}),
         ...(paymentsRepo ? { movePass: (id: string) => paymentsRepo.hasMovePass(id) } : {}),
         ...(now ? { now } : {}),
       });

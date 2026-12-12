@@ -371,6 +371,52 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
     }
   });
 
+  it('Move Pass: see who liked you, and undo the last swipe (not one that made a match)', async () => {
+    const a = await member({ name: 'Rani', gender: 'female' });
+    const b = await member({ name: 'Sita', gender: 'female' });
+    const c = await member({ name: 'Tara', gender: 'female' });
+    const d = await member({ name: 'Uma', gender: 'female' });
+    const call = (user: string, method: 'GET' | 'POST', url: string) =>
+      app.inject({ method, url, headers: { authorization: `Bearer ${user}.t.t` } });
+    // Without Move Pass: neither.
+    expect((await call(a, 'GET', '/v1/likes/received')).json().code).toBe('entitlement.required');
+    expect((await call(a, 'POST', '/v1/swipes/rewind')).json().code).toBe('entitlement.required');
+    await sql`insert into public.purchases (user_id, product, amount_paise, provider, provider_order_id,
+        provider_payment_id, status, valid_from, valid_until, idempotency_key)
+      values (${a}, 'move_pass_30d', 9900, 'mock', ${`order_${randomUUID()}`}, ${`pay_${randomUUID()}`},
+        'paid', now(), now() + interval '30 days', ${randomUUID()})`.execute(db);
+    try {
+      await ok(b, { targetUserId: a, action: 'like' });
+      const liked = (await call(a, 'GET', '/v1/likes/received')).json().data as {
+        person: { id: string; displayName: string };
+        superLike: boolean;
+      }[];
+      expect(liked.map((l) => [l.person.displayName, l.superLike])).toEqual([['Sita', false]]);
+
+      // A pass on Tara, undone: the swipe is gone and she can be answered again.
+      await ok(a, { targetUserId: c, action: 'pass' });
+      const undone = await call(a, 'POST', '/v1/swipes/rewind');
+      expect(undone.json()).toEqual({ targetUserId: c, listingId: null, action: 'pass' });
+      const left =
+        await sql`select 1 from public.swipes where swiper_id = ${a} and target_id = ${c}`.execute(
+          db,
+        );
+      expect(left.rows).toHaveLength(0);
+      // Liking Sita back made a match: that like stays.
+      expect((await ok(a, { targetUserId: b, action: 'like' })).matched).toBe(true);
+      expect((await call(a, 'POST', '/v1/swipes/rewind')).json().code).toBe(
+        'swipe.nothing_to_rewind',
+      );
+      // Older than 10 minutes: nothing to undo either.
+      await ok(a, { targetUserId: d, action: 'pass' });
+      await sql`update public.swipes set created_at = now() - interval '11 minutes'
+        where swiper_id = ${a} and target_id = ${d}`.execute(db);
+      expect((await call(a, 'POST', '/v1/swipes/rewind')).statusCode).toBe(409);
+    } finally {
+      await sql`delete from public.purchases where user_id = ${a}`.execute(db);
+    }
+  });
+
   it('with Move Pass: a super like with a note (contact details hidden), past the daily limit', async () => {
     const a = await member({ name: 'Rani', gender: 'female' });
     const b = await member({ name: 'Sita', gender: 'female' });
