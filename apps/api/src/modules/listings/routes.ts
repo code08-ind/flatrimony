@@ -412,7 +412,8 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRoutesOptions> = async 
           // Not the caller's: 404 before anything about their own account.
           const found = await repo.get(userId, id);
           if (!found) throw notFound();
-          if (state.intent !== 'have_room')
+          // A member replacing themselves in a stay lists their own room too (FR-REPL-01).
+          if (state.intent !== 'have_room' && !(await repo.listsOwnRoom(userId, id)))
             throw new ApiError('listing.not_allowed_for_intent', {
               title: 'Only members with a room can list one',
             });

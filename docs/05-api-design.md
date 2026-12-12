@@ -1001,6 +1001,28 @@ Implementation notes (T5.7):
 | POST | `/replacements/{requestId}/approvals` | remaining member | `{ candidateId, verdict }` | FR-REPL-02 |
 | POST | `/replacements/{requestId}/cancel` | leaving member | Cancel | FR-REPL-01 |
 
+**Built (FR-REPL-01..03):** with these changes:
+
+- **Current request:** `GET /stays/{stayId}/replacement` returns `{ data: ReplacementRequest | null }` (the open request, or the latest one) and replaces the per-request candidates call. The request carries:
+  - the people staying (`remaining`);
+  - the candidates, each with every remaining member's verdict and a status (pending / approved / rejected);
+  - the listing and its status;
+  - the accepted candidate, once filled.
+- **Rishta reports:** each member sees their own report relative to a candidate on that candidate's profile (`GET /profiles/{id}`).
+- **Start** (`POST /stays/{stayId}/replacements { moveOutOn }`):
+  - Allowed for a member living in an active stay with someone staying on (`409 replacement.alone` otherwise).
+  - `moveOutOn` must be from today to 60 days ahead (`422 stay.invalid_date`).
+  - One open request per stay (`409 replacement.exists`).
+  - Returns `201`, with the stay's listing copied as the leaving member's draft. They finish and publish it in the listing editor, which is allowed even without a "have a room" profile (docs/04 §15.36).
+- **`PUT /replacements/{id}/listing { listingId }`:** links one of the leaving member's own listings instead.
+- **Candidates:** members who liked or super-liked that listing after the request started, who do not live there and have no block with anyone staying.
+- **Approvals** (`POST …/approvals { candidateId, verdict }`):
+  - Only a member staying may decide; the leaving member, strangers, and a non-candidate get `404`.
+  - When everyone staying has approved, the request is filled: the candidate joins on the move-out date, the leaving member's membership ends that day, and a move-out review round opens for those who lived together.
+  - A candidate already living in another stay gets `409 replacement.candidate_busy`.
+  - Notifications: `stay.replacement_started`, `stay.replacement_accepted` (to the candidate), `stay.replacement_filled`.
+- **Cancel:** `POST …/cancel` (leaving member) returns `204`; a copied draft is removed. A closed request gets `409 replacement.closed`.
+
 ### 8.19 Payments (v1.1)
 
 | Method | Path | Auth | Description | FR |
@@ -1181,6 +1203,10 @@ Every endpoint implementation must satisfy:
 | `move_in.not_active` | 409 | The stay is not active (not confirmed, or ended) |
 | `move_in.locked` | 409 | Everyone signed the move-in log; it cannot change |
 | `move_in.empty` | 409 | Nothing to sign: add a photo first |
+| `replacement.exists` | 409 | A replacement is already being looked for |
+| `replacement.alone` | 409 | Nobody else lives in the stay |
+| `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
+| `replacement.closed` | 409 | The request was filled or cancelled |
 | `safety.contacts_required` | 409 | Add a trusted contact first |
 | `safety.contacts_full` | 409 | Already 3 trusted contacts |
 | `safety.session_over` | 410 | The safety session or link has ended |

@@ -9,6 +9,8 @@ export type AnchorKind = 'college' | 'office';
 
 export type AppLocale = 'en' | 'hi';
 
+export type ApprovalVerdict = 'approved' | 'rejected';
+
 export type CleaningLevel = 'daily' | 'few_times_week' | 'rarely' | 'weekly';
 
 export type ConfirmationVerdict = 'confirmed' | 'disputed';
@@ -86,6 +88,8 @@ export type PetAttitude = 'have' | 'love' | 'no' | 'ok';
 export type Platform = 'android' | 'ios' | 'web';
 
 export type ProductCode = 'listing_boost_7d' | 'move_pass_30d';
+
+export type ReplacementStatus = 'cancelled' | 'filled' | 'open';
 
 export type ReportReason =
   | 'broker'
@@ -779,6 +783,26 @@ export interface RefScenarioQuestions {
   sort_order: Generated<number>;
 }
 
+export interface ReplacementApprovals {
+  approver_id: string;
+  candidate_id: string;
+  decided_at: Generated<Timestamp>;
+  request_id: string;
+  verdict: ApprovalVerdict;
+}
+
+export interface ReplacementRequests {
+  accepted_candidate: string | null;
+  created_at: Generated<Timestamp>;
+  decided_at: Timestamp | null;
+  id: Generated<string>;
+  leaving_user: string | null;
+  listing_id: string | null;
+  move_out_on: string;
+  status: Generated<ReplacementStatus>;
+  stay_id: string;
+}
+
 export interface Reports {
   action: ModAction | null;
   created_at: Generated<Timestamp>;
@@ -954,6 +978,8 @@ export interface DB {
   'ref.habit_tags': RefHabitTags;
   'ref.products': RefProducts;
   'ref.scenario_questions': RefScenarioQuestions;
+  replacement_approvals: ReplacementApprovals;
+  replacement_requests: ReplacementRequests;
   reports: Reports;
   review_round_members: ReviewRoundMembers;
   review_rounds: ReviewRounds;

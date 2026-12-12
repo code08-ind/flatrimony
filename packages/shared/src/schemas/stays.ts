@@ -257,3 +257,46 @@ export const PutDepositSharesRequest = z
   })
   .strict();
 export type PutDepositSharesInput = z.input<typeof PutDepositSharesRequest>;
+
+/** Replacement finder (v1.1; FR-REPL-01..03; docs/05 §8.18). */
+export const ReplacementCandidate = z
+  .object({
+    userId: Uuid,
+    displayName: z.string(),
+    likedAt: IsoDateTime,
+    /** Every remaining member's verdict so far. */
+    approvals: z.array(
+      z.object({ approverId: Uuid, verdict: z.enum(['approved', 'rejected']) }).strict(),
+    ),
+    /** rejected: someone said no; approved: everyone said yes; otherwise pending. */
+    status: z.enum(['pending', 'approved', 'rejected']),
+  })
+  .strict();
+export type ReplacementCandidate = z.infer<typeof ReplacementCandidate>;
+
+export const ReplacementRequest = z
+  .object({
+    id: Uuid,
+    stayId: Uuid,
+    status: z.enum(['open', 'filled', 'cancelled']),
+    moveOutOn: IsoDate,
+    leavingUserId: Uuid.nullable(),
+    leavingName: z.string().nullable(),
+    /** The listing candidates like: a draft copied from the stay's, to finish and publish. */
+    listingId: Uuid.nullable(),
+    listingStatus: z.string().nullable(),
+    acceptedCandidateId: Uuid.nullable(),
+    acceptedName: z.string().nullable(),
+    /** The members staying, who approve candidates. */
+    remaining: z.array(z.object({ userId: Uuid, displayName: z.string() }).strict()),
+    candidates: z.array(ReplacementCandidate),
+  })
+  .strict();
+export type ReplacementRequest = z.infer<typeof ReplacementRequest>;
+export const CurrentReplacement = z.object({ data: ReplacementRequest.nullable() }).strict();
+
+export const StartReplacementRequest = z.object({ moveOutOn: IsoDate }).strict();
+export const LinkReplacementListingRequest = z.object({ listingId: Uuid }).strict();
+export const ReplacementApprovalRequest = z
+  .object({ candidateId: Uuid, verdict: z.enum(['approved', 'rejected']) })
+  .strict();

@@ -51,6 +51,8 @@ export interface ListingRepository {
   ownerState(userId: string): Promise<OwnerState | null>;
   /** True when the area exists and is active (ref.areas). */
   areaIsActive(areaId: number): Promise<boolean>;
+  /** FR-LST-01: the member has a room, or is replacing themselves in a stay (FR-REPL-01). */
+  listsOwnRoom(userId: string, listingId: string): Promise<boolean>;
   create(userId: string, input: CreateListingRequest): Promise<string>;
   /** Listings the user created in the last `windowMs`, deleted ones included. */
   createdSince(userId: string, windowMs: number): Promise<number>;
@@ -527,6 +529,12 @@ export function pgListingRepository(
         deleted: row.deleted_at !== null,
         suspended: row.suspended,
       };
+    },
+
+    async listsOwnRoom(userId, listingId) {
+      const { rows } = await sql<{ ok: boolean }>`
+        select public.lists_own_room(${userId}::uuid, ${listingId}::uuid) as ok`.execute(db);
+      return rows[0]?.ok === true;
     },
 
     async areaIsActive(areaId) {

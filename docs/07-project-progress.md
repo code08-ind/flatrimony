@@ -226,7 +226,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | --- | --- | --- |
 | E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
 | E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1, T12.2 and T12.4 done; T12.3 (PDF export, P1) next |
-| E13 Replacement finder | Requests, candidate approvals | Deferred to v1.1 |
+| E13 Replacement finder | Requests, candidate approvals | Done (T13.1) |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | Deferred to v1.1 |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
 | E15 Living together | Chores, bills + UPI links, nudges, house agreement | Deferred to v1.2 |
@@ -248,6 +248,12 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | T12.2 | Deposit shares: who paid how much to whom, each member acknowledges | FR-MOVE-03 | Done in the deposit-shares PR. **DB** migration 0043 (docs/04 §15.35). **API** `GET/PUT /stays/{id}/deposit-shares`, `POST …/acknowledge` (docs/05 §8.17). **App:** Ghar → Deposits (record everyone's share, confirm your own; never bank or card details), with a status tile on Ghar. Tests: pgTAP 0043, integration `deposits.db.test.ts`, shared schema tests, E2E step in `move-in.spec.ts` |
 | T12.3 | Export the move-in log as a PDF | FR-MOVE-04 (P1) | Not started |
 | T12.4 | Retention: move-in logs and photos 2 years after the stay ends (docs/04 §12) | NFR privacy | Done in the deposit-shares PR: worker daily task `move_in.purge` deletes the logs of stays that ended more than 730 days ago (photos first, then rows; batched, SKIP LOCKED). Test: worker integration `move-in-retention.db.test.ts` |
+
+#### E13 tasks (v1.1)
+
+| ID | Task | Req | Status |
+| --- | --- | --- | --- |
+| T13.1 | Replacement finder: request with a copied draft listing, candidates who like it, unanimous approval, the candidate joins | FR-REPL-01..03 | Done in the replacement-finder PR. **DB** migration 0044, including `lists_own_room` (FR-LST-01 refined for a member replacing themselves; docs/04 §15.36). **API** `GET /stays/{id}/replacement`, `POST /stays/{id}/replacements`, `PUT /replacements/{id}/listing`, `POST …/approvals`, `POST …/cancel`; the listing editor and publish accept the leaving member (docs/05 §8.18). **App:** Your stay → Moving out? Find a replacement (date, finish the copied listing, candidates with Yes/No for those staying, stop looking). Tests: pgTAP 0044, integration `replacements.db.test.ts` (with the listings suite), E2E `e2e/web/replacement.spec.ts` |
 
 ## 4. Definitions
 
@@ -312,6 +318,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 12 Dec 2026 | The founder asked to start v1.1 Stays before launch. Each stay goes under Profile → "Your stay" until the Ghar tab arrives with the move-in log. A start or leaving date must be within 60 days of today (a guard; the founder can change it). A stay that was never confirmed leaves no trace | docs/04 §15.31, docs/05 §8.16 |
 | 12 Dec 2026 | Passport references are moderated after publication: a reference shows after its round's reveal unless a moderator removes it (members flag unfair ones, FR-PASS-06). Reference text is shown only to members in an open match with the person, never on Discover cards. Disputed habits are never shown or counted | docs/04 §15.32, docs/05 §8.16 |
 | 12 Dec 2026 | Ghar is a fifth tab, shown only while the member lives in an active stay. My Flat stays a tab rather than moving into Profile (docs/06 §5.1), until the founder decides otherwise. The move-in log is camera-first; a photo's time is when it was taken in the app | docs/06 §5.1, docs/05 §8.17 |
+| 12 Dec 2026 | A member moving out may list their own room for a replacement even if their profile says they need one (FR-LST-01 still bars landlords and brokers: only someone living in the flat lists it). Everyone staying must approve a candidate; the candidate joins on the move-out date | docs/04 §15.36, docs/05 §8.18 |
 
 ## 7. Weekly status report template
 

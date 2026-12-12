@@ -266,6 +266,15 @@ export default function StayScreen() {
         />
       ) : null}
 
+      {stay?.status === 'active' && stay.members.filter((m) => !m.leftOn).length > 1 ? (
+        <SecondaryButton
+          label={t('replacement.row')}
+          onPress={() => router.push('/profile/replacement')}
+          locale={locale}
+          trailingArrow={false}
+          testID="stay-replacement"
+        />
+      ) : null}
       {stay?.status === 'active' ? (
         <View style={styles.card} testID="stay-move-out">
           {picker(t('stay.moveOutOn'))}
