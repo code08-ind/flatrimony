@@ -4,6 +4,7 @@
 import {
   type AddMoveInItemInput,
   CurrentMoveInLog,
+  CurrentReplacement,
   CurrentReviewRound,
   CurrentStay,
   DepositShares,
@@ -11,6 +12,7 @@ import {
   MyPassport,
   PhotoUploadUrlResponse,
   type PutDepositSharesInput,
+  ReplacementRequest,
   Stay,
 } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
@@ -134,3 +136,29 @@ export const putDeposits = (stayId: string, shares: PutDepositSharesInput['share
   call(`/stays/${stayId}/deposit-shares`, { method: 'PUT', body: { shares } }, deposits);
 export const acknowledgeDeposit = (stayId: string) =>
   call(`/stays/${stayId}/deposit-shares/acknowledge`, { method: 'POST' }, deposits);
+
+const replacement = (b: unknown) => {
+  const p = CurrentReplacement.safeParse(b);
+  return p.success ? p.data.data : undefined;
+};
+const replacementReq = (b: unknown) => {
+  const p = ReplacementRequest.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+/** The stay's replacement request (FR-REPL-01..03). */
+export const fetchReplacement = (stayId: string) =>
+  call(`/stays/${stayId}/replacement`, {}, replacement);
+export const startReplacement = (stayId: string, moveOutOn: string) =>
+  call(`/stays/${stayId}/replacements`, { method: 'POST', body: { moveOutOn } }, replacementReq);
+export const decideCandidate = (
+  requestId: string,
+  candidateId: string,
+  verdict: 'approved' | 'rejected',
+) =>
+  call(
+    `/replacements/${requestId}/approvals`,
+    { method: 'POST', body: { candidateId, verdict } },
+    replacementReq,
+  );
+export const cancelReplacement = (requestId: string) =>
+  call(`/replacements/${requestId}/cancel`, { method: 'POST' }, done);

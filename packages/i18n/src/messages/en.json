@@ -1060,7 +1060,10 @@
       "reviewRevealed": "Your flatmate review is revealed.",
       "logSigned": "A flatmate signed the move-in log.",
       "logLocked": "Everyone signed the move-in log. It is locked.",
-      "depositRecorded": "A flatmate recorded the deposit shares. Check yours."
+      "depositRecorded": "A flatmate recorded the deposit shares. Check yours.",
+      "replacementStarted": "A flatmate is moving out and looking for a replacement.",
+      "replacementAccepted": "You've been accepted into a new home. Welcome!",
+      "replacementFilled": "The room is taken: your new flatmate is confirmed."
     }
   },
   "discover": {
@@ -1827,5 +1830,32 @@
     "edit": "Change",
     "error": "Something went wrong. Try again.",
     "invalid": "Enter an amount and who it was paid to for everyone."
+  },
+  "replacement": {
+    "title": "Find a replacement",
+    "row": "Moving out? Find a replacement",
+    "intro": "Moving out while your flatmates stay? List your room, and your flatmates choose who takes it. Everyone staying must say yes.",
+    "moveOutOn": "Moving out on",
+    "start": "Find a replacement",
+    "listingDraft": "Your listing is a draft copied from the flat. Add photos and a walkthrough video, then publish it.",
+    "listingNone": "Your stay has no listing to copy. Create one from My Flat.",
+    "listingLive": "Your listing is live. People who like it show up here.",
+    "finishListing": "Finish your listing",
+    "candidates": "People who like the room",
+    "noCandidates": "Nobody yet. People who like the listing show up here.",
+    "pending": "Waiting for everyone staying",
+    "approved": "Everyone said yes",
+    "rejected": "Not this time",
+    "approve": "Yes",
+    "reject": "No",
+    "profile": "See profile",
+    "cancel": "Stop looking",
+    "cancelTitle": "Stop looking for a replacement?",
+    "cancelBody": "Your draft listing is removed.",
+    "filled": "{name} takes the room from {date}.",
+    "leaving": "{name} is moving out on {date} and looking for a replacement.",
+    "error": "Something went wrong. Try again.",
+    "busy": "They are already in another stay.",
+    "alone": "Nobody else lives here, so there is nothing to replace."
   }
 }

@@ -1680,3 +1680,20 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
 - **Recording:** one member records every share at once, replacing the earlier record and clearing acknowledgements. The recorder's own share counts as acknowledged.
 - **Access:** API-only. The rows go with the stay.
 - **Data export:** `depositShares` (the member's own share).
+
+### 15.36 Replacement finder (FR-REPL-01..03; migration file 0044)
+
+`public.replacement_requests` and `public.replacement_approvals` follow §6.8, with these changes:
+
+- **One open request per stay:** a partial unique index. `decided_at` is set exactly when a request is filled or cancelled. A filled request names its candidate.
+- **`leaving_user`:** set null when that account is purged.
+- **Approvals:** unique per request, candidate and approver; never by the candidate themselves.
+- **Access:** API-only.
+- **FR-LST-01, refined:** `public.lists_own_room(uid, listing)` is true for a member whose profile says they have a room, or for a member with an open replacement request in a stay they still live in (for that request's listing). It now gates both listing ownership (the `listings_owner_has_room` trigger) and publishing (`assert_listing_complete`), so someone moving out can list their own room. Landlords and brokers still cannot list.
+- **Start (API):** the stay's listing (details, rules, costs; not photos or video) is copied as a draft the leaving member owns, available from the move-out date.
+- **Filled (API):**
+  - the candidate joins on the move-out date;
+  - the leaving member's `left_on` is set to that date;
+  - a `move_out` review round opens for those who lived together;
+  - the listing is paused.
+- **Cancel:** the copied draft is removed.

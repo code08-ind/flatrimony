@@ -77,7 +77,7 @@ const isStep = (s: unknown): s is ListingStep =>
  * part. A new listing opens at Basics; My Flat opens a draft at its first unfinished step.
  */
 export default function ListingEditor() {
-  const params = useLocalSearchParams<{ id?: string; step?: string }>();
+  const params = useLocalSearchParams<{ id?: string; step?: string; replacement?: string }>();
   const { t, locale } = useT();
   const [listing, setListing] = useState<OwnerListing | null>(null);
   const [etag, setEtag] = useState<string | undefined>(undefined);
@@ -263,8 +263,9 @@ export default function ListingEditor() {
       </Screen>
     );
 
-  // Listings are for members with a room (FR-LST-01); the API refuses the rest anyway.
-  if (me && me.intent !== 'have_room')
+  // Listings are for members with a room (FR-LST-01), or a member replacing themselves in a stay
+  // (FR-REPL-01, opened from the replacement screen); the API decides either way.
+  if (me && me.intent !== 'have_room' && !params.replacement)
     return (
       <Screen>
         <StepHeader
