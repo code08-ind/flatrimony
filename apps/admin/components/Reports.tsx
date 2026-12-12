@@ -116,7 +116,7 @@ export function ReportQueue() {
               title={status === 'open' ? 'No open reports' : 'No decided reports'}
             >
               {status === 'open'
-                ? 'When a member reports a profile, listing or message, it appears here, safety reports first.'
+                ? 'When a member reports a profile, listing or message, or flags a Passport item, it appears here, safety reports first.'
                 : 'Reports you or other staff decide are kept here with their outcome.'}
             </EmptyState>
           ) : (
@@ -184,7 +184,7 @@ export function ReportQueue() {
 const ACTIONS = [
   { value: 'dismiss', label: 'Dismiss (no action)' },
   { value: 'warn', label: 'Warn the member' },
-  { value: 'remove_content', label: 'Remove the message or listing' },
+  { value: 'remove_content', label: 'Remove the message, listing or Passport item' },
   { value: 'suspend', label: 'Suspend' },
   { value: 'ban', label: 'Ban (admin)' },
 ] as const;
@@ -239,6 +239,19 @@ export function ReportView({ id }: { id: string }) {
                 <h2>Listing</h2>
                 <p>
                   {d.listing.title} <span className="muted">({d.listing.status})</span>
+                </p>
+              </section>
+            )}
+            {d.passportItem && (
+              <section className="card" data-testid="report-passport-item">
+                <h2>
+                  Flagged Passport {d.passportItem.kind === 'reference' ? 'reference' : 'habit'}
+                </h2>
+                <p className="quote">{d.passportItem.text}</p>
+                <p className="muted small">
+                  {d.passportItem.removed
+                    ? 'Removed from the Passport.'
+                    : 'Shown on the Passport. The person it is about flagged it as unfair; the reported member wrote it.'}
                 </p>
               </section>
             )}

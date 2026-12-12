@@ -146,6 +146,63 @@ test('an admin signs in, decides a report, reveals a number with a reason and ch
     expect(warned.rows[0].n).toBe(1);
   });
 
+  await test.step('a flagged Passport reference is shown and removed (FR-PASS-06)', async () => {
+    const stay = (
+      await sql(
+        `insert into public.stays (status, started_on, ended_on, activated_at)
+         values ('ended', current_date - 60, current_date - 5, now()) returning id`,
+      )
+    ).rows[0].id as string;
+    await sql(
+      `insert into public.stay_members (stay_id, user_id, joined_on, left_on, confirmed_at) values
+         ($1, $2, current_date - 60, current_date - 5, now()), ($1, $3, current_date - 60, current_date - 5, now())`,
+      [stay, ids.asha, ids.rohan],
+    );
+    const round = (
+      await sql(
+        `insert into public.review_rounds (stay_id, trigger, due_on, opened_at, reveal_at, revealed_at)
+         values ($1, 'move_out', current_date - 5, now() - interval '5 days', now() + interval '9 days', now())
+         returning id`,
+        [stay],
+      )
+    ).rows[0].id as string;
+    await sql(
+      `insert into public.review_round_members (round_id, user_id) values ($1, $2), ($1, $3)`,
+      [round, ids.asha, ids.rohan],
+    );
+    const ref = (
+      await sql(
+        `insert into public.flatmate_references (round_id, from_user, to_user, body)
+         values ($1, $2, $3, 'Asha is the worst person I have ever met.') returning id`,
+        [round, ids.rohan, ids.asha],
+      )
+    ).rows[0].id as string;
+    const flagged = (
+      await sql(
+        `insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, priority)
+         values ($1, 'reference', $2, $3, 'harassment', 1) returning id`,
+        [ids.asha, ref, ids.rohan],
+      )
+    ).rows[0].id as string;
+    await page.goto(`/reports/${flagged}`);
+    await expect(page.getByTestId('report-passport-item')).toContainText(
+      'Asha is the worst person I have ever met.',
+    );
+    await page.getByTestId('decide-action').selectOption('remove_content');
+    await page.getByTestId('decide-reason').fill('Abusive, not about living together');
+    await page.getByRole('button', { name: 'Record the decision' }).click();
+    await expect(page.getByTestId('report-status')).toHaveText('actioned');
+    await expect(page.getByTestId('report-passport-item')).toContainText(
+      'Removed from the Passport.',
+    );
+    const row = await sql(
+      'select moderation_status::text as s from public.flatmate_references where id = $1',
+      [ref],
+    );
+    expect(row.rows).toEqual([{ s: 'rejected' }]);
+    await sql('delete from public.stays where id = $1', [stay]);
+  });
+
   await test.step('the member: phone masked until revealed with a reason, which is audited', async () => {
     await page.goto(`/users/${ids.rohan}`);
     await expect(page.getByTestId('phone-masked')).toHaveText(`•••••••${rohanPhone.slice(-2)}`);

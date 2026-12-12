@@ -8,7 +8,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CurrentReviewRound, CurrentStay, Stay } from '@flatrimony/shared';
+import { CurrentReviewRound, CurrentStay, MyPassport, Stay } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
@@ -319,6 +319,55 @@ describe.skipIf(!url)('stays (Postgres)', () => {
       const refs = await pgReviewsRepository(db).references(meera);
       expect(refs).toHaveLength(1);
       expect(refs[0]!.writtenOn).toBe(istDay(0));
+    });
+
+    it('the member sees what past flatmates said and flags an unfair item (FR-PASS-06)', async () => {
+      const asha = await member('Asha');
+      const meera = await member('Meera');
+      const stay = Stay.parse((await start(asha, await match(asha, meera), istDay(-40))).json());
+      await confirm(meera, stay.id);
+      await leave(asha, stay.id, istDay(0));
+      const r = (await round(asha))!;
+      await reference(asha, r.id, meera, 'Meera never once cleaned the shared kitchen.');
+      await submit(asha, r.id, [{ toUserId: meera, tagId: 'night_owl', verdict: 'confirmed' }]);
+      const mine = async (user: string) =>
+        MyPassport.parse(
+          (await app.inject({ method: 'GET', url: '/v1/me/passport', headers: as(user) })).json(),
+        ).items;
+      // Hidden until the reveal.
+      expect(await mine(meera)).toEqual([]);
+      await submit(meera, r.id, []);
+      const items = await mine(meera);
+      expect(items.map((i) => [i.kind, i.label ?? i.body, i.flagged])).toEqual(
+        expect.arrayContaining([
+          ['confirmation', 'Night owl', false],
+          ['reference', 'Meera never once cleaned the shared kitchen.', false],
+        ]),
+      );
+      const ref = items.find((i) => i.kind === 'reference')!;
+      const flag = (user: string, id: string, reason = 'unfair') =>
+        app.inject({
+          method: 'POST',
+          url: `/v1/passport/items/${id}/flag`,
+          headers: as(user),
+          payload: { reason, details: 'We shared cleaning on a rota.' },
+        });
+      // Only the person it is about.
+      expect((await flag(asha, ref.id)).statusCode).toBe(404);
+      expect((await flag(meera, randomUUID())).statusCode).toBe(404);
+      const first = await flag(meera, ref.id);
+      expect(first.statusCode).toBe(201);
+      const again = await flag(meera, ref.id, 'abusive');
+      expect(again.statusCode).toBe(200);
+      expect(again.json().reportId).toBe(first.json().reportId);
+      expect((await mine(meera)).find((i) => i.id === ref.id)!.flagged).toBe(true);
+      const report = await sql<{ target_type: string; target_user_id: string; reason: string }>`
+        select target_type::text, target_user_id, reason::text from public.reports
+         where id = ${first.json().reportId}`.execute(db);
+      expect(report.rows).toEqual([
+        { target_type: 'reference', target_user_id: asha, reason: 'other' },
+      ]);
+      await sql`delete from public.reports where id = ${first.json().reportId}`.execute(db);
     });
   });
 });

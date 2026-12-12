@@ -224,7 +224,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 
 | Epic | Scope | Status |
 | --- | --- | --- |
-| E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | In progress (started early, at the founder's request): T11.1–T11.2 done; T11.3 next |
+| E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
 | E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | Deferred to v1.1 |
 | E13 Replacement finder | Requests, candidate approvals | Deferred to v1.1 |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | Deferred to v1.1 |
@@ -238,7 +238,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | --- | --- | --- | --- |
 | T11.1 | Stays: start from a Rishta pakka match, confirm, move out; past stays on the Passport | FR-PASS-02, FR-PASS-05 (count) | Done in the stays PR. **DB** migration 0039: `stays`, `stay_members`, one stay per match, one open stay per member, API-only (docs/04 §15.31). **API** `POST /stays`, `/stays/{id}/confirm`, `GET /stays/current`, `/stays/{id}/members/me/leave`; account deletion leaves the stay; data export includes stays (docs/05 §8.16). **App:** "Start your stay" on the Rishta pakka card in chat; Profile → "Your stay" to confirm, see members, move out or call it off. The Ghar tab (docs/06 §5.1) waits for the move-in log (E12). Tests: pgTAP 0039, integration `stays.db.test.ts`, a discovery Passport test, unit `stay-dates.test.ts`, E2E `e2e/web/stays.spec.ts` |
 | T11.2 | Review rounds: day 30, move-out and every 6 months; habit confirmations and references; double-blind reveal (14 days or all submitted); Passport counts | FR-PASS-03, 04, 05 | Done in the review-rounds PR. **DB** migration 0040: rounds, round members, confirmations and references, members-only trigger (docs/04 §15.32). **API** `GET /review-rounds/current`, `POST /review-rounds/{id}/habit-confirmations`, `/references`; move-out opens a round; Passport counts and `hasReferences`; reference text on profile detail for open matches (docs/05 §8.16). **Worker** `reviews.open` (day 30, every 6 months) and `reviews.reveal` (after 14 days) on each tick. **App:** Review your flatmates (Yes/No per habit, optional reference), a review card on Your stay, "What past flatmates say" on profile detail. Tests: pgTAP 0040, integration (API and worker), discovery Passport test, E2E steps in `stays.spec.ts` |
-| T11.3 | Flag an unfair confirmation or reference; moderator review; references shown only after moderation | FR-PASS-06 | Not started |
+| T11.3 | Flag an unfair confirmation or reference; moderator review and removal | FR-PASS-06 | Done in the passport-flags PR. **DB** migration 0041: moderation actions may name a `reference` (docs/04 §15.33). **API** `GET /me/passport`, `POST /passport/items/{id}/flag` (a `reference` report against the author; abusive as harassment); the admin report detail shows the item; `remove_content` rejects a reference or hides a confirmation (docs/05 §8.16 and the admin reports endpoints). **App:** Profile → Your Flatmate Passport, with Flag as unfair (unfair or abusive, optional details). **Admin:** the flagged item on the report. Tests: pgTAP 0041, integration (`stays.db.test.ts` flags, `admin.db.test.ts` removal), E2E steps in `stays.spec.ts` and `admin.spec.ts` |
 
 ## 4. Definitions
 
