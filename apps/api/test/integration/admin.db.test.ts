@@ -251,6 +251,96 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     }
   });
 
+  it('admins price products with a reason and refund a purchase, which ends it (FR-PAY-01, 04)', async () => {
+    const saved = (
+      await sql<{ code: string; price_paise: string; is_active: boolean }>`
+        select code::text, price_paise::text, is_active from ref.products`.execute(db)
+    ).rows;
+    const buyer = await account('Buyer');
+    const send = (who: string, method: 'POST' | 'PUT', url: string, payload: object) =>
+      app.inject({ method, url: `/v1${url}`, headers: as(who), payload });
+    try {
+      expect(
+        (
+          await send(modId, 'PUT', '/admin/products/move_pass_30d', {
+            pricePaise: 9900,
+            isActive: true,
+            reason: 'Launch price',
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await send(adminId, 'PUT', '/admin/products/move_pass_30d', {
+            pricePaise: 9900,
+            isActive: true,
+            reason: 'Launch price',
+          })
+        ).statusCode,
+      ).toBe(204);
+      const list = (await get(adminId, '/admin/products')).json().data as {
+        code: string;
+        pricePaise: number | null;
+        isActive: boolean;
+      }[];
+      expect(list.find((p) => p.code === 'move_pass_30d')).toMatchObject({
+        pricePaise: 9900,
+        isActive: true,
+      });
+      expect(list.find((p) => p.code === 'listing_boost_7d')?.pricePaise ?? null).toBe(
+        saved.find((p) => p.code === 'listing_boost_7d') ? expect.any(Number) : null,
+      );
+      const audit = await sql<{
+        reason: string;
+      }>`select metadata ->> 'reason' as reason from private.audit_log
+        where action = 'admin.product.update' and target_id = 'move_pass_30d' order by created_at desc limit 1`.execute(
+        db,
+      );
+      expect(audit.rows).toEqual([{ reason: 'Launch price' }]);
+
+      const purchase = randomUUID();
+      await sql`insert into public.purchases (id, user_id, product, amount_paise, provider, provider_order_id,
+          provider_payment_id, status, valid_from, valid_until, idempotency_key)
+        values (${purchase}, ${buyer}, 'move_pass_30d', 9900, 'mock', ${`order_${purchase}`}, ${`pay_${purchase}`},
+          'paid', now(), now() + interval '30 days', ${randomUUID()})`.execute(db);
+      expect(
+        ((await get(adminId, `/admin/users/${buyer}/purchases`)).json().data as unknown[]).length,
+      ).toBe(1);
+      expect(
+        (
+          await send(modId, 'POST', `/admin/purchases/${purchase}/refund`, {
+            reason: 'Charged twice',
+          })
+        ).statusCode,
+      ).toBe(404);
+      expect(
+        (
+          await send(adminId, 'POST', `/admin/purchases/${purchase}/refund`, {
+            reason: 'Charged twice',
+          })
+        ).statusCode,
+      ).toBe(204);
+      const row = await sql<{
+        status: string;
+        refund_reason: string;
+      }>`select status::text, refund_reason
+        from public.purchases where id = ${purchase}`.execute(db);
+      expect(row.rows).toEqual([{ status: 'refunded', refund_reason: 'Charged twice' }]);
+      expect(
+        (await send(adminId, 'POST', `/admin/purchases/${purchase}/refund`, { reason: 'Again' }))
+          .statusCode,
+      ).toBe(404);
+    } finally {
+      await sql`delete from public.purchases where user_id = ${buyer}`.execute(db);
+      await sql`delete from ref.products`.execute(db);
+      for (const p of saved)
+        await sql`insert into ref.products (code, name_en, name_hi, price_paise, duration_days, is_active)
+          values (${p.code}::public.product_code, 'x', 'x', ${p.price_paise}::bigint, 30, ${p.is_active})`.execute(
+          db,
+        );
+    }
+  });
+
   it('suspends for N days; a moderator cannot ban, an admin can, by every hash', async () => {
     const report = (
       await sql<{

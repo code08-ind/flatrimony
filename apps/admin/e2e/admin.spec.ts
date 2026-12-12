@@ -233,6 +233,34 @@ test('an admin signs in, decides a report, reveals a number with a reason and ch
     expect(JSON.stringify(audit.rows)).not.toContain(digits);
   });
 
+  await test.step('an admin prices Move Pass with a reason (FR-PAY-01)', async () => {
+    const before =
+      await sql(`select code::text, name_en, name_hi, price_paise::text, duration_days, is_active
+      from ref.products where code = 'move_pass_30d'`);
+    try {
+      await page.goto('/config');
+      const card = page.getByTestId('product-move_pass_30d');
+      await card.getByTestId('product-move_pass_30d-price').fill('149');
+      await card
+        .getByTestId('product-move_pass_30d-form-reason')
+        .fill('Launch price, founder approved');
+      await card.getByRole('button', { name: 'Save price' }).click();
+      await expect(card).toContainText('₹149');
+      const row = await sql(
+        `select price_paise::int as p from ref.products where code = 'move_pass_30d'`,
+      );
+      expect(row.rows).toEqual([{ p: 14900 }]);
+    } finally {
+      await sql(`delete from ref.products where code = 'move_pass_30d'`);
+      for (const r of before.rows)
+        await sql(
+          `insert into ref.products (code, name_en, name_hi, price_paise, duration_days, is_active)
+           values ($1::public.product_code, $2, $3, $4::bigint, $5, $6)`,
+          [r.code, r.name_en, r.name_hi, r.price_paise, r.duration_days, r.is_active],
+        );
+    }
+  });
+
   await test.step('an admin adds a scenario question in English and Hindi, with a reason (FR-ADM-07)', async () => {
     await page.goto('/config');
     const scenarios = page.getByTestId('scenarios');

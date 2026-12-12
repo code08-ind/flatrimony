@@ -1034,6 +1034,36 @@ Implementation notes (T5.7):
 
 Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted **only** by the webhook (`payment.captured` / `order.paid`), never by the client callback. The client polls `/me/entitlements` (or receives a realtime notification).
 
+**Built (FR-PAY-01, 02, 04; mock provider):**
+
+- **`GET /products`:** the priced, active products, localised (the same as `GET /reference`'s). Nothing is listed until an admin sets a price.
+- **`POST /payments/orders`:**
+  - Needs a UUID `Idempotency-Key` (`422` without one); a repeat returns the same order.
+  - Returns `201 { purchaseId, providerOrderId, provider, amountPaise, currency, keyId }`. This renames `razorpayOrderId` to `providerOrderId`.
+  - Errors: `409 payment.not_available` (not priced or not on sale); `422` when a boost does not name one of the caller's own live listings; `502 payment.provider_error`.
+- **`POST /webhooks/razorpay`:**
+  - Checks `X-Razorpay-Signature` (hex HMAC-SHA256 of the raw body with `RAZORPAY_WEBHOOK_SECRET`; a fixed test secret locally); a bad signature gets `401`.
+  - Each event (`X-Razorpay-Event-Id`) is stored once; replays are no-ops.
+  - `payment.captured` / `order.paid` with the order's exact amount grants the entitlement; `payment.failed` fails the order.
+  - Always answers `200` to a valid signature.
+- **`GET /payments/purchases`:** history (not unfinished orders).
+- **`GET /me/entitlements`:** returns `{ movePass, boosts }`. `Me.entitlements.movePass` is now real.
+- **Mock provider:**
+  - `PAYMENTS_PROVIDER=mock` is refused in production. Without a webhook secret, the payment routes are off outside local.
+  - `POST /dev/payments/pay { orderId, outcome }` (local only) plays Razorpay Checkout for the caller's own waiting order and delivers a signed webhook.
+  - Real Razorpay Checkout, and Play Billing for Android (OQ-04), wait for the founder's accounts.
+- **What Move Pass unlocks now:**
+  - **API:** no daily like limit, and super likes with a note (contact details hidden, `403 entitlement.required` without Move Pass).
+  - **App:** shows only the no-limit benefit. A super-like button, "see who liked you" and rewind come with T14.2.
+- **Boosts:** a running boost ranks the room higher among similar scores in the rooms deck (`RANK_BOOST.boosted`). It never bypasses a filter.
+- **Admin:**
+  - `GET /admin/products`;
+  - `PUT /admin/products/{code} { pricePaise, isActive, reason }` (audited `admin.product.update`);
+  - `GET /admin/users/{id}/purchases`;
+  - `POST /admin/purchases/{id}/refund { reason }`: refunds through the provider first, ends the entitlement, and is audited `admin.purchase.refund`.
+  - All admin only.
+- **Refund policy (FR-PAY-04):** before purchase the app says refunds follow the Terms, which are waiting for the lawyer (T0.10, T6.11).
+
 ### 8.20 Living together (v1.2)
 
 | Method | Path | Auth | Description | FR |
@@ -1212,6 +1242,7 @@ Every endpoint implementation must satisfy:
 | `safety.session_over` | 410 | The safety session or link has ended |
 | `entitlement.required` | 403 | Feature needs Move Pass/boost |
 | `payment.provider_error` | 502 | Razorpay error |
+| `payment.not_available` | 409 | The product is not priced or not on sale |
 | `idempotency.key_reused` | 409 | Same key, different request |
 | `limit_exceeded` | 409 | Max items reached (areas, contacts, photos) |
 | `rate_limited` | 429 | Generic rate limit |

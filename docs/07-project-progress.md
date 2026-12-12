@@ -228,7 +228,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
 | E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1, T12.2 and T12.4 done; T12.3 (PDF export, P1) next |
 | E13 Replacement finder | Requests, candidate approvals | Done (T13.1) |
-| E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | Deferred to v1.1 |
+| E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | In progress: T14.1 done (mock provider); T14.2 next; real Razorpay **Blocked** (founder account, T0.9) and Play Billing **Blocked** (OQ-04) |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
 | E15 Living together | Chores, bills + UPI links, nudges, house agreement | Deferred to v1.2 |
 | iOS | EAS iOS builds, App Store review, DigiLocker/Integrity equivalents (App Attest) | Deferred to v1.2 |
@@ -255,6 +255,14 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | ID | Task | Req | Status |
 | --- | --- | --- | --- |
 | T13.1 | Replacement finder: request with a copied draft listing, candidates who like it, unanimous approval, the candidate joins | FR-REPL-01..03 | Done in the replacement-finder PR. **DB** migration 0044, including `lists_own_room` (FR-LST-01 refined for a member replacing themselves; docs/04 §15.36). **API** `GET /stays/{id}/replacement`, `POST /stays/{id}/replacements`, `PUT /replacements/{id}/listing`, `POST …/approvals`, `POST …/cancel`; the listing editor and publish accept the leaving member (docs/05 §8.18). **App:** Your stay → Moving out? Find a replacement (date, finish the copied listing, candidates with Yes/No for those staying, stop looking). Tests: pgTAP 0044, integration `replacements.db.test.ts` (with the listings suite), E2E `e2e/web/replacement.spec.ts` |
+
+#### E14 tasks (v1.1)
+
+| ID | Task | Req | Status |
+| --- | --- | --- | --- |
+| T14.1 | Payments core with a mock provider: products priced in admin, orders, signed webhook, entitlements, history, admin refunds; Move Pass lifts the like limit and allows super likes; boosts rank rooms higher | FR-PAY-01, 02, 04 | Done in the payments PR. **DB** migration 0045 (docs/04 §15.37). **API** `/products`, `/payments/orders`, `/payments/purchases`, `/me/entitlements`, `/webhooks/razorpay`, mock checkout, admin products and refunds (docs/05 §8.19). **App:** Profile → Move Pass (price, refund note, test checkout, history), Boost on a live listing in My Flat. **Admin:** Products and prices (Settings), a member's purchases with refunds. Tests: pgTAP 0045, integration `payments.db.test.ts` and Move Pass cases in `swipes.db.test.ts` and `admin.db.test.ts`, E2E `move-pass.spec.ts` and an admin pricing step |
+| T14.2 | Move Pass in the app: super-like button with a note, see who liked you, rewind, deck priority | FR-PAY-01 | Not started (with the Discover redesign) |
+| T14.3 | Real Razorpay Checkout and keys; Play Billing on Android if required; GST invoices once registered | FR-PAY-02, 03 | **Blocked** (founder: Razorpay account T0.9, OQ-04 Play policy, company registration) |
 
 ## 4. Definitions
 
@@ -320,6 +328,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 12 Dec 2026 | Passport references are moderated after publication: a reference shows after its round's reveal unless a moderator removes it (members flag unfair ones, FR-PASS-06). Reference text is shown only to members in an open match with the person, never on Discover cards. Disputed habits are never shown or counted | docs/04 §15.32, docs/05 §8.16 |
 | 12 Dec 2026 | Ghar is a fifth tab, shown only while the member lives in an active stay. My Flat stays a tab rather than moving into Profile (docs/06 §5.1), until the founder decides otherwise. The move-in log is camera-first; a photo's time is when it was taken in the app | docs/06 §5.1, docs/05 §8.17 |
 | 12 Dec 2026 | A member moving out may list their own room for a replacement even if their profile says they need one (FR-LST-01 still bars landlords and brokers: only someone living in the flat lists it). Everyone staying must approve a candidate; the candidate joins on the move-out date | docs/04 §15.36, docs/05 §8.18 |
+| 12 Dec 2026 | Payments are built against a mock provider (same signed-webhook path as Razorpay); nothing is on sale until the founder sets prices in admin. The app lists only Move Pass benefits that work today (no daily like limit); refunds point to the Terms awaiting legal review | docs/05 §8.19 |
 | 12 Dec 2026 | The welcome screen carries one promise and the language choice, nothing more: no feature tiles or chips, and no claims we cannot back (match quality, a list of cities) | docs/06 §8.1 |
 
 ## 7. Weekly status report template

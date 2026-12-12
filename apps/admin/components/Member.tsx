@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { AdminMemberView } from '@flatrimony/shared';
 import { adminApi, problemTitle } from '../lib/client/api';
 import { useStaff } from './context';
+import { MemberPurchases } from './Payments';
 import { ActionList, REASONS } from './Reports';
 import { act, Loaded, ReasonForm, useLoad, when } from './ui';
 
@@ -112,6 +113,7 @@ export function MemberView({ id }: { id: string }) {
           {staff.role === 'admin' && (
             <>
               <Reveal userId={id} listings={v.listings} />
+              <MemberPurchases userId={id} />
               {!v.member.deleted && (
                 <ChangePhone
                   userId={id}

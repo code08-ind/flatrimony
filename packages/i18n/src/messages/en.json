@@ -1057,6 +1057,10 @@
       "replacementStarted": "A flatmate is moving out and looking for a replacement.",
       "replacementAccepted": "You've been accepted into a new home. Welcome!",
       "replacementFilled": "The room is taken: your new flatmate is confirmed."
+    },
+    "payment": {
+      "movePass": "Your Move Pass is active.",
+      "boost": "Your listing boost is active."
     }
   },
   "discover": {
@@ -1850,5 +1854,43 @@
     "error": "Something went wrong. Try again.",
     "busy": "They are already in another stay.",
     "alone": "Nobody else lives here, so there is nothing to replace."
+  },
+  "movePass": {
+    "title": "Move Pass",
+    "row": "Move Pass",
+    "rowSub": "No daily limit on likes",
+    "intro": "An upgrade for 30 days while you look for a home.",
+    "benefits": "With Move Pass",
+    "benefitLikes": "No daily limit on likes",
+    "notOnSale": "Move Pass is not on sale yet.",
+    "price": "{price} for {days} days",
+    "buy": "Get Move Pass",
+    "activeUntil": "Move Pass is active until {date}.",
+    "refund": "Refunds follow our Terms, which are being prepared for legal review.",
+    "testCheckout": "Test checkout",
+    "testCheckoutBody": "Payments are not live yet. This test checkout pays without any money.",
+    "testPay": "Pay (test)",
+    "testFail": "Fail (test)",
+    "waiting": "Waiting for the payment to be confirmed…",
+    "failed": "The payment did not go through. Nothing was charged.",
+    "error": "Something went wrong. Try again.",
+    "history": "Your purchases",
+    "none": "No purchases yet.",
+    "status": {
+      "paid": "Paid",
+      "failed": "Failed",
+      "refunded": "Refunded",
+      "created": "Started"
+    },
+    "until": "until {date}",
+    "boostTitle": "Boost your listing",
+    "boostIntro": "Your listing shows higher for matching seekers for 7 days. It never skips anyone's filters.",
+    "boostBuy": "Boost for 7 days",
+    "boostActive": "Boosted until {date}.",
+    "boostNotOnSale": "Boosts are not on sale yet.",
+    "product": {
+      "move_pass_30d": "Move Pass",
+      "listing_boost_7d": "Listing boost"
+    }
   }
 }

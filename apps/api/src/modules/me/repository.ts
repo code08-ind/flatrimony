@@ -486,7 +486,7 @@ export function pgMeRepository(db: Database): MeRepository {
         .executeTakeFirst();
       if (!p) return null;
 
-      const [prefs, areas, anchor, life, importance, scenarios] = await Promise.all([
+      const [prefs, areas, anchor, life, importance, scenarios, pass] = await Promise.all([
         db.selectFrom('preferences').selectAll().where('user_id', '=', userId).executeTakeFirst(),
         db
           .selectFrom('preference_areas')
@@ -518,6 +518,9 @@ export function pgMeRepository(db: Database): MeRepository {
           .where('user_id', '=', userId)
           .orderBy('question_id')
           .execute(),
+        sql<{ until: Date | null }>`select max(valid_until) as until from public.purchases
+          where user_id = ${userId} and product = 'move_pass_30d' and status = 'paid'
+            and valid_until > now()`.execute(db),
       ]);
 
       const badges: Me['badges'] = [];
@@ -590,8 +593,12 @@ export function pgMeRepository(db: Database): MeRepository {
           questionId: a.question_id,
           optionId: a.option_id,
         })),
-        // Move Pass is v1.1 (purchases, migration 0014).
-        entitlements: { movePass: { active: false } },
+        // Move Pass (FR-PAY-01): a paid purchase still valid (granted only by the provider's webhook).
+        entitlements: {
+          movePass: pass.rows[0]?.until
+            ? { active: true, validUntil: iso(pass.rows[0].until) }
+            : { active: false },
+        },
         createdAt: iso(p.created_at),
       };
     },

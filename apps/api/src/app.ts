@@ -102,6 +102,9 @@ import type { DepositsRepository } from './modules/stays/deposits-repository.js'
 import { depositsRoutes } from './modules/stays/deposits-routes.js';
 import type { ReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { replacementsRoutes } from './modules/stays/replacements-routes.js';
+import type { PaymentsRepository } from './modules/payments/repository.js';
+import { paymentsRoutes } from './modules/payments/routes.js';
+import { mockPaymentProvider } from './modules/payments/provider.js';
 import { staysRoutes } from './modules/stays/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
@@ -163,6 +166,7 @@ export interface BuildOptions {
   moveInRepo?: MoveInRepository;
   depositsRepo?: DepositsRepository;
   replacementsRepo?: ReplacementsRepository;
+  paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
   moveInStorage?: PhotoStorage;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
@@ -258,6 +262,7 @@ export async function buildApp({
   moveInRepo,
   depositsRepo,
   replacementsRepo,
+  paymentsRepo,
   moveInStorage,
   safetyRepo,
   safetyTexter,
@@ -469,6 +474,7 @@ export async function buildApp({
         prefix: '/v1',
         repo: discoveryRepo,
         swipes: swipeRepo,
+        ...(paymentsRepo ? { movePass: (id: string) => paymentsRepo.hasMovePass(id) } : {}),
         ...(now ? { now } : {}),
       });
   }
@@ -499,6 +505,20 @@ export async function buildApp({
   if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
   if (replacementsRepo)
     await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
+
+  // Payments (v1.1, FR-PAY): mock provider only until the Razorpay account exists. Outside local
+  // the routes need the webhook secret (no secret, no payments).
+  const paymentsSecret =
+    env.RAZORPAY_WEBHOOK_SECRET ??
+    (env.APP_ENV === 'local' ? 'local-razorpay-webhook-secret' : undefined);
+  if (paymentsRepo && paymentsSecret)
+    await app.register(paymentsRoutes, {
+      prefix: '/v1',
+      repo: paymentsRepo,
+      provider: mockPaymentProvider(),
+      webhookSecret: paymentsSecret,
+      mockCheckout: env.APP_ENV === 'local' && env.PAYMENTS_PROVIDER === 'mock',
+    });
   if (moveInRepo)
     await app.register(moveInRoutes, {
       prefix: '/v1',
@@ -542,6 +562,7 @@ export async function buildApp({
     await app.register(adminRoutes, {
       prefix: '/v1',
       repo: adminRepo({ hasher, cipher }),
+      payments: mockPaymentProvider(),
       ...(now ? { now } : {}),
     });
 
