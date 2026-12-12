@@ -271,7 +271,7 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     );
     await page.reload();
     await page.getByTestId('move-in-sign').click();
-    await expect(page.getByTestId('move-in-locked')).toContainText('Signed by everyone and locked');
+    await expect(page.getByTestId('move-in-locked')).toContainText(mi.locked.split(' {date}')[0]!);
     await expect(page.getByTestId('move-in-take')).toBeHidden();
     const row = await query(
       `select locked_at is not null as locked, octet_length(content_hash) as bytes
