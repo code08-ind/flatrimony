@@ -1,0 +1,260 @@
+/**
+ * Payments in Postgres (v1.1; FR-PAY-01..04; docs/05 §8.19; docs/04 §15.37).
+ *
+ *   * Products: priced and active rows of ref.products (prices are the founder's, set in admin).
+ *   * Orders: one purchase per Idempotency-Key (`created`), with the provider's order id. A boost
+ *     is for the caller's own live listing.
+ *   * Webhooks: each provider event is stored once (event id); a captured payment for a `created`
+ *     purchase with the same amount makes it `paid`, valid for the product's days from now, or from
+ *     the end of the same entitlement still running (they stack). A boost raises the listing's
+ *     `boost_until`. Nothing else ever grants an entitlement.
+ *   * Entitlements: paid purchases still valid.
+ */
+import { sql } from 'kysely';
+import type { Database } from '../../lib/db.js';
+
+export type ProductCode = 'move_pass_30d' | 'listing_boost_7d';
+
+export interface ProductRow {
+  code: ProductCode;
+  name: string;
+  pricePaise: number;
+  durationDays: number;
+}
+
+export interface PurchaseRow {
+  id: string;
+  product: ProductCode;
+  listingId: string | null;
+  amountPaise: number;
+  status: 'created' | 'paid' | 'failed' | 'refunded';
+  provider: string;
+  providerOrderId: string;
+  validFrom: Date | null;
+  validUntil: Date | null;
+  refundedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface EntitlementsRow {
+  movePassUntil: Date | null;
+  boosts: { listingId: string; validUntil: Date }[];
+}
+
+export interface PaymentsRepository {
+  products(locale: 'en' | 'hi'): Promise<ProductRow[]>;
+  /** The purchase already made with this key by this user, if any. */
+  byIdempotencyKey(userId: string, key: string): Promise<PurchaseRow | null>;
+  /** Checks before an order: the product is sold, and a boost's listing is the caller's and live. */
+  prepare(
+    userId: string,
+    product: ProductCode,
+    listingId: string | null,
+  ): Promise<
+    { status: 'ok'; amountPaise: number } | { status: 'not_available' } | { status: 'listing' }
+  >;
+  createPurchase(input: {
+    userId: string;
+    product: ProductCode;
+    listingId: string | null;
+    amountPaise: number;
+    provider: string;
+    providerOrderId: string;
+    idempotencyKey: string;
+  }): Promise<PurchaseRow>;
+  purchases(userId: string): Promise<PurchaseRow[]>;
+  entitlements(userId: string): Promise<EntitlementsRow>;
+  hasMovePass(userId: string): Promise<boolean>;
+  /** Stores a webhook event once; false when it was already processed. */
+  recordEvent(provider: string, eventId: string, type: string, payload: unknown): Promise<boolean>;
+  markProcessed(eventId: string): Promise<void>;
+  /** A captured or failed payment for an order (from a verified webhook only). */
+  applyPayment(p: {
+    orderId: string;
+    paymentId: string;
+    amountPaise: number;
+    captured: boolean;
+  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch'>;
+  /** For a mock checkout: the order's amount, if it is the caller's and still waiting. */
+  pendingOrder(userId: string, orderId: string): Promise<{ amountPaise: number } | null>;
+}
+
+type PurchaseRecord = {
+  id: string;
+  product: ProductCode;
+  listing_id: string | null;
+  amount_paise: string | number;
+  status: PurchaseRow['status'];
+  provider: string;
+  provider_order_id: string;
+  valid_from: Date | string | null;
+  valid_until: Date | string | null;
+  refunded_at: Date | string | null;
+  created_at: Date | string;
+};
+
+const date = (v: Date | string) => (v instanceof Date ? v : new Date(v));
+const toPurchase = (r: PurchaseRecord): PurchaseRow => ({
+  id: r.id,
+  product: r.product,
+  listingId: r.listing_id,
+  amountPaise: Number(r.amount_paise),
+  status: r.status,
+  provider: r.provider,
+  providerOrderId: r.provider_order_id,
+  validFrom: r.valid_from === null ? null : date(r.valid_from),
+  validUntil: r.valid_until === null ? null : date(r.valid_until),
+  refundedAt: r.refunded_at === null ? null : date(r.refunded_at),
+  createdAt: date(r.created_at),
+});
+const COLUMNS = sql`id, product, listing_id, amount_paise, status, provider, provider_order_id,
+  valid_from, valid_until, refunded_at, created_at`;
+
+export function pgPaymentsRepository(db: Database): PaymentsRepository {
+  return {
+    async products(locale) {
+      const { rows } = await sql<{
+        code: ProductCode;
+        name: string;
+        price_paise: string | number;
+        duration_days: number;
+      }>`select code, ${locale === 'hi' ? sql`name_hi` : sql`name_en`} as name, price_paise, duration_days
+           from ref.products where is_active order by code`.execute(db);
+      return rows.map((r) => ({
+        code: r.code,
+        name: r.name,
+        pricePaise: Number(r.price_paise),
+        durationDays: r.duration_days,
+      }));
+    },
+
+    async byIdempotencyKey(userId, key) {
+      const { rows } = await sql<PurchaseRecord>`select ${COLUMNS} from public.purchases
+        where idempotency_key = ${key}::uuid and user_id = ${userId}`.execute(db);
+      return rows[0] ? toPurchase(rows[0]) : null;
+    },
+
+    async prepare(userId, product, listingId) {
+      const p = await sql<{ price_paise: string | number }>`select price_paise from ref.products
+        where code = ${product}::public.product_code and is_active`.execute(db);
+      if (!p.rows[0]) return { status: 'not_available' };
+      if (product === 'listing_boost_7d') {
+        const l = await sql`select 1 from public.listings where id = ${listingId}
+          and owner_id = ${userId} and status = 'active' and deleted_at is null`.execute(db);
+        if (!l.rows.length) return { status: 'listing' };
+      }
+      return { status: 'ok', amountPaise: Number(p.rows[0].price_paise) };
+    },
+
+    async createPurchase(input) {
+      const { rows } = await sql<PurchaseRecord>`
+        insert into public.purchases
+          (user_id, product, listing_id, amount_paise, provider, provider_order_id, idempotency_key)
+        values (${input.userId}, ${input.product}::public.product_code, ${input.listingId},
+                ${input.amountPaise}, ${input.provider}, ${input.providerOrderId},
+                ${input.idempotencyKey}::uuid)
+        returning ${COLUMNS}`.execute(db);
+      return toPurchase(rows[0]!);
+    },
+
+    async purchases(userId) {
+      const { rows } = await sql<PurchaseRecord>`select ${COLUMNS} from public.purchases
+        where user_id = ${userId} and status <> 'created'
+        order by created_at desc limit 100`.execute(db);
+      return rows.map(toPurchase);
+    },
+
+    async entitlements(userId) {
+      const { rows } = await sql<{
+        product: ProductCode;
+        listing_id: string | null;
+        until: Date | string;
+      }>`
+        select product, listing_id, max(valid_until) as until from public.purchases
+         where user_id = ${userId} and status = 'paid' and valid_until > now()
+         group by product, listing_id`.execute(db);
+      const pass = rows.find((r) => r.product === 'move_pass_30d');
+      return {
+        movePassUntil: pass ? date(pass.until) : null,
+        boosts: rows
+          .filter((r) => r.product === 'listing_boost_7d' && r.listing_id)
+          .map((r) => ({ listingId: r.listing_id!, validUntil: date(r.until) })),
+      };
+    },
+
+    async hasMovePass(userId) {
+      const { rows } = await sql`select 1 from public.purchases where user_id = ${userId}
+        and product = 'move_pass_30d' and status = 'paid' and valid_until > now() limit 1`.execute(
+        db,
+      );
+      return rows.length > 0;
+    },
+
+    async recordEvent(provider, eventId, type, payload) {
+      const ins = await sql<{ id: string }>`
+        insert into private.payment_events (provider, event_id, event_type, payload)
+        values (${provider}, ${eventId}, ${type}, ${JSON.stringify(payload)}::jsonb)
+        on conflict (event_id) do nothing returning id`.execute(db);
+      if (ins.rows.length) return true;
+      const seen = await sql<{ processed: boolean }>`select processed_at is not null as processed
+        from private.payment_events where event_id = ${eventId}`.execute(db);
+      return !seen.rows[0]?.processed;
+    },
+
+    async markProcessed(eventId) {
+      await sql`update private.payment_events set processed_at = coalesce(processed_at, now())
+                 where event_id = ${eventId}`.execute(db);
+    },
+
+    async applyPayment(p) {
+      return db.transaction().execute(async (tx) => {
+        const { rows } = await sql<
+          PurchaseRecord & { user_id: string | null; duration_days: number }
+        >`
+          select ${COLUMNS}, user_id, (select duration_days from ref.products r where r.code = pu.product) as duration_days
+            from public.purchases pu where provider_order_id = ${p.orderId}
+            for update`.execute(tx);
+        const pu = rows[0];
+        if (!pu || pu.status !== 'created') return 'ignored' as const;
+        if (!p.captured) {
+          await sql`update public.purchases set status = 'failed' where id = ${pu.id}`.execute(tx);
+          return 'failed' as const;
+        }
+        if (Number(pu.amount_paise) !== p.amountPaise) return 'amount_mismatch' as const;
+        // Stacks on the same entitlement still running (Move Pass; a boost of the same listing).
+        const until = await sql<{ from: Date }>`
+          select greatest(now(), coalesce(max(valid_until), now())) as "from" from public.purchases
+           where user_id = ${pu.user_id} and product = ${pu.product}::public.product_code
+             and status = 'paid' and listing_id is not distinct from ${pu.listing_id}`.execute(tx);
+        const from = until.rows[0]!.from;
+        const paid = await sql<{ valid_until: Date }>`
+          update public.purchases
+             set status = 'paid', provider_payment_id = ${p.paymentId}, valid_from = ${from},
+                 valid_until = ${from}::timestamptz + make_interval(days => ${pu.duration_days ?? 1}::int)
+           where id = ${pu.id} returning valid_until`.execute(tx);
+        if (pu.product === 'listing_boost_7d' && pu.listing_id)
+          await sql`update public.listings
+                       set boost_until = greatest(coalesce(boost_until, now()), ${paid.rows[0]!.valid_until})
+                     where id = ${pu.listing_id}`.execute(tx);
+        if (pu.user_id)
+          await sql`insert into public.notifications (user_id, type, title_key, params, deep_link)
+            values (${pu.user_id}, ${pu.product === 'move_pass_30d' ? 'payment.move_pass' : 'payment.boost'},
+                    ${`notifications.payment.${pu.product === 'move_pass_30d' ? 'movePass' : 'boost'}`},
+                    jsonb_build_object('purchaseId', ${pu.id}::text), 'flatrimony://move-pass')`.execute(
+            tx,
+          );
+        return 'paid' as const;
+      });
+    },
+
+    async pendingOrder(userId, orderId) {
+      const { rows } = await sql<{
+        amount_paise: string | number;
+      }>`select amount_paise from public.purchases
+        where provider_order_id = ${orderId} and user_id = ${userId} and status = 'created'`.execute(
+        db,
+      );
+      return rows[0] ? { amountPaise: Number(rows[0].amount_paise) } : null;
+    },
+  };
+}

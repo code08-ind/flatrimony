@@ -25,7 +25,7 @@ create table public.purchases (
   idempotency_key     uuid not null unique,
   refunded_at         timestamptz,
   refund_reason       text,
-  refunded_by         uuid references public.profiles (id) on delete set null,
+  refunded_by         uuid references auth.users (id) on delete set null,          -- staff (may have no profile)
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now(),
   constraint purchases_amount_chk check (amount_paise > 0),

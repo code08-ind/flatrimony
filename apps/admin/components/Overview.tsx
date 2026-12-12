@@ -11,6 +11,7 @@ import type {
 import { useStaff } from './context';
 import { act, EmptyState, Icon, Loaded, PageHeader, Pager, ReasonForm, useLoad, when } from './ui';
 import { ScenarioQuestions } from './Scenarios';
+import { Products } from './Payments';
 
 /** The dashboard (FR-ADM-06): what needs attention now, and the last 14 days. */
 export function Dashboard() {
@@ -161,6 +162,7 @@ export function Settings() {
         )}
       </Loaded>
       <ScenarioQuestions />
+      <Products />
       <ReviewAccounts />
     </>
   );

@@ -85,6 +85,8 @@ export interface Candidate {
   targetId: string;
   listingId: string | null;
   locked: boolean;
+  /** A paid listing boost is running (FR-PAY-01). */
+  boosted?: boolean;
 }
 
 export interface CachedDeck {
@@ -350,14 +352,22 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
 
     async candidates(viewerId, mode) {
       if (mode === 'rooms') {
-        const { rows } = await sql<{ listing_id: string; target_id: string; is_locked: boolean }>`
-          select listing_id, target_id, is_locked from private.discovery_rooms(${viewerId}, 300)`.execute(
-          db,
-        );
+        const { rows } = await sql<{
+          listing_id: string;
+          target_id: string;
+          is_locked: boolean;
+          boosted: boolean;
+        }>`
+          select d.listing_id, d.target_id, d.is_locked,
+                 coalesce(l.boost_until > now(), false) as boosted
+            from private.discovery_rooms(${viewerId}, 300) d
+            left join public.listings l on l.id = d.listing_id`.execute(db);
+        // A paid boost (FR-PAY-01) raises a room among similar scores; filters already ran.
         return rows.map((r) => ({
           targetId: r.target_id,
           listingId: r.listing_id,
           locked: r.is_locked,
+          ...(r.boosted ? { boosted: true } : {}),
         }));
       }
       const { rows } = await sql<{ target_id: string }>`

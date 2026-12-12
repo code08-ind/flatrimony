@@ -240,6 +240,18 @@ function ListingCard({
           </Text>
         </View>
       ) : null}
+      {listing.status === 'active' ? (
+        <SecondaryButton
+          testID="listing-boost"
+          label={t('movePass.boostBuy')}
+          onPress={() =>
+            router.push({ pathname: '/profile/move-pass', params: { listingId: listing.id } })
+          }
+          locale={locale}
+          disabled={busy}
+          trailingArrow={false}
+        />
+      ) : null}
       <View style={styles.actions}>
         {actions.continueDraft ? (
           <PrimaryButton

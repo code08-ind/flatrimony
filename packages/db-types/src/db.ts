@@ -89,6 +89,8 @@ export type Platform = 'android' | 'ios' | 'web';
 
 export type ProductCode = 'listing_boost_7d' | 'move_pass_30d';
 
+export type PurchaseStatus = 'created' | 'failed' | 'paid' | 'refunded';
+
 export type ReplacementStatus = 'cancelled' | 'filled' | 'open';
 
 export type ReportReason =
@@ -623,6 +625,16 @@ export interface PrivateModerationActions {
   target_user: string | null;
 }
 
+export interface PrivatePaymentEvents {
+  event_id: string;
+  event_type: string;
+  id: Generated<string>;
+  payload: Json;
+  processed_at: Timestamp | null;
+  provider: string;
+  received_at: Generated<Timestamp>;
+}
+
 export interface PrivatePhoneChangeGrants {
   created_at: Generated<Timestamp>;
   expires_at: Timestamp;
@@ -732,6 +744,27 @@ export interface Profiles {
   suspended_until: Timestamp | null;
   updated_at: Generated<Timestamp>;
   verified_gender: VerifiedGender | null;
+}
+
+export interface Purchases {
+  amount_paise: Int8;
+  created_at: Generated<Timestamp>;
+  currency: Generated<string>;
+  id: Generated<string>;
+  idempotency_key: string;
+  listing_id: string | null;
+  product: ProductCode;
+  provider: string;
+  provider_order_id: string;
+  provider_payment_id: string | null;
+  refund_reason: string | null;
+  refunded_at: Timestamp | null;
+  refunded_by: string | null;
+  status: Generated<PurchaseStatus>;
+  updated_at: Generated<Timestamp>;
+  user_id: string | null;
+  valid_from: Timestamp | null;
+  valid_until: Timestamp | null;
 }
 
 export interface RefAppConfig {
@@ -964,6 +997,7 @@ export interface DB {
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
+  'private.payment_events': PrivatePaymentEvents;
   'private.phone_change_grants': PrivatePhoneChangeGrants;
   'private.review_accounts': PrivateReviewAccounts;
   'private.safety_alerts': PrivateSafetyAlerts;
@@ -973,6 +1007,7 @@ export interface DB {
   'private.waitlist': PrivateWaitlist;
   profile_photos: ProfilePhotos;
   profiles: Profiles;
+  purchases: Purchases;
   'ref.app_config': RefAppConfig;
   'ref.areas': RefAreas;
   'ref.habit_tags': RefHabitTags;

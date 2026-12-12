@@ -199,6 +199,8 @@ export default function ProfileTab() {
 
       <PassportRow />
 
+      <MovePassRow />
+
       <SafetyRow />
 
       <BlockedRow />
@@ -266,6 +268,33 @@ function PrivacyRow() {
         </Text>
         <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
           {t('privacy.rowSub')}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** Move Pass (v1.1; FR-PAY-01): status, purchase and history. */
+function MovePassRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="move-pass-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('movePass.row')}. ${t('movePass.rowSub')}`}
+      onPress={() => router.push('/profile/move-pass')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <Sparkle size={22} color={theme.color.text.secondary} />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('movePass.row')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('movePass.rowSub')}
         </Text>
       </View>
       <ArrowRight size={18} color={theme.color.text.secondary} />

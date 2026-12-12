@@ -50,6 +50,7 @@ export const ERROR_CATALOGUE = {
   'safety.session_over': 410,
   'entitlement.required': 403,
   'payment.provider_error': 502,
+  'payment.not_available': 409,
   'idempotency.key_reused': 409,
   limit_exceeded: 409,
   rate_limited: 429,

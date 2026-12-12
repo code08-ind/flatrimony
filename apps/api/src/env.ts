@@ -72,6 +72,13 @@ export const EnvSchema = z.object({
    * provider (T0.7, OQ-02); refused in production.
    */
   DIGILOCKER_PROVIDER: z.enum(['mock']).default('mock'),
+  /**
+   * Payments (v1.1, FR-PAY). Only `mock` exists until the founder's Razorpay account (T0.9) and the
+   * Play Billing decision (OQ-04); refused in production.
+   */
+  PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  /** The secret the payment provider signs webhooks with (Razorpay: HMAC-SHA256, hex). */
+  RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Standard Webhooks secret(s) the provider signs its webhooks with: `v1,whsec_<base64>`. */
   DIGILOCKER_WEBHOOK_SECRETS: z
     .string()
@@ -187,6 +194,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
+    throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.PLAY_INTEGRITY_PROVIDER === 'mock') {
     throw new Error('PLAY_INTEGRITY_PROVIDER=mock is not allowed in production');

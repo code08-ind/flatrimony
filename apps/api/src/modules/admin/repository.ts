@@ -164,6 +164,43 @@ export interface AdminRepository {
   metrics(days: number, now: Date): Promise<MetricsRow>;
   /** Play review accounts (T7.1; 0035). */
   reviewAccounts(): Promise<ReviewAccountRow[]>;
+  /** Payments (FR-PAY-01, 04): products with their price (null until set), and refunds. */
+  products(): Promise<
+    {
+      code: 'move_pass_30d' | 'listing_boost_7d';
+      nameEn: string;
+      nameHi: string;
+      pricePaise: number | null;
+      durationDays: number;
+      isActive: boolean;
+    }[]
+  >;
+  setProduct(
+    staff: Staff,
+    code: 'move_pass_30d' | 'listing_boost_7d',
+    p: { pricePaise: number; isActive: boolean; reason: string },
+  ): Promise<void>;
+  memberPurchases(userId: string): Promise<
+    {
+      id: string;
+      product: 'move_pass_30d' | 'listing_boost_7d';
+      listingId: string | null;
+      amountPaise: number;
+      status: 'created' | 'paid' | 'failed' | 'refunded';
+      validFrom: Date | null;
+      validUntil: Date | null;
+      refundedAt: Date | null;
+      createdAt: Date;
+    }[]
+  >;
+  /** Marks a paid purchase refunded (after the provider refunded it): the entitlement ends. */
+  refundPurchase(
+    staff: Staff,
+    purchaseId: string,
+    reason: string,
+  ): Promise<{ status: 'ok' } | { status: 'not_found' } | { status: 'not_paid' }>;
+  /** A paid purchase's provider payment id and amount (for the provider refund call). */
+  paidPurchase(purchaseId: string): Promise<{ paymentId: string; amountPaise: number } | null>;
   /**
    * Marks the account with this test number as a review account: verified without DigiLocker,
    * matched with the other review accounts. not_found: no account with a profile for the number.
@@ -1394,6 +1431,150 @@ export function pgAdminRepository(
           })
           .execute();
         return 'ok' as const;
+      });
+    },
+
+    async products() {
+      const defaults = [
+        {
+          code: 'move_pass_30d' as const,
+          nameEn: 'Move Pass',
+          nameHi: 'मूव पास',
+          durationDays: 30,
+        },
+        {
+          code: 'listing_boost_7d' as const,
+          nameEn: 'Listing boost',
+          nameHi: 'लिस्टिंग बूस्ट',
+          durationDays: 7,
+        },
+      ];
+      const { rows } = await sql<{
+        code: string;
+        name_en: string;
+        name_hi: string;
+        price_paise: string | number;
+        duration_days: number;
+        is_active: boolean;
+      }>`select code::text as code, name_en, name_hi, price_paise, duration_days, is_active
+           from ref.products`.execute(db);
+      return defaults.map((d) => {
+        const r = rows.find((x) => x.code === d.code);
+        return r
+          ? {
+              code: d.code,
+              nameEn: r.name_en,
+              nameHi: r.name_hi,
+              pricePaise: Number(r.price_paise),
+              durationDays: r.duration_days,
+              isActive: r.is_active,
+            }
+          : { ...d, pricePaise: null, isActive: false };
+      });
+    },
+
+    async setProduct(staff, code, p) {
+      const names: Record<string, [string, string, number]> = {
+        move_pass_30d: ['Move Pass', 'मूव पास', 30],
+        listing_boost_7d: ['Listing boost', 'लिस्टिंग बूस्ट', 7],
+      };
+      const [en, hi, days] = names[code]!;
+      await db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        await sql`
+          insert into ref.products (code, name_en, name_hi, price_paise, duration_days, is_active)
+          values (${code}::public.product_code, ${en}, ${hi}, ${p.pricePaise}, ${days}, ${p.isActive})
+          on conflict (code) do update set price_paise = excluded.price_paise,
+            is_active = excluded.is_active, updated_at = now()`.execute(tx);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.product.update',
+            target_type: 'product',
+            target_id: code,
+            metadata: JSON.stringify({
+              reason: p.reason,
+              pricePaise: p.pricePaise,
+              isActive: p.isActive,
+            }),
+          })
+          .execute();
+      });
+    },
+
+    async memberPurchases(userId) {
+      const { rows } = await sql<{
+        id: string;
+        product: 'move_pass_30d' | 'listing_boost_7d';
+        listing_id: string | null;
+        amount_paise: string | number;
+        status: 'created' | 'paid' | 'failed' | 'refunded';
+        valid_from: Date | null;
+        valid_until: Date | null;
+        refunded_at: Date | null;
+        created_at: Date;
+      }>`select id, product, listing_id, amount_paise, status, valid_from, valid_until, refunded_at, created_at
+           from public.purchases where user_id = ${userId} and status <> 'created'
+          order by created_at desc limit 50`.execute(db);
+      return rows.map((r) => ({
+        id: r.id,
+        product: r.product,
+        listingId: r.listing_id,
+        amountPaise: Number(r.amount_paise),
+        status: r.status,
+        validFrom: r.valid_from,
+        validUntil: r.valid_until,
+        refundedAt: r.refunded_at,
+        createdAt: r.created_at,
+      }));
+    },
+
+    async paidPurchase(purchaseId) {
+      const { rows } = await sql<{ provider_payment_id: string; amount_paise: string | number }>`
+        select provider_payment_id, amount_paise from public.purchases
+         where id = ${purchaseId} and status = 'paid'`.execute(db);
+      return rows[0]
+        ? { paymentId: rows[0].provider_payment_id, amountPaise: Number(rows[0].amount_paise) }
+        : null;
+    },
+
+    async refundPurchase(staff, purchaseId, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const { rows } = await sql<{
+          status: string;
+          product: string;
+          listing_id: string | null;
+          user_id: string | null;
+        }>`
+          select status::text as status, product::text as product, listing_id, user_id
+            from public.purchases where id = ${purchaseId} for update`.execute(tx);
+        const pu = rows[0];
+        if (!pu) return { status: 'not_found' as const };
+        if (pu.status !== 'paid') return { status: 'not_paid' as const };
+        await sql`update public.purchases set status = 'refunded', refunded_at = now(),
+                     refund_reason = ${reason}, refunded_by = ${staff.id}
+                   where id = ${purchaseId}`.execute(tx);
+        // A refunded boost stops: the listing keeps only boosts still paid.
+        if (pu.product === 'listing_boost_7d' && pu.listing_id)
+          await sql`update public.listings set boost_until = (
+                      select max(valid_until) from public.purchases
+                       where listing_id = ${pu.listing_id} and product = 'listing_boost_7d' and status = 'paid')
+                     where id = ${pu.listing_id}`.execute(tx);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.purchase.refund',
+            target_type: 'purchase',
+            target_id: purchaseId,
+            metadata: JSON.stringify({ reason }),
+          })
+          .execute();
+        return { status: 'ok' as const };
       });
     },
 

@@ -15,6 +15,7 @@ import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { pgDiscoveryRepository } from '../../src/modules/discovery/repository.js';
+import { pgPaymentsRepository } from '../../src/modules/payments/repository.js';
 import { pgSwipeRepository } from '../../src/modules/discovery/swipes-repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -131,6 +132,7 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       discoveryRepo: pgDiscoveryRepository(db),
       swipeRepo: pgSwipeRepository(db),
+      paymentsRepo: pgPaymentsRepository(db),
     });
   });
 
@@ -366,6 +368,38 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
       const res = await swipe(a, body);
       expect(res.statusCode).toBe(403);
       expect(res.json().code).toBe('entitlement.required');
+    }
+  });
+
+  it('with Move Pass: a super like with a note (contact details hidden), past the daily limit', async () => {
+    const a = await member({ name: 'Rani', gender: 'female' });
+    const b = await member({ name: 'Sita', gender: 'female' });
+    const c = await member({ name: 'Tara', gender: 'female' });
+    // A paid Move Pass, as a verified webhook leaves it.
+    await sql`insert into public.purchases (user_id, product, amount_paise, provider, provider_order_id,
+        provider_payment_id, status, valid_from, valid_until, idempotency_key)
+      values (${a}, 'move_pass_30d', 9900, 'mock', ${`order_${randomUUID()}`}, ${`pay_${randomUUID()}`},
+        'paid', now(), now() + interval '30 days', ${randomUUID()})`.execute(db);
+    await sql`update ref.app_config set value = '1' where key = 'daily_like_limit'`.execute(db);
+    try {
+      const res = await swipe(a, {
+        targetUserId: b,
+        action: 'super_like',
+        note: 'Call me on 9876543210!',
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      const row = await sql<{
+        action: string;
+        note: string;
+      }>`select action::text, note from public.swipes
+        where swiper_id = ${a} and target_id = ${b}`.execute(db);
+      expect(row.rows[0]!.action).toBe('super_like');
+      expect(row.rows[0]!.note).not.toContain('9876543210');
+      // Over the limit of one like a day: Move Pass has none.
+      expect((await swipe(a, { targetUserId: c, action: 'like' })).statusCode).toBe(200);
+    } finally {
+      await sql`update ref.app_config set value = '50' where key = 'daily_like_limit'`.execute(db);
+      await sql`delete from public.purchases where user_id = ${a}`.execute(db);
     }
   });
 
