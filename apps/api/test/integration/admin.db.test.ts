@@ -814,4 +814,44 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       await sql`delete from ref.scenario_questions where id = ${id}`.execute(db);
     }
   });
+
+  it('support gives a member who lost their number a new one: sessions end, audited, no number logged (FR-AUTH-03)', async () => {
+    const member = await account('Lost Phone');
+    const other = await account('Other');
+    await sql`insert into auth.sessions (id, user_id) values (${randomUUID()}, ${member}), (${randomUUID()}, ${member})`.execute(
+      db,
+    );
+    const newPhone = `+9197${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+    const change = (who: string, body: object, target = member) =>
+      post(who, `/admin/users/${target}/phone`, body);
+    const reason = 'Lost phone; identity checked on a video call';
+
+    // Admins only; moderators and members see nothing.
+    expect((await change(modId, { newPhone, reason })).statusCode).toBe(404);
+    expect((await change(member, { newPhone, reason })).statusCode).toBe(404);
+    // Their own number, another account's number, a malformed one, no reason.
+    expect(
+      (await change(adminId, { newPhone: `+${phones.get(member)}`, reason })).json().code,
+    ).toBe('auth.phone_same');
+    expect((await change(adminId, { newPhone: `+${phones.get(other)}`, reason })).json().code).toBe(
+      'auth.phone_in_use',
+    );
+    expect((await change(adminId, { newPhone: '9812345678', reason })).statusCode).toBe(422);
+    expect((await change(adminId, { newPhone, reason: '' })).statusCode).toBe(422);
+    expect((await change(adminId, { newPhone, reason }, randomUUID())).statusCode).toBe(404);
+
+    const res = await change(adminId, { newPhone, reason });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ sessionsEnded: 2 });
+    const user = await sql<{ phone: string; confirmed: boolean; sessions: number }>`
+      select phone, phone_confirmed_at is not null as confirmed,
+             (select count(*)::int from auth.sessions where user_id = ${member}) as sessions
+        from auth.users where id = ${member}`.execute(db);
+    expect(user.rows[0]).toEqual({ phone: newPhone.slice(1), confirmed: true, sessions: 0 });
+    const audit = await sql<{ metadata: Record<string, unknown> }>`
+      select metadata from private.audit_log
+       where action = 'admin.phone.change' and target_id = ${member}`.execute(db);
+    expect(audit.rows[0]!.metadata).toEqual({ reason, sessionsEnded: 2 });
+    expect(JSON.stringify(audit.rows)).not.toContain(newPhone.slice(3));
+  });
 });

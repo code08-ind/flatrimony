@@ -14,6 +14,8 @@ type View = z.infer<typeof AdminMemberView>;
 export function MemberView({ id }: { id: string }) {
   const { state, reload } = useLoad<View>(`/users/${id}`);
   const staff = useStaff();
+  // Kept here: the reload after a change remounts the cards below.
+  const [phoneChanged, setPhoneChanged] = useState<string | null>(null);
   return (
     <Loaded state={state}>
       {(v) => (
@@ -110,6 +112,16 @@ export function MemberView({ id }: { id: string }) {
           {staff.role === 'admin' && (
             <>
               <Reveal userId={id} listings={v.listings} />
+              {!v.member.deleted && (
+                <ChangePhone
+                  userId={id}
+                  done={phoneChanged}
+                  onDone={(message) => {
+                    setPhoneChanged(message);
+                    reload();
+                  }}
+                />
+              )}
               {!v.member.banned && staff.userId !== id && (
                 <section className="card">
                   <h2>Ban</h2>
@@ -189,6 +201,70 @@ function Reveal({ userId, listings }: { userId: string; listings: View['listings
       {value && (
         <p className="revealed" data-testid="revealed">
           {value}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Admin only (FR-AUTH-03): a member who lost their old number gets a new one, once support has
+ * checked it is them. Every session ends and the old phones stop getting pushes; the reason is
+ * audited, never the number.
+ */
+function ChangePhone({
+  userId,
+  done,
+  onDone,
+}: {
+  userId: string;
+  done: string | null;
+  onDone: (message: string) => void;
+}) {
+  const [digits, setDigits] = useState('');
+  return (
+    <section className="card">
+      <h2>Change phone number</h2>
+      <p className="muted small">
+        Only when the member has lost their old number and you have checked it is them. They are
+        signed out everywhere and sign in with the new number.
+      </p>
+      <ReasonForm
+        label="Change number"
+        testId="phone-change"
+        submit={async (reason) => {
+          if (!/^[6-9]\d{9}$/.test(digits)) return 'Enter a 10-digit Indian mobile number.';
+          try {
+            const r = await adminApi<{ sessionsEnded: number }>(`/users/${userId}/phone`, {
+              method: 'POST',
+              body: { newPhone: `+91${digits}`, reason },
+            });
+            if (r.status !== 200) return problemTitle(r.body, 'The number was not changed.');
+            setDigits('');
+            onDone(
+              `Changed. ${r.body.sessionsEnded} session${r.body.sessionsEnded === 1 ? '' : 's'} ended.`,
+            );
+            return null;
+          } catch {
+            return 'No connection. Try again.';
+          }
+        }}
+      >
+        <label>
+          New mobile number (10 digits, without +91)
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            value={digits}
+            maxLength={10}
+            onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 10))}
+            data-testid="phone-change-number"
+          />
+        </label>
+      </ReasonForm>
+      {done && (
+        <p className="muted" role="status" data-testid="phone-change-done">
+          {done}
         </p>
       )}
     </section>

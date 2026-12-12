@@ -11,6 +11,7 @@
  *   GET  /admin/users/{id}                      the member view (no contact details)
  *   POST /admin/users/{id}/pii-access           (admin) reveal a phone number or address, with a reason
  *   POST /admin/users/{id}/ban                  (admin) ban by phone, device and DigiLocker hashes
+ *   POST /admin/users/{id}/phone                (admin) a new number for a member who lost theirs
  *   GET  /admin/appeals                         open appeals
  *   POST /admin/appeals/{id}/decision           decided by someone other than who acted
  *   GET  /admin/verifications/failed           failed verifications of the last 30 days
@@ -32,6 +33,8 @@ import {
   AdminScenarioList,
   ScenarioQuestionCreate,
   ScenarioQuestionUpdate,
+  AdminPhoneChanged,
+  AdminPhoneChangeRequest,
   AdminAppealQueue,
   AdminBrokerQueue,
   AdminConfigList,
@@ -317,6 +320,37 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         actionId: out.actionId,
         hashes: { phone: out.phone, devices: out.devices, digilocker: out.digilocker },
       };
+    },
+  );
+
+  // FR-AUTH-03: the old number is lost, so support checks it is the member and changes it here.
+  app.post(
+    '/admin/users/:id/phone',
+    {
+      onRequest: admin,
+      config: { rateLimit: { bucket: 'admin-phone', limit: 20, windowMs: 60 * 60_000 } },
+      schema: { params: Id, body: AdminPhoneChangeRequest, response: { 200: AdminPhoneChanged } },
+    },
+    async (req) => {
+      const out = await repo.changePhone(
+        req.staff!,
+        req.params.id,
+        req.body.newPhone,
+        req.body.reason,
+      );
+      if (out.status !== 'ok') {
+        if (out.status === 'not_found') throw notFound();
+        if (out.status === 'same')
+          throw new ApiError('auth.phone_same', { title: 'This is already their number' });
+        if (out.status === 'in_use')
+          throw new ApiError('auth.phone_in_use', { title: 'Another account uses this number' });
+        throw new ApiError('auth.banned', { title: 'This number is banned' });
+      }
+      req.log.info(
+        { userId: req.params.id, sessionsEnded: out.sessionsEnded },
+        'member phone changed by support',
+      );
+      return { sessionsEnded: out.sessionsEnded };
     },
   );
 

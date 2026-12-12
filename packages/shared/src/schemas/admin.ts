@@ -471,3 +471,20 @@ export const AdminScenarioQuestion = ScenarioFields.extend({
 }).strict();
 export type AdminScenarioQuestion = z.infer<typeof AdminScenarioQuestion>;
 export const AdminScenarioList = z.object({ data: z.array(AdminScenarioQuestion) }).strict();
+
+/**
+ * `POST /v1/admin/users/{id}/phone` (admin): a member who lost their old number gets a new one after
+ * support has checked it is them (FR-AUTH-03). Every session ends; the reason is audited, never a number.
+ */
+export const AdminPhoneChangeRequest = z
+  .object({
+    newPhone: z.string().regex(/^\+91[6-9]\d{9}$/, 'An Indian mobile number'),
+    reason: Reason,
+  })
+  .strict();
+export type AdminPhoneChangeRequest = z.infer<typeof AdminPhoneChangeRequest>;
+
+export const AdminPhoneChanged = z
+  .object({ sessionsEnded: z.number().int().nonnegative() })
+  .strict();
+export type AdminPhoneChanged = z.infer<typeof AdminPhoneChanged>;

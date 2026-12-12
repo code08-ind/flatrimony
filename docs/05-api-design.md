@@ -947,6 +947,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | GET | `/admin/users/{userId}` | moderator | Profile state (paused, on hold, suspended, banned), masked phone (last 2 digits), verifications, listings, reports about and by them, broker score, actions | FR-ADM-02, 04 |
 | POST | `/admin/users/{userId}/pii-access` | admin | `{ field: "phone" \| "address", reason, listingId? }` → `{ field, value }`; the reason (never the value) is written to the audit log first (`admin.pii.phone` / `admin.pii.address`); 20 an hour | FR-ADM-04 |
 | POST | `/admin/users/{userId}/ban` | admin | `{ reason }` (3–500 characters; never one's own account, `409`): bans by phone, every device and the DigiLocker hash, suspends the account for good, revokes its sessions and pushes → `{ actionId, hashes }` | FR-ADM-03 |
+| POST | `/admin/users/{userId}/phone` | admin | `{ newPhone, reason }` → `{ sessionsEnded }`: a member who lost their old number gets a new one once support has checked it is them (FR-AUTH-03). The new number is confirmed at once; every session ends and the old phones stop getting pushes; audited as `admin.phone.change` with the reason and never a number. `409 auth.phone_same` (their number), `409 auth.phone_in_use` (another account's), `403 auth.banned` (a banned number), `404` for a deleted or unknown member; 20 an hour | FR-AUTH-03 |
 | GET | `/admin/broker-signals` | moderator | Members by broker risk, accounts on hold first, with the automatic pause waiting for review | FR-ADM-02 |
 | POST | `/admin/actions/{actionId}/review` | moderator | Review an automatic (`system`) action once: `{ outcome: uphold \| restore, reason }`; restore lifts the hold (T6.4) | FR-ADM-03 |
 | GET | `/admin/verifications/failed` | moderator | Failed verifications of the last 30 days: member, check, failure code | FR-ADM-02 |
@@ -1056,6 +1057,7 @@ Every endpoint implementation must satisfy:
 | `auth.otp_rate_limited` | 429 | Too many OTP requests |
 | `auth.recent_login_required` | 403 | Re-verify OTP for sensitive action |
 | `auth.phone_same` | 409 | `POST /me/phone-change` with the account's current number |
+| `auth.phone_in_use` | 409 | `POST /admin/users/{id}/phone` with a number another account uses |
 | `account.suspended` | 403 | Temporarily suspended (`suspendedUntil` in body) |
 | `account.under_review` | 403 | `PATCH /me` with `isPaused: false` while the account is paused pending moderator review (T6.4) |
 | `profile.underage` | 422 | Under 18 |

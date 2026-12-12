@@ -15,12 +15,12 @@ founder reopens iPhone support.
 | Requirement | What is missing | Status |
 | --- | --- | --- |
 | FR-AUTH-04 Log out of this device or all devices | The Android app has **no sign-out button** (it signs out only after account deletion); no "sign out of all devices" anywhere | Done ([#107](https://github.com/code08-ind/flatrimony/pull/107)) |
-| FR-AUTH-03 New device and phone change need OTP | Signing in on a new device already needs a code. **Changing the phone number** (a code to the old and the new number) does not exist | Built: phone change with a code to both numbers (docs/07 T6.12); a lost old number goes to support review (no support tool yet) |
+| FR-AUTH-03 New device and phone change need OTP | Signing in on a new device already needs a code. **Changing the phone number** (a code to the old and the new number) does not exist | Done: a code to both numbers ([#112](https://github.com/code08-ind/flatrimony/pull/112)); a lost old number is changed by an admin after support checks it is the member ([#114](https://github.com/code08-ind/flatrimony/pull/114)) |
 | FR-AUTH-05 Language can be changed later | Chosen on the first screen; no way to change it afterwards in Profile | Done ([#108](https://github.com/code08-ind/flatrimony/pull/108)) |
 | FR-BIO-09 Category-specific fields | Students' college name and course end date: the database has the columns, no screen asks for them | Done ([#109](https://github.com/code08-ind/flatrimony/pull/109)) |
 | FR-PASS-01 Flatmate Passport (v1.0 part) | The API returns it (verified, badges, member since); the profile detail screen does not show it | Done ([#110](https://github.com/code08-ind/flatrimony/pull/110)), with every badge and the v1.1 parts reading "None yet" |
 | FR-PRIV-04 (P1) Hide age, hide employer badge details | Pausing the profile exists; hiding age and badge details does not | Built: hide age ([#111](https://github.com/code08-ind/flatrimony/pull/111)); badges never name the employer, so nothing more to hide |
-| FR-CHAT-09 (P1) Icebreakers and a house-rules quiz in chat | Not built | Built (docs/07 T6.12) |
+| FR-CHAT-09 (P1) Icebreakers and a house-rules quiz in chat | Not built | Done ([#113](https://github.com/code08-ind/flatrimony/pull/113)) |
 | FR-VER-04 (priority not set) Selfie liveness check | Not built; needs a liveness vendor | Founder: vendor and priority |
 | FR-SAFE-05 (priority not set) Suggested public meeting spots, "check in" | The meet-up planner takes a place; no suggestions and no check-in button | To build after the priority is set |
 | FR-BIO-10 (P2) Shareable Flat Biodata card | Not built | Later (P2) |

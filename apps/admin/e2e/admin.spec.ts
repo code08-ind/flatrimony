@@ -98,7 +98,9 @@ test.afterAll(async () => {
   await sql('delete from auth.users where id = any($1::uuid[])', [people]);
 });
 
-test('an admin signs in, decides a report and reveals a number with a reason', async ({ page }) => {
+test('an admin signs in, decides a report, reveals a number with a reason and changes a lost one', async ({
+  page,
+}) => {
   await test.step('sign in with a code to the phone', async () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/sign-in$/);
@@ -155,6 +157,23 @@ test('an admin signs in, decides a report and reveals a number with a reason', a
       [ids.rohan],
     );
     expect(audit.rows).toEqual([{ reason: 'Safety follow-up on a scam report' }]);
+  });
+
+  await test.step('a member who lost their number gets a new one; audited without it (FR-AUTH-03)', async () => {
+    const digits = `97${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+    await page.getByTestId('phone-change-number').fill(digits);
+    await page.getByTestId('phone-change-reason').fill('Lost phone; identity checked on a call');
+    await page.getByRole('button', { name: 'Change number' }).click();
+    await expect(page.getByTestId('phone-change-done')).toContainText('Changed.');
+    await expect(page.getByTestId('phone-masked')).toHaveText(`•••••••${digits.slice(-2)}`);
+    const user = await sql('select phone from auth.users where id = $1', [ids.rohan]);
+    expect(user.rows[0].phone).toBe(`91${digits}`);
+    const audit = await sql(
+      `select metadata from private.audit_log where action = 'admin.phone.change' and target_id = $1`,
+      [ids.rohan],
+    );
+    expect(audit.rows[0].metadata.reason).toBe('Lost phone; identity checked on a call');
+    expect(JSON.stringify(audit.rows)).not.toContain(digits);
   });
 
   await test.step('an admin adds a scenario question in English and Hindi, with a reason (FR-ADM-07)', async () => {

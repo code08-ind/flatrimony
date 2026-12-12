@@ -127,6 +127,19 @@ export interface AdminRepository {
     id: string,
     q: ScenarioQuestionUpdate,
   ): Promise<{ status: 'ok' | 'not_found' | 'option_in_use' }>;
+
+  /**
+   * A member who lost their old number gets a new one after support checked it is them (FR-AUTH-03):
+   * confirmed at once, every session ended, pushes to the old phones stopped, audited with the reason.
+   */
+  changePhone(
+    staff: Staff,
+    userId: string,
+    newPhone: string,
+    reason: string,
+  ): Promise<
+    { status: 'ok'; sessionsEnded: number } | { status: 'not_found' | 'same' | 'in_use' | 'banned' }
+  >;
   /** Open appeals; ban appeals only for admins (only they decide them). */
   appeals(includeBans: boolean): Promise<AppealRow[]>;
   decideAppeal(
@@ -1099,6 +1112,54 @@ export function pgAdminRepository(
            where id = ${id}`.execute(tx);
         await auditScenario(tx, staff, 'admin.scenario.update', id, q.reason);
         return { status: 'ok' as const };
+      });
+    },
+
+    async changePhone(staff, userId, newPhone, reason) {
+      // Supabase Auth keeps the number without its '+'.
+      const digits = newPhone.replace(/^\+/, '');
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const member = (
+          await sql<{ phone: string | null }>`
+            select u.phone from auth.users u join public.profiles p on p.id = u.id
+             where u.id = ${userId} and p.deleted_at is null
+             for update of u`.execute(tx)
+        ).rows[0];
+        if (!member) return { status: 'not_found' as const };
+        if (member.phone === digits) return { status: 'same' as const };
+        const taken =
+          await sql`select 1 from auth.users where phone = ${digits} and id <> ${userId}`.execute(
+            tx,
+          );
+        if (taken.rows.length) return { status: 'in_use' as const };
+        const banned = await sql`select 1 from private.banned_identities
+                                  where phone_hash = ${deps.hasher('phone', newPhone)}`.execute(tx);
+        if (banned.rows.length) return { status: 'banned' as const };
+        await sql`
+          update auth.users
+             set phone = ${digits}, phone_confirmed_at = now(), phone_change = '',
+                 phone_change_token = '', phone_change_sent_at = null, updated_at = now()
+           where id = ${userId}`.execute(tx);
+        // Whoever has the lost phone is signed out (refresh tokens go with their sessions).
+        const ended = await sql`delete from auth.sessions where user_id = ${userId}`.execute(tx);
+        await sql`delete from private.phone_change_grants where user_id = ${userId}`.execute(tx);
+        await sql`update public.devices set push_token = null
+                   where user_id = ${userId} and push_token is not null`.execute(tx);
+        const sessionsEnded = Number(ended.numAffectedRows ?? 0);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.phone.change',
+            target_type: 'user',
+            target_id: userId,
+            // The reason, never a number (docs/03 §13.1).
+            metadata: JSON.stringify({ reason, sessionsEnded }),
+          })
+          .execute();
+        return { status: 'ok' as const, sessionsEnded };
       });
     },
 
