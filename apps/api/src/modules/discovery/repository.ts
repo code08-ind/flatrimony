@@ -17,6 +17,7 @@ import type {
 } from '@flatrimony/shared';
 import type { ScenarioValue } from '@flatrimony/matching';
 import type { Database } from '../../lib/db.js';
+import { pgReviewsRepository } from '../stays/reviews-repository.js';
 
 export interface MemberFacts {
   id: string;
@@ -34,6 +35,10 @@ export interface MemberFacts {
   hideAge?: boolean;
   /** FR-PASS-05: stays the member lived in (confirmed by everyone) and has left. */
   pastStays?: number;
+  /** FR-PASS-05: habits past flatmates confirmed in revealed rounds, by distinct flatmate. */
+  habitConfirmations?: { tagId: string; labelEn: string; labelHi: string; confirmedBy: number }[];
+  /** FR-PASS-05: whether references (revealed, not removed) exist. */
+  hasReferences?: boolean;
   createdAt: Date;
   lastActiveAt: Date;
   lifestyle: Lifestyle;
@@ -113,6 +118,8 @@ export interface DiscoveryRepository {
   isHidden(userId: string): Promise<boolean>;
   /** Whether the two share a match (a paused member stays visible to their matches). */
   shareMatch(a: string, b: string): Promise<boolean>;
+  /** References a member received (revealed, not removed; FR-PASS-05). */
+  references?(userId: string): Promise<{ id: string; body: string; writtenOn: string }[]>;
   cachedDeck(viewerId: string, mode: DiscoveryMode): Promise<CachedDeck | null>;
   saveDeck(viewerId: string, mode: DiscoveryMode, deck: CachedDeck): Promise<void>;
   /** A cheap fingerprint of what the deck depends on (preferences, habits, verification). */
@@ -173,7 +180,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
     const out = new Map<string, MemberFacts>();
     if (ids.length === 0) return out;
     const list = [...new Set(ids)];
-    const [profiles, importance, scenarios, photos, stays] = await Promise.all([
+    const [profiles, importance, scenarios, photos, stays, habits, refs] = await Promise.all([
       db
         .selectFrom('profiles as p')
         .innerJoin('lifestyle as l', 'l.user_id', 'p.id')
@@ -238,6 +245,22 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
          where sm.user_id in (${sql.join(list)}) and sm.left_on is not null
            and s.activated_at is not null
          group by sm.user_id`.execute(db),
+      sql<{ user_id: string; tag_id: string; label_en: string; label_hi: string; n: number }>`
+        select hc.to_user as user_id, hc.tag_id, t.label_en, t.label_hi,
+               count(distinct hc.from_user)::int as n
+          from public.habit_confirmations hc
+          join public.review_rounds rr on rr.id = hc.round_id and rr.revealed_at is not null
+          join ref.habit_tags t on t.id = hc.tag_id and t.is_active
+         where hc.to_user in (${sql.join(list)}) and hc.verdict = 'confirmed' and not hc.is_hidden
+         group by hc.to_user, hc.tag_id, t.label_en, t.label_hi, t.sort_order
+         order by t.sort_order, hc.tag_id`.execute(db),
+      sql<{ user_id: string }>`
+        select distinct fr.to_user as user_id
+          from public.flatmate_references fr
+          join public.review_rounds rr on rr.id = fr.round_id and rr.revealed_at is not null
+         where fr.to_user in (${sql.join(list)}) and fr.moderation_status <> 'rejected'`.execute(
+        db,
+      ),
     ]);
     for (const p of profiles) {
       out.set(p.id, {
@@ -275,6 +298,20 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
     for (const st of stays.rows) {
       const m = out.get(st.user_id);
       if (m) m.pastStays = st.n;
+    }
+    for (const h of habits.rows) {
+      const m = out.get(h.user_id);
+      if (m)
+        (m.habitConfirmations ??= []).push({
+          tagId: h.tag_id,
+          labelEn: h.label_en,
+          labelHi: h.label_hi,
+          confirmedBy: h.n,
+        });
+    }
+    for (const r of refs.rows) {
+      const m = out.get(r.user_id);
+      if (m) m.hasReferences = true;
     }
     return out;
   }
@@ -480,6 +517,8 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         .executeTakeFirst();
       return row?.hidden ?? true;
     },
+
+    references: (userId) => pgReviewsRepository(db).references(userId),
 
     async shareMatch(a, b) {
       const [x, y] = a < b ? [a, b] : [b, a];

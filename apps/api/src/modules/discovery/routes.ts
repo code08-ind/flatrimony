@@ -251,11 +251,17 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
       // Hidden while paused or suspended, or by a flatmate-gender preference either way (the same
       // rule as the deck: a link is no way around it), except from the people they matched with.
       const hidden = (await deps.repo.isHidden(targetId)) || !preferencesAllow(viewer, target);
-      if (hidden && !(await deps.repo.shareMatch(viewer.id, targetId))) throw notFound();
-      const profile = (await publicProfiles(deps, [target])).get(targetId)!;
+      const matched = await deps.repo.shareMatch(viewer.id, targetId);
+      if (hidden && !matched) throw notFound();
+      const locale = localeOf(req.headers['accept-language']);
+      const profile = (await publicProfiles(deps, [target], locale)).get(targetId)!;
+      // References only for someone in an open match with them (FR-PASS-05).
+      const references =
+        matched && deps.repo.references ? await deps.repo.references(targetId) : undefined;
       reply.header('cache-control', 'private, no-store');
       return {
         profile,
+        ...(references ? { references } : {}),
         rishta: rishtaReport(
           rishtaFacts(asMatchProfile(viewer), asMatchProfile(target)),
           localeOf(req.headers['accept-language']),

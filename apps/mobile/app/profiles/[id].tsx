@@ -277,6 +277,7 @@ export default function ProfileDetailScreen() {
       ) : null}
 
       <Passport passport={profile.passport} />
+      {detail?.references?.length ? <References items={detail.references} /> : null}
       {!target ? (
         <SecondaryButton
           label={t('discover.detail.back')}
@@ -303,6 +304,28 @@ function habitLabel(
  * woman included), member since, and the v1.1 parts (confirmed habits, past stays, references),
  * which read "None yet" until stays arrive. Plain and calm, like the other serious screens.
  */
+/** References past flatmates wrote (FR-PASS-05): only for an open match, after the reveal. */
+function References({ items }: { items: NonNullable<ProfileDetail['references']> }) {
+  const { t, locale } = useT();
+  return (
+    <View style={styles.card} testID="detail-references">
+      <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
+        {t('discover.detail.passport.referencesTitle')}
+      </Text>
+      {items.map((r) => (
+        <View key={r.id} style={{ gap: theme.space['1'] }}>
+          <Text style={[textStyle('body', locale), styles.primary]}>{r.body}</Text>
+          <Text style={[textStyle('caption', locale), styles.muted]}>
+            {t('discover.detail.passport.referenceOn', {
+              date: formatDate(`${r.writtenOn}T06:30:00Z`, locale),
+            })}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function Passport({ passport }: { passport: ProfileDetail['profile']['passport'] }) {
   const { t, locale } = useT();
   const facts = passportFacts(passport, t);

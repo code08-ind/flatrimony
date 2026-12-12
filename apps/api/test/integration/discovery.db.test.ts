@@ -253,9 +253,52 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       );
       await sql`insert into public.stay_members (stay_id, user_id, joined_on) values
         (${pending}, ${owner}, current_date)`.execute(db);
+      // A revealed round: the woman confirmed "tidy" and disputed "night_owl", and wrote a
+      // reference; an unrevealed round's inputs stay hidden.
+      const revealed = randomUUID();
+      const hidden = randomUUID();
+      await sql`insert into public.review_rounds (id, stay_id, trigger, due_on, opened_at, reveal_at, revealed_at) values
+        (${revealed}, ${stay}, 'day_30', current_date - 60, now() - interval '60 days', now() - interval '46 days', now() - interval '50 days'),
+        (${hidden}, ${stay}, 'move_out', current_date - 10, now() - interval '1 day', now() + interval '13 days', null)`.execute(
+        db,
+      );
+      await sql`insert into public.review_round_members (round_id, user_id) values
+        (${revealed}, ${owner}), (${revealed}, ${woman}), (${hidden}, ${owner}), (${hidden}, ${woman})`.execute(
+        db,
+      );
+      await sql`insert into public.habit_confirmations (round_id, from_user, to_user, tag_id, verdict) values
+        (${revealed}, ${woman}, ${owner}, 'tidy', 'confirmed'),
+        (${revealed}, ${woman}, ${owner}, 'night_owl', 'disputed'),
+        (${hidden}, ${woman}, ${owner}, 'pays_on_time', 'confirmed')`.execute(db);
+      await sql`insert into public.flatmate_references (round_id, from_user, to_user, body) values
+        (${revealed}, ${woman}, ${owner}, 'A calm, tidy flatmate who always paid on time.')`.execute(
+        db,
+      );
       try {
         const after = ProfileDetail.parse((await get(woman, `/profiles/${owner}`)).json());
         expect(after.profile.passport.pastStays).toBe(1);
+        // Counts of confirmations only, never disputes or an unrevealed round's.
+        expect(after.profile.passport.habitConfirmations).toEqual([
+          { tagId: 'tidy', label: 'Tidy', confirmedBy: 1 },
+        ]);
+        expect(after.profile.passport.hasReferences).toBe(true);
+        // Not matched: no reference text.
+        expect(after.references).toBeUndefined();
+        const hi = ProfileDetail.parse((await get(woman, `/profiles/${owner}`, 'hi')).json());
+        expect(hi.profile.passport.habitConfirmations[0]!.label).not.toBe('Tidy');
+        // In an open match: the references show.
+        const [a, b] = owner < woman ? [owner, woman] : [woman, owner];
+        const m = randomUUID();
+        await sql`insert into public.matches (id, user_a, user_b, kind, score, breakdown)
+          values (${m}, ${a}, ${b}, 'person', 80, '{}'::jsonb)`.execute(db);
+        try {
+          const matched = ProfileDetail.parse((await get(woman, `/profiles/${owner}`)).json());
+          expect(matched.references?.map((r) => r.body)).toEqual([
+            'A calm, tidy flatmate who always paid on time.',
+          ]);
+        } finally {
+          await sql`delete from public.matches where id = ${m}`.execute(db);
+        }
       } finally {
         await sql`delete from public.stays where id in (${stay}, ${pending})`.execute(db);
       }

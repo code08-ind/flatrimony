@@ -197,6 +197,7 @@ export function istTodayOf(nowMs: number): string {
 export async function publicProfiles(
   deps: Deps,
   members: readonly MemberFacts[],
+  locale: Locale = 'en',
 ): Promise<Map<string, PublicProfile>> {
   const urls = await signed(
     deps.photos,
@@ -227,10 +228,14 @@ export async function publicProfiles(
         identityVerified: m.isIdentityVerified,
         memberSince: istTodayOf(m.createdAt.getTime()),
         badges,
-        // Habit confirmations and references arrive with review rounds (FR-PASS-03..05).
-        habitConfirmations: [],
+        // FR-PASS-05: counts of past flatmates who confirmed, never stars or disputes.
+        habitConfirmations: (m.habitConfirmations ?? []).map((h) => ({
+          tagId: h.tagId,
+          label: locale === 'hi' ? h.labelHi : h.labelEn,
+          confirmedBy: h.confirmedBy,
+        })),
         pastStays: m.pastStays ?? 0,
-        hasReferences: false,
+        hasReferences: m.hasReferences ?? false,
       },
     });
   }
@@ -286,7 +291,7 @@ export async function hydrate(
   const people = await deps.repo.members(items.map((i) => i.targetId));
   const rooms = await deps.repo.rooms(items.flatMap((i) => (i.listingId ? [i.listingId] : [])));
   const visible = [...people.values()].filter((m) => visibleMember(viewer, m));
-  const profiles = await publicProfiles(deps, visible);
+  const profiles = await publicProfiles(deps, visible, locale);
   const summaries = await listingSummaries(deps, [...rooms.values()], locale);
   const me = asMatchProfile(viewer);
   const cards = new Map<string, DeckCard>();

@@ -11,6 +11,8 @@ export type AppLocale = 'en' | 'hi';
 
 export type CleaningLevel = 'daily' | 'few_times_week' | 'rarely' | 'weekly';
 
+export type ConfirmationVerdict = 'confirmed' | 'disputed';
+
 export type ConsentPurpose =
   'analytics' | 'identity_verification' | 'location_safety' | 'marketing' | 'privacy' | 'terms';
 
@@ -211,6 +213,27 @@ export interface Devices {
   platform: Platform;
   push_token: string | null;
   user_id: string;
+}
+
+export interface FlatmateReferences {
+  body: string;
+  from_user: string;
+  id: Generated<string>;
+  moderation_status: Generated<ModerationStatus>;
+  round_id: string;
+  submitted_at: Generated<Timestamp>;
+  to_user: string;
+}
+
+export interface HabitConfirmations {
+  from_user: string;
+  id: Generated<string>;
+  is_hidden: Generated<boolean>;
+  round_id: string;
+  submitted_at: Generated<Timestamp>;
+  tag_id: string;
+  to_user: string;
+  verdict: ConfirmationVerdict;
 }
 
 export interface Lifestyle {
@@ -736,6 +759,22 @@ export interface Reports {
   target_user_id: string | null;
 }
 
+export interface ReviewRoundMembers {
+  round_id: string;
+  submitted_at: Timestamp | null;
+  user_id: string;
+}
+
+export interface ReviewRounds {
+  due_on: string;
+  id: Generated<string>;
+  opened_at: Generated<Timestamp>;
+  reveal_at: Timestamp;
+  revealed_at: Timestamp | null;
+  stay_id: string;
+  trigger: string;
+}
+
 export interface SafetySessions {
   ended_at: Timestamp | null;
   expires_at: Timestamp;
@@ -831,6 +870,8 @@ export interface DB {
   contact_shares: ContactShares;
   deck_cache: DeckCache;
   devices: Devices;
+  flatmate_references: FlatmateReferences;
+  habit_confirmations: HabitConfirmations;
   lifestyle: Lifestyle;
   lifestyle_importance: LifestyleImportance;
   listing_costs: ListingCosts;
@@ -872,6 +913,8 @@ export interface DB {
   'ref.products': RefProducts;
   'ref.scenario_questions': RefScenarioQuestions;
   reports: Reports;
+  review_round_members: ReviewRoundMembers;
+  review_rounds: ReviewRounds;
   safety_sessions: SafetySessions;
   scenario_answers: ScenarioAnswers;
   stay_members: StayMembers;
