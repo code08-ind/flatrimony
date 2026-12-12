@@ -1,4 +1,4 @@
-# Supabase Storage: profile and listing photos (T2.10, T3.4)
+# Supabase Storage: profile, listing and move-in log photos (T2.10, T3.4, T12.1)
 
 Profile photos live in the private bucket `profile-photos` (docs/04 §7.1), listing photos in the
 private bucket `listing-photos` (`<listing_id>/<uuid>.webp`, docs/04 §8.4; walkthrough videos go to
@@ -22,12 +22,19 @@ owner). Never make the bucket public.
 
 And for listing photos: `listing-photos`, not public, 8 MB, `image/jpeg` and `image/webp` (originals are uploaded under `<listing_id>/uploads/`; the API re-encodes them as WebP and deletes the original).
 
+And for move-in log photos (v1.1, FR-MOVE-01): `move-in-logs`, with the same settings: not public, 8 MB, `image/jpeg` and `image/webp`.
+- Originals are uploaded under `<log_id>/uploads/<user_id>/`.
+- The API re-encodes each one as `<log_id>/<uuid>.webp` with no metadata, and deletes the original.
+
 ```sql
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('profile-photos', 'profile-photos', false, 8388608, array['image/jpeg', 'image/webp'])
 on conflict (id) do nothing;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('listing-photos', 'listing-photos', false, 8388608, array['image/jpeg', 'image/webp'])
+on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('move-in-logs', 'move-in-logs', false, 8388608, array['image/jpeg', 'image/webp'])
 on conflict (id) do nothing;
 ```
 
@@ -39,6 +46,6 @@ photo routes answer 503.
 
 ## Check
 
-1. `GET /storage/v1/bucket` with the service-role key lists `profile-photos` and `listing-photos`, both with `public: false`.
+1. `GET /storage/v1/bucket` with the service-role key lists `profile-photos`, `listing-photos` and `move-in-logs`, all with `public: false`.
 2. Reading `/storage/v1/object/profile-photos/<any key>` with the anon key fails.
 3. Upload a photo through the app and confirm `Me.photos[0].url` opens and the file has no EXIF.

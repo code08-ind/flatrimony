@@ -148,6 +148,14 @@ public = false
 file_size_limit = "50MiB"
 allowed_mime_types = ["application/json", "image/webp", "image/jpeg"]
 
+# Move-in log photos (v1.1; FR-MOVE-01): <log_id>/uploads/<user_id>/<uuid> (the original, removed at
+# once), then <log_id>/<uuid>.webp re-encoded by the API without metadata. Private; stay members see
+# them through 1-hour signed URLs. Production: create the same bucket (docs/runbooks/supabase-storage.md).
+[storage.buckets.move-in-logs]
+public = false
+file_size_limit = "8MiB"
+allowed_mime_types = ["image/jpeg", "image/webp"]
+
 # Uncomment to configure local storage buckets
 # [storage.buckets.images]
 # public = false

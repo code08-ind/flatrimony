@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AddMoveInItemRequest,
   FlagPassportItemRequest,
   LeaveStayRequest,
   ReferenceRequest,
@@ -52,5 +53,20 @@ describe('stays and the Passport (FR-PASS-02..06)', () => {
       details: 'Never happened',
     });
     expect(FlagPassportItemRequest.safeParse({ reason: 'mean' }).success).toBe(false);
+  });
+
+  it('a move-in photo has a room (1–40), an optional note, a time and maybe a place', () => {
+    const base = { storageKey: 'k', roomLabel: ' Kitchen ', takenAt: '2026-12-12T10:00:00.000Z' };
+    expect(AddMoveInItemRequest.parse({ ...base, note: '  ' })).toEqual({
+      ...base,
+      roomLabel: 'Kitchen',
+    });
+    expect(AddMoveInItemRequest.parse({ ...base, note: ' Crack ' }).note).toBe('Crack');
+    expect(AddMoveInItemRequest.safeParse({ ...base, roomLabel: 'x'.repeat(41) }).success).toBe(
+      false,
+    );
+    expect(
+      AddMoveInItemRequest.safeParse({ ...base, location: { lat: 28.5, lng: 77.1 } }).success,
+    ).toBe(true);
   });
 });

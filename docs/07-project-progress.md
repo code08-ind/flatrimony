@@ -225,7 +225,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | Epic | Scope | Status |
 | --- | --- | --- |
 | E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
-| E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | Deferred to v1.1 |
+| E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1 done; T12.2–T12.3 next |
 | E13 Replacement finder | Requests, candidate approvals | Deferred to v1.1 |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | Deferred to v1.1 |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
@@ -239,6 +239,15 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | T11.1 | Stays: start from a Rishta pakka match, confirm, move out; past stays on the Passport | FR-PASS-02, FR-PASS-05 (count) | Done in the stays PR. **DB** migration 0039: `stays`, `stay_members`, one stay per match, one open stay per member, API-only (docs/04 §15.31). **API** `POST /stays`, `/stays/{id}/confirm`, `GET /stays/current`, `/stays/{id}/members/me/leave`; account deletion leaves the stay; data export includes stays (docs/05 §8.16). **App:** "Start your stay" on the Rishta pakka card in chat; Profile → "Your stay" to confirm, see members, move out or call it off. The Ghar tab (docs/06 §5.1) waits for the move-in log (E12). Tests: pgTAP 0039, integration `stays.db.test.ts`, a discovery Passport test, unit `stay-dates.test.ts`, E2E `e2e/web/stays.spec.ts` |
 | T11.2 | Review rounds: day 30, move-out and every 6 months; habit confirmations and references; double-blind reveal (14 days or all submitted); Passport counts | FR-PASS-03, 04, 05 | Done in the review-rounds PR. **DB** migration 0040: rounds, round members, confirmations and references, members-only trigger (docs/04 §15.32). **API** `GET /review-rounds/current`, `POST /review-rounds/{id}/habit-confirmations`, `/references`; move-out opens a round; Passport counts and `hasReferences`; reference text on profile detail for open matches (docs/05 §8.16). **Worker** `reviews.open` (day 30, every 6 months) and `reviews.reveal` (after 14 days) on each tick. **App:** Review your flatmates (Yes/No per habit, optional reference), a review card on Your stay, "What past flatmates say" on profile detail. Tests: pgTAP 0040, integration (API and worker), discovery Passport test, E2E steps in `stays.spec.ts` |
 | T11.3 | Flag an unfair confirmation or reference; moderator review and removal | FR-PASS-06 | Done in the passport-flags PR. **DB** migration 0041: moderation actions may name a `reference` (docs/04 §15.33). **API** `GET /me/passport`, `POST /passport/items/{id}/flag` (a `reference` report against the author; abusive as harassment); the admin report detail shows the item; `remove_content` rejects a reference or hides a confirmation (docs/05 §8.16 and the admin reports endpoints). **App:** Profile → Your Flatmate Passport, with Flag as unfair (unfair or abusive, optional details). **Admin:** the flagged item on the report. Tests: pgTAP 0041, integration (`stays.db.test.ts` flags, `admin.db.test.ts` removal), E2E steps in `stays.spec.ts` and `admin.spec.ts` |
+
+#### E12 tasks (v1.1)
+
+| ID | Task | Req | Status |
+| --- | --- | --- | --- |
+| T12.1 | Move-in log: photos per room or item, signed by everyone, then locked with a hash; the Ghar tab | FR-MOVE-01, 02 | Done in the move-in-log PR. **DB** migration 0042 (docs/04 §15.34); bucket `move-in-logs` (runbook). **API** start, upload URL, confirm (re-encoded, no metadata, SHA-256), remove own photo, sign, lock (docs/05 §8.17). **App:** the Ghar tab during an active stay (overview: who lives here, the log's status) and the camera-first move-in log. Tests: pgTAP 0042, integration `move-in.db.test.ts`, E2E `e2e/web/move-in.spec.ts` |
+| T12.2 | Deposit shares: who paid how much to whom, each member acknowledges | FR-MOVE-03 | Not started |
+| T12.3 | Export the move-in log as a PDF | FR-MOVE-04 (P1) | Not started |
+| T12.4 | Retention: move-in logs and photos 2 years after the stay ends (docs/04 §12) | NFR privacy | Not started |
 
 ## 4. Definitions
 
@@ -302,6 +311,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 9 Dec 2026 | Google Play's reviewers get two review accounts verified by an admin instead of DigiLocker (the only exception to "identity is verified with DigiLocker only"), matched with each other and walled off from real members | docs/launch/play-store.md §6, migration 0035, T7.1 |
 | 12 Dec 2026 | The founder asked to start v1.1 Stays before launch. Each stay goes under Profile → "Your stay" until the Ghar tab arrives with the move-in log. A start or leaving date must be within 60 days of today (a guard; the founder can change it). A stay that was never confirmed leaves no trace | docs/04 §15.31, docs/05 §8.16 |
 | 12 Dec 2026 | Passport references are moderated after publication: a reference shows after its round's reveal unless a moderator removes it (members flag unfair ones, FR-PASS-06). Reference text is shown only to members in an open match with the person, never on Discover cards. Disputed habits are never shown or counted | docs/04 §15.32, docs/05 §8.16 |
+| 12 Dec 2026 | Ghar is a fifth tab, shown only while the member lives in an active stay. My Flat stays a tab rather than moving into Profile (docs/06 §5.1), until the founder decides otherwise. The move-in log is camera-first; a photo's time is when it was taken in the app | docs/06 §5.1, docs/05 §8.17 |
 
 ## 7. Weekly status report template
 

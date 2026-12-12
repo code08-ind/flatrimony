@@ -950,6 +950,21 @@ Implementation notes (T5.7):
 | GET | `/move-in-logs/{logId}/pdf` | member | P1 export (`202` then link) | FR-MOVE-04 |
 | PUT | `/stays/{stayId}/deposit-shares` | member | `[{ userId, amountInr, paidTo }]` (all members must acknowledge) | FR-MOVE-03 |
 
+**Built (FR-MOVE-01, 02):** the log endpoints, with these changes:
+
+- **Finding the log:** `GET /stays/{stayId}/move-in-log` returns `{ data: MoveInLog | null }` and replaces `GET /move-in-logs/{logId}`. Any member of the stay can read it, including past members (evidence in a dispute). Anyone else gets `404`.
+- **Start** (`POST /stays/{stayId}/move-in-log`): a member living in an **active** stay (`409 move_in.not_active` otherwise). Returns `201`, or `200` with the existing log.
+- **Upload URL** (`POST …/items/upload-url { contentType, sizeBytes }`): the same signed upload as profile photos. The key is `<log_id>/uploads/<user_id>/<uuid>`.
+- **Confirm a photo** (`POST …/items { storageKey, roomLabel (1–40), note? (≤ 300), takenAt, location? }`):
+  - The client no longer sends a `sha256`. The API re-encodes the photo (no metadata) and hashes what it stores.
+  - `takenAt` must be within the last 30 days. `location` must be in Delhi NCR (`422`).
+  - Up to 60 photos (`409 limit_exceeded`). Returns `201 MoveInLog`.
+- **Remove a photo:** `DELETE …/items/{itemId}` removes the caller's own photo before the log is locked.
+- **Changes clear signatures:** adding or removing a photo clears every signature, so members sign what is there now.
+- **Sign** (`POST …/sign`): needs at least one photo (`409 move_in.empty`). Others are notified (`stay.log_signed`). Once everyone living there has signed, the log is locked with `contentHash` (SHA-256, docs/04 §15.34) and the others get `stay.log_locked` (link `flatrimony://ghar`).
+- **After locking:** every change gets `409 move_in.locked`.
+- `GET /move-in-logs/{logId}/pdf` (FR-MOVE-04, P1) and deposit shares (FR-MOVE-03) come next.
+
 ### 8.18 Replacement finder (v1.1)
 
 | Method | Path | Auth | Description | FR |
@@ -1136,6 +1151,9 @@ Every endpoint implementation must satisfy:
 | `stay.not_pending` | 409 | The stay is no longer waiting for confirmation |
 | `stay.invalid_date` | 422 | Start or leaving date outside the allowed window |
 | `review.closed` | 409 | The review round was already revealed |
+| `move_in.not_active` | 409 | The stay is not active (not confirmed, or ended) |
+| `move_in.locked` | 409 | Everyone signed the move-in log; it cannot change |
+| `move_in.empty` | 409 | Nothing to sign: add a photo first |
 | `safety.contacts_required` | 409 | Add a trusted contact first |
 | `safety.contacts_full` | 409 | Already 3 trusted contacts |
 | `safety.session_over` | 410 | The safety session or link has ended |

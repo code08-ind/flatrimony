@@ -109,7 +109,8 @@
     "rishtas": "Rishtas",
     "myFlat": "My Flat",
     "saved": "Saved",
-    "profile": "Profile"
+    "profile": "Profile",
+    "ghar": "Ghar"
   },
   "common": {
     "back": "Back",
@@ -1056,7 +1057,9 @@
       "ended": "Your stay has ended.",
       "memberLeft": "A flatmate moved out.",
       "reviewOpen": "Time to review your flatmates.",
-      "reviewRevealed": "Your flatmate review is revealed."
+      "reviewRevealed": "Your flatmate review is revealed.",
+      "logSigned": "A flatmate signed the move-in log.",
+      "logLocked": "Everyone signed the move-in log. It is locked."
     }
   },
   "discover": {
@@ -1763,5 +1766,46 @@
     "send": "Send to a moderator",
     "cancel": "Cancel",
     "error": "Something went wrong. Try again."
+  },
+  "ghar": {
+    "title": "Ghar",
+    "intro": "Everything for the home you share.",
+    "members": "Who lives here",
+    "stayLink": "Your stay",
+    "moveIn": "Move-in log",
+    "moveInNone": "Not started. Photograph each room before you settle in.",
+    "moveInPhotos": "{count, plural, one {# photo} other {# photos}}",
+    "moveInWaiting": "Waiting for {names} to sign",
+    "moveInLocked": "Signed by everyone on {date}",
+    "open": "Open"
+  },
+  "moveIn": {
+    "title": "Move-in log",
+    "intro": "Photograph each room and anything already damaged, before you move your things in. Once everyone signs, the log is locked and can't change. Keep it for any deposit dispute.",
+    "start": "Start the move-in log",
+    "room": "Room or item",
+    "roomPlaceholder": "Kitchen, Bedroom 2, Fridge…",
+    "note": "Note (optional)",
+    "notePlaceholder": "Crack in the left tile",
+    "withPlace": "Add where the photo was taken",
+    "take": "Take photo",
+    "taken": "Taken {date}",
+    "placeAdded": "Place added",
+    "remove": "Remove",
+    "removeTitle": "Remove this photo?",
+    "removeBody": "Everyone who signed will need to sign again.",
+    "sign": "Sign the log",
+    "signTitle": "Sign the move-in log?",
+    "signBody": "You agree the photos show the flat as it was. When everyone has signed, it is locked.",
+    "signed": "You signed. Adding a photo clears everyone's signatures.",
+    "waiting": "Waiting for {names} to sign",
+    "locked": "Signed by everyone and locked on {date}",
+    "hash": "Fingerprint: {hash}",
+    "none": "No photos yet.",
+    "notActive": "The move-in log opens once everyone has confirmed the stay.",
+    "error": "Something went wrong. Try again.",
+    "errorLocked": "Everyone signed; the log can no longer change.",
+    "errorPhoto": "That photo couldn't be added. Try again.",
+    "roomNeeded": "Name the room or item first."
   }
 }

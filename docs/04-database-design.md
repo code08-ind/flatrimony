@@ -1650,3 +1650,20 @@ A member flags an unfair Passport item about them as a `public.reports` row:
 - `target_user_id`: its author.
 
 The existing queue, SLA and decisions apply. `remove_content` on such a report sets `flatmate_references.moderation_status = 'rejected'` or `habit_confirmations.is_hidden = true`. Migration 0041 widens `private.moderation_actions.content_type` to allow `reference`.
+
+### 15.34 Move-in log (FR-MOVE-01, 02; migration file 0042)
+
+`public.move_in_logs`, `public.move_in_log_items` and `public.move_in_log_signatures` follow §6.8, with these changes:
+
+- **One log per stay:** `stay_id` is unique. `created_by` and an item's `added_by` are `on delete set null`, so the stay's other members keep the evidence when an account is purged.
+- **Integrity:** an item's `sha256` (of the stored, re-encoded photo) is exactly 32 bytes. `locked_at` and `content_hash` (32 bytes) are set together.
+- **Read-only once locked:** a trigger refuses inserting, changing or deleting items of a locked log. Deleting the whole stay still removes everything.
+- **`room_label`:** 1–40 visible characters. **`note`:** ≤ 300.
+- **Access:** API-only (RLS on, no client grants).
+- **Photos:** stored in the private bucket `move-in-logs` (docs/runbooks/supabase-storage.md):
+  - the original is uploaded to `<log_id>/uploads/<user_id>/<uuid>` and removed at once;
+  - the API re-encodes it as WebP with no metadata (no EXIF or GPS) at `<log_id>/<uuid>.webp`;
+  - a place is stored only when the member adds one.
+- **Locking (API):** once every member living there has signed, the log is locked. `content_hash` is the SHA-256 of one line per item, oldest first: `id|sha256|room|note|takenAt|lat,lng`. A photo added or removed before then clears all signatures.
+- **Data export:** `moveInPhotosAdded` (what the member added and when) and `moveInSignatures`.
+- **Retention:** keeping logs 2 years after the stay ends (§12) is not built yet; it is a later worker job.

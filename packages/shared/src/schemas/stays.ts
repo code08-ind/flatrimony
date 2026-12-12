@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { StayStatus } from '../enums.js';
-import { IsoDate, IsoDateTime, Uuid } from '../primitives.js';
+import { IsoDate, IsoDateTime, LatLng, Uuid } from '../primitives.js';
 
 /** How far a start or leaving date may be from today (IST), in days (docs/05 §8.16). */
 export const STAY_LIMITS = { maxPastDays: 60, maxAheadDays: 60 } as const;
@@ -152,3 +152,68 @@ export const FlagPassportItemRequest = z
   })
   .strict();
 export type FlagPassportItemInput = z.input<typeof FlagPassportItemRequest>;
+
+/** Move-in log (v1.1; FR-MOVE-01, 02; docs/05 §8.17). */
+export const MOVE_IN_LIMITS = {
+  maxItems: 60,
+  roomMaxChars: 40,
+  noteMaxChars: 300,
+  /** A photo is from the last 30 days (when it was taken, as the app recorded it). */
+  takenWithinDays: 30,
+} as const;
+
+export const MoveInLogItem = z
+  .object({
+    id: Uuid,
+    roomLabel: z.string(),
+    note: z.string().nullable(),
+    /** A 1-hour signed link to the photo (null if the link could not be made). */
+    url: z.string().nullable(),
+    /** SHA-256 of the stored photo, hex. */
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    takenAt: IsoDateTime,
+    location: LatLng.nullable(),
+    addedBy: Uuid.nullable(),
+    createdAt: IsoDateTime,
+  })
+  .strict();
+export type MoveInLogItem = z.infer<typeof MoveInLogItem>;
+
+export const MoveInLog = z
+  .object({
+    id: Uuid,
+    stayId: Uuid,
+    /** Locked once every member living there signed: read-only from then on. */
+    lockedAt: IsoDateTime.nullable(),
+    /** SHA-256 over the items when locked, hex (tamper evidence). */
+    contentHash: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .nullable(),
+    items: z.array(MoveInLogItem),
+    signatures: z.array(
+      z.object({ userId: Uuid, displayName: z.string(), signedAt: IsoDateTime }).strict(),
+    ),
+    /** Members living there who have not signed yet. */
+    waitingFor: z.array(z.object({ userId: Uuid, displayName: z.string() }).strict()),
+  })
+  .strict();
+export type MoveInLog = z.infer<typeof MoveInLog>;
+export const CurrentMoveInLog = z.object({ data: MoveInLog.nullable() }).strict();
+
+/** `POST /move-in-logs/{logId}/items`: confirm an uploaded photo. */
+export const AddMoveInItemRequest = z
+  .object({
+    storageKey: z.string().min(1).max(200),
+    roomLabel: z.string().trim().min(1).max(MOVE_IN_LIMITS.roomMaxChars),
+    note: z
+      .string()
+      .trim()
+      .max(MOVE_IN_LIMITS.noteMaxChars)
+      .optional()
+      .transform((s) => (s ? s : undefined)),
+    takenAt: IsoDateTime,
+    location: LatLng.optional(),
+  })
+  .strict();
+export type AddMoveInItemInput = z.input<typeof AddMoveInItemRequest>;

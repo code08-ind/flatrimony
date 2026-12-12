@@ -15,6 +15,7 @@ import { pgSharingRepository } from './modules/chat/sharing-repository.js';
 import { pgMeetupsRepository } from './modules/chat/meetups-repository.js';
 import { pgStaysRepository } from './modules/stays/repository.js';
 import { pgReviewsRepository } from './modules/stays/reviews-repository.js';
+import { pgMoveInRepository } from './modules/stays/move-in-repository.js';
 import { pgSafetyRepository } from './modules/safety/repository.js';
 import { pgNotificationsRepository } from './modules/notifications/repository.js';
 import { pgModerationRepository } from './modules/moderation/repository.js';
@@ -50,6 +51,7 @@ const app = await buildApp({
         meetupsRepo: pgMeetupsRepository(db),
         staysRepo: pgStaysRepository(db),
         reviewsRepo: pgReviewsRepository(db),
+        moveInRepo: pgMoveInRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),
         notificationsRepo: pgNotificationsRepository(db),
         moderationRepo: pgModerationRepository(db),
@@ -66,6 +68,11 @@ const app = await buildApp({
           env.SUPABASE_URL,
           env.SUPABASE_SERVICE_ROLE_KEY,
           'listing-photos',
+        ),
+        moveInStorage: supabasePhotoStorage(
+          env.SUPABASE_URL,
+          env.SUPABASE_SERVICE_ROLE_KEY,
+          'move-in-logs',
         ),
         // Data exports (T6.5): download links work for 24 hours.
         exportStorage: supabasePhotoStorage(

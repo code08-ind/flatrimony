@@ -360,6 +360,22 @@ export const SECTIONS: Section[] = [
           (select id from public.review_rounds where revealed_at is not null)`,
   },
   {
+    // Photos the member added to a move-in log (FR-MOVE-01): what and when (the photos are the
+    // stay's evidence, kept for every member).
+    name: 'moveInPhotosAdded',
+    table: 'public.move_in_log_items',
+    keep: ['id', 'log_id', 'room_label', 'note', 'taken_at', 'created_at'],
+    omit: ['added_by', 'storage_key', 'sha256', 'location'],
+    where: byUser('added_by'),
+  },
+  {
+    name: 'moveInSignatures',
+    table: 'public.move_in_log_signatures',
+    keep: ['log_id', 'signed_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
     name: 'reportsMade',
     table: 'public.reports',
     keep: ['id', 'target_type', 'target_id', 'match_id', 'reason', 'details', 'created_at'],

@@ -3,10 +3,11 @@ import { useSession } from '../../src/auth/session';
 import { useMe } from '../../src/me';
 import { badgeText, isComplete } from '@flatrimony/client';
 import { useNotifications } from '../../src/notifications/NotificationsProvider';
+import { useCurrentStay } from '../../src/stay/status';
 import { ProfileLoadError } from '../../src/ui/ProfileLoadError';
 import { useTranslation } from 'react-i18next';
 import { theme } from '../../src/theme';
-import { Buildings, Compass, House, User } from '../../src/ui/icons';
+import { Buildings, Compass, House, HouseLine, User } from '../../src/ui/icons';
 
 /**
  * v1.0 tabs (docs/06 §5.1): Discover, Rishtas, My Flat (have_room) / Saved (seekers), Profile.
@@ -18,6 +19,8 @@ export default function TabsLayout() {
   const { session, loading } = useSession();
   const me = useMe();
   const { unread } = useNotifications();
+  // Ghar (v1.1, docs/06 §5.1) shows while the member lives in an active stay.
+  const stay = useCurrentStay();
   if (loading) return null;
   if (!session) return <Redirect href="/welcome" />;
   // Until the profile is known the tabs stay hidden; an unfinished profile goes to onboarding.
@@ -57,6 +60,16 @@ export default function TabsLayout() {
           title: t('tabs.myFlat'),
           tabBarIcon: ({ color, size, focused }) => (
             <House color={String(color)} size={size} weight={focused ? 'fill' : 'regular'} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="ghar"
+        options={{
+          title: t('tabs.ghar'),
+          href: stay?.status === 'active' ? '/ghar' : null,
+          tabBarIcon: ({ color, size, focused }) => (
+            <HouseLine color={String(color)} size={size} weight={focused ? 'fill' : 'regular'} />
           ),
         }}
       />

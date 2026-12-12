@@ -1,7 +1,16 @@
 /**
  * Stays (v1.1; FR-PASS-02; docs/05 §8.16). Each call answers the stay, or an error code to show.
  */
-import { CurrentReviewRound, CurrentStay, MyPassport, Stay } from '@flatrimony/shared';
+import {
+  type AddMoveInItemInput,
+  CurrentMoveInLog,
+  CurrentReviewRound,
+  CurrentStay,
+  MoveInLog,
+  MyPassport,
+  PhotoUploadUrlResponse,
+  Stay,
+} from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
 
 export type StayResult<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -80,3 +89,34 @@ export const flagPassportItem = (
     { method: 'POST', body: { reason, ...(details ? { details } : {}) } },
     done,
   );
+
+const moveIn = (b: unknown) => {
+  const p = MoveInLog.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+const currentMoveIn = (b: unknown) => {
+  const p = CurrentMoveInLog.safeParse(b);
+  return p.success ? p.data.data : undefined;
+};
+
+/** The stay's move-in log, or null (FR-MOVE-01). */
+export const fetchMoveInLog = (stayId: string) =>
+  call(`/stays/${stayId}/move-in-log`, {}, currentMoveIn);
+export const startMoveInLog = (stayId: string) =>
+  call(`/stays/${stayId}/move-in-log`, { method: 'POST' }, moveIn);
+export const removeMoveInItem = (logId: string, itemId: string) =>
+  call(`/move-in-logs/${logId}/items/${itemId}`, { method: 'DELETE' }, moveIn);
+export const signMoveInLog = (logId: string) =>
+  call(`/move-in-logs/${logId}/sign`, { method: 'POST' }, moveIn);
+/** Asks the API for a signed upload URL for one photo. */
+export const moveInUploadUrl = (logId: string, sizeBytes: number) =>
+  call(
+    `/move-in-logs/${logId}/items/upload-url`,
+    { method: 'POST', body: { contentType: 'image/jpeg', sizeBytes } },
+    (b: unknown) => {
+      const p = PhotoUploadUrlResponse.safeParse(b);
+      return p.success ? p.data : undefined;
+    },
+  );
+export const addMoveInItem = (logId: string, item: AddMoveInItemInput) =>
+  call(`/move-in-logs/${logId}/items`, { method: 'POST', body: item, timeoutMs: 60_000 }, moveIn);
