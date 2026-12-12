@@ -52,6 +52,8 @@ const config: ExpoConfig = {
     'expo-font',
     'expo-localization',
     'expo-secure-store',
+    // The move-in log's PDF goes to the system share sheet (FR-MOVE-04).
+    'expo-sharing',
     // Photos come from the system photo picker (no storage permission on Android 13+); the picker
     // never opens the camera (T2.11). Its `cameraPermission` stays unset: `false` would block
     // android.permission.CAMERA for the whole app, and the walkthrough recorder needs it (T3.11).

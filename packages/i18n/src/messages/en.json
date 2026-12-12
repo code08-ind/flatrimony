@@ -1807,7 +1807,21 @@
     "error": "Something went wrong. Try again.",
     "errorLocked": "Everyone signed; the log can no longer change.",
     "errorPhoto": "That photo couldn't be added. Try again.",
-    "roomNeeded": "Name the room or item first."
+    "roomNeeded": "Name the room or item first.",
+    "pdf": {
+      "export": "Export as PDF",
+      "exportError": "Could not make the PDF. Try again.",
+      "stay": "{names} · living together from {date}",
+      "locked": "Signed by everyone and locked on {date}",
+      "fingerprint": "Fingerprint (SHA-256 of the log)",
+      "notLocked": "Not locked yet: this is a draft that can still change.",
+      "signatures": "Signatures",
+      "noSignatures": "Nobody has signed yet.",
+      "photos": "{count, plural, one {# photo} other {# photos}}",
+      "taken": "Taken {date}",
+      "place": "Place {lat}, {lng}",
+      "footer": "Made with Flatrimony on {date}. Each photo's SHA-256 and the log's fingerprint show that nothing changed after it was locked."
+    }
   },
   "deposits": {
     "title": "Deposits",
