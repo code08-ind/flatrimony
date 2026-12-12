@@ -10,7 +10,15 @@
  */
 import { sql, type Transaction } from 'kysely';
 import type { ENUMS } from '@flatrimony/shared';
-import { CONFIG_RULES, reportDueAt, type ReportDecision, type StaffRole } from '@flatrimony/shared';
+import {
+  CONFIG_RULES,
+  reportDueAt,
+  type AdminScenarioQuestion,
+  type ReportDecision,
+  type ScenarioQuestionCreate,
+  type ScenarioQuestionUpdate,
+  type StaffRole,
+} from '@flatrimony/shared';
 
 type ReportReasonValue = (typeof ENUMS.report_reason)[number];
 import type { FieldCipher } from '@flatrimony/field-crypto';
@@ -107,6 +115,19 @@ export interface AdminRepository {
     reason: string,
     reportId?: string,
   ): Promise<{ actionId: string; phone: boolean; devices: number; digilocker: boolean } | null>;
+  /** Every scenario question, active or not, with how many members answered it (FR-ADM-07). */
+  scenarioQuestions(): Promise<AdminScenarioQuestion[]>;
+  createScenarioQuestion(
+    staff: Staff,
+    q: ScenarioQuestionCreate,
+  ): Promise<{ status: 'ok' | 'exists' }>;
+  /** Refused when it would remove an option members chose (turn the question off instead). */
+  updateScenarioQuestion(
+    staff: Staff,
+    id: string,
+    q: ScenarioQuestionUpdate,
+  ): Promise<{ status: 'ok' | 'not_found' | 'option_in_use' }>;
+
   /**
    * A member who lost their old number gets a new one after support checked it is them (FR-AUTH-03):
    * confirmed at once, every session ended, pushes to the old phones stopped, audited with the reason.
@@ -310,6 +331,24 @@ async function actAs(tx: Tx, staff: Staff) {
     select private.lock_staff_role(${staff.id}) as role`.execute(tx);
   // Removed or changed since this request was let in: as if the route did not exist.
   if (rows[0]?.role !== staff.role) throw new ApiError('not_found', { title: 'Not found' });
+}
+
+/** Options as ref.scenario_questions keeps them (snake case). */
+const scenarioOptionsRow = (options: ScenarioQuestionUpdate['options']) =>
+  options.map((o) => ({ id: o.id, label_en: o.labelEn, label_hi: o.labelHi, value: o.value }));
+
+async function auditScenario(tx: Tx, staff: Staff, action: string, id: string, reason: string) {
+  await tx
+    .insertInto('private.audit_log')
+    .values({
+      actor_id: staff.id,
+      actor_role: staff.role,
+      action,
+      target_type: 'scenario_question',
+      target_id: id,
+      metadata: JSON.stringify({ reason }),
+    })
+    .execute();
 }
 
 const badCursor = () =>
@@ -1022,6 +1061,78 @@ export function pgAdminRepository(
           })
           .execute();
         return value;
+      });
+    },
+
+    async scenarioQuestions() {
+      const { rows } = await sql<{
+        id: string;
+        attribute: AdminScenarioQuestion['attribute'];
+        prompt_en: string;
+        prompt_hi: string;
+        options: { id: string; label_en: string; label_hi: string; value: number }[];
+        sort_order: number;
+        is_active: boolean;
+        answers: number;
+      }>`
+        select q.id, q.attribute, q.prompt_en, q.prompt_hi, q.options, q.sort_order, q.is_active,
+               (select count(*)::int from public.scenario_answers a where a.question_id = q.id) as answers
+          from ref.scenario_questions q
+         order by q.sort_order, q.id`.execute(db);
+      return rows.map((q) => ({
+        id: q.id,
+        attribute: q.attribute,
+        promptEn: q.prompt_en,
+        promptHi: q.prompt_hi,
+        options: q.options.map((o) => ({
+          id: o.id,
+          labelEn: o.label_en,
+          labelHi: o.label_hi,
+          value: Number(o.value),
+        })),
+        sortOrder: q.sort_order,
+        isActive: q.is_active,
+        answers: q.answers,
+      }));
+    },
+
+    async createScenarioQuestion(staff, q) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const made = await sql`
+          insert into ref.scenario_questions (id, attribute, prompt_en, prompt_hi, options, sort_order, is_active)
+          values (${q.id}, ${q.attribute}::public.lifestyle_attribute, ${q.promptEn}, ${q.promptHi},
+                  ${JSON.stringify(scenarioOptionsRow(q.options))}::jsonb, ${q.sortOrder}, ${q.isActive})
+          on conflict (id) do nothing`.execute(tx);
+        if (!Number(made.numAffectedRows ?? 0)) return { status: 'exists' as const };
+        await auditScenario(tx, staff, 'admin.scenario.create', q.id, q.reason);
+        return { status: 'ok' as const };
+      });
+    },
+
+    async updateScenarioQuestion(staff, id, q) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const found =
+          await sql`select 1 from ref.scenario_questions where id = ${id} for update`.execute(tx);
+        if (!found.rows.length) return { status: 'not_found' as const };
+        // An option a member chose stays: their answer must keep pointing at it.
+        const kept = q.options.map((o) => o.id);
+        const orphaned = await sql`
+          select 1 from public.scenario_answers
+           where question_id = ${id} and not (option_id = any(${kept}::text[])) limit 1`.execute(
+          tx,
+        );
+        if (orphaned.rows.length) return { status: 'option_in_use' as const };
+        await sql`
+          update ref.scenario_questions
+             set attribute = ${q.attribute}::public.lifestyle_attribute, prompt_en = ${q.promptEn},
+                 prompt_hi = ${q.promptHi},
+                 options = ${JSON.stringify(scenarioOptionsRow(q.options))}::jsonb,
+                 sort_order = ${q.sortOrder}, is_active = ${q.isActive}
+           where id = ${id}`.execute(tx);
+        await auditScenario(tx, staff, 'admin.scenario.update', id, q.reason);
+        return { status: 'ok' as const };
       });
     },
 
