@@ -64,7 +64,12 @@ import {
   PiiRevealed,
   ReportDecided,
   ReportDecision,
+  AdminProductList,
+  AdminProductUpdate,
+  AdminRefundRequest,
+  PurchaseList,
 } from '@flatrimony/shared';
+import type { PaymentProvider } from '../payments/provider.js';
 import { ApiError } from '../../plugins/errors.js';
 import {
   ADMIN_PAGE,
@@ -77,6 +82,8 @@ import {
 export interface AdminRoutesOptions {
   repo: AdminRepository;
   now?: () => number;
+  /** Refunds go through the payment provider first (FR-PAY-04). */
+  payments?: PaymentProvider;
 }
 
 declare module 'fastify' {
@@ -441,6 +448,61 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         });
       req.log.info({ key: req.params.key }, 'config updated');
       return reply.code(204).send();
+    },
+  );
+
+  // Payments (FR-PAY-01, 04): prices are the founder's, set here with a reason; refunds by admins.
+  app.get(
+    '/admin/products',
+    { onRequest: admin, schema: { response: { 200: AdminProductList } } },
+    async () => ({ data: await repo.products() }),
+  );
+  app.put(
+    '/admin/products/:code',
+    {
+      onRequest: admin,
+      schema: {
+        params: z.object({ code: z.enum(['move_pass_30d', 'listing_boost_7d']) }).strict(),
+        body: AdminProductUpdate,
+      },
+    },
+    async (req, reply) => {
+      await repo.setProduct(req.staff!, req.params.code, req.body);
+      req.log.info({ product: req.params.code, active: req.body.isActive }, 'product updated');
+      reply.code(204);
+    },
+  );
+  app.get(
+    '/admin/users/:id/purchases',
+    { onRequest: admin, schema: { params: Id, response: { 200: PurchaseList } } },
+    async (req) => ({
+      data: (await repo.memberPurchases(req.params.id)).map((p) => ({
+        ...p,
+        currency: 'INR' as const,
+        validFrom: iso(p.validFrom),
+        validUntil: iso(p.validUntil),
+        refundedAt: iso(p.refundedAt),
+        createdAt: p.createdAt.toISOString(),
+      })),
+    }),
+  );
+  app.post(
+    '/admin/purchases/:id/refund',
+    { onRequest: admin, schema: { params: Id, body: AdminRefundRequest } },
+    async (req, reply) => {
+      const paid = await repo.paidPurchase(req.params.id);
+      if (!paid) throw notFound();
+      if (opts.payments) {
+        try {
+          await opts.payments.refund(paid.paymentId, paid.amountPaise);
+        } catch {
+          throw new ApiError('payment.provider_error', { title: 'The refund did not go through' });
+        }
+      }
+      const out = await repo.refundPurchase(req.staff!, req.params.id, req.body.reason);
+      if (out.status !== 'ok') throw notFound();
+      req.log.info({ purchaseId: req.params.id }, 'purchase refunded');
+      reply.code(204);
     },
   );
 

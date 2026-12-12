@@ -9,7 +9,13 @@
  */
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { rishtaFacts } from '@flatrimony/matching';
-import { LikesReceivedCount, RATE_LIMITS, SwipeRequest, SwipeResponse } from '@flatrimony/shared';
+import {
+  LikesReceivedCount,
+  RATE_LIMITS,
+  SwipeRequest,
+  SwipeResponse,
+  checkMessage,
+} from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
 import { localeOf } from '../../lib/locale.js';
 import { rishtaReport } from './labels.js';
@@ -23,6 +29,8 @@ export interface SwipeRoutesOptions {
   swipes: SwipeRepository;
   photos?: PhotoStorage;
   now?: () => number;
+  /** Move Pass (FR-PAY-01): super likes with a note and no daily limit. */
+  movePass?: (userId: string) => Promise<boolean>;
 }
 
 /** A swipe on a card missing from the cached deck rebuilds it only if the deck is older than this. */
@@ -50,8 +58,9 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
     async (req) => {
       const { targetUserId, action } = req.body;
       const listingId = req.body.listingId ?? null;
-      // A super like (with or without a note) is a Move Pass feature (FR-PAY-01, v1.1).
-      if (action === 'super_like' || req.body.note !== undefined)
+      // Move Pass (FR-PAY-01): super likes (with a note) and no daily like limit.
+      const movePass = opts.movePass ? await opts.movePass(req.user!.id) : false;
+      if ((action === 'super_like' || req.body.note !== undefined) && !movePass)
         throw new ApiError('entitlement.required', {
           title: 'Super likes come with Move Pass',
           detail: 'Like the card instead.',
@@ -104,6 +113,9 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
         targetId: targetUserId,
         listingId,
         action,
+        // The note is text the other member reads: contact details are hidden, as in chat.
+        note: req.body.note ? checkMessage(req.body.note, { early: true }).body : null,
+        unlimited: movePass,
         score: facts.score,
         breakdown: facts,
         swiperGender: viewer.isIdentityVerified ? viewer.verifiedGender : null,

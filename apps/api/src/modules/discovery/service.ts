@@ -105,6 +105,7 @@ export async function deckItems(
       createdAt: other.createdAt,
       // Card impressions are not counted yet (T4.5): every new member gets the new-member boost.
       impressions: 0,
+      isBoosted: c.boosted === true,
     });
   }
   const items = rankCandidates(scored, new Date(deps.now())).map(

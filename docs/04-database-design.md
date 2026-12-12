@@ -1697,3 +1697,22 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - a `move_out` review round opens for those who lived together;
   - the listing is paused.
 - **Cancel:** the copied draft is removed.
+
+### 15.37 Payments (FR-PAY-01..04; migration file 0045)
+
+`public.purchases` and `private.payment_events` follow §6.12, with these changes:
+
+- **Checks:**
+  - `paid` and `refunded` purchases have a provider payment id and a validity (`valid_until > valid_from`);
+  - a refund records when, why (1–500 characters) and by whom (`refunded_by` → `auth.users`, since staff may have no profile);
+  - a boost names its listing; amounts are above zero; currency is INR.
+  - `provider` may be `mock`, used until the Razorpay account exists.
+- **`user_id`:** set null when an account is purged, so purchase records are kept.
+- **Webhook events:** one row per provider event id (idempotency); the payload is kept for audit.
+- **Access:** API-only.
+- **Products:** `ref.products` stays empty until an admin sets a price (FR-PAY-01; prices are the founder's, nothing is seeded).
+- **Entitlements:**
+  - They come only from a verified webhook. A captured payment for a `created` purchase with the same amount becomes `paid`.
+  - It is valid for the product's days, starting now or when the same running entitlement ends (they stack).
+  - A boost raises `listings.boost_until`; a refunded boost lowers it to the boosts still paid.
+- **Data export:** `purchases` (provider references and refund notes stay internal).

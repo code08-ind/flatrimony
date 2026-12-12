@@ -22,7 +22,11 @@ export interface SwipeWrite {
   swiperId: string;
   targetId: string;
   listingId: string | null;
-  action: 'like' | 'pass';
+  action: 'like' | 'pass' | 'super_like';
+  /** A super like's note (Move Pass, FR-PAY-01). */
+  note?: string | null;
+  /** Move Pass: no daily like limit (FR-PAY-01). */
+  unlimited?: boolean;
   /** The pair's score and Rishta report facts, stored with a new match. */
   score: number;
   breakdown: RishtaFacts;
@@ -84,6 +88,8 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
 
     async swipe(w) {
       return db.transaction().execute(async (tx): Promise<SwipeOutcome> => {
+        // A super like is a like (with a note), for limits and matches alike.
+        const isLike = w.action !== 'pass';
         const [a, b] =
           w.swiperId < w.targetId ? [w.swiperId, w.targetId] : [w.targetId, w.swiperId];
         await sql`select pg_advisory_xact_lock(hashtextextended(${`likes:${w.swiperId}`}, 0))`.execute(
@@ -134,20 +140,20 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
               (room.gender_rule === 'female_only' && w.swiperGender === 'female') ||
               (room.gender_rule === 'male_only' && w.swiperGender === 'male');
             if (w.swiperGender === null) {
-              if (w.action === 'like') return { status: 'locked' };
+              if (isLike) return { status: 'locked' };
             } else if (!fits) return { status: 'room_unavailable' };
           }
         }
 
         const limit = await dailyLikeLimit(tx);
         let count = await likesToday(w.swiperId, tx);
-        if (w.action === 'like' && count >= limit) return { status: 'limit_reached', limit };
+        if (isLike && !w.unlimited && count >= limit) return { status: 'limit_reached', limit };
 
         if (existing)
           // The re-swipe counts from now (today's likes; the next 30-day pass window).
           await tx
             .updateTable('swipes')
-            .set({ action: w.action, note: null, created_at: sql`now()` })
+            .set({ action: w.action, note: w.note ?? null, created_at: sql`now()` })
             .where('id', '=', existing.id)
             .execute();
         else
@@ -158,12 +164,13 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
               target_id: w.targetId,
               listing_id: w.listingId,
               action: w.action,
+              note: w.note ?? null,
             })
             .execute();
-        if (w.action === 'like') count += 1;
+        if (isLike) count += 1;
 
         const matches: { id: string; status: string; listingId: string | null }[] = [];
-        if (w.action === 'like') {
+        if (isLike) {
           // Which matches this like completes.
           const rooms: (string | null)[] = [];
           if (w.listingId !== null) {
