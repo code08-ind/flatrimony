@@ -1666,7 +1666,7 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - a place is stored only when the member adds one.
 - **Locking (API):** once every member living there has signed, the log is locked. `content_hash` is the SHA-256 of one line per item, oldest first: `id|sha256|room|note|takenAt|lat,lng`. A photo added or removed before then clears all signatures.
 - **Data export:** `moveInPhotosAdded` (what the member added and when) and `moveInSignatures`.
-- **Retention:** keeping logs 2 years after the stay ends (§12) is not built yet; it is a later worker job.
+- **Retention (§12):** the worker's daily `move_in.purge` deletes a log 2 years (730 days, IST) after its stay ended. It removes the photos from the bucket first, then the rows.
 
 ### 15.35 Deposit shares (FR-MOVE-03; migration file 0043)
 

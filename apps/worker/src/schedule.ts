@@ -24,6 +24,7 @@ import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js
 import { emailLinkPurge } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
 import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
+import { moveInRetention } from './tasks/move-in-retention.js';
 import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
 import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
 import { notificationPush } from './tasks/notifications.js';
@@ -63,7 +64,9 @@ export function tasksFor(env: WorkerEnv): {
   const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge(), brokerRisk()];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
-  } else skipped.push('photos.sweep-uploads', 'exports.expire');
+    // Move-in logs 2 years after the stay ended (v1.1, T12.4; docs/04 §12).
+    daily.push(moveInRetention(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
+  } else skipped.push('photos.sweep-uploads', 'exports.expire', 'move_in.purge');
   // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
   daily.push(swipeRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
