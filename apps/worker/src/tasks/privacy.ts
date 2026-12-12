@@ -336,6 +336,30 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    name: 'habitConfirmationsGiven',
+    table: 'public.habit_confirmations',
+    keep: ['id', 'round_id', 'to_user', 'tag_id', 'verdict', 'submitted_at'],
+    omit: ['from_user', 'is_hidden'],
+    where: byUser('from_user'),
+  },
+  {
+    name: 'referencesWritten',
+    table: 'public.flatmate_references',
+    keep: ['id', 'round_id', 'to_user', 'body', 'moderation_status', 'submitted_at'],
+    omit: ['from_user'],
+    where: byUser('from_user'),
+  },
+  {
+    // What past flatmates wrote about the member, once revealed (never who wrote it).
+    name: 'referencesReceived',
+    table: 'public.flatmate_references',
+    keep: ['id', 'round_id', 'body', 'submitted_at'],
+    omit: ['from_user', 'to_user', 'moderation_status'],
+    where: (userId) =>
+      sql`t.to_user = ${userId} and t.moderation_status <> 'rejected' and t.round_id in
+          (select id from public.review_rounds where revealed_at is not null)`,
+  },
+  {
     name: 'reportsMade',
     table: 'public.reports',
     keep: ['id', 'target_type', 'target_id', 'match_id', 'reason', 'details', 'created_at'],

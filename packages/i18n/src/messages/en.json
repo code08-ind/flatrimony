@@ -1054,7 +1054,9 @@
       "active": "Your stay is confirmed.",
       "calledOff": "Your stay was called off.",
       "ended": "Your stay has ended.",
-      "memberLeft": "A flatmate moved out."
+      "memberLeft": "A flatmate moved out.",
+      "reviewOpen": "Time to review your flatmates.",
+      "reviewRevealed": "Your flatmate review is revealed."
     }
   },
   "discover": {
@@ -1167,7 +1169,9 @@
         "pastStaysCount": "{count, plural, one {# stay} other {# stays}}",
         "references": "References",
         "referencesYes": "Has private references from past flatmates",
-        "noneYet": "None yet"
+        "noneYet": "None yet",
+        "referencesTitle": "What past flatmates say",
+        "referenceOn": "Written {date}"
       }
     },
     "errors": {
@@ -1718,5 +1722,29 @@
       "verify": "Verify with DigiLocker to start a stay.",
       "otherVerify": "{name} needs to verify with DigiLocker first."
     }
+  },
+  "review": {
+    "title": "Review your flatmates",
+    "intro": "Confirm the habits you saw. Nobody sees your answers until everyone has submitted, or until {date}.",
+    "trigger": {
+      "day_30": "30 days into your stay",
+      "move_out": "Moving out",
+      "six_months": "Six-monthly check-in"
+    },
+    "about": "About {name}",
+    "yes": "Yes",
+    "no": "No",
+    "habitLabel": "{habit}: {answer}",
+    "referenceLabel": "A few words for {name}'s future flatmates (optional)",
+    "referenceHint": "20–500 characters. Shown to people {name} matches with, after the reveal. Contact details are hidden.",
+    "referenceShort": "Write at least 20 characters, or leave it empty.",
+    "submit": "Submit",
+    "submitted": "Thanks! Your answers stay hidden until everyone has submitted, or until {date}.",
+    "waiting": "{count, plural, one {Waiting for # flatmate} other {Waiting for # flatmates}}",
+    "none": "No review is open right now.",
+    "open": "Review your flatmates",
+    "openSub": "{trigger}: tell future flatmates what living together was like.",
+    "error": "Something went wrong. Try again.",
+    "closed": "This review has already been revealed."
   }
 }

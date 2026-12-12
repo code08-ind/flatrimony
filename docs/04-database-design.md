@@ -1622,4 +1622,21 @@ These fit comfortably in a small managed Postgres instance with the indexes abov
 - Leaving a stay no one else has confirmed deletes it. In an active stay, when fewer than two members remain the API ends the stay on that day and the last member leaves with it. Deleting an account leaves its stay the same way, on that day (IST).
 - A past stay (FR-PASS-05) is a membership the member has left, in a stay that was activated. It is counted for `PassportSummary.pastStays`.
 - The data export has `stays` (the member's stays) and `stayMemberships` (their own rows).
-- Review rounds, habit confirmations and references (FR-PASS-03, 04) come in a later migration.
+- Review rounds, habit confirmations and references (FR-PASS-03, 04) are in 0040 (§15.32).
+
+### 15.32 Review rounds (FR-PASS-03, 04; migration file 0040)
+
+`public.review_rounds`, `public.habit_confirmations` and `public.flatmate_references` follow §6.8, with these changes:
+
+- **`review_rounds.due_on`:** the day the round is for. That is the start + 30 days (`day_30`), the move-out day (`move_out`), or the start + 6n months (`six_months`). Rounds are unique on `(stay_id, trigger, due_on)`. `reveal_at` is 14 days after opening. A partial index on unrevealed rounds serves the worker.
+- **`review_round_members (round_id, user_id, submitted_at)`:** who the round is for: the stay's members on that day, including the member moving out. "Everyone submitted" is read from this table, ignoring deleted accounts.
+- **Members only:** a trigger checks that both people in a confirmation or reference are members of its round. Neither table allows rows about oneself.
+- **References:** 20–500 characters. `moderation_status` starts `pending`. A reference shows after its round's reveal unless a moderator rejected it. Moderators reviewing flagged references (FR-PASS-06) is T11.3.
+- **Access:** API-only (RLS on, no client grants). Everything is deleted with its stay.
+- **Passport (FR-PASS-05):**
+  - `habitConfirmations` counts, per tag, the distinct past flatmates who confirmed it in revealed rounds, excluding hidden confirmations.
+  - Disputes are never shown or counted.
+  - `hasReferences` is true when a revealed reference that was not rejected exists.
+- **Data export:**
+  - `habitConfirmationsGiven` and `referencesWritten`: the member's own inputs.
+  - `referencesReceived`: references about the member, once revealed, without the author.

@@ -887,7 +887,7 @@ Implementation notes (T5.7):
 | GET | `/profiles/{userId}/passport` | user (matched for references) | `PassportSummary` (+ revealed references if the caller is matched with the user) | FR-PASS-05 |
 | POST | `/passport/items/{itemId}/flag` | subject user | Flag an unfair confirmation/reference | FR-PASS-06 |
 
-**Built (FR-PASS-02):** `POST /stays`, `POST /stays/{stayId}/confirm`, `GET /stays/current` and `POST /stays/{stayId}/members/me/leave`. Review rounds, Passport counts and flags come next.
+**Built (FR-PASS-02..05):** `POST /stays`, `POST /stays/{stayId}/confirm`, `GET /stays/current`, `POST /stays/{stayId}/members/me/leave`, and the review rounds below. Flags (FR-PASS-06) come next.
 
 - **Start** (`POST /stays { matchId, startedOn }`):
   - Allowed for a verified member of their own `moving_in` match. Errors:
@@ -909,6 +909,27 @@ Implementation notes (T5.7):
 - **Notifications:** carry `{ stayId }` and link to `flatrimony://stay` (the app's Profile → Your stay). Category: `matches`.
 - **Limits and logs:** 20 writes a minute. Logs carry ids and the outcome only.
 - **Passport:** `PassportSummary.pastStays` counts stays the member has left that every member had confirmed.
+- **Review rounds (FR-PASS-03, 04):**
+  - **When rounds open:**
+    - 30 days after a stay starts, and every 6 months after the start: the worker opens these for the members living there.
+    - When a member moves out: opened with the leave, for the leaver and those still living there.
+    - A round needs at least two members. Opening notifies them (`stay.review_open`, link `flatrimony://review`).
+  - **`GET /review-rounds/current`:** replaces `/stays/{stayId}/review-round`, so a member who has moved out can still answer. Returns `{ data: ReviewRound | null }` for the caller's latest unrevealed round:
+    - the other members;
+    - the active habit tags in the caller's language;
+    - `submitted` and `waitingFor`;
+    - the caller's own inputs, never anyone else's.
+  - **`POST /review-rounds/{roundId}/habit-confirmations { confirmations: [{ toUserId, tagId, verdict }] }`:**
+    - Replaces the caller's verdicts as a whole and marks them submitted (`204`). An empty list is allowed.
+    - Each person must be another member of the round, and each tag must be active (`422 validation.failed`).
+    - When everyone has submitted, the round is revealed and its members are told (`stay.review_revealed`).
+  - **`POST /review-rounds/{roundId}/references { toUserId, body }`:** 20–500 characters. Contact details are hidden as in chat. Returns `204`; resubmitting replaces the earlier text.
+  - **Errors and reveal:** non-members get `404`. After the reveal, changes get `409 review.closed`. The worker reveals rounds after 14 days.
+- **Passport counts (FR-PASS-05):**
+  - `PassportSummary.habitConfirmations` lists `{ tagId, label, confirmedBy }`: distinct past flatmates who confirmed, from revealed rounds only. Never disputes, never stars.
+  - `hasReferences` is real.
+  - **Reference text:** returned on `GET /profiles/{userId}` as `references: [{ id, body, writtenOn }]`, but only to a member in an open match with the person. It is absent otherwise. This replaces a separate `/profiles/{userId}/passport`.
+  - A reference shows unless a moderator removed it (FR-PASS-06).
 
 ### 8.17 Move-in log and deposit (v1.1)
 
@@ -1105,6 +1126,7 @@ Every endpoint implementation must satisfy:
 | `stay.already_in_stay` | 409 | A member is already in a stay |
 | `stay.not_pending` | 409 | The stay is no longer waiting for confirmation |
 | `stay.invalid_date` | 422 | Start or leaving date outside the allowed window |
+| `review.closed` | 409 | The review round was already revealed |
 | `safety.contacts_required` | 409 | Add a trusted contact first |
 | `safety.contacts_full` | 409 | Already 3 trusted contacts |
 | `safety.session_over` | 410 | The safety session or link has ended |

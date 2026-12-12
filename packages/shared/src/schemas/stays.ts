@@ -49,3 +49,74 @@ export type StartStayRequest = z.infer<typeof StartStayRequest>;
 /** `POST /stays/{stayId}/members/me/leave`. Leaving a stay not yet confirmed calls it off. */
 export const LeaveStayRequest = z.object({ leftOn: IsoDate }).strict();
 export type LeaveStayRequest = z.infer<typeof LeaveStayRequest>;
+
+/** Review rounds (FR-PASS-03, 04; docs/05 §8.16). */
+export const REVIEW_LIMITS = {
+  /** The first round opens this many days after a stay starts. */
+  firstRoundDays: 30,
+  /** Then one every this many months. */
+  repeatMonths: 6,
+  /** Inputs stay hidden until everyone submitted, or this many days pass. */
+  revealDays: 14,
+  referenceMinChars: 20,
+  referenceMaxChars: 500,
+} as const;
+
+export const ReviewTrigger = z.enum(['day_30', 'move_out', 'six_months']);
+export const ConfirmationVerdict = z.enum(['confirmed', 'disputed']);
+
+export const HabitConfirmationInput = z
+  .object({ toUserId: Uuid, tagId: z.string().min(1).max(40), verdict: ConfirmationVerdict })
+  .strict();
+
+/** The caller's open review round (`GET /review-rounds/current`). */
+export const ReviewRound = z
+  .object({
+    id: Uuid,
+    stayId: Uuid,
+    trigger: ReviewTrigger,
+    dueOn: IsoDate,
+    /** Inputs are shown on this date at the latest. */
+    revealAt: IsoDateTime,
+    /** The caller has submitted their confirmations. */
+    submitted: z.boolean(),
+    /** Members of the round who have not submitted yet (the caller included). */
+    waitingFor: z.number().int().nonnegative(),
+    /** The other members the caller reviews. */
+    members: z.array(z.object({ userId: Uuid, displayName: z.string() }).strict()),
+    /** Habit tags, in the caller's language. */
+    tags: z.array(z.object({ id: z.string(), label: z.string() }).strict()),
+    /** What the caller entered so far (never anyone else's before the reveal). */
+    mine: z
+      .object({
+        confirmations: z.array(HabitConfirmationInput),
+        references: z.array(z.object({ toUserId: Uuid, body: z.string() }).strict()),
+      })
+      .strict(),
+  })
+  .strict();
+export type ReviewRound = z.infer<typeof ReviewRound>;
+export const CurrentReviewRound = z.object({ data: ReviewRound.nullable() }).strict();
+
+/** `POST /review-rounds/{roundId}/habit-confirmations`: all of the caller's verdicts at once. */
+export const SubmitConfirmationsRequest = z
+  .object({ confirmations: z.array(HabitConfirmationInput).max(200) })
+  .strict();
+
+/** `POST /review-rounds/{roundId}/references`. */
+export const ReferenceRequest = z
+  .object({
+    toUserId: Uuid,
+    body: z
+      .string()
+      .trim()
+      .min(REVIEW_LIMITS.referenceMinChars)
+      .max(REVIEW_LIMITS.referenceMaxChars),
+  })
+  .strict();
+
+/** A reference shown on a Passport, to members the person has matched with (FR-PASS-05). */
+export const PassportReference = z
+  .object({ id: Uuid, body: z.string(), writtenOn: IsoDate })
+  .strict();
+export type PassportReference = z.infer<typeof PassportReference>;

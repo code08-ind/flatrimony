@@ -35,6 +35,7 @@ export const ERROR_CATALOGUE = {
   'stay.already_in_stay': 409,
   'stay.not_pending': 409,
   'stay.invalid_date': 422,
+  'review.closed': 409,
   'safety.contacts_required': 409,
   'safety.contacts_full': 409,
   'safety.contacts_duplicate': 409,

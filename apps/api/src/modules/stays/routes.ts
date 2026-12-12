@@ -12,12 +12,39 @@
  */
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { CurrentStay, LeaveStayRequest, StartStayRequest, Stay } from '@flatrimony/shared';
+import {
+  CurrentReviewRound,
+  CurrentStay,
+  LeaveStayRequest,
+  ReferenceRequest,
+  StartStayRequest,
+  Stay,
+  SubmitConfirmationsRequest,
+} from '@flatrimony/shared';
+import { localeOf } from '../../lib/locale.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { StayRow, StaysRepository } from './repository.js';
+import type { ReviewsRepository, ReviewWriteOutcome } from './reviews-repository.js';
 
 export interface StaysRoutesOptions {
   repo: StaysRepository;
+  reviews: ReviewsRepository;
+}
+
+const RoundParams = z.object({ roundId: z.uuid() }).strict();
+
+function reviewStop(out: Exclude<ReviewWriteOutcome, { status: 'ok' }>): never {
+  if (out.status === 'not_found')
+    throw new ApiError('not_found', { title: 'This review is not available' });
+  if (out.status === 'closed')
+    throw new ApiError('review.closed', {
+      title: 'This review has been revealed',
+      detail: 'Answers can be changed only until everyone has submitted or 14 days pass.',
+    });
+  throw new ApiError('validation.failed', {
+    title: 'Validation failed',
+    errors: [{ path: out.path, code: 'invalid', message: 'Not part of this review' }],
+  });
 }
 
 const StayParams = z.object({ stayId: z.uuid() }).strict();
@@ -44,7 +71,7 @@ export const shownStay = (s: StayRow): Stay => ({
 });
 
 export const staysRoutes: FastifyPluginAsyncZod<StaysRoutesOptions> = async (app, opts) => {
-  const { repo } = opts;
+  const { repo, reviews } = opts;
 
   app.get(
     '/stays/current',
@@ -137,6 +164,62 @@ export const staysRoutes: FastifyPluginAsyncZod<StaysRoutesOptions> = async (app
         'stay left',
       );
       return { data: out.stay ? shownStay(out.stay) : null };
+    },
+  );
+
+  // Review rounds (FR-PASS-03, 04).
+  app.get(
+    '/review-rounds/current',
+    { onRequest: app.requireUser, schema: { response: { 200: CurrentReviewRound } } },
+    async (req) => {
+      const round = await reviews.current(req.user!.id, localeOf(req.headers['accept-language']));
+      return { data: round ? { ...round, revealAt: round.revealAt.toISOString() } : null };
+    },
+  );
+
+  app.post(
+    '/review-rounds/:roundId/habit-confirmations',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: RoundParams, body: SubmitConfirmationsRequest },
+    },
+    async (req, reply) => {
+      const out = await reviews.submitConfirmations(
+        req.params.roundId,
+        req.user!.id,
+        req.body.confirmations,
+      );
+      if (out.status !== 'ok') reviewStop(out);
+      req.log.info(
+        {
+          roundId: req.params.roundId,
+          count: req.body.confirmations.length,
+          revealed: out.revealed,
+        },
+        'review submitted',
+      );
+      reply.code(204);
+    },
+  );
+
+  app.post(
+    '/review-rounds/:roundId/references',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: RoundParams, body: ReferenceRequest },
+    },
+    async (req, reply) => {
+      const out = await reviews.writeReference(
+        req.params.roundId,
+        req.user!.id,
+        req.body.toUserId,
+        req.body.body,
+      );
+      if (out.status !== 'ok') reviewStop(out);
+      req.log.info({ roundId: req.params.roundId }, 'reference written');
+      reply.code(204);
     },
   );
 };

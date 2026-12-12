@@ -8,11 +8,12 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CurrentStay, Stay } from '@flatrimony/shared';
+import { CurrentReviewRound, CurrentStay, Stay } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { pgStaysRepository } from '../../src/modules/stays/repository.js';
+import { pgReviewsRepository } from '../../src/modules/stays/reviews-repository.js';
 import { pgPrivacyRepository } from '../../src/modules/privacy/repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -83,6 +84,7 @@ describe.skipIf(!url)('stays (Postgres)', () => {
       env: loadEnv({ ...process.env, NODE_ENV: 'test', APP_ENV: 'local' }),
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       staysRepo: pgStaysRepository(db),
+      reviewsRepo: pgReviewsRepository(db),
     });
   });
 
@@ -213,5 +215,110 @@ describe.skipIf(!url)('stays (Postgres)', () => {
     );
     expect(row.rows[0]).toEqual({ status: 'ended', ended_on: istDay(0) });
     expect(await current(asha)).toBeNull();
+  });
+
+  describe('review rounds (FR-PASS-03, 04)', () => {
+    const round = async (user: string, locale = 'en') =>
+      CurrentReviewRound.parse(
+        (
+          await app.inject({
+            method: 'GET',
+            url: '/v1/review-rounds/current',
+            headers: { ...as(user), 'accept-language': locale },
+          })
+        ).json(),
+      ).data;
+    const submit = (user: string, roundId: string, confirmations: object[]) =>
+      app.inject({
+        method: 'POST',
+        url: `/v1/review-rounds/${roundId}/habit-confirmations`,
+        headers: as(user),
+        payload: { confirmations },
+      });
+    const reference = (user: string, roundId: string, toUserId: string, body: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/v1/review-rounds/${roundId}/references`,
+        headers: as(user),
+        payload: { toUserId, body },
+      });
+
+    it('moving out opens a round; double-blind until everyone submits; then revealed', async () => {
+      const asha = await member('Asha');
+      const meera = await member('Meera');
+      const outsider = await member('Olga');
+      const stay = Stay.parse((await start(asha, await match(asha, meera), istDay(-40))).json());
+      await confirm(meera, stay.id);
+      expect(await round(asha)).toBeNull();
+      await leave(meera, stay.id, istDay(0));
+
+      const r = (await round(asha))!;
+      expect(r).toMatchObject({
+        stayId: stay.id,
+        trigger: 'move_out',
+        dueOn: istDay(0),
+        submitted: false,
+        waitingFor: 2,
+        members: [{ userId: meera, displayName: 'Meera' }],
+        mine: { confirmations: [], references: [] },
+      });
+      expect(r.tags.map((t) => t.id)).toContain('tidy');
+      expect((await round(asha, 'hi'))!.tags.find((t) => t.id === 'tidy')!.label).not.toBe('Tidy');
+      expect(await notes(meera)).toContain('stay.review_open');
+
+      // Only the round's members, only about each other, only offered tags.
+      expect((await submit(outsider, r.id, [])).statusCode).toBe(404);
+      expect(
+        (await submit(asha, r.id, [{ toUserId: asha, tagId: 'tidy', verdict: 'confirmed' }]))
+          .statusCode,
+      ).toBe(422);
+      expect(
+        (await submit(asha, r.id, [{ toUserId: meera, tagId: 'nope', verdict: 'confirmed' }]))
+          .statusCode,
+      ).toBe(422);
+      expect((await reference(asha, r.id, meera, 'Too short')).statusCode).toBe(422);
+
+      // Asha writes a reference (a number in it is hidden) and submits.
+      expect(
+        (
+          await reference(
+            asha,
+            r.id,
+            meera,
+            'Meera kept the kitchen spotless. Call her on 9876543210 if you like.',
+          )
+        ).statusCode,
+      ).toBe(204);
+      expect(
+        (
+          await submit(asha, r.id, [
+            { toUserId: meera, tagId: 'tidy', verdict: 'confirmed' },
+            { toUserId: meera, tagId: 'night_owl', verdict: 'disputed' },
+          ])
+        ).statusCode,
+      ).toBe(204);
+      const mine = (await round(asha))!;
+      expect(mine).toMatchObject({ submitted: true, waitingFor: 1 });
+      expect(mine.mine.confirmations).toHaveLength(2);
+      expect(mine.mine.references[0]!.body).not.toContain('9876543210');
+      // Meera sees only her own (nothing yet), never Asha's.
+      expect((await round(meera))!.mine).toEqual({ confirmations: [], references: [] });
+
+      // Meera submits: everyone has, so it is revealed and both are told.
+      expect(
+        (await submit(meera, r.id, [{ toUserId: asha, tagId: 'tidy', verdict: 'confirmed' }]))
+          .statusCode,
+      ).toBe(204);
+      expect(await round(asha)).toBeNull();
+      expect(await notes(asha)).toContain('stay.review_revealed');
+      const closed = await submit(asha, r.id, []);
+      expect(closed.json().code).toBe('review.closed');
+      expect((await reference(asha, r.id, meera, 'Changing my mind about this.')).json().code).toBe(
+        'review.closed',
+      );
+      const refs = await pgReviewsRepository(db).references(meera);
+      expect(refs).toHaveLength(1);
+      expect(refs[0]!.writtenOn).toBe(istDay(0));
+    });
   });
 });

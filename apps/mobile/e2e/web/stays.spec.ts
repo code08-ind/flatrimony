@@ -19,6 +19,8 @@ const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const s = messages.en.stay;
 const mt = messages.en.meetup;
+const rv = messages.en.review;
+const pp = messages.en.discover.detail.passport;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -270,6 +272,59 @@ test('a stay: confirm one a flatmate started, move out, start one from a chat an
     await shot(page, 'ended');
     await page.reload();
     await expect(page.getByTestId('stay-empty')).toHaveText(s.empty);
+  });
+
+  await test.step('moving out opened a review: answer for Riya, hidden until she answers too', async () => {
+    await page.getByTestId('stay-review-open').click();
+    await expect(page.getByTestId(`review-member-${riya}`)).toContainText(
+      rv.about.replace('{name}', 'Riya'),
+    );
+    const tidy = page.getByTestId(`review-${riya}-tidy`);
+    await tidy.getByRole('radio', { name: rv.yes }).click();
+    await page.getByTestId(`review-${riya}-night_owl`).getByRole('radio', { name: rv.no }).click();
+    await page.getByTestId(`review-reference-${riya}`).fill('Short');
+    await expect(page.getByText(rv.referenceShort)).toBeVisible();
+    await page
+      .getByTestId(`review-reference-${riya}`)
+      .fill('Riya kept the kitchen spotless and always paid rent on time.');
+    await shot(page, 'review');
+    await page.getByTestId('review-submit').click();
+    await expect(page.getByTestId('review-submitted')).toContainText('Waiting for 1 flatmate');
+    const given = await query(
+      `select hc.tag_id, hc.verdict from public.habit_confirmations hc
+        where hc.from_user = $1 order by hc.tag_id`,
+      [viewer],
+    );
+    expect(given.rows).toEqual([
+      { tag_id: 'night_owl', verdict: 'disputed' },
+      { tag_id: 'tidy', verdict: 'confirmed' },
+    ]);
+    await shot(page, 'review-submitted');
+
+    // Riya answers too (as the API would): the round is revealed.
+    const roundId = (
+      await query(
+        `select rr.id from public.review_rounds rr join public.stays s on s.id = rr.stay_id
+          where s.origin_match_id = $1`,
+        [withRiya],
+      )
+    ).rows[0]!.id as string;
+    await query(`update public.review_round_members set submitted_at = now() where round_id = $1`, [
+      roundId,
+    ]);
+    await query(`update public.review_rounds set revealed_at = now() where id = $1`, [roundId]);
+  });
+
+  await test.step("Riya's profile shows the confirmed habit and the reference (they still match)", async () => {
+    await page.goto(`/profiles/${riya}`);
+    await expect(page.getByTestId('detail-passport')).toContainText('Tidy · 1');
+    await expect(page.getByTestId('detail-passport')).not.toContainText('Night owl');
+    await expect(page.getByTestId('detail-references')).toContainText(
+      'Riya kept the kitchen spotless and always paid rent on time.',
+    );
+    await expect(page.getByTestId('detail-references')).toContainText(pp.referencesTitle);
+    await page.getByTestId('detail-references').scrollIntoViewIfNeeded();
+    await shot(page, 'references');
   });
 
   await test.step('Rishta pakka with Asha: start a stay from the chat, then call it off', async () => {

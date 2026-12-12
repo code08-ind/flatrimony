@@ -23,6 +23,7 @@ import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
 import { emailLinkPurge } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
+import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
 import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
 import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
 import { notificationPush } from './tasks/notifications.js';
@@ -80,6 +81,9 @@ export function tasksFor(env: WorkerEnv): {
     meetupReminders(),
     staleProposals(),
     meetupCompletion(),
+    // Stays (v1.1): review rounds open on their day and are revealed after 14 days.
+    reviewRoundsOpen(),
+    reviewRoundsReveal(),
     // Safety (T5.6): retry texts first (while their session is live), then end and purge.
     // Never the mock in production: it would mark texts sent that nobody received.
     ...(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL && env.APP_ENV !== 'production'

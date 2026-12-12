@@ -2,9 +2,15 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { formatDate, type MessageKey } from '@flatrimony/i18n';
-import type { Stay } from '@flatrimony/shared';
+import type { ReviewRound, Stay } from '@flatrimony/shared';
 import { useMe } from '../../../src/me';
-import { confirmStay, fetchCurrentStay, leaveStay, startStay } from '../../../src/stay/api';
+import {
+  confirmStay,
+  fetchCurrentStay,
+  fetchReviewRound,
+  leaveStay,
+  startStay,
+} from '../../../src/stay/api';
 import { dayAsDate, dayWindow, istToday, stepDay } from '../../../src/stay/dates';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
@@ -38,13 +44,17 @@ export default function StayScreen() {
   const today = istToday();
   const [day, setDay] = useState(today);
 
+  const [round, setRound] = useState<ReviewRound | null>(null);
+
   const load = useCallback(async () => {
+    const r = await fetchReviewRound(locale);
+    if (r.ok) setRound(r.data);
     const res = await fetchCurrentStay();
     if (res.ok) {
       setStay(res.data);
       setError(null);
     } else setError(ERRORS[res.code] ?? 'stay.error.generic');
-  }, []);
+  }, [locale]);
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -81,7 +91,11 @@ export default function StayScreen() {
       confirmLabel: t('stay.moveOut'),
       cancelLabel: t('common.cancel'),
     });
-    if (yes) await run(() => leaveStay(stay.id, picked));
+    if (!yes) return;
+    await run(() => leaveStay(stay.id, picked));
+    // Moving out opens a review round (FR-PASS-03).
+    const r = await fetchReviewRound(locale);
+    if (r.ok) setRound(r.data);
   };
   const callOff = async () => {
     if (!stay) return;
@@ -142,6 +156,21 @@ export default function StayScreen() {
       </Text>
       {error ? (
         <Notice tone="error" message={t(error, { name: otherName })} locale={locale} />
+      ) : null}
+      {round && !round.submitted ? (
+        <View style={styles.card} testID="stay-review">
+          <Text style={[textStyle('h3', locale), styles.primary]}>{t('review.open')}</Text>
+          <Text style={[textStyle('body', locale), styles.secondary]}>
+            {t('review.openSub', { trigger: t(`review.trigger.${round.trigger}`) })}
+          </Text>
+          <PrimaryButton
+            label={t('review.open')}
+            onPress={() => router.push('/profile/review')}
+            locale={locale}
+            trailingArrow={false}
+            testID="stay-review-open"
+          />
+        </View>
       ) : null}
       {stay === undefined && !error ? (
         <ActivityIndicator color={theme.color.brand.primary} />

@@ -9,6 +9,7 @@ import { IsoDate, IsoDateTime, LatLng, Uuid } from '../primitives.js';
 import { ListingRules } from './listing.js';
 import { PublicProfile } from './profile.js';
 import { RishtaReport } from './rishta.js';
+import { PassportReference } from './stays.js';
 
 export const DiscoveryMode = z.enum(['rooms', 'people']);
 export type DiscoveryMode = z.infer<typeof DiscoveryMode>;
@@ -98,7 +99,15 @@ export const MapPins = z.object({
 export type MapPins = z.infer<typeof MapPins>;
 
 /** `GET /profiles/{userId}`: a member as the caller may see them, with the Rishta report. */
-export const ProfileDetail = z.object({ profile: PublicProfile, rishta: RishtaReport });
+export const ProfileDetail = z.object({
+  profile: PublicProfile,
+  rishta: RishtaReport,
+  /**
+   * References past flatmates wrote, after their round's reveal and not removed by a moderator
+   * (FR-PASS-05). Only for members the person has matched with; absent otherwise.
+   */
+  references: z.array(PassportReference).optional(),
+});
 export type ProfileDetail = z.infer<typeof ProfileDetail>;
 
 /**

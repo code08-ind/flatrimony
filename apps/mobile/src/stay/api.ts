@@ -1,7 +1,7 @@
 /**
  * Stays (v1.1; FR-PASS-02; docs/05 §8.16). Each call answers the stay, or an error code to show.
  */
-import { CurrentStay, Stay } from '@flatrimony/shared';
+import { CurrentReviewRound, CurrentStay, Stay } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
 
 export type StayResult<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -41,3 +41,23 @@ export const confirmStay = (stayId: string) =>
   call(`/stays/${stayId}/confirm`, { method: 'POST' }, stay);
 export const leaveStay = (stayId: string, leftOn: string) =>
   call(`/stays/${stayId}/members/me/leave`, { method: 'POST', body: { leftOn } }, current);
+
+const round = (b: unknown) => {
+  const p = CurrentReviewRound.safeParse(b);
+  return p.success ? p.data.data : undefined;
+};
+const done = () => true as const;
+
+export const fetchReviewRound = (locale: 'en' | 'hi') =>
+  call('/review-rounds/current', { locale }, round);
+export const submitConfirmations = (
+  roundId: string,
+  confirmations: { toUserId: string; tagId: string; verdict: 'confirmed' | 'disputed' }[],
+) =>
+  call(
+    `/review-rounds/${roundId}/habit-confirmations`,
+    { method: 'POST', body: { confirmations } },
+    done,
+  );
+export const writeReference = (roundId: string, toUserId: string, body: string) =>
+  call(`/review-rounds/${roundId}/references`, { method: 'POST', body: { toUserId, body } }, done);
