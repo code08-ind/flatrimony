@@ -448,6 +448,11 @@ Each spec lists purpose, layout, key components, states and FR-IDs. Wireframes a
 └──────────────────────────────┘
 ```
 
+Built as drawn, with nothing more:
+- **Hero:** the logo mark in a soft circle, then the name and tagline, then the headline and its one supporting line.
+- **Bottom:** the two language buttons side by side ("English", "हिंदी"; screen readers hear "Continue in English" or "हिंदी में आगे बढ़ें"), then the legal line.
+- **Nothing else:** no feature tiles, no chips. A claim that cannot be backed (match quality, a city list) does not belong on the first screen.
+
 ### 8.2 Phone and OTP (FR-AUTH-01, 02)
 
 - Phone field with fixed `+91` prefix, numeric keyboard, auto-format `98123 45678`.
@@ -518,6 +523,8 @@ Skippable: none of the six core steps; everything else (photos, bio, scenario qu
 │   Pass   Super like   Like   │
 └──────────────────────────────┘
 ```
+
+The header is one row: the title, with the deck/list switch beside it as an icon segmented control (labelled for screen readers). Below it, for members who see both, rooms/people is one full-width segmented control. The deck card shows its top two shared habits; profile detail shows the full Rishta report. The whole card, including a locked room's verify notice, fits above the like/pass buttons on a 375×812 screen.
 
 - Swipe right = like, left = pass, up = super like (Move Pass). Buttons always visible below the card.
 - Tap card → detail (photos, video walkthrough for rooms, full habits, Rishta report, rules, cost breakdown, map with approximate pin).

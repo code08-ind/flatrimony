@@ -569,7 +569,7 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
       returning id`.execute(db);
     const qid = `it_inactive_${randomInt(1e9)}`;
     await sql`insert into ref.scenario_questions (id, attribute, prompt_en, prompt_hi, options, is_active)
-      values (${qid}, 'cleaning', 'Q', 'Q', '[{"id":"a","label_en":"A","label_hi":"A","value":0},{"id":"b","label_en":"B","label_hi":"B","value":1}]'::jsonb, false)`.execute(
+      values (${qid}, 'cleaning', 'An inactive test question?', 'An inactive test question?', '[{"id":"opt_a","label_en":"Option A","label_hi":"Option A","value":0},{"id":"opt_b","label_en":"Option B","label_hi":"Option B","value":1}]'::jsonb, false)`.execute(
       db,
     );
     try {
@@ -586,7 +586,7 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
       expect(inactive.statusCode).toBe(422);
       expect(inactive.json().errors[0].code).toBe('unknown_area');
       const q = await call(user, 'PUT', '/v1/me/scenario-answers', [
-        { questionId: qid, optionId: 'a' },
+        { questionId: qid, optionId: 'opt_a' },
       ]);
       expect(q.statusCode).toBe(422);
       expect(q.json().errors[0].code).toBe('unknown_question');

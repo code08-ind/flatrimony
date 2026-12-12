@@ -13,6 +13,8 @@ interface ButtonProps {
   icon?: ReactNode;
   trailingArrow?: boolean;
   testID?: string;
+  /** What screen readers say, when the visible label is shorter than the action. */
+  accessibilityLabel?: string;
 }
 
 /** Full-width pill, 56 high on mobile (docs/06 §3.3). At most one primary per screen. */
@@ -25,13 +27,14 @@ export function PrimaryButton({
   icon,
   trailingArrow = true,
   testID,
+  accessibilityLabel,
 }: ButtonProps) {
   const inactive = disabled || busy;
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!inactive, busy: !!busy }}
       disabled={inactive}
       onPress={onPress}
@@ -63,12 +66,13 @@ export function SecondaryButton({
   icon,
   trailingArrow = true,
   testID,
+  accessibilityLabel,
 }: ButtonProps) {
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}

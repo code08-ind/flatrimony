@@ -120,13 +120,6 @@
     "cancel": "रद्द करें"
   },
   "welcome": {
-    "verifiedPeople": "वेरिफ़ाइड लोग",
-    "profilesChecked": "प्रोफ़ाइल्स जाँची गईं",
-    "realRooms": "असली कमरे",
-    "equalSplit": "बराबर बँटवारा, पूरा सुकून",
-    "chipDigilocker": "DigiLocker से वेरिफ़ाइड मेंबर्स",
-    "chipMatch": "हाई कम्पैटिबिलिटी मैच",
-    "chipAreas": "गुड़गाँव • नोएडा • साउथ दिल्ली",
     "chooseLanguage": "भाषा चुनें / Choose language"
   },
   "auth": {
