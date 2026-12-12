@@ -12,6 +12,7 @@ import {
   startStay,
 } from '../../../src/stay/api';
 import { dayAsDate, dayWindow, istToday, stepDay } from '../../../src/stay/dates';
+import { refreshStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../../src/ui/buttons';
@@ -70,6 +71,8 @@ export default function StayScreen() {
       if (res.ok) {
         setStay(res.data);
         setError(null);
+        // The Ghar tab follows the stay (shown while it is active).
+        void refreshStay();
       } else setError(ERRORS[res.code] ?? 'stay.error.generic');
     } finally {
       setBusy(false);

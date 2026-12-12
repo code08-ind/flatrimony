@@ -403,6 +403,34 @@ export interface Messages {
   sender_id: string | null;
 }
 
+export interface MoveInLogItems {
+  added_by: string | null;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  location: string | null;
+  log_id: string;
+  note: string | null;
+  room_label: string;
+  sha256: Buffer;
+  storage_key: string;
+  taken_at: Timestamp;
+}
+
+export interface MoveInLogs {
+  content_hash: Buffer | null;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  id: Generated<string>;
+  locked_at: Timestamp | null;
+  stay_id: string;
+}
+
+export interface MoveInLogSignatures {
+  log_id: string;
+  signed_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Notifications {
   created_at: Generated<Timestamp>;
   deep_link: string | null;
@@ -882,6 +910,9 @@ export interface DB {
   matches: Matches;
   meetups: Meetups;
   messages: Messages;
+  move_in_log_items: MoveInLogItems;
+  move_in_log_signatures: MoveInLogSignatures;
+  move_in_logs: MoveInLogs;
   notification_settings: NotificationSettings;
   notifications: Notifications;
   preference_areas: PreferenceAreas;
