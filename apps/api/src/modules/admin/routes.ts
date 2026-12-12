@@ -161,6 +161,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         },
         messages: d.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
         listing: d.listing as z.infer<typeof AdminReportDetail>['listing'],
+        passportItem: d.passportItem,
         otherReports: d.otherReports,
         actions: d.actions.map(action),
       };

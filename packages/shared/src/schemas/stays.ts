@@ -120,3 +120,35 @@ export const PassportReference = z
   .object({ id: Uuid, body: z.string(), writtenOn: IsoDate })
   .strict();
 export type PassportReference = z.infer<typeof PassportReference>;
+
+/** A Passport item about the caller (`GET /me/passport`), revealed and not removed (FR-PASS-06). */
+export const MyPassportItem = z
+  .object({
+    id: Uuid,
+    kind: z.enum(['confirmation', 'reference']),
+    /** A confirmation: the habit, in the caller's language. */
+    label: z.string().nullable(),
+    /** A reference: its text. */
+    body: z.string().nullable(),
+    writtenOn: IsoDate,
+    /** The caller has an open flag on it. */
+    flagged: z.boolean(),
+  })
+  .strict();
+export type MyPassportItem = z.infer<typeof MyPassportItem>;
+export const MyPassport = z.object({ items: z.array(MyPassportItem) }).strict();
+
+/** `POST /passport/items/{itemId}/flag` (the person it is about). */
+export const FlagPassportItemRequest = z
+  .object({
+    /** Unfair or untrue, or abusive (abusive goes first in the queue). */
+    reason: z.enum(['unfair', 'abusive']),
+    details: z
+      .string()
+      .trim()
+      .max(1000)
+      .optional()
+      .transform((s) => (s ? s : undefined)),
+  })
+  .strict();
+export type FlagPassportItemInput = z.input<typeof FlagPassportItemRequest>;

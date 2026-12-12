@@ -138,6 +138,15 @@ export const AdminReportDetail = z
     messages: z.array(AdminContextMessage),
     /** For a listing: its title and status. */
     listing: z.object({ id: Uuid, title: z.string(), status: ListingStatus }).strict().nullable(),
+    /** For a flagged Passport item (FR-PASS-06): what it says, and whether it is still shown. */
+    passportItem: z
+      .object({
+        kind: z.enum(['confirmation', 'reference']),
+        text: z.string(),
+        removed: z.boolean(),
+      })
+      .strict()
+      .nullable(),
     /** Other reports about the same member, newest first. */
     otherReports: z.number().int(),
     actions: z.array(AdminActionSummary),
