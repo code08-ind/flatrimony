@@ -11,6 +11,7 @@
 import { sql } from 'kysely';
 import { DELETION_PURGE_DAYS, EXPORT_LIMITS } from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
+import { leaveStayIn } from '../stays/repository.js';
 
 export interface ExportRow {
   id: string;
@@ -147,6 +148,11 @@ export function pgPrivacyRepository(db: Database, now: () => number = Date.now):
               deep_link: 'flatrimony://rishtas',
             })
             .execute();
+        // Their stay: one not yet confirmed is called off; they leave an active one today, and it
+        // ends if fewer than two members remain (FR-PASS-02).
+        const stays = await sql<{ stay_id: string }>`select stay_id from public.stay_members
+          where user_id = ${userId} and left_on is null`.execute(tx);
+        for (const s of stays.rows) await leaveStayIn(tx, s.stay_id, userId, null);
         // Listings come down.
         await tx
           .updateTable('listings')

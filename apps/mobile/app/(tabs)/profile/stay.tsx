@@ -1,0 +1,283 @@
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { formatDate, type MessageKey } from '@flatrimony/i18n';
+import type { Stay } from '@flatrimony/shared';
+import { useMe } from '../../../src/me';
+import { confirmStay, fetchCurrentStay, leaveStay, startStay } from '../../../src/stay/api';
+import { dayAsDate, dayWindow, istToday, stepDay } from '../../../src/stay/dates';
+import { textStyle, theme } from '../../../src/theme';
+import { useT } from '../../../src/useT';
+import { BackButton, PrimaryButton, SecondaryButton } from '../../../src/ui/buttons';
+import { confirmAction } from '../../../src/ui/confirm';
+import { Minus, Plus } from '../../../src/ui/icons';
+import { Notice } from '../../../src/ui/Notice';
+import { Screen } from '../../../src/ui/Screen';
+
+const ERRORS: Record<string, MessageKey> = {
+  'stay.invalid_date': 'stay.error.invalidDate',
+  'stay.already_in_stay': 'stay.error.alreadyInStay',
+  'stay.not_moving_in': 'stay.error.notMovingIn',
+  'verification.required': 'stay.error.verify',
+  'verification.other_party_pending': 'stay.error.otherVerify',
+  network: 'stay.error.network',
+};
+
+/**
+ * Your stay (v1.1; FR-PASS-02; docs/06 §8.12 Passport, §8.14 Ghar): start one from a Rishta pakka
+ * chat (`?matchId=&name=`), confirm one a flatmate started, see who lives there, move out (or call
+ * off a stay not yet confirmed). Stays you moved out of count on your Flatmate Passport.
+ */
+export default function StayScreen() {
+  const { t, locale } = useT();
+  const { me } = useMe();
+  const params = useLocalSearchParams<{ matchId?: string; name?: string }>();
+  const [stay, setStay] = useState<Stay | null | undefined>(undefined);
+  const [error, setError] = useState<MessageKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  const today = istToday();
+  const [day, setDay] = useState(today);
+
+  const load = useCallback(async () => {
+    const res = await fetchCurrentStay();
+    if (res.ok) {
+      setStay(res.data);
+      setError(null);
+    } else setError(ERRORS[res.code] ?? 'stay.error.generic');
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  const run = async (
+    work: () => Promise<{ ok: true; data: Stay | null } | { ok: false; code: string }>,
+  ) => {
+    setBusy(true);
+    try {
+      const res = await work();
+      if (res.ok) {
+        setStay(res.data);
+        setError(null);
+      } else setError(ERRORS[res.code] ?? 'stay.error.generic');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mine = stay?.members.find((m) => m.userId === me?.id);
+  const others = stay?.members.filter((m) => m.userId !== me?.id) ?? [];
+  const otherName = params.name ?? others[0]?.displayName ?? '';
+  const window = stay ? dayWindow(today, mine?.joinedOn) : dayWindow(today);
+  // The picked day, kept inside the window (moving out never before moving in).
+  const picked = day < window.min ? window.min : day > window.max ? window.max : day;
+
+  const moveOut = async () => {
+    if (!stay) return;
+    const yes = await confirmAction({
+      title: t('stay.moveOutTitle', { date: formatDate(dayAsDate(picked), locale) }),
+      message: t('stay.moveOutBody'),
+      confirmLabel: t('stay.moveOut'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (yes) await run(() => leaveStay(stay.id, picked));
+  };
+  const callOff = async () => {
+    if (!stay) return;
+    const yes = await confirmAction({
+      title: t('stay.callOffTitle'),
+      message: t('stay.callOffBody'),
+      confirmLabel: t('stay.callOff'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (yes) await run(() => leaveStay(stay.id, today));
+  };
+
+  const picker = (label: string) => (
+    <View style={styles.pickerBlock}>
+      <Text style={[textStyle('label', locale), styles.secondary]}>{label}</Text>
+      <View style={styles.stepper}>
+        <Pressable
+          style={styles.stepButton}
+          onPress={() => setDay(stepDay(picked, -1, window))}
+          disabled={picked <= window.min}
+          accessibilityState={{ disabled: picked <= window.min }}
+          accessibilityRole="button"
+          accessibilityLabel={t('stay.earlier')}
+          testID="stay-earlier"
+        >
+          <Minus size={22} color={theme.color.text.primary} />
+        </Pressable>
+        <Text
+          style={[textStyle('h2', locale), styles.primary]}
+          accessibilityLiveRegion="polite"
+          testID="stay-day"
+        >
+          {formatDate(dayAsDate(picked), locale)}
+        </Text>
+        <Pressable
+          style={styles.stepButton}
+          onPress={() => setDay(stepDay(picked, 1, window))}
+          disabled={picked >= window.max}
+          accessibilityState={{ disabled: picked >= window.max }}
+          accessibilityRole="button"
+          accessibilityLabel={t('stay.later')}
+          testID="stay-later"
+        >
+          <Plus size={22} color={theme.color.text.primary} />
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  return (
+    <Screen>
+      <BackButton
+        label={t('common.back')}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
+      />
+      <Text style={textStyle('display', locale)} accessibilityRole="header">
+        {t('stay.title')}
+      </Text>
+      {error ? (
+        <Notice tone="error" message={t(error, { name: otherName })} locale={locale} />
+      ) : null}
+      {stay === undefined && !error ? (
+        <ActivityIndicator color={theme.color.brand.primary} />
+      ) : null}
+
+      {stay === null && params.matchId ? (
+        <View style={styles.card} testID="stay-start">
+          <Text style={[textStyle('h3', locale), styles.primary]}>
+            {t('stay.startTitle', { name: otherName })}
+          </Text>
+          <Text style={[textStyle('body', locale), styles.secondary]}>
+            {t('stay.startBody', { name: otherName })}
+          </Text>
+          {picker(t('stay.startOn'))}
+          <PrimaryButton
+            label={t('stay.start')}
+            onPress={() => void run(() => startStay(params.matchId!, picked))}
+            disabled={busy}
+            locale={locale}
+            trailingArrow={false}
+            testID="stay-start-button"
+          />
+        </View>
+      ) : null}
+      {stay === null && !params.matchId ? (
+        <Text style={[textStyle('body', locale), styles.secondary]} testID="stay-empty">
+          {t('stay.empty')}
+        </Text>
+      ) : null}
+
+      {stay ? (
+        <View style={styles.card} testID="stay-card">
+          <Text style={[textStyle('label', locale), styles.brand]} testID="stay-status">
+            {t(`stay.status.${stay.status}`)}
+          </Text>
+          <Text style={[textStyle('h3', locale), styles.primary]}>
+            {t('stay.since', { date: formatDate(dayAsDate(stay.startedOn), locale) })}
+          </Text>
+          <View style={styles.members}>
+            {stay.members.map((m) => (
+              <View key={m.userId} style={styles.member} testID={`stay-member-${m.userId}`}>
+                <Text style={[textStyle('label', locale), styles.primary]}>
+                  {m.userId === me?.id ? t('stay.you', { name: m.displayName }) : m.displayName}
+                </Text>
+                <Text style={[textStyle('caption', locale), styles.secondary]}>
+                  {m.leftOn
+                    ? t('stay.movedOut', { date: formatDate(dayAsDate(m.leftOn), locale) })
+                    : m.confirmed
+                      ? t('stay.confirmed')
+                      : t('stay.notConfirmed')}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {stay?.status === 'pending_confirmation' && mine && !mine.confirmed ? (
+        <View style={styles.card} testID="stay-confirm">
+          <Text style={[textStyle('h3', locale), styles.primary]}>
+            {t('stay.confirmTitle', {
+              name: others.find((o) => o.userId === stay.createdBy)?.displayName ?? otherName,
+              date: formatDate(dayAsDate(stay.startedOn), locale),
+            })}
+          </Text>
+          <Text style={[textStyle('body', locale), styles.secondary]}>{t('stay.confirmBody')}</Text>
+          <PrimaryButton
+            label={t('stay.confirm')}
+            onPress={() => void run(() => confirmStay(stay.id))}
+            disabled={busy}
+            locale={locale}
+            trailingArrow={false}
+            testID="stay-confirm-button"
+          />
+        </View>
+      ) : null}
+      {stay?.status === 'pending_confirmation' && mine?.confirmed ? (
+        <Text style={[textStyle('body', locale), styles.secondary]} testID="stay-waiting">
+          {t('stay.waitingFor', { name: otherName })}
+        </Text>
+      ) : null}
+      {stay?.status === 'pending_confirmation' ? (
+        <SecondaryButton
+          label={t('stay.callOff')}
+          onPress={() => void callOff()}
+          disabled={busy}
+          locale={locale}
+          trailingArrow={false}
+          testID="stay-call-off"
+        />
+      ) : null}
+
+      {stay?.status === 'active' ? (
+        <View style={styles.card} testID="stay-move-out">
+          {picker(t('stay.moveOutOn'))}
+          <SecondaryButton
+            label={t('stay.moveOut')}
+            onPress={() => void moveOut()}
+            disabled={busy}
+            locale={locale}
+            trailingArrow={false}
+            testID="stay-move-out-button"
+          />
+          <Text style={[textStyle('caption', locale), styles.secondary]}>{t('stay.pastNote')}</Text>
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  primary: { color: theme.color.text.primary },
+  secondary: { color: theme.color.text.secondary },
+  brand: { color: theme.color.brand.primary },
+  card: {
+    gap: theme.space['3'],
+    backgroundColor: theme.color.bg.surface,
+    borderRadius: theme.radius.lg,
+    padding: theme.space['4'],
+  },
+  members: { gap: theme.space['2'] },
+  member: { gap: theme.space['1'] },
+  pickerBlock: { gap: theme.space['2'] },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space['4'],
+    alignSelf: 'center',
+  },
+  stepButton: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.color.border.default,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

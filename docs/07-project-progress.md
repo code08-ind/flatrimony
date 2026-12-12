@@ -224,13 +224,21 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 
 | Epic | Scope | Status |
 | --- | --- | --- |
-| E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Deferred to v1.1 |
+| E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | In progress (started early, at the founder's request): T11.1 done; T11.2–T11.3 next |
 | E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | Deferred to v1.1 |
 | E13 Replacement finder | Requests, candidate approvals | Deferred to v1.1 |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | Deferred to v1.1 |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
 | E15 Living together | Chores, bills + UPI links, nudges, house agreement | Deferred to v1.2 |
 | iOS | EAS iOS builds, App Store review, DigiLocker/Integrity equivalents (App Attest) | Deferred to v1.2 |
+
+#### E11 tasks (v1.1)
+
+| ID | Task | Req | Status |
+| --- | --- | --- | --- |
+| T11.1 | Stays: start from a Rishta pakka match, confirm, move out; past stays on the Passport | FR-PASS-02, FR-PASS-05 (count) | Done in the stays PR. **DB** migration 0039: `stays`, `stay_members`, one stay per match, one open stay per member, API-only (docs/04 §15.31). **API** `POST /stays`, `/stays/{id}/confirm`, `GET /stays/current`, `/stays/{id}/members/me/leave`; account deletion leaves the stay; data export includes stays (docs/05 §8.16). **App:** "Start your stay" on the Rishta pakka card in chat; Profile → "Your stay" to confirm, see members, move out or call it off. The Ghar tab (docs/06 §5.1) waits for the move-in log (E12). Tests: pgTAP 0039, integration `stays.db.test.ts`, a discovery Passport test, unit `stay-dates.test.ts`, E2E `e2e/web/stays.spec.ts` |
+| T11.2 | Review rounds: day 30, move-out and every 6 months; habit confirmations and references; double-blind reveal (14 days or all submitted); Passport counts | FR-PASS-03, 04, 05 | Not started |
+| T11.3 | Flag an unfair confirmation or reference; moderator review; references shown only after moderation | FR-PASS-06 | Not started |
 
 ## 4. Definitions
 
@@ -292,6 +300,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 1 Dec 2026 | The Windows-only `cross-spawn` advisory (GHSA-ghv9-86vm-4v8m) is ignored until its fix passes the 7-day release-age rule (on or after 5 Dec) | `pnpm-workspace.yaml`, #66 |
 | 9 Dec 2026 | Not focusing on iPhone users for now (founder): v1.0 launches on Android; the website keeps the landing page, sign-in, onboarding, listings, email confirmation, deletion and legal pages, and the rest of the member app is not ported to the web until iPhone support is reopened. Supersedes "the web app covers iPhone users at launch" (PRD §2) | docs/launch/requirements-coverage.md |
 | 9 Dec 2026 | Google Play's reviewers get two review accounts verified by an admin instead of DigiLocker (the only exception to "identity is verified with DigiLocker only"), matched with each other and walled off from real members | docs/launch/play-store.md §6, migration 0035, T7.1 |
+| 12 Dec 2026 | The founder asked to start v1.1 Stays before launch. Each stay goes under Profile → "Your stay" until the Ghar tab arrives with the move-in log. A start or leaving date must be within 60 days of today (a guard; the founder can change it). A stay that was never confirmed leaves no trace | docs/04 §15.31, docs/05 §8.16 |
 
 ## 7. Weekly status report template
 

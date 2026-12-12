@@ -32,6 +32,8 @@ export interface MemberFacts {
   hasCollegeBadge: boolean;
   /** FR-PRIV-04: other members see no age. */
   hideAge?: boolean;
+  /** FR-PASS-05: stays the member lived in (confirmed by everyone) and has left. */
+  pastStays?: number;
   createdAt: Date;
   lastActiveAt: Date;
   lifestyle: Lifestyle;
@@ -171,7 +173,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
     const out = new Map<string, MemberFacts>();
     if (ids.length === 0) return out;
     const list = [...new Set(ids)];
-    const [profiles, importance, scenarios, photos] = await Promise.all([
+    const [profiles, importance, scenarios, photos, stays] = await Promise.all([
       db
         .selectFrom('profiles as p')
         .innerJoin('lifestyle as l', 'l.user_id', 'p.id')
@@ -230,6 +232,12 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         .where('moderation_status', '<>', 'rejected')
         .orderBy('position')
         .execute(),
+      sql<{ user_id: string; n: number }>`
+        select sm.user_id, count(*)::int as n
+          from public.stay_members sm join public.stays s on s.id = sm.stay_id
+         where sm.user_id in (${sql.join(list)}) and sm.left_on is not null
+           and s.activated_at is not null
+         group by sm.user_id`.execute(db),
     ]);
     for (const p of profiles) {
       out.set(p.id, {
@@ -264,6 +272,10 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
       out.get(s.user_id)?.scenarios.push({ attribute: s.attribute, value: s.value });
     for (const ph of photos)
       out.get(ph.user_id)?.photos.push({ id: ph.id, storagePath: ph.storage_path });
+    for (const st of stays.rows) {
+      const m = out.get(st.user_id);
+      if (m) m.pastStays = st.n;
+    }
     return out;
   }
 

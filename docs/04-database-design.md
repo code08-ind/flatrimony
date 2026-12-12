@@ -1608,3 +1608,18 @@ These fit comfortably in a small managed Postgres instance with the indexes abov
 ### 15.30 House-rules quiz (FR-CHAT-09, migration file 0038)
 
 `private.house_rules_answers (match_id → matches on delete cascade, user_id → profiles on delete cascade, answers jsonb object, updated_at; primary key (match_id, user_id))`: each member's answers to the five-question house-rules quiz of a match. The API checks the answers (packages/shared `HouseRulesAnswers`) and shows the other member's only after the caller's own. RLS on, no client grants.
+
+### 15.31 Stays (FR-PASS-02, migration file 0039)
+
+`public.stays` and `public.stay_members` as §6.8, with these changes:
+
+- `activated_at timestamptz`: set when every member has confirmed. A check ties status to dates: `pending_confirmation` has no end date and no `activated_at`; `active` has `activated_at` and no end date; `ended` has both.
+- `created_by` is nullable, `on delete set null`, so the other members keep the stay when the creator's account is purged.
+- One stay per match: a partial unique index on `origin_match_id`.
+- One open membership per member: a partial unique index on `stay_members (user_id) where left_on is null`. It replaces §6.8's `stay_members_user_idx`.
+- Dates in order: `ended_on >= started_on`; `left_on >= joined_on`.
+- API-only: RLS on, no client grants. The API returns `404` to anyone who is not a member.
+- Leaving a stay no one else has confirmed deletes it. In an active stay, when fewer than two members remain the API ends the stay on that day and the last member leaves with it. Deleting an account leaves its stay the same way, on that day (IST).
+- A past stay (FR-PASS-05) is a membership the member has left, in a stay that was activated. It is counted for `PassportSummary.pastStays`.
+- The data export has `stays` (the member's stays) and `stayMemberships` (their own rows).
+- Review rounds, habit confirmations and references (FR-PASS-03, 04) come in a later migration.

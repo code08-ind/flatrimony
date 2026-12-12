@@ -94,6 +94,8 @@ import type { SharingRepository } from './modules/chat/sharing-repository.js';
 import { sharingRoutes } from './modules/chat/sharing-routes.js';
 import type { MeetupsRepository } from './modules/chat/meetups-repository.js';
 import { meetupsRoutes } from './modules/chat/meetups-routes.js';
+import type { StaysRepository } from './modules/stays/repository.js';
+import { staysRoutes } from './modules/stays/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
 import {
@@ -149,6 +151,7 @@ export interface BuildOptions {
   sharingRepo?: (deps: { cipher: FieldCipher }) => SharingRepository;
   /** Meet-ups and "Still interested?" (Postgres in server.ts). */
   meetupsRepo?: MeetupsRepository;
+  staysRepo?: StaysRepository;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
   safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
   /** Data export and account deletion (Postgres in server.ts). */
@@ -237,6 +240,7 @@ export async function buildApp({
   chatRepo,
   sharingRepo,
   meetupsRepo,
+  staysRepo,
   safetyRepo,
   safetyTexter,
   notificationsRepo,
@@ -470,6 +474,9 @@ export async function buildApp({
       repo: meetupsRepo,
       ...(now ? { now } : {}),
     });
+
+  // Stays (v1.1; FR-PASS-02).
+  if (staysRepo) await app.register(staysRoutes, { prefix: '/v1', repo: staysRepo });
 
   // Safety: trusted contacts, live location sharing, SOS and the contacts' page (T5.6).
   if (safetyRepo) {

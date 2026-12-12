@@ -1,0 +1,217 @@
+/**
+ * Stays on Postgres through HTTP (v1.1; FR-PASS-02; docs/05 §8.16): starting one from a
+ * "Rishta pakka" match (who may, which dates, one per match, one at a time), the other member
+ * confirming, leaving (called off while pending; the stay ends when fewer than two remain), the
+ * notifications, and account deletion leaving the stay. Skipped without DATABASE_URL.
+ */
+import { randomInt, randomUUID } from 'node:crypto';
+import { sql } from 'kysely';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CurrentStay, Stay } from '@flatrimony/shared';
+import { buildApp } from '../../src/app.js';
+import { loadEnv } from '../../src/env.js';
+import { createDatabase, type Database } from '../../src/lib/db.js';
+import { pgStaysRepository } from '../../src/modules/stays/repository.js';
+import { pgPrivacyRepository } from '../../src/modules/privacy/repository.js';
+
+const url = process.env.DATABASE_URL;
+/** A date `days` from today in IST, as YYYY-MM-DD. */
+const istDay = (days: number) =>
+  new Date(Date.now() + 5.5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
+
+describe.skipIf(!url)('stays (Postgres)', () => {
+  let db: Database;
+  let app: FastifyInstance;
+  const users: string[] = [];
+
+  async function member(name: string, verified = true): Promise<string> {
+    const id = randomUUID();
+    users.push(id);
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into auth.users (id, aud, role, phone) values (${id}, 'authenticated', 'authenticated',
+        ${`9195${String(randomInt(0, 100_000_000)).padStart(8, '0')}`})`.execute(tx);
+      await sql`insert into public.profiles (id, display_name, intent, is_identity_verified, verified_gender)
+        values (${id}, ${name}, 'need_room', ${verified}, ${verified ? 'female' : null}::public.verified_gender)`.execute(
+        tx,
+      );
+    });
+    return id;
+  }
+
+  async function match(x: string, y: string, status = 'moving_in'): Promise<string> {
+    const [a, b] = x < y ? [x, y] : [y, x];
+    const id = randomUUID();
+    await sql`insert into public.matches (id, user_a, user_b, kind, score, breakdown, status)
+      values (${id}, ${a}, ${b}, 'person', 80, '{}'::jsonb, ${status}::public.match_status)`.execute(
+      db,
+    );
+    return id;
+  }
+
+  const as = (user: string) => ({ authorization: `Bearer ${user}.t.t` });
+  const start = (user: string, matchId: string, startedOn = istDay(0)) =>
+    app.inject({
+      method: 'POST',
+      url: '/v1/stays',
+      headers: as(user),
+      payload: { matchId, startedOn },
+    });
+  const confirm = (user: string, stayId: string) =>
+    app.inject({ method: 'POST', url: `/v1/stays/${stayId}/confirm`, headers: as(user) });
+  const leave = (user: string, stayId: string, leftOn = istDay(0)) =>
+    app.inject({
+      method: 'POST',
+      url: `/v1/stays/${stayId}/members/me/leave`,
+      headers: as(user),
+      payload: { leftOn },
+    });
+  const current = async (user: string) =>
+    CurrentStay.parse(
+      (await app.inject({ method: 'GET', url: '/v1/stays/current', headers: as(user) })).json(),
+    ).data;
+  const notes = async (user: string) =>
+    (
+      await sql<{ type: string }>`select type from public.notifications
+        where user_id = ${user} and type like 'stay.%' order by created_at, id`.execute(db)
+    ).rows.map((r) => r.type);
+
+  beforeAll(async () => {
+    db = createDatabase(url!);
+    app = await buildApp({
+      env: loadEnv({ ...process.env, NODE_ENV: 'test', APP_ENV: 'local' }),
+      jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
+      staysRepo: pgStaysRepository(db),
+    });
+  });
+
+  afterAll(async () => {
+    if (users.length) {
+      await sql`delete from public.stays where id in (
+        select stay_id from public.stay_members where user_id in (${sql.join(users)}))`.execute(db);
+      await sql`delete from auth.users where id in (${sql.join(users)})`.execute(db);
+    }
+    await app?.close();
+    await db?.destroy();
+  });
+
+  it('starts from a Rishta pakka match; the other member confirms; it shows as current', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const m = await match(asha, meera);
+    expect(await current(asha)).toBeNull();
+
+    const res = await start(asha, m, istDay(3));
+    expect(res.statusCode, res.body).toBe(201);
+    const stay = Stay.parse(res.json());
+    expect(stay).toMatchObject({
+      status: 'pending_confirmation',
+      matchId: m,
+      startedOn: istDay(3),
+      createdBy: asha,
+    });
+    expect(stay.members).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ userId: asha, confirmed: true, joinedOn: istDay(3) }),
+        expect.objectContaining({ userId: meera, confirmed: false, leftOn: null }),
+      ]),
+    );
+    expect(await notes(meera)).toEqual(['stay.confirm_requested']);
+
+    // The same match again: the existing stay (200), from either member.
+    const again = await start(meera, m);
+    expect(again.statusCode).toBe(200);
+    expect(Stay.parse(again.json()).id).toBe(stay.id);
+
+    // Confirming twice is fine; the starter confirming changes nothing.
+    expect(Stay.parse((await confirm(asha, stay.id)).json()).status).toBe('pending_confirmation');
+    const active = Stay.parse((await confirm(meera, stay.id)).json());
+    expect(active.status).toBe('active');
+    expect(active.members.every((x) => x.confirmed)).toBe(true);
+    expect(await notes(asha)).toEqual(['stay.active']);
+    expect((await current(meera))?.id).toBe(stay.id);
+    expect((await confirm(meera, stay.id)).statusCode).toBe(200);
+  });
+
+  it('only verified members of a moving_in match, with a date near today, one stay at a time', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const tara = await member('Tara');
+    const unverified = await member('Uma', false);
+    const outsider = await member('Olga');
+    const chatting = await match(asha, await member('Nina'), 'chatting');
+    expect((await start(asha, chatting)).json().code).toBe('stay.not_moving_in');
+    const m = await match(asha, meera);
+    expect((await start(outsider, m)).statusCode).toBe(404);
+    expect((await start(asha, randomUUID())).statusCode).toBe(404);
+    expect((await start(asha, m, istDay(61))).json().code).toBe('stay.invalid_date');
+    expect((await start(asha, m, istDay(-61))).json().code).toBe('stay.invalid_date');
+    const u = await match(unverified, tara);
+    expect((await start(unverified, u)).json().code).toBe('verification.required');
+    expect((await start(tara, u)).json().code).toBe('verification.other_party_pending');
+
+    // A block hides the match.
+    await sql`insert into public.blocks (blocker_id, blocked_id) values (${meera}, ${asha})`.execute(
+      db,
+    );
+    expect((await start(asha, m)).statusCode).toBe(404);
+    await sql`delete from public.blocks where blocker_id = ${meera}`.execute(db);
+
+    expect((await start(asha, m, istDay(-10))).statusCode).toBe(201);
+    // Asha is in a stay (pending): another one, with Tara, waits until she leaves it.
+    const other = await match(asha, tara);
+    expect((await start(tara, other)).json().code).toBe('stay.already_in_stay');
+
+    // Strangers see nothing.
+    const stay = (await current(asha))!;
+    expect((await confirm(outsider, stay.id)).statusCode).toBe(404);
+    expect((await leave(outsider, stay.id)).statusCode).toBe(404);
+  });
+
+  it('leaving: called off while pending; an active stay ends when fewer than two remain', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const m = await match(asha, meera);
+    const pending = Stay.parse((await start(asha, m, istDay(-5))).json());
+    const off = CurrentStay.parse((await leave(meera, pending.id)).json());
+    expect(off.data).toBeNull();
+    expect(await current(asha)).toBeNull();
+    expect(await notes(asha)).toEqual(['stay.called_off']);
+    expect(
+      (await sql`select 1 from public.stays where id = ${pending.id}`.execute(db)).rows,
+    ).toHaveLength(0);
+
+    // Started again (the match has no stay now), confirmed, then Meera moves out.
+    const stay = Stay.parse((await start(meera, m, istDay(-5))).json());
+    await confirm(asha, stay.id);
+    // Not before joining, not far ahead.
+    expect((await leave(meera, stay.id, istDay(-6))).json().code).toBe('stay.invalid_date');
+    expect((await leave(meera, stay.id, istDay(61))).json().code).toBe('stay.invalid_date');
+    const ended = CurrentStay.parse((await leave(meera, stay.id, istDay(-1))).json()).data!;
+    expect(ended).toMatchObject({ status: 'ended', endedOn: istDay(-1) });
+    expect(ended.members.every((x) => x.leftOn === istDay(-1))).toBe(true);
+    expect(await current(asha)).toBeNull();
+    expect(await notes(asha)).toContain('stay.ended');
+    // Gone from both: no more leaving or confirming.
+    expect((await leave(asha, stay.id)).statusCode).toBe(404);
+    // Free for a new stay with someone else.
+    const tara = await member('Tara');
+    expect((await start(asha, await match(asha, tara))).statusCode).toBe(201);
+  });
+
+  it('deleting an account leaves its stay, which ends with one member left', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const stay = Stay.parse((await start(asha, await match(asha, meera), istDay(-20))).json());
+    await confirm(meera, stay.id);
+    const out = await pgPrivacyRepository(db).deleteAccount(meera);
+    expect(out.status).toBe('ok');
+    const row = await sql<{ status: string; ended_on: string }>`
+      select status, ended_on::text as ended_on from public.stays where id = ${stay.id}`.execute(
+      db,
+    );
+    expect(row.rows[0]).toEqual({ status: 'ended', ended_on: istDay(0) });
+    expect(await current(asha)).toBeNull();
+  });
+});

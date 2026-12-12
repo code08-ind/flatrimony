@@ -23,6 +23,7 @@ export function categoryOf(type: string): NotificationCategory | 'safety' {
     case 'safety':
       return 'safety';
     case 'match':
+    case 'stay':
       return 'matches';
     case 'message':
     case 'contact':

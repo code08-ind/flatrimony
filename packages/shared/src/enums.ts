@@ -119,6 +119,7 @@ export const SwipeAction = z.enum(ENUMS.swipe_action);
 export const MatchStatus = z.enum(ENUMS.match_status);
 export const MessageKind = z.enum(ENUMS.message_kind);
 export const MeetupStatus = z.enum(ENUMS.meetup_status);
+export const StayStatus = z.enum(ENUMS.stay_status);
 export const ReportTarget = z.enum(ENUMS.report_target);
 export const ReportReason = z.enum(ENUMS.report_reason);
 export const ProductCode = z.enum(ENUMS.product_code);
