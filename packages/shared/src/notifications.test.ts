@@ -9,6 +9,7 @@ import {
 describe('notifications', () => {
   it('groups types into the categories members can mute; safety is its own', () => {
     expect(categoryOf('match.created')).toBe('matches');
+    expect(categoryOf('stay.confirm_requested')).toBe('matches');
     expect(categoryOf('message.received')).toBe('messages');
     expect(categoryOf('contact.shared')).toBe('messages');
     expect(categoryOf('address.requested')).toBe('messages');

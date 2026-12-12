@@ -20,6 +20,7 @@ import {
   Prohibit,
   CaretRight,
   EnvelopeSimple,
+  House,
   SealCheck,
   ShieldCheck,
   Sparkle,
@@ -194,6 +195,8 @@ export default function ProfileTab() {
 
       <NotificationsRow />
 
+      <StayRow />
+
       <SafetyRow />
 
       <BlockedRow />
@@ -261,6 +264,33 @@ function PrivacyRow() {
         </Text>
         <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
           {t('privacy.rowSub')}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** Your stay (v1.1; FR-PASS-02): who you live with, confirm or move out. */
+function StayRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="stay-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('stay.row')}. ${t('stay.rowSub')}`}
+      onPress={() => router.push('/profile/stay')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <House size={22} color={theme.color.text.secondary} />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('stay.row')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('stay.rowSub')}
         </Text>
       </View>
       <ArrowRight size={18} color={theme.color.text.secondary} />

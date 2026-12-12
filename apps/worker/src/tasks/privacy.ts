@@ -311,6 +311,31 @@ export const SECTIONS: Section[] = [
     where: ownMatch,
   },
   {
+    name: 'stays',
+    table: 'public.stays',
+    keep: [
+      'id',
+      'listing_id',
+      'origin_match_id',
+      'status',
+      'started_on',
+      'ended_on',
+      'created_by',
+      'created_at',
+      'activated_at',
+    ],
+    omit: [],
+    where: (userId) =>
+      sql`t.id in (select stay_id from public.stay_members where user_id = ${userId})`,
+  },
+  {
+    name: 'stayMemberships',
+    table: 'public.stay_members',
+    keep: ['stay_id', 'joined_on', 'left_on', 'confirmed_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
     name: 'reportsMade',
     table: 'public.reports',
     keep: ['id', 'target_type', 'target_id', 'match_id', 'reason', 'details', 'created_at'],

@@ -235,6 +235,32 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       }
     });
 
+    it('the Passport counts stays the member lived in and left (FR-PASS-05)', async () => {
+      const before = ProfileDetail.parse((await get(woman, `/profiles/${owner}`)).json());
+      expect(before.profile.passport.pastStays).toBe(0);
+      const stay = randomUUID();
+      const pending = randomUUID();
+      await sql`insert into public.stays (id, status, started_on, ended_on, activated_at) values
+        (${stay}, 'ended', current_date - 90, current_date - 10, now() - interval '90 days')`.execute(
+        db,
+      );
+      await sql`insert into public.stay_members (stay_id, user_id, joined_on, left_on, confirmed_at) values
+        (${stay}, ${owner}, current_date - 90, current_date - 10, now()),
+        (${stay}, ${woman}, current_date - 90, current_date - 10, now())`.execute(db);
+      // A stay nobody confirmed yet is not a past stay.
+      await sql`insert into public.stays (id, started_on) values (${pending}, current_date)`.execute(
+        db,
+      );
+      await sql`insert into public.stay_members (stay_id, user_id, joined_on) values
+        (${pending}, ${owner}, current_date)`.execute(db);
+      try {
+        const after = ProfileDetail.parse((await get(woman, `/profiles/${owner}`)).json());
+        expect(after.profile.passport.pastStays).toBe(1);
+      } finally {
+        await sql`delete from public.stays where id in (${stay}, ${pending})`.execute(db);
+      }
+    });
+
     it('in Hindi too', async () => {
       const res = await get(woman, '/discover/deck?mode=rooms&limit=5', 'hi');
       const page = DeckPage.parse(res.json());

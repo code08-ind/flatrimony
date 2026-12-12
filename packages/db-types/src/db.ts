@@ -106,6 +106,8 @@ export type SafetySessionType = 'sos' | 'visit';
 
 export type SmokingHabit = 'no' | 'outside_only' | 'yes';
 
+export type StayStatus = 'active' | 'ended' | 'pending_confirmation';
+
 export type SwipeAction = 'like' | 'pass' | 'super_like';
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
@@ -752,6 +754,26 @@ export interface ScenarioAnswers {
   user_id: string;
 }
 
+export interface StayMembers {
+  confirmed_at: Timestamp | null;
+  joined_on: string;
+  left_on: string | null;
+  stay_id: string;
+  user_id: string;
+}
+
+export interface Stays {
+  activated_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  ended_on: string | null;
+  id: Generated<string>;
+  listing_id: string | null;
+  origin_match_id: string | null;
+  started_on: string;
+  status: Generated<StayStatus>;
+}
+
 export interface SupabaseMigrationsSchemaMigrations {
   name: string | null;
   statements: string[] | null;
@@ -852,6 +874,8 @@ export interface DB {
   reports: Reports;
   safety_sessions: SafetySessions;
   scenario_answers: ScenarioAnswers;
+  stay_members: StayMembers;
+  stays: Stays;
   'supabase_migrations.schema_migrations': SupabaseMigrationsSchemaMigrations;
   'supabase_migrations.seed_files': SupabaseMigrationsSeedFiles;
   swipes: Swipes;

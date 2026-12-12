@@ -307,18 +307,30 @@ export function DecisionCard({
   pakka,
   busy,
   onAnswer,
+  onStay,
 }: {
   name: string;
   mine: boolean | null;
   pakka: boolean;
   busy: boolean;
   onAnswer: (yes: boolean) => void;
+  /** Rishta pakka: start (or see) the stay together (v1.1; FR-PASS-02). */
+  onStay?: () => void;
 }) {
   const { t, locale } = useT();
   if (pakka)
     return (
       <View style={[styles.card, styles.pakka]} testID="decision-pakka">
         <Text style={[textStyle('h3', locale), styles.primary]}>{t('meetup.decision.pakka')}</Text>
+        {onStay ? (
+          <PrimaryButton
+            label={t('stay.chatStart')}
+            onPress={onStay}
+            locale={locale}
+            trailingArrow={false}
+            testID="stay-open"
+          />
+        ) : null}
       </View>
     );
   if (mine !== null)

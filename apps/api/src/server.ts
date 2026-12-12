@@ -13,6 +13,7 @@ import { pgSwipeRepository } from './modules/discovery/swipes-repository.js';
 import { pgChatRepository } from './modules/chat/repository.js';
 import { pgSharingRepository } from './modules/chat/sharing-repository.js';
 import { pgMeetupsRepository } from './modules/chat/meetups-repository.js';
+import { pgStaysRepository } from './modules/stays/repository.js';
 import { pgSafetyRepository } from './modules/safety/repository.js';
 import { pgNotificationsRepository } from './modules/notifications/repository.js';
 import { pgModerationRepository } from './modules/moderation/repository.js';
@@ -46,6 +47,7 @@ const app = await buildApp({
         chatRepo: pgChatRepository(db),
         sharingRepo: (deps) => pgSharingRepository(db, deps),
         meetupsRepo: pgMeetupsRepository(db),
+        staysRepo: pgStaysRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),
         notificationsRepo: pgNotificationsRepository(db),
         moderationRepo: pgModerationRepository(db),

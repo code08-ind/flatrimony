@@ -1,0 +1,142 @@
+/**
+ * Stays (v1.1; FR-PASS-02; docs/05 §8.16):
+ *   POST /v1/stays                              { matchId, startedOn } — a verified member of a
+ *                                               moving_in match starts the stay (201; 200 with the
+ *                                               existing one if the match already has a stay)
+ *   POST /v1/stays/{stayId}/confirm             the other member confirms → active
+ *   GET  /v1/stays/current                      the caller's stay they have not left, or null
+ *   POST /v1/stays/{stayId}/members/me/leave    { leftOn } — leave (a stay not yet confirmed is
+ *                                               called off)
+ *
+ * Members only: anyone else gets 404. Logs carry ids and outcomes only.
+ */
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { CurrentStay, LeaveStayRequest, StartStayRequest, Stay } from '@flatrimony/shared';
+import { ApiError } from '../../plugins/errors.js';
+import type { StayRow, StaysRepository } from './repository.js';
+
+export interface StaysRoutesOptions {
+  repo: StaysRepository;
+}
+
+const StayParams = z.object({ stayId: z.uuid() }).strict();
+const writeLimit = { rateLimit: { bucket: 'stays', limit: 20, windowMs: 60_000 } };
+
+const notFound = () => new ApiError('not_found', { title: 'This stay is not available' });
+const invalidDate = () =>
+  new ApiError('stay.invalid_date', {
+    title: 'Pick another date',
+    detail:
+      'A stay starts within 60 days either side of today; you leave on or after the day you joined.',
+  });
+
+export const shownStay = (s: StayRow): Stay => ({
+  id: s.id,
+  status: s.status,
+  matchId: s.matchId,
+  listingId: s.listingId,
+  startedOn: s.startedOn,
+  endedOn: s.endedOn,
+  createdBy: s.createdBy,
+  createdAt: s.createdAt.toISOString(),
+  members: s.members,
+});
+
+export const staysRoutes: FastifyPluginAsyncZod<StaysRoutesOptions> = async (app, opts) => {
+  const { repo } = opts;
+
+  app.get(
+    '/stays/current',
+    { onRequest: app.requireUser, schema: { response: { 200: CurrentStay } } },
+    async (req) => {
+      const stay = await repo.current(req.user!.id);
+      return { data: stay ? shownStay(stay) : null };
+    },
+  );
+
+  app.post(
+    '/stays',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { body: StartStayRequest, response: { 200: Stay, 201: Stay } },
+    },
+    async (req, reply) => {
+      const { matchId, startedOn } = req.body;
+      const out = await repo.start(req.user!.id, matchId, startedOn);
+      switch (out.status) {
+        case 'ok':
+          req.log.info({ matchId, stayId: out.stay.id }, 'stay started');
+          reply.code(201);
+          return shownStay(out.stay);
+        case 'exists':
+          // Only a member reaches this; they see the stay that already exists.
+          if (!out.stay) throw notFound();
+          return shownStay(out.stay);
+        case 'not_found':
+          throw new ApiError('not_found', { title: 'This chat is not available' });
+        case 'suspended':
+          throw new ApiError('account.suspended', { title: 'Account suspended' });
+        case 'verification_required':
+          throw new ApiError('verification.required', {
+            title: 'Verify to start a stay',
+            detail: 'Stays open once both of you are verified with DigiLocker.',
+          });
+        case 'verification_other':
+          throw new ApiError('verification.other_party_pending', {
+            title: 'Waiting for them to verify',
+            detail: 'Stays open once both of you are verified with DigiLocker.',
+          });
+        case 'not_moving_in':
+          throw new ApiError('stay.not_moving_in', {
+            title: 'Not Rishta pakka yet',
+            detail: 'A stay starts once you both said yes after your Pehli Mulaqat.',
+          });
+        case 'already_in_stay':
+          throw new ApiError('stay.already_in_stay', {
+            title: 'Already in a stay',
+            detail: 'Each of you can be in one stay at a time. Leave the other stay first.',
+          });
+        case 'invalid_date':
+          throw invalidDate();
+      }
+    },
+  );
+
+  app.post(
+    '/stays/:stayId/confirm',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: StayParams, response: { 200: Stay } },
+    },
+    async (req) => {
+      const out = await repo.confirm(req.params.stayId, req.user!.id);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'not_pending')
+        throw new ApiError('stay.not_pending', { title: 'This stay is no longer waiting' });
+      req.log.info({ stayId: req.params.stayId, status: out.stay.status }, 'stay confirmed');
+      return shownStay(out.stay);
+    },
+  );
+
+  app.post(
+    '/stays/:stayId/members/me/leave',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: StayParams, body: LeaveStayRequest, response: { 200: CurrentStay } },
+    },
+    async (req) => {
+      const out = await repo.leave(req.params.stayId, req.user!.id, req.body.leftOn);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'invalid_date') throw invalidDate();
+      req.log.info(
+        { stayId: req.params.stayId, status: out.stay?.status ?? 'called_off' },
+        'stay left',
+      );
+      return { data: out.stay ? shownStay(out.stay) : null };
+    },
+  );
+};

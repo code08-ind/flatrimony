@@ -1048,6 +1048,13 @@
       "warning": "A moderator has warned you about something on your account. Please follow the Community Standards.",
       "suspended": "Your account has been suspended for breaking the Community Standards.",
       "contentRemoved": "A moderator removed something you posted for breaking the Community Standards."
+    },
+    "stay": {
+      "confirmRequested": "Your flatmate started your stay. Confirm it.",
+      "active": "Your stay is confirmed.",
+      "calledOff": "Your stay was called off.",
+      "ended": "Your stay has ended.",
+      "memberLeft": "A flatmate moved out."
     }
   },
   "discover": {
@@ -1667,5 +1674,49 @@
     "sameCount": "{count, plural, one {You agree on # of 5} other {You agree on # of 5}}",
     "loadError": "Could not load the quiz.",
     "error": "Could not save. Check your connection and try again."
+  },
+  "stay": {
+    "title": "Your stay",
+    "row": "Your stay",
+    "rowSub": "Who you live with, and since when",
+    "empty": "No stay yet. Once you and a flatmate are Rishta pakka, start your stay from your chat.",
+    "startTitle": "Start your stay with {name}",
+    "startBody": "Pick the day you move in together. {name} will be asked to confirm it.",
+    "startOn": "Moving in on",
+    "moveOutOn": "Moving out on",
+    "earlier": "A day earlier",
+    "later": "A day later",
+    "start": "Start stay",
+    "status": {
+      "pending_confirmation": "Waiting for confirmation",
+      "active": "Living together",
+      "ended": "Ended"
+    },
+    "since": "From {date}",
+    "you": "{name} (you)",
+    "confirmed": "Confirmed",
+    "notConfirmed": "Not confirmed yet",
+    "movedOut": "Moved out {date}",
+    "confirmTitle": "{name} started your stay from {date}",
+    "confirmBody": "Confirm if you are moving in together on that day.",
+    "confirm": "Confirm",
+    "waitingFor": "Waiting for {name} to confirm.",
+    "callOff": "Call it off",
+    "callOffTitle": "Call off this stay?",
+    "callOffBody": "It is removed for both of you.",
+    "moveOut": "Move out",
+    "moveOutTitle": "Move out on {date}?",
+    "moveOutBody": "Your flatmates are told. When fewer than two of you are left, the stay ends.",
+    "pastNote": "Stays you have moved out of count on your Flatmate Passport.",
+    "chatStart": "Start your stay",
+    "error": {
+      "generic": "Something went wrong. Try again.",
+      "network": "No connection. Try again.",
+      "invalidDate": "Pick a date within 60 days of today, and not before you moved in.",
+      "alreadyInStay": "One of you is already in a stay. Move out of it first.",
+      "notMovingIn": "A stay starts once you are both Rishta pakka.",
+      "verify": "Verify with DigiLocker to start a stay.",
+      "otherVerify": "{name} needs to verify with DigiLocker first."
+    }
   }
 }

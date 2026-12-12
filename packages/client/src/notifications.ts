@@ -12,13 +12,15 @@ export function routeFor(
   | '/my-flat'
   | '/rishtas'
   | '/profile/privacy'
-  | '/profile/notifications' {
+  | '/profile/notifications'
+  | '/profile/stay' {
   const m = /^flatrimony:\/\/matches\/([0-9a-f-]{36})$/i.exec(deepLink ?? '');
   if (m) return { pathname: '/chat/[matchId]', params: { matchId: m[1]!.toLowerCase() } };
   if (deepLink === 'flatrimony://safety') return '/profile/safety';
   if (deepLink === 'flatrimony://my-flat') return '/my-flat';
   if (deepLink === 'flatrimony://rishtas') return '/rishtas';
   if (deepLink === 'flatrimony://privacy') return '/profile/privacy';
+  if (deepLink === 'flatrimony://stay') return '/profile/stay';
   return '/profile/notifications';
 }
 

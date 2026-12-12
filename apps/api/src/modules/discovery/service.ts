@@ -227,9 +227,9 @@ export async function publicProfiles(
         identityVerified: m.isIdentityVerified,
         memberSince: istTodayOf(m.createdAt.getTime()),
         badges,
-        // Habit confirmations, past stays and references arrive with v1.1 (Passport).
+        // Habit confirmations and references arrive with review rounds (FR-PASS-03..05).
         habitConfirmations: [],
-        pastStays: 0,
+        pastStays: m.pastStays ?? 0,
         hasReferences: false,
       },
     });

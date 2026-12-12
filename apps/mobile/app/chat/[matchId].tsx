@@ -470,6 +470,12 @@ export default function ChatScreen() {
                   onAnswer={(yes) =>
                     void withBusy(async () => afterMeetupChange(await sendDecision(matchId, yes)))
                   }
+                  onStay={() =>
+                    router.push({
+                      pathname: '/profile/stay',
+                      params: { matchId, name: match.other.displayName },
+                    })
+                  }
                 />
               ) : null}
               <View style={styles.chipRow}>

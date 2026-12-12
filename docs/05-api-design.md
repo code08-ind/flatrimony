@@ -887,6 +887,29 @@ Implementation notes (T5.7):
 | GET | `/profiles/{userId}/passport` | user (matched for references) | `PassportSummary` (+ revealed references if the caller is matched with the user) | FR-PASS-05 |
 | POST | `/passport/items/{itemId}/flag` | subject user | Flag an unfair confirmation/reference | FR-PASS-06 |
 
+**Built (FR-PASS-02):** `POST /stays`, `POST /stays/{stayId}/confirm`, `GET /stays/current` and `POST /stays/{stayId}/members/me/leave`. Review rounds, Passport counts and flags come next.
+
+- **Start** (`POST /stays { matchId, startedOn }`):
+  - Allowed for a verified member of their own `moving_in` match. Errors:
+    - `404` for anyone else, or when either member has blocked the other;
+    - `409 stay.not_moving_in`;
+    - `403 verification.required` / `verification.other_party_pending`;
+    - `403 account.suspended`.
+  - `startedOn` must be within `STAY_LIMITS` (60 days either side of today, IST), else `422 stay.invalid_date`.
+  - One stay per match: a second start returns the existing stay with `200`.
+  - Each member is in one stay at a time (pending or active), else `409 stay.already_in_stay`.
+  - Returns `201 Stay`: `pending_confirmation`, both members joined on `startedOn`, the starter confirmed. The other member gets `stay.confirm_requested`.
+- **Confirm:** the member's own confirmation. Repeating it is a no-op. Once everyone has confirmed, the stay becomes `active` and the others get `stay.active`. Once it is no longer pending, an unconfirmed member gets `409 stay.not_pending`.
+- **Current:** `{ data: Stay | null }`, the stay the caller has not left.
+- **Leave** (`{ leftOn }`):
+  - Leaving a pending stay calls it off: the stay is deleted, the others get `stay.called_off`, and the response is `{ data: null }`.
+  - In an active stay, `leftOn` must be on or after the member joined and within 60 days of today (`422 stay.invalid_date`).
+  - With fewer than two members left, the stay ends that day and everyone has left (`stay.ended`). Otherwise the others get `stay.member_left`.
+  - Returns `{ data: Stay | null }`.
+- **Notifications:** carry `{ stayId }` and link to `flatrimony://stay` (the app's Profile → Your stay). Category: `matches`.
+- **Limits and logs:** 20 writes a minute. Logs carry ids and the outcome only.
+- **Passport:** `PassportSummary.pastStays` counts stays the member has left that every member had confirmed.
+
 ### 8.17 Move-in log and deposit (v1.1)
 
 | Method | Path | Auth | Description | FR |
@@ -1078,6 +1101,10 @@ Every endpoint implementation must satisfy:
 | `message.new_conversation_limit` | 429 | New-account conversation cap |
 | `meetup.invalid_time` | 422 | Outside allowed window |
 | `meetup.active_exists` | 409 | Another proposal is open |
+| `stay.not_moving_in` | 409 | The match is not Rishta pakka yet |
+| `stay.already_in_stay` | 409 | A member is already in a stay |
+| `stay.not_pending` | 409 | The stay is no longer waiting for confirmation |
+| `stay.invalid_date` | 422 | Start or leaving date outside the allowed window |
 | `safety.contacts_required` | 409 | Add a trusted contact first |
 | `safety.contacts_full` | 409 | Already 3 trusted contacts |
 | `safety.session_over` | 410 | The safety session or link has ended |

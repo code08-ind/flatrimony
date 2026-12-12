@@ -24,3 +24,4 @@ export * from './schemas/moderation.js';
 export * from './schemas/privacy.js';
 export * from './schemas/admin.js';
 export * from './schemas/waitlist.js';
+export * from './schemas/stays.js';
