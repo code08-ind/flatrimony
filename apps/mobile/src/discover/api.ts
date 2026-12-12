@@ -3,14 +3,24 @@
  * answers with parsed data or why not; nothing here decides what the screen shows.
  */
 import { randomUUID } from 'expo-crypto';
-import { swipeBody, swipeProblem, type SwipeProblem, type SwipeTarget } from '@flatrimony/client';
+import {
+  swipeBody,
+  swipeProblem,
+  type SwipeAction,
+  type SwipeProblem,
+  type SwipeTarget,
+} from '@flatrimony/client';
 import {
   CommuteZone,
   DeckPage,
   EmptyHints,
+  LikesReceived,
+  LikesReceivedCount,
   ProfileDetail,
+  RewindResponse,
   SwipeResponse,
   type DeckCard,
+  type LikeReceived,
   type DiscoveryMode,
 } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
@@ -50,27 +60,29 @@ const swipeKeys = new Map<string, string>();
 /** One swipe. */
 export async function sendSwipe(
   card: SwipeTarget,
-  action: 'like' | 'pass',
+  action: SwipeAction,
   locale: Locale,
+  note?: string,
 ): Promise<SwipeResult> {
   const id = `${cardKeyOf(card)}|${action}`;
   const key = swipeKeys.get(id) ?? randomUUID();
   swipeKeys.set(id, key);
-  const result = await post(card, action, locale, key);
+  const result = await post(card, action, locale, key, note);
   if (result.ok || result.problem.kind !== 'retry') swipeKeys.delete(id);
   return result;
 }
 
 async function post(
   card: SwipeTarget,
-  action: 'like' | 'pass',
+  action: SwipeAction,
   locale: Locale,
   key: string,
+  note?: string,
 ): Promise<SwipeResult> {
   try {
     const res = await api('/swipes', {
       method: 'POST',
-      body: swipeBody(card, action),
+      body: swipeBody(card, action, note),
       locale,
       idempotencyKey: key,
     });
@@ -171,5 +183,40 @@ export async function dailyLikeLimit(): Promise<number> {
     return Number.isInteger(n) && n > 0 ? n : 50;
   } catch {
     return 50;
+  }
+}
+
+/** Move Pass (FR-PAY-01): undo the last swipe; the card that comes back, or null. */
+export async function rewindSwipe(): Promise<RewindResponse | null> {
+  try {
+    const res = await api('/swipes/rewind', { method: 'POST' });
+    const parsed = RewindResponse.safeParse(res.body);
+    return res.status === 200 && parsed.success ? parsed.data : null;
+  } catch (err) {
+    if (err instanceof NetworkError) return null;
+    throw err;
+  }
+}
+
+/** Move Pass (FR-PAY-01): who liked the member; null without Move Pass or on failure. */
+export async function fetchLikesReceived(locale: Locale): Promise<LikeReceived[] | null> {
+  try {
+    const res = await api('/likes/received', { locale });
+    const parsed = LikesReceived.safeParse(res.body);
+    return res.status === 200 && parsed.success ? parsed.data.data : null;
+  } catch (err) {
+    if (err instanceof NetworkError) return null;
+    throw err;
+  }
+}
+
+/** How many people liked the member and are not answered yet. */
+export async function fetchLikesCount(): Promise<number | null> {
+  try {
+    const res = await api('/likes/received/count');
+    const parsed = LikesReceivedCount.safeParse(res.body);
+    return res.status === 200 && parsed.success ? parsed.data.count : null;
+  } catch {
+    return null;
   }
 }

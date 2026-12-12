@@ -228,7 +228,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
 | E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1, T12.2 and T12.4 done; T12.3 (PDF export, P1) next |
 | E13 Replacement finder | Requests, candidate approvals | Done (T13.1) |
-| E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | In progress: T14.1 done (mock provider); T14.2 next; real Razorpay **Blocked** (founder account, T0.9) and Play Billing **Blocked** (OQ-04) |
+| E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | In progress: T14.1–T14.2 done (mock provider); real Razorpay **Blocked** (founder account, T0.9) and Play Billing **Blocked** (OQ-04) |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
 | E15 Living together | Chores, bills + UPI links, nudges, house agreement | Deferred to v1.2 |
 | iOS | EAS iOS builds, App Store review, DigiLocker/Integrity equivalents (App Attest) | Deferred to v1.2 |
@@ -261,7 +261,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | ID | Task | Req | Status |
 | --- | --- | --- | --- |
 | T14.1 | Payments core with a mock provider: products priced in admin, orders, signed webhook, entitlements, history, admin refunds; Move Pass lifts the like limit and allows super likes; boosts rank rooms higher | FR-PAY-01, 02, 04 | Done in the payments PR. **DB** migration 0045 (docs/04 §15.37). **API** `/products`, `/payments/orders`, `/payments/purchases`, `/me/entitlements`, `/webhooks/razorpay`, mock checkout, admin products and refunds (docs/05 §8.19). **App:** Profile → Move Pass (price, refund note, test checkout, history), Boost on a live listing in My Flat. **Admin:** Products and prices (Settings), a member's purchases with refunds. Tests: pgTAP 0045, integration `payments.db.test.ts` and Move Pass cases in `swipes.db.test.ts` and `admin.db.test.ts`, E2E `move-pass.spec.ts` and an admin pricing step |
-| T14.2 | Move Pass in the app: super-like button with a note, see who liked you, rewind, deck priority | FR-PAY-01 | Not started (with the Discover redesign) |
+| T14.2 | Move Pass in the app: super-like button with a note, see who liked you, rewind, deck priority | FR-PAY-01 | Done in the move-pass-app PR. **API** `GET /likes/received`, `POST /swipes/rewind` (10 minutes, not after a match), Move Pass priority in the people deck (docs/05 §8.8). **App:** super like (star, optional note) and rewind on the deck; a "liked you" count on Rishtas opening the list (Move Pass) or the Move Pass screen; the like-limit sheet offers Move Pass; the Move Pass screen lists every benefit. Tests: integration in `swipes.db.test.ts`, E2E steps in `move-pass.spec.ts` |
 | T14.3 | Real Razorpay Checkout and keys; Play Billing on Android if required; GST invoices once registered | FR-PAY-02, 03 | **Blocked** (founder: Razorpay account T0.9, OQ-04 Play policy, company registration) |
 
 ## 4. Definitions

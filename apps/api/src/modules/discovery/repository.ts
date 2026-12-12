@@ -370,9 +370,19 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           ...(r.boosted ? { boosted: true } : {}),
         }));
       }
-      const { rows } = await sql<{ target_id: string }>`
-        select target_id from private.discovery_people(${viewerId}, 300)`.execute(db);
-      return rows.map((r) => ({ targetId: r.target_id, listingId: null, locked: false }));
+      // Move Pass holders get priority in the deck (FR-PAY-01), among similar scores only.
+      const { rows } = await sql<{ target_id: string; boosted: boolean }>`
+        select d.target_id,
+               exists (select 1 from public.purchases pu where pu.user_id = d.target_id
+                         and pu.product = 'move_pass_30d' and pu.status = 'paid'
+                         and pu.valid_until > now()) as boosted
+          from private.discovery_people(${viewerId}, 300) d`.execute(db);
+      return rows.map((r) => ({
+        targetId: r.target_id,
+        listingId: null,
+        locked: false,
+        ...(r.boosted ? { boosted: true } : {}),
+      }));
     },
 
     members,

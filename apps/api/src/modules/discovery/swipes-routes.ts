@@ -10,7 +10,9 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { rishtaFacts } from '@flatrimony/matching';
 import {
+  LikesReceived,
   LikesReceivedCount,
+  RewindResponse,
   RATE_LIMITS,
   SwipeRequest,
   SwipeResponse,
@@ -20,7 +22,14 @@ import { ApiError } from '../../plugins/errors.js';
 import { localeOf } from '../../lib/locale.js';
 import { rishtaReport } from './labels.js';
 import { cardKey, type DiscoveryRepository } from './repository.js';
-import { asMatchProfile, deckItems, liveItems, type Deps } from './service.js';
+import {
+  asMatchProfile,
+  deckItems,
+  liveItems,
+  publicProfiles,
+  visibleMember,
+  type Deps,
+} from './service.js';
 import type { SwipeRepository } from './swipes-repository.js';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
 
@@ -154,6 +163,75 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
         matches: outcome.matches.map(shown),
         remainingLikesToday,
       };
+    },
+  );
+
+  const needsMovePass = async (userId: string) => {
+    if (!(opts.movePass && (await opts.movePass(userId))))
+      throw new ApiError('entitlement.required', {
+        title: 'This comes with Move Pass',
+        detail: 'See who liked you and undo a swipe with Move Pass.',
+      });
+  };
+
+  // Move Pass (FR-PAY-01): who liked the member, as cards they can open.
+  app.get(
+    '/likes/received',
+    { onRequest: app.requireUser, schema: { response: { 200: LikesReceived } } },
+    async (req, reply) => {
+      const userId = req.user!.id;
+      await needsMovePass(userId);
+      reply.header('cache-control', 'private, no-store');
+      const viewer = await deps.repo.viewer(userId);
+      if (!viewer)
+        throw new ApiError('profile.incomplete', { title: 'Finish your Flat Biodata first' });
+      const likes = await opts.swipes.likesReceived(userId);
+      const people = await deps.repo.members(likes.map((l) => l.swiperId));
+      // The deck's visibility rules hold here too (women-only, a block was already left out).
+      const visible = [...people.values()].filter((m) => visibleMember(viewer, m));
+      const cards = await publicProfiles(
+        { ...deps, ...(opts.photos ? { photos: opts.photos } : {}) },
+        visible,
+        localeOf(req.headers['accept-language']),
+      );
+      return {
+        data: likes.flatMap((l) => {
+          const person = cards.get(l.swiperId);
+          return person
+            ? [
+                {
+                  person,
+                  likedAt: l.likedAt.toISOString(),
+                  superLike: l.superLike,
+                  note: l.note,
+                  listingId: l.listingId,
+                },
+              ]
+            : [];
+        }),
+      };
+    },
+  );
+
+  // Move Pass (FR-PAY-01): undo the last swipe within 10 minutes, unless it made a match.
+  app.post(
+    '/swipes/rewind',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'rewinds', limit: 30, windowMs: 60 * 60_000 } },
+      schema: { response: { 200: RewindResponse } },
+    },
+    async (req) => {
+      const userId = req.user!.id;
+      await needsMovePass(userId);
+      const out = await opts.swipes.rewind(userId);
+      if (out.status === 'none')
+        throw new ApiError('swipe.nothing_to_rewind', {
+          title: 'Nothing to undo',
+          detail: 'Only your last swipe in the last 10 minutes, and not one that made a match.',
+        });
+      req.log.info({ action: out.action, room: out.listingId !== null }, 'swipe rewound');
+      return { targetUserId: out.targetId, listingId: out.listingId, action: out.action };
     },
   );
 

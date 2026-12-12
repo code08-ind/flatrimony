@@ -54,7 +54,48 @@ export interface SwipeRepository {
   swipe(write: SwipeWrite): Promise<SwipeOutcome>;
   /** Likes on the caller (person card or any of their rooms) not answered yet, from people still around. */
   likesReceivedCount(userId: string): Promise<number>;
+  /** Move Pass (FR-PAY-01): who liked the member and is not answered yet, newest first. */
+  likesReceived(userId: string): Promise<
+    {
+      swiperId: string;
+      likedAt: Date;
+      superLike: boolean;
+      note: string | null;
+      listingId: string | null;
+    }[]
+  >;
+  /**
+   * Move Pass (FR-PAY-01): undoes the member's last swipe, if it was in the last 10 minutes and made
+   * no match.
+   */
+  rewind(userId: string): Promise<
+    | {
+        status: 'ok';
+        targetId: string;
+        listingId: string | null;
+        action: 'like' | 'pass' | 'super_like';
+      }
+    | { status: 'none' }
+  >;
 }
+
+/** How long after a swipe it can still be undone (docs/05 §8.8). */
+export const REWIND_MINUTES = 10;
+
+/** People who liked `userId` and are not answered yet (shared by the count and the list). */
+const unanswered = (userId: string) => sql`
+  from public.swipes s
+  join public.profiles p on p.id = s.swiper_id
+ where s.target_id = ${userId}
+   and s.action in ('like', 'super_like')
+   and p.deleted_at is null and not p.is_paused
+   and coalesce(p.suspended_until <= now(), true)
+   and not exists (select 1 from public.swipes back
+                    where back.swiper_id = ${userId} and back.target_id = s.swiper_id
+                      and (back.listing_id is null or back.action <> 'pass'))
+   and not exists (select 1 from public.blocks bl
+                    where (bl.blocker_id = ${userId} and bl.blocked_id = s.swiper_id)
+                       or (bl.blocker_id = s.swiper_id and bl.blocked_id = ${userId}))`;
 
 /** Midnight in India, today (the daily limit resets then). */
 const IST_MIDNIGHT = sql<Date>`(date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')`;
@@ -243,6 +284,63 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
           }
         }
         return { status: 'ok', matches, likesToday: count, limit };
+      });
+    },
+
+    async likesReceived(userId) {
+      const { rows } = await sql<{
+        swiper_id: string;
+        created_at: Date;
+        action: string;
+        note: string | null;
+        listing_id: string | null;
+      }>`select distinct on (s.swiper_id) s.swiper_id, s.created_at, s.action::text as action,
+                s.note, s.listing_id
+           ${unanswered(userId)}
+          order by s.swiper_id, s.created_at desc`.execute(db);
+      return rows
+        .map((r) => ({
+          swiperId: r.swiper_id,
+          likedAt: r.created_at,
+          superLike: r.action === 'super_like',
+          note: r.note,
+          listingId: r.listing_id,
+        }))
+        .sort((a, b) => b.likedAt.getTime() - a.likedAt.getTime())
+        .slice(0, 100);
+    },
+
+    async rewind(userId) {
+      return db.transaction().execute(async (tx) => {
+        await sql`select pg_advisory_xact_lock(hashtextextended(${`likes:${userId}`}, 0))`.execute(
+          tx,
+        );
+        const { rows } = await sql<{
+          id: string;
+          target_id: string;
+          listing_id: string | null;
+          action: 'like' | 'pass' | 'super_like';
+          created_at: Date;
+        }>`select id, target_id, listing_id, action::text as action, created_at from public.swipes
+            where swiper_id = ${userId}
+            order by created_at desc limit 1
+            for update`.execute(tx);
+        const last = rows[0];
+        if (!last || Date.now() - last.created_at.getTime() > REWIND_MINUTES * 60_000)
+          return { status: 'none' as const };
+        // A like that made a match stays: the other member already saw "It's a Rishta!".
+        const matched = await sql`select 1 from public.matches
+          where user_a = least(${userId}::uuid, ${last.target_id}::uuid)
+            and user_b = greatest(${userId}::uuid, ${last.target_id}::uuid)
+            and created_at >= ${last.created_at}`.execute(tx);
+        if (matched.rows.length) return { status: 'none' as const };
+        await sql`delete from public.swipes where id = ${last.id}`.execute(tx);
+        return {
+          status: 'ok' as const,
+          targetId: last.target_id,
+          listingId: last.listing_id,
+          action: last.action,
+        };
       });
     },
 

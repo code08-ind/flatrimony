@@ -698,6 +698,13 @@ Implementation notes (T4.4):
 | GET | `/likes/received?cursor=` | user + Move Pass | People who liked you (blurred preview without Move Pass via `GET /likes/received/count`) | FR-PAY-01 |
 | GET | `/likes/received/count` | user | `{ count }` | FR-PAY-01 |
 
+**Built (Move Pass, FR-PAY-01):**
+
+- **`GET /likes/received`:** returns `{ data: [{ person: PublicProfile, likedAt, superLike, note, listingId }] }`, newest first, up to 100. These are members who liked or super-liked the caller and are not answered yet. The deck's visibility rules apply. There is no cursor yet.
+- **`POST /swipes/rewind`:** undoes the caller's last swipe if it was in the last 10 minutes and made no match. Returns `{ targetUserId, listingId, action }`; otherwise `409 swipe.nothing_to_rewind`.
+- **Without Move Pass:** both return `403 entitlement.required`.
+- **Deck priority:** Move Pass holders get the paid rank boost in the people deck (`RANK_BOOST.boosted`), among similar scores only.
+
 `POST /swipes` (header `Idempotency-Key`):
 
 ```json
@@ -1054,7 +1061,11 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
   - Real Razorpay Checkout, and Play Billing for Android (OQ-04), wait for the founder's accounts.
 - **What Move Pass unlocks now:**
   - **API:** no daily like limit, and super likes with a note (contact details hidden, `403 entitlement.required` without Move Pass).
-  - **App:** shows only the no-limit benefit. A super-like button, "see who liked you" and rewind come with T14.2.
+  - **App (T14.2):**
+    - a super-like button on the deck, with an optional note;
+    - rewind;
+    - a "liked you" count on Rishtas that opens the list with Move Pass (and the Move Pass screen without it);
+    - "No daily limit with Move Pass" on the like-limit sheet.
 - **Boosts:** a running boost ranks the room higher among similar scores in the rooms deck (`RANK_BOOST.boosted`). It never bypasses a filter.
 - **Admin:**
   - `GET /admin/products`;
@@ -1219,6 +1230,7 @@ Every endpoint implementation must satisfy:
 | `integrity.failed` | 403 | Play Integrity verdict not acceptable |
 | `swipe.already_swiped` | 409 | Duplicate swipe |
 | `swipe.daily_limit_reached` | 403 | Free daily likes used |
+| `swipe.nothing_to_rewind` | 409 | No swipe to undo (older than 10 minutes, or it made a match) |
 | `match.closed` | 409 | Action on a closed match |
 | `match.decision_not_open` | 409 | No completed meet-up yet |
 | `message.too_long` | 422 | Over 2,000 characters |

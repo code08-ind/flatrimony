@@ -1108,7 +1108,9 @@
       "like": "Like",
       "pass": "Pass",
       "likeLabel": "Like {name}",
-      "passLabel": "Pass on {name}"
+      "passLabel": "Pass on {name}",
+      "rewindLabel": "Undo your last swipe",
+      "superLikeLabel": "Super like {name}"
     },
     "stamps": {
       "like": "LIKE",
@@ -1132,7 +1134,8 @@
       "body": "New likes tonight at midnight.",
       "biodata": "Meanwhile, you can finish your Flat Biodata.",
       "completeBiodata": "Complete my biodata",
-      "later": "Come back tomorrow"
+      "later": "Come back tomorrow",
+      "movePass": "No daily limit with Move Pass"
     },
     "match": {
       "title": "It’s a Rishta!",
@@ -1184,6 +1187,15 @@
       "generic": "Something went wrong. Try again.",
       "load": "Couldn’t load your cards.",
       "retry": "Try again"
+    },
+    "superLike": {
+      "title": "Super like {name}",
+      "body": "{name} sees you stood out. Add a short note if you like.",
+      "placeholder": "A short note (optional)",
+      "send": "Send super like"
+    },
+    "rewind": {
+      "nothing": "Nothing to undo: only your last swipe in the last 10 minutes, and not one that made a Rishta."
     }
   },
   "rishtas": {
@@ -1197,7 +1209,16 @@
     "unread": "{count, plural, one {# new message} other {# new messages}}",
     "openChat": "Open your chat with {name}",
     "loadError": "Couldn't load your Rishtas. Pull down to try again.",
-    "warning": "Careful: check this message"
+    "warning": "Careful: check this message",
+    "likes": {
+      "count": "{count, plural, one {# person liked you} other {# people liked you}}",
+      "see": "See who",
+      "movePass": "Move Pass shows who",
+      "title": "Liked you",
+      "error": "Could not load your likes. Try again.",
+      "none": "Nobody new yet.",
+      "when": "Liked you {date}"
+    }
   },
   "chat": {
     "back": "Back",
@@ -1891,6 +1912,10 @@
     "product": {
       "move_pass_30d": "Move Pass",
       "listing_boost_7d": "Listing boost"
-    }
+    },
+    "benefitSuper": "Super likes with a short note",
+    "benefitWho": "See who liked you",
+    "benefitRewind": "Undo your last swipe",
+    "benefitPriority": "Shown a little higher in decks"
   }
 }
