@@ -10,6 +10,7 @@ import type {
 } from '@flatrimony/shared';
 import { useStaff } from './context';
 import { act, EmptyState, Icon, Loaded, PageHeader, Pager, ReasonForm, useLoad, when } from './ui';
+import { ScenarioQuestions } from './Scenarios';
 
 /** The dashboard (FR-ADM-06): what needs attention now, and the last 14 days. */
 export function Dashboard() {
@@ -159,6 +160,7 @@ export function Settings() {
           </ul>
         )}
       </Loaded>
+      <ScenarioQuestions />
       <ReviewAccounts />
     </>
   );

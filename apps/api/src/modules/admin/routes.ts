@@ -16,6 +16,7 @@
  *   POST /admin/appeals/{id}/decision           decided by someone other than who acted
  *   GET  /admin/verifications/failed           failed verifications of the last 30 days
  *   GET  /admin/config, PUT /admin/config/{key} (admin) remote config, edited with a reason
+ *   GET  /admin/scenario-questions, POST, PUT /{id} (admin) scenario questions, with a reason
  *   GET  /admin/metrics/daily?days             the dashboard
  *   GET  /admin/audit-log?actorId&targetId&cursor (admin)
  * And for members: POST /v1/me/appeals (appeal an action on one's own account).
@@ -29,6 +30,9 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   ActionReview,
+  AdminScenarioList,
+  ScenarioQuestionCreate,
+  ScenarioQuestionUpdate,
   AdminPhoneChanged,
   AdminPhoneChangeRequest,
   AdminAppealQueue,
@@ -468,6 +472,40 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       // No number in the log: the user id and how many matches were made.
       req.log.info({ userId: out.userId, matches: out.matchesCreated }, 'review account marked');
       return { userId: out.userId, matchesCreated: out.matchesCreated };
+    },
+  );
+
+  // Scenario questions (FR-ADM-07; FR-BIO-06): the set members answer, edited from admin.
+  const ScenarioParams = z.object({ id: z.string().regex(/^[a-z][a-z0-9_]{2,40}$/) }).strict();
+  app.get(
+    '/admin/scenario-questions',
+    { onRequest: admin, schema: { response: { 200: AdminScenarioList } } },
+    async () => ({ data: await repo.scenarioQuestions() }),
+  );
+  app.post(
+    '/admin/scenario-questions',
+    { onRequest: admin, schema: { body: ScenarioQuestionCreate } },
+    async (req, reply) => {
+      const out = await repo.createScenarioQuestion(req.staff!, req.body);
+      if (out.status === 'exists')
+        throw new ApiError('conflict', { title: 'A question with this id exists' });
+      req.log.info({ questionId: req.body.id }, 'scenario question added');
+      return reply.code(201).send();
+    },
+  );
+  app.put(
+    '/admin/scenario-questions/:id',
+    { onRequest: admin, schema: { params: ScenarioParams, body: ScenarioQuestionUpdate } },
+    async (req, reply) => {
+      const out = await repo.updateScenarioQuestion(req.staff!, req.params.id, req.body);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'option_in_use')
+        throw new ApiError('conflict', {
+          title: 'Members chose an option you removed',
+          detail: 'Keep the options members answered with, or turn the question off instead.',
+        });
+      req.log.info({ questionId: req.params.id }, 'scenario question changed');
+      return reply.code(204).send();
     },
   );
 
