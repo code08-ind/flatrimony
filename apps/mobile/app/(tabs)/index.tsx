@@ -19,6 +19,7 @@ import {
 } from '../../src/discover/api';
 import { DeckCardView } from '../../src/discover/DeckCardView';
 import { EmptyDeck, LimitSheet, MatchSheet } from '../../src/discover/Sheets';
+import { Segmented } from '../../src/discover/Segmented';
 import { DeckButtons, SwipeDeck, type SwipeDeckHandle } from '../../src/discover/SwipeDeck';
 import { useDeck } from '../../src/discover/useDeck';
 import { useMe } from '../../src/me';
@@ -26,7 +27,7 @@ import { saveMe } from '../../src/onboarding/save';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { SecondaryButton } from '../../src/ui/buttons';
-import { ChoiceChip } from '../../src/ui/onboarding';
+import { CardsThree, ListBullets } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 import { Screen } from '../../src/ui/Screen';
 
@@ -179,47 +180,52 @@ export default function DiscoverScreen() {
     // The new preferences change deckInputs, which reloads the deck.
   };
 
+  // One compact header (docs/06 §8.4): the title with the deck/list switch beside it, then
+  // rooms/people for members who can see both. The cards get the screen.
   const title = (
-    <Text style={textStyle('display', locale)} accessibilityRole="header">
-      {t('tabs.discover')}
-    </Text>
+    <View style={styles.titleRow}>
+      <Text style={[textStyle('h1', locale), styles.flex]} accessibilityRole="header">
+        {t('tabs.discover')}
+      </Text>
+      <Segmented
+        label={t('discover.views.viewLabel')}
+        locale={locale}
+        iconOnly
+        value={view}
+        onChange={setView}
+        segments={[
+          {
+            value: 'deck',
+            label: t('discover.views.deck'),
+            icon: (on) => (
+              <CardsThree size={20} color={on ? theme.color.white : theme.color.text.secondary} />
+            ),
+          },
+          {
+            value: 'list',
+            label: t('discover.views.list'),
+            icon: (on) => (
+              <ListBullets size={20} color={on ? theme.color.white : theme.color.text.secondary} />
+            ),
+          },
+        ]}
+      />
+    </View>
   );
   const header = (
     <View style={styles.header}>
-      <View
-        style={styles.toggles}
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t('discover.views.viewLabel')}
-      >
-        {(['deck', 'list'] as const).map((v) => (
-          <ChoiceChip
-            key={v}
-            label={t(`discover.views.${v}`)}
-            selected={view === v}
-            onPress={() => setView(v)}
-            locale={locale}
-          />
-        ))}
-      </View>
       {modes.length > 1 ? (
-        <View
-          style={styles.toggles}
-          accessibilityRole="radiogroup"
-          accessibilityLabel={t('discover.views.switchLabel')}
-        >
-          {modes.map((m) => (
-            <ChoiceChip
-              key={m}
-              label={t(`discover.views.${m}`)}
-              selected={mode === m}
-              onPress={() => {
-                setHints(null);
-                setMode(m);
-              }}
-              locale={locale}
-            />
-          ))}
-        </View>
+        <Segmented
+          label={t('discover.views.switchLabel')}
+          locale={locale}
+          stretch
+          value={mode}
+          onChange={(m) => {
+            setHints(null);
+            setMode(m);
+          }}
+          segments={modes.map((m) => ({ value: m, label: t(`discover.views.${m}`) }))}
+        />
       ) : null}
       {notice ? <Notice tone={notice.tone} locale={locale} message={t(notice.key)} /> : null}
     </View>
@@ -349,7 +355,8 @@ export default function DiscoverScreen() {
 
 const styles = StyleSheet.create({
   header: { gap: theme.space['3'] },
-  toggles: { flexDirection: 'row', gap: theme.space['2'], flexWrap: 'wrap' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] },
+  flex: { flex: 1 },
   centered: { gap: theme.space['3'] },
   center: { textAlign: 'center' },
   muted: { color: theme.color.text.secondary },

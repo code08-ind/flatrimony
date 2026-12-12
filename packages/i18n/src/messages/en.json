@@ -120,13 +120,6 @@
     "cancel": "Cancel"
   },
   "welcome": {
-    "verifiedPeople": "Verified people",
-    "profilesChecked": "Profiles checked",
-    "realRooms": "Real rooms",
-    "equalSplit": "Equal split, peace of mind",
-    "chipDigilocker": "DigiLocker-verified members",
-    "chipMatch": "High Compatibility Match",
-    "chipAreas": "Gurgaon • Noida • South Delhi",
     "chooseLanguage": "Choose language to continue / भाषा चुनें"
   },
   "auth": {

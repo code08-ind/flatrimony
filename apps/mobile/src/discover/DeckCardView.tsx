@@ -121,7 +121,8 @@ export function DeckCardView({
         )}
         {card.sharedHabits.length > 0 ? (
           <View style={styles.habits}>
-            {card.sharedHabits.map((h) => (
+            {/* The top two; profile detail shows the full Rishta report. */}
+            {card.sharedHabits.slice(0, 2).map((h) => (
               <View key={h} style={styles.habit}>
                 <Text style={[textStyle('caption', locale), styles.primary]}>{h}</Text>
               </View>
@@ -180,7 +181,7 @@ const styles = StyleSheet.create({
     ...theme.elevation['1'],
   },
   cardCompact: { flexDirection: 'column' },
-  photo: { aspectRatio: 16 / 10, width: '100%', justifyContent: 'flex-start' },
+  photo: { aspectRatio: 16 / 9, width: '100%', justifyContent: 'flex-start' },
   photoCompact: { aspectRatio: 16 / 9 },
   noPhoto: {
     backgroundColor: theme.color.brand.primarySubtle,
