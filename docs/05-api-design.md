@@ -887,7 +887,7 @@ Implementation notes (T5.7):
 | GET | `/profiles/{userId}/passport` | user (matched for references) | `PassportSummary` (+ revealed references if the caller is matched with the user) | FR-PASS-05 |
 | POST | `/passport/items/{itemId}/flag` | subject user | Flag an unfair confirmation/reference | FR-PASS-06 |
 
-**Built (FR-PASS-02..05):** `POST /stays`, `POST /stays/{stayId}/confirm`, `GET /stays/current`, `POST /stays/{stayId}/members/me/leave`, and the review rounds below. Flags (FR-PASS-06) come next.
+**Built (FR-PASS-02..06):** `POST /stays`, `POST /stays/{stayId}/confirm`, `GET /stays/current`, `POST /stays/{stayId}/members/me/leave`, the review rounds, and the flags below.
 
 - **Start** (`POST /stays { matchId, startedOn }`):
   - Allowed for a verified member of their own `moving_in` match. Errors:
@@ -930,6 +930,13 @@ Implementation notes (T5.7):
   - `hasReferences` is real.
   - **Reference text:** returned on `GET /profiles/{userId}` as `references: [{ id, body, writtenOn }]`, but only to a member in an open match with the person. It is absent otherwise. This replaces a separate `/profiles/{userId}/passport`.
   - A reference shows unless a moderator removed it (FR-PASS-06).
+- **Own Passport and flags (FR-PASS-06):**
+  - **`GET /me/passport`:** `{ items: [{ id, kind: confirmation | reference, label, body, writtenOn, flagged }] }`, the caller's own items as matches see them. Each confirmation is listed on its own, in the caller's language; disputes are never shown.
+  - **`POST /passport/items/{itemId}/flag { reason: unfair | abusive, details? (≤ 1000) }`:**
+    - Allowed only for the person the item is about, on an item that is shown. Anyone else gets `404`.
+    - Files a report with target type `reference` against the item's author: `unfair` as `other`, `abusive` as `harassment` (safety priority, alerting like any safety report).
+    - Returns `201 { reportId }`, or `200` with the open report. 10 a day.
+  - **Moderation:** in the admin reports queue, `remove_content` rejects a reference or hides a confirmation. The author is notified, and the moderation action records content type `reference`.
 
 ### 8.17 Move-in log and deposit (v1.1)
 
@@ -984,7 +991,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | --- | --- | --- | --- | --- |
 | GET | `/admin/me` | moderator | `{ userId, role }` | FR-ADM-01 |
 | GET | `/admin/reports?status=open\|closed&priority=&cursor=` | moderator | Queue: open by priority then oldest; closed by most recently decided. Each with reporter and target (id, name), `dueAt` (priority 1: 2 hours counted only within 9 AM–11 PM IST, so a report at 10:30 PM is due at 10:30 AM; others 24 hours) and `overdue` | FR-ADM-02, 05 |
-| GET | `/admin/reports/{reportId}` | moderator | Detail: the report, up to 10 messages before and after a reported message (or the end of the reported chat), deleted messages' text included for moderation, the listing for a listing report, how many other reports name the member, their actions; no phone or address | FR-ADM-02, 04 |
+| GET | `/admin/reports/{reportId}` | moderator | Detail: the report, up to 10 messages before and after a reported message (or the end of the reported chat), deleted messages' text included for moderation, the listing for a listing report, the flagged Passport item (`passportItem: { kind, text, removed }`) for a `reference` report, how many other reports name the member, their actions; no phone or address | FR-ADM-02, 04, FR-PASS-06 |
 | POST | `/admin/reports/{reportId}/decision` | moderator | `{ action: dismiss \| warn \| remove_content \| suspend \| ban, reason, suspendDays? (1–30, default 7) }` → `{ reportId, status, actionId }`. Once only (`409`); never by a staff member the report is about or who made it (`409`). `ban` is admin only (`404` for moderators). The member is notified of a warning, a removal or a suspension, the notification's params naming the action (`actionId`) they may appeal | FR-ADM-03 |
 | GET | `/admin/listings/review-queue` | moderator | Listings held for review, highest risk first, with the automatic checks' notes | FR-ADM-02 |
 | POST | `/admin/listings/{listingId}/approve` · `/reject` | moderator | `{ reason }` → `204`; approve makes it live (a fresh week), reject removes it (a `remove_content` action); the owner is notified | FR-ADM-03 |

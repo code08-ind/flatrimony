@@ -1631,7 +1631,7 @@ These fit comfortably in a small managed Postgres instance with the indexes abov
 - **`review_rounds.due_on`:** the day the round is for. That is the start + 30 days (`day_30`), the move-out day (`move_out`), or the start + 6n months (`six_months`). Rounds are unique on `(stay_id, trigger, due_on)`. `reveal_at` is 14 days after opening. A partial index on unrevealed rounds serves the worker.
 - **`review_round_members (round_id, user_id, submitted_at)`:** who the round is for: the stay's members on that day, including the member moving out. "Everyone submitted" is read from this table, ignoring deleted accounts.
 - **Members only:** a trigger checks that both people in a confirmation or reference are members of its round. Neither table allows rows about oneself.
-- **References:** 20–500 characters. `moderation_status` starts `pending`. A reference shows after its round's reveal unless a moderator rejected it. Moderators reviewing flagged references (FR-PASS-06) is T11.3.
+- **References:** 20–500 characters. `moderation_status` starts `pending`. A reference shows after its round's reveal unless a moderator rejected it, after a member flags it (FR-PASS-06, §15.33).
 - **Access:** API-only (RLS on, no client grants). Everything is deleted with its stay.
 - **Passport (FR-PASS-05):**
   - `habitConfirmations` counts, per tag, the distinct past flatmates who confirmed it in revealed rounds, excluding hidden confirmations.
@@ -1640,3 +1640,13 @@ These fit comfortably in a small managed Postgres instance with the indexes abov
 - **Data export:**
   - `habitConfirmationsGiven` and `referencesWritten`: the member's own inputs.
   - `referencesReceived`: references about the member, once revealed, without the author.
+
+### 15.33 Passport flags (FR-PASS-06, migration file 0041)
+
+A member flags an unfair Passport item about them as a `public.reports` row:
+
+- `target_type`: `reference`;
+- `target_id`: the reference or confirmation id;
+- `target_user_id`: its author.
+
+The existing queue, SLA and decisions apply. `remove_content` on such a report sets `flatmate_references.moderation_status = 'rejected'` or `habit_confirmations.is_hidden = true`. Migration 0041 widens `private.moderation_actions.content_type` to allow `reference`.

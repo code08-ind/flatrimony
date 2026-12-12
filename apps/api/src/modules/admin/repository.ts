@@ -210,6 +210,7 @@ export interface ReportDetailRow {
     reported: boolean;
   }[];
   listing: { id: string; title: string; status: string } | null;
+  passportItem: { kind: 'confirmation' | 'reference'; text: string; removed: boolean } | null;
   otherReports: number;
   actions: ActionRow[];
 }
@@ -658,6 +659,19 @@ export function pgAdminRepository(
               )
             ).rows[0] ?? null)
           : null;
+      // A flagged Passport item (FR-PASS-06): a reference's text, or the confirmed habit.
+      const passportItem =
+        r.target_type === 'reference'
+          ? ((
+              await sql<{ kind: 'confirmation' | 'reference'; text: string; removed: boolean }>`
+                select 'reference' as kind, body as text, moderation_status = 'rejected' as removed
+                  from public.flatmate_references where id = ${r.target_id}
+                union all
+                select 'confirmation', 'Confirmed habit: ' || t.label_en, hc.is_hidden
+                  from public.habit_confirmations hc join ref.habit_tags t on t.id = hc.tag_id
+                 where hc.id = ${r.target_id}`.execute(db)
+            ).rows[0] ?? null)
+          : null;
       const other = r.target_user_id
         ? (
             await sql<{ n: number }>`select count(*)::int as n from public.reports
@@ -683,6 +697,7 @@ export function pgAdminRepository(
         },
         messages,
         listing,
+        passportItem,
         otherReports: other,
         actions,
       };
@@ -729,6 +744,12 @@ export function pgAdminRepository(
             } else if (r.target_type === 'listing') {
               await sql`update public.listings set status = 'removed'
                          where id = ${r.target_id} and deleted_at is null`.execute(tx);
+            } else if (r.target_type === 'reference') {
+              // A Passport item (FR-PASS-06): a reference is rejected, a confirmation hidden.
+              await sql`update public.flatmate_references set moderation_status = 'rejected'
+                         where id = ${r.target_id}`.execute(tx);
+              await sql`update public.habit_confirmations set is_hidden = true
+                         where id = ${r.target_id}`.execute(tx);
             } else return { status: 'not_applicable' };
             actionId = await insertAction(tx, staff, {
               targetUser: member,

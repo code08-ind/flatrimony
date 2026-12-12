@@ -21,6 +21,7 @@ const s = messages.en.stay;
 const mt = messages.en.meetup;
 const rv = messages.en.review;
 const pp = messages.en.discover.detail.passport;
+const mp = messages.en.passport;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -98,6 +99,10 @@ async function member(name: string, intent = 'need_room') {
 }
 
 test.afterAll(async () => {
+  await query(
+    'delete from public.reports where reporter_id = any($1::uuid[]) or target_user_id = any($1::uuid[])',
+    [made],
+  );
   await query(
     'delete from public.stays where id in (select stay_id from public.stay_members where user_id = any($1::uuid[]))',
     [made],
@@ -325,6 +330,47 @@ test('a stay: confirm one a flatmate started, move out, start one from a chat an
     await expect(page.getByTestId('detail-references')).toContainText(pp.referencesTitle);
     await page.getByTestId('detail-references').scrollIntoViewIfNeeded();
     await shot(page, 'references');
+  });
+
+  await test.step('Riya wrote about the viewer: it shows on their own Passport, and they flag it', async () => {
+    const roundId = (
+      await query(
+        `select rr.id from public.review_rounds rr join public.stays s on s.id = rr.stay_id
+          where s.origin_match_id = $1`,
+        [withRiya],
+      )
+    ).rows[0]!.id as string;
+    const refId = (
+      await query(
+        `insert into public.flatmate_references (round_id, from_user, to_user, body)
+         values ($1, $2, $3, 'Ritu threw loud parties every weekend and never cleaned.') returning id`,
+        [roundId, riya, viewer],
+      )
+    ).rows[0]!.id as string;
+    await page.goto('/profile');
+    await page.getByTestId('passport-row').click();
+    const item = page.getByTestId(`passport-item-${refId}`);
+    await expect(item).toContainText('Ritu threw loud parties every weekend and never cleaned.');
+    await item.getByTestId('passport-flag').click();
+    await item.getByRole('radio', { name: mp.reasonAbusive }).click();
+    await item.getByTestId('passport-flag-details').fill('We never had a party.');
+    await shot(page, 'passport-flag');
+    await item.getByTestId('passport-flag-send').click();
+    await expect(item.getByTestId('passport-flagged')).toHaveText(mp.flagged);
+    const report = await query(
+      `select target_type::text, target_user_id, reason::text, details from public.reports
+        where target_id = $1`,
+      [refId],
+    );
+    expect(report.rows).toEqual([
+      {
+        target_type: 'reference',
+        target_user_id: riya,
+        reason: 'harassment',
+        details: 'We never had a party.',
+      },
+    ]);
+    await shot(page, 'passport-flagged');
   });
 
   await test.step('Rishta pakka with Asha: start a stay from the chat, then call it off', async () => {

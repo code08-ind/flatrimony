@@ -11,7 +11,7 @@
  *     confirmed), never disputes or stars; references show to members the person matched with,
  *     unless a moderator removed them.
  */
-import { checkMessage, REVIEW_LIMITS } from '@flatrimony/shared';
+import { checkMessage, reportPriority, REVIEW_LIMITS } from '@flatrimony/shared';
 import { sql } from 'kysely';
 import type { Database } from '../../lib/db.js';
 
@@ -56,6 +56,24 @@ export interface ReviewsRepository {
   ): Promise<ReviewWriteOutcome>;
   /** References a member received, after reveal and not removed (FR-PASS-05). */
   references(userId: string): Promise<{ id: string; body: string; writtenOn: string }[]>;
+  /** Everything about the member that shows: confirmations and references, revealed, not removed. */
+  myItems(userId: string, locale: 'en' | 'hi'): Promise<MyItem[]>;
+  /** The member flags an item about them as unfair (FR-PASS-06): a report for moderators. */
+  flag(
+    userId: string,
+    itemId: string,
+    reason: 'unfair' | 'abusive',
+    details: string | undefined,
+  ): Promise<{ status: 'ok'; created: boolean; reportId: string } | { status: 'not_found' }>;
+}
+
+export interface MyItem {
+  id: string;
+  kind: 'confirmation' | 'reference';
+  label: string | null;
+  body: string | null;
+  writtenOn: string;
+  flagged: boolean;
 }
 
 /**
@@ -243,6 +261,84 @@ export function pgReviewsRepository(db: Database): ReviewsRepository {
           tx,
         );
         return { status: 'ok', revealed: false };
+      });
+    },
+
+    async myItems(userId, locale) {
+      const { rows } = await sql<{
+        id: string;
+        kind: 'confirmation' | 'reference';
+        label: string | null;
+        body: string | null;
+        written_on: string;
+        flagged: boolean;
+      }>`
+        select hc.id, 'confirmation' as kind,
+               ${locale === 'hi' ? sql`t.label_hi` : sql`t.label_en`} as label, null as body,
+               ((hc.submitted_at at time zone 'Asia/Kolkata')::date)::text as written_on,
+               exists (select 1 from public.reports rp where rp.target_type = 'reference'
+                        and rp.target_id = hc.id and rp.reporter_id = ${userId}
+                        and rp.status in ('open', 'in_review')) as flagged,
+               hc.submitted_at
+          from public.habit_confirmations hc
+          join public.review_rounds rr on rr.id = hc.round_id and rr.revealed_at is not null
+          join ref.habit_tags t on t.id = hc.tag_id
+         where hc.to_user = ${userId} and hc.verdict = 'confirmed' and not hc.is_hidden
+        union all
+        select fr.id, 'reference', null, fr.body,
+               ((fr.submitted_at at time zone 'Asia/Kolkata')::date)::text,
+               exists (select 1 from public.reports rp where rp.target_type = 'reference'
+                        and rp.target_id = fr.id and rp.reporter_id = ${userId}
+                        and rp.status in ('open', 'in_review')),
+               fr.submitted_at
+          from public.flatmate_references fr
+          join public.review_rounds rr on rr.id = fr.round_id and rr.revealed_at is not null
+         where fr.to_user = ${userId} and fr.moderation_status <> 'rejected'
+         order by submitted_at desc
+         limit 200`.execute(db);
+      return rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        label: r.label,
+        body: r.body,
+        writtenOn: r.written_on,
+        flagged: r.flagged,
+      }));
+    },
+
+    async flag(userId, itemId, reason, details) {
+      return db.transaction().execute(async (tx) => {
+        // Only an item about the caller that shows (revealed, not removed); its author is the one
+        // moderators review.
+        const { rows } = await sql<{ author: string }>`
+          select hc.from_user as author from public.habit_confirmations hc
+            join public.review_rounds rr on rr.id = hc.round_id and rr.revealed_at is not null
+           where hc.id = ${itemId} and hc.to_user = ${userId} and hc.verdict = 'confirmed'
+             and not hc.is_hidden
+          union all
+          select fr.from_user from public.flatmate_references fr
+            join public.review_rounds rr on rr.id = fr.round_id and rr.revealed_at is not null
+           where fr.id = ${itemId} and fr.to_user = ${userId} and fr.moderation_status <> 'rejected'`.execute(
+          tx,
+        );
+        const author = rows[0]?.author;
+        if (!author) return { status: 'not_found' as const };
+        const reportReason = reason === 'abusive' ? 'harassment' : 'other';
+        const inserted = await sql<{ id: string }>`
+          insert into public.reports (reporter_id, target_type, target_id, target_user_id,
+                                      reason, details, priority)
+          values (${userId}, 'reference', ${itemId}, ${author},
+                  ${reportReason}::public.report_reason, ${details ?? null},
+                  ${reportPriority(reportReason)})
+          on conflict (reporter_id, target_type, target_id) where status in ('open', 'in_review')
+          do nothing
+          returning id`.execute(tx);
+        if (inserted.rows[0])
+          return { status: 'ok' as const, created: true, reportId: inserted.rows[0].id };
+        const existing = await sql<{ id: string }>`select id from public.reports
+          where reporter_id = ${userId} and target_type = 'reference' and target_id = ${itemId}
+            and status in ('open', 'in_review')`.execute(tx);
+        return { status: 'ok' as const, created: false, reportId: existing.rows[0]!.id };
       });
     },
 

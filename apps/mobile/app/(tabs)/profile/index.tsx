@@ -197,6 +197,8 @@ export default function ProfileTab() {
 
       <StayRow />
 
+      <PassportRow />
+
       <SafetyRow />
 
       <BlockedRow />
@@ -264,6 +266,33 @@ function PrivacyRow() {
         </Text>
         <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
           {t('privacy.rowSub')}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** Your Flatmate Passport (v1.1; FR-PASS-05, 06): what past flatmates said, with flags. */
+function PassportRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="passport-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('passport.row')}. ${t('passport.rowSub')}`}
+      onPress={() => router.push('/profile/passport')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <SealCheck size={22} color={theme.color.text.secondary} />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('passport.row')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('passport.rowSub')}
         </Text>
       </View>
       <ArrowRight size={18} color={theme.color.text.secondary} />

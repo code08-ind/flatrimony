@@ -1746,5 +1746,22 @@
     "openSub": "{trigger}: tell future flatmates what living together was like.",
     "error": "Something went wrong. Try again.",
     "closed": "This review has already been revealed."
+  },
+  "passport": {
+    "title": "Your Flatmate Passport",
+    "row": "Your Flatmate Passport",
+    "rowSub": "What past flatmates confirmed and wrote about you",
+    "intro": "This is what people you match with see. If something is unfair or untrue, flag it and a moderator will review it.",
+    "empty": "Nothing yet. After a stay, your flatmates can confirm your habits and write a few words.",
+    "confirmed": "{habit}: confirmed by a past flatmate",
+    "writtenOn": "{date}",
+    "flag": "Flag as unfair",
+    "flagged": "Flagged. A moderator will review it.",
+    "reasonUnfair": "Unfair or untrue",
+    "reasonAbusive": "Abusive",
+    "detailsLabel": "What happened? (optional)",
+    "send": "Send to a moderator",
+    "cancel": "Cancel",
+    "error": "Something went wrong. Try again."
   }
 }

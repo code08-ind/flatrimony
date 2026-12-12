@@ -14,8 +14,11 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   CurrentReviewRound,
+  ReportCreated,
   CurrentStay,
+  FlagPassportItemRequest,
   LeaveStayRequest,
+  MyPassport,
   ReferenceRequest,
   StartStayRequest,
   Stay,
@@ -220,6 +223,50 @@ export const staysRoutes: FastifyPluginAsyncZod<StaysRoutesOptions> = async (app
       if (out.status !== 'ok') reviewStop(out);
       req.log.info({ roundId: req.params.roundId }, 'reference written');
       reply.code(204);
+    },
+  );
+
+  // The member's own Passport items and flags (FR-PASS-06).
+  app.get(
+    '/me/passport',
+    { onRequest: app.requireUser, schema: { response: { 200: MyPassport } } },
+    async (req) => ({
+      items: await reviews.myItems(req.user!.id, localeOf(req.headers['accept-language'])),
+    }),
+  );
+
+  app.post(
+    '/passport/items/:itemId/flag',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'passport-flags', limit: 10, windowMs: 86_400_000 } },
+      schema: {
+        params: z.object({ itemId: z.uuid() }).strict(),
+        body: FlagPassportItemRequest,
+        response: { 200: ReportCreated, 201: ReportCreated },
+      },
+    },
+    async (req, reply) => {
+      const out = await reviews.flag(
+        req.user!.id,
+        req.params.itemId,
+        req.body.reason,
+        req.body.details,
+      );
+      if (out.status === 'not_found')
+        throw new ApiError('not_found', { title: 'This item is not available' });
+      req.log.info(
+        {
+          reportId: out.reportId,
+          targetType: 'reference',
+          created: out.created,
+          // Abusive goes in as harassment: a new one alerts like any safety report (docs/03 §13.3).
+          ...(req.body.reason === 'abusive' && out.created ? { event: 'safety.report' } : {}),
+        },
+        'passport item flagged',
+      );
+      if (out.created) reply.code(201);
+      return { reportId: out.reportId };
     },
   );
 };

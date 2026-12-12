@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FlagPassportItemRequest,
+  LeaveStayRequest,
+  ReferenceRequest,
+  StartStayRequest,
+  SubmitConfirmationsRequest,
+} from './index.js';
+
+const id = '00000000-0000-4000-8000-000000000001';
+
+describe('stays and the Passport (FR-PASS-02..06)', () => {
+  it('a stay starts on a date, a member leaves on a date', () => {
+    expect(StartStayRequest.safeParse({ matchId: id, startedOn: '2026-12-12' }).success).toBe(true);
+    expect(StartStayRequest.safeParse({ matchId: id, startedOn: '12/12/2026' }).success).toBe(
+      false,
+    );
+    expect(LeaveStayRequest.safeParse({ leftOn: '2026-12-12', extra: 1 }).success).toBe(false);
+  });
+
+  it('confirmations name a person, a tag and a verdict', () => {
+    expect(
+      SubmitConfirmationsRequest.safeParse({
+        confirmations: [{ toUserId: id, tagId: 'tidy', verdict: 'confirmed' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      SubmitConfirmationsRequest.safeParse({
+        confirmations: [{ toUserId: id, tagId: 'tidy', verdict: 'maybe' }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('a reference is 20–500 characters after trimming', () => {
+    expect(ReferenceRequest.safeParse({ toUserId: id, body: '   too short   ' }).success).toBe(
+      false,
+    );
+    expect(
+      ReferenceRequest.parse({ toUserId: id, body: '  Kind, tidy and always on time.  ' }).body,
+    ).toBe('Kind, tidy and always on time.');
+    expect(ReferenceRequest.safeParse({ toUserId: id, body: 'x'.repeat(501) }).success).toBe(false);
+  });
+
+  it('a flag is unfair or abusive; blank details are dropped', () => {
+    expect(FlagPassportItemRequest.parse({ reason: 'unfair', details: '   ' })).toEqual({
+      reason: 'unfair',
+    });
+    expect(
+      FlagPassportItemRequest.parse({ reason: 'abusive', details: ' Never happened ' }),
+    ).toEqual({
+      reason: 'abusive',
+      details: 'Never happened',
+    });
+    expect(FlagPassportItemRequest.safeParse({ reason: 'mean' }).success).toBe(false);
+  });
+});

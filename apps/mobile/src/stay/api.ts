@@ -1,7 +1,7 @@
 /**
  * Stays (v1.1; FR-PASS-02; docs/05 §8.16). Each call answers the stay, or an error code to show.
  */
-import { CurrentReviewRound, CurrentStay, Stay } from '@flatrimony/shared';
+import { CurrentReviewRound, CurrentStay, MyPassport, Stay } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
 
 export type StayResult<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -61,3 +61,22 @@ export const submitConfirmations = (
   );
 export const writeReference = (roundId: string, toUserId: string, body: string) =>
   call(`/review-rounds/${roundId}/references`, { method: 'POST', body: { toUserId, body } }, done);
+
+const passport = (b: unknown) => {
+  const p = MyPassport.safeParse(b);
+  return p.success ? p.data.items : undefined;
+};
+
+/** Everything about the member that shows on their Passport (FR-PASS-06). */
+export const fetchMyPassport = (locale: 'en' | 'hi') => call('/me/passport', { locale }, passport);
+/** Flag an item about the member as unfair or abusive: a report for moderators. */
+export const flagPassportItem = (
+  itemId: string,
+  reason: 'unfair' | 'abusive',
+  details: string | undefined,
+) =>
+  call(
+    `/passport/items/${itemId}/flag`,
+    { method: 'POST', body: { reason, ...(details ? { details } : {}) } },
+    done,
+  );

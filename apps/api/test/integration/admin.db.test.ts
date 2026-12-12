@@ -204,6 +204,53 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     });
   });
 
+  it('a flagged Passport reference shows in the report and is removed from the Passport (FR-PASS-06)', async () => {
+    const author = await account('Author');
+    const subject = await account('Subject');
+    const stay = randomUUID();
+    const round = randomUUID();
+    const ref = randomUUID();
+    await sql`insert into public.stays (id, status, started_on, ended_on, activated_at)
+      values (${stay}, 'ended', current_date - 60, current_date - 5, now())`.execute(db);
+    await sql`insert into public.stay_members (stay_id, user_id, joined_on, left_on, confirmed_at) values
+      (${stay}, ${author}, current_date - 60, current_date - 5, now()),
+      (${stay}, ${subject}, current_date - 60, current_date - 5, now())`.execute(db);
+    await sql`insert into public.review_rounds (id, stay_id, trigger, due_on, opened_at, reveal_at, revealed_at)
+      values (${round}, ${stay}, 'move_out', current_date - 5, now() - interval '5 days', now() + interval '9 days', now())`.execute(
+      db,
+    );
+    await sql`insert into public.review_round_members (round_id, user_id) values (${round}, ${author}), (${round}, ${subject})`.execute(
+      db,
+    );
+    await sql`insert into public.flatmate_references (id, round_id, from_user, to_user, body)
+      values (${ref}, ${round}, ${author}, ${subject}, 'Rude and never cleaned up after parties.')`.execute(
+      db,
+    );
+    const report = randomUUID();
+    await sql`insert into public.reports (id, reporter_id, target_type, target_id, target_user_id, reason, priority)
+      values (${report}, ${subject}, 'reference', ${ref}, ${author}, 'other', 3)`.execute(db);
+    try {
+      const detail = AdminReportDetail.parse((await get(modId, `/admin/reports/${report}`)).json());
+      expect(detail.passportItem).toEqual({
+        kind: 'reference',
+        text: 'Rude and never cleaned up after parties.',
+        removed: false,
+      });
+      const res = await post(modId, `/admin/reports/${report}/decision`, {
+        action: 'remove_content',
+        reason: 'Unfair, not about living together',
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      const after = await sql<{ status: string }>`select moderation_status::text as status
+        from public.flatmate_references where id = ${ref}`.execute(db);
+      expect(after.rows).toEqual([{ status: 'rejected' }]);
+      const again = AdminReportDetail.parse((await get(modId, `/admin/reports/${report}`)).json());
+      expect(again.passportItem?.removed).toBe(true);
+    } finally {
+      await sql`delete from public.stays where id = ${stay}`.execute(db);
+    }
+  });
+
   it('suspends for N days; a moderator cannot ban, an admin can, by every hash', async () => {
     const report = (
       await sql<{
