@@ -19,6 +19,7 @@ const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const g = messages.en.ghar;
 const mi = messages.en.moveIn;
+const dp = messages.en.deposits;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -280,5 +281,35 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     );
     expect(row.rows).toEqual([{ locked: true, bytes: 32 }]);
     await shot(page, 'locked');
+  });
+
+  await test.step('deposits: record both shares; Asha confirms hers later', async () => {
+    await page.goto('/ghar');
+    await expect(page.getByTestId('ghar-deposits-status')).toHaveText(dp.tileNone);
+    await page.getByTestId('ghar-deposits').click();
+    await page.getByTestId('deposit-edit').click();
+    await page.getByTestId(`deposit-amount-${viewer}`).fill('25000');
+    await page.getByTestId(`deposit-paid-to-${viewer}`).fill('The owner, Mr Sharma');
+    await page.getByTestId(`deposit-amount-${asha}`).fill('25000');
+    await page.getByTestId(`deposit-paid-to-${asha}`).fill('The owner, Mr Sharma');
+    await page.getByTestId('deposit-save').click();
+    await expect(page.getByTestId(`deposit-${viewer}`)).toContainText(dp.confirmed);
+    await expect(page.getByTestId(`deposit-${asha}`)).toContainText(dp.notConfirmed);
+    await shot(page, 'deposits');
+    const rows = await query(
+      `select amount_inr, acknowledged_at is not null as ack from public.deposit_shares
+        where stay_id = $1 order by user_id = $2 desc`,
+      [stayId, viewer],
+    );
+    expect(rows.rows).toEqual([
+      { amount_inr: 25000, ack: true },
+      { amount_inr: 25000, ack: false },
+    ]);
+    await query(
+      'update public.deposit_shares set acknowledged_at = now() where stay_id = $1 and user_id = $2',
+      [stayId, asha],
+    );
+    await page.goto('/ghar');
+    await expect(page.getByTestId('ghar-deposits-status')).toHaveText(dp.tileDone);
   });
 });

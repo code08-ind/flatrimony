@@ -225,7 +225,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | Epic | Scope | Status |
 | --- | --- | --- |
 | E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
-| E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1 done; T12.2–T12.3 next |
+| E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1–T12.2 done; T12.3 (PDF, P1) and T12.4 (retention) next |
 | E13 Replacement finder | Requests, candidate approvals | Deferred to v1.1 |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | Deferred to v1.1 |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
@@ -245,7 +245,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | ID | Task | Req | Status |
 | --- | --- | --- | --- |
 | T12.1 | Move-in log: photos per room or item, signed by everyone, then locked with a hash; the Ghar tab | FR-MOVE-01, 02 | Done in the move-in-log PR. **DB** migration 0042 (docs/04 §15.34); bucket `move-in-logs` (runbook). **API** start, upload URL, confirm (re-encoded, no metadata, SHA-256), remove own photo, sign, lock (docs/05 §8.17). **App:** the Ghar tab during an active stay (overview: who lives here, the log's status) and the camera-first move-in log. Tests: pgTAP 0042, integration `move-in.db.test.ts`, E2E `e2e/web/move-in.spec.ts` |
-| T12.2 | Deposit shares: who paid how much to whom, each member acknowledges | FR-MOVE-03 | Not started |
+| T12.2 | Deposit shares: who paid how much to whom, each member acknowledges | FR-MOVE-03 | Done in the deposit-shares PR. **DB** migration 0043 (docs/04 §15.35). **API** `GET/PUT /stays/{id}/deposit-shares`, `POST …/acknowledge` (docs/05 §8.17). **App:** Ghar → Deposits (record everyone's share, confirm your own; never bank or card details), with a status tile on Ghar. Tests: pgTAP 0043, integration `deposits.db.test.ts`, shared schema tests, E2E step in `move-in.spec.ts` |
 | T12.3 | Export the move-in log as a PDF | FR-MOVE-04 (P1) | Not started |
 | T12.4 | Retention: move-in logs and photos 2 years after the stay ends (docs/04 §12) | NFR privacy | Not started |
 

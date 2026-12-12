@@ -98,6 +98,8 @@ import type { StaysRepository } from './modules/stays/repository.js';
 import type { ReviewsRepository } from './modules/stays/reviews-repository.js';
 import type { MoveInRepository } from './modules/stays/move-in-repository.js';
 import { moveInRoutes } from './modules/stays/move-in-routes.js';
+import type { DepositsRepository } from './modules/stays/deposits-repository.js';
+import { depositsRoutes } from './modules/stays/deposits-routes.js';
 import { staysRoutes } from './modules/stays/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
@@ -157,6 +159,7 @@ export interface BuildOptions {
   staysRepo?: StaysRepository;
   reviewsRepo?: ReviewsRepository;
   moveInRepo?: MoveInRepository;
+  depositsRepo?: DepositsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
   moveInStorage?: PhotoStorage;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
@@ -250,6 +253,7 @@ export async function buildApp({
   staysRepo,
   reviewsRepo,
   moveInRepo,
+  depositsRepo,
   moveInStorage,
   safetyRepo,
   safetyTexter,
@@ -488,6 +492,7 @@ export async function buildApp({
   // Stays (v1.1; FR-PASS-02).
   if (staysRepo && reviewsRepo)
     await app.register(staysRoutes, { prefix: '/v1', repo: staysRepo, reviews: reviewsRepo });
+  if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
   if (moveInRepo)
     await app.register(moveInRoutes, {
       prefix: '/v1',

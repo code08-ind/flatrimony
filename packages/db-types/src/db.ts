@@ -203,6 +203,16 @@ export interface DeckCache {
   user_id: string;
 }
 
+export interface DepositShares {
+  acknowledged_at: Timestamp | null;
+  amount_inr: number;
+  paid_to: string;
+  recorded_at: Generated<Timestamp>;
+  recorded_by: string | null;
+  stay_id: string;
+  user_id: string;
+}
+
 export interface Devices {
   app_version: string | null;
   created_at: Generated<Timestamp>;
@@ -897,6 +907,7 @@ export interface DB {
   consents: Consents;
   contact_shares: ContactShares;
   deck_cache: DeckCache;
+  deposit_shares: DepositShares;
   devices: Devices;
   flatmate_references: FlatmateReferences;
   habit_confirmations: HabitConfirmations;

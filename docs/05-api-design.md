@@ -948,7 +948,7 @@ Implementation notes (T5.7):
 | POST | `/move-in-logs/{logId}/sign` | member | Sign; when all members signed → locked with `contentHash` | FR-MOVE-02 |
 | GET | `/move-in-logs/{logId}` | member | Log with items and signatures | FR-MOVE-01 |
 | GET | `/move-in-logs/{logId}/pdf` | member | P1 export (`202` then link) | FR-MOVE-04 |
-| PUT | `/stays/{stayId}/deposit-shares` | member | `[{ userId, amountInr, paidTo }]` (all members must acknowledge) | FR-MOVE-03 |
+| PUT | `/stays/{stayId}/deposit-shares` | member | `{ shares: [{ userId, amountInr, paidTo }] }`; each member acknowledges their own (`POST …/acknowledge`) | FR-MOVE-03 |
 
 **Built (FR-MOVE-01, 02):** the log endpoints, with these changes:
 
@@ -963,7 +963,19 @@ Implementation notes (T5.7):
 - **Changes clear signatures:** adding or removing a photo clears every signature, so members sign what is there now.
 - **Sign** (`POST …/sign`): needs at least one photo (`409 move_in.empty`). Others are notified (`stay.log_signed`). Once everyone living there has signed, the log is locked with `contentHash` (SHA-256, docs/04 §15.34) and the others get `stay.log_locked` (link `flatrimony://ghar`).
 - **After locking:** every change gets `409 move_in.locked`.
-- `GET /move-in-logs/{logId}/pdf` (FR-MOVE-04, P1) and deposit shares (FR-MOVE-03) come next.
+- `GET /move-in-logs/{logId}/pdf` (FR-MOVE-04, P1) comes next.
+
+**Built (FR-MOVE-03):**
+
+- **`GET /stays/{stayId}/deposit-shares`:** returns `{ data: [{ userId, displayName, amountInr, paidTo, acknowledged, recordedBy, recordedAt }], allAcknowledged }` to any member of the stay. Anyone else gets `404`.
+- **`PUT /stays/{stayId}/deposit-shares { shares: [{ userId, amountInr (0–50,00,000), paidTo (1–80) }] }`:**
+  - Allowed for a member living in an active stay (`409 move_in.not_active` otherwise).
+  - Each share must be for a different member living there (`422 not_member`).
+  - Replaces the earlier record and clears acknowledgements; the recorder's own share counts as acknowledged.
+  - Contact details in `paidTo` are hidden.
+  - The others are notified (`stay.deposit_recorded`).
+- **`POST /stays/{stayId}/deposit-shares/acknowledge`:** the caller confirms their own share. Returns `404` if they have none.
+- **Logs:** never include amounts.
 
 ### 8.18 Replacement finder (v1.1)
 

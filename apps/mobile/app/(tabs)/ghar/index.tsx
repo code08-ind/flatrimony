@@ -2,12 +2,12 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { formatDate } from '@flatrimony/i18n';
-import type { MoveInLog } from '@flatrimony/shared';
-import { fetchMoveInLog } from '../../../src/stay/api';
+import type { DepositShares, MoveInLog } from '@flatrimony/shared';
+import { fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
 import { refreshStay, useCurrentStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
-import { ArrowRight, Camera, House } from '../../../src/ui/icons';
+import { ArrowRight, Camera, House, Wallet } from '../../../src/ui/icons';
 import { Screen } from '../../../src/ui/Screen';
 
 /**
@@ -18,14 +18,16 @@ export default function GharScreen() {
   const { t, locale } = useT();
   const stay = useCurrentStay();
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
+  const [deposits, setDeposits] = useState<DepositShares | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       void (async () => {
         const s = await refreshStay();
         if (!s) return;
-        const res = await fetchMoveInLog(s.id);
+        const [res, dep] = await Promise.all([fetchMoveInLog(s.id), fetchDeposits(s.id)]);
         if (res.ok) setLog(res.data);
+        if (dep.ok) setDeposits(dep.data);
       })();
     }, []),
   );
@@ -78,6 +80,31 @@ export default function GharScreen() {
               testID="ghar-move-in-status"
             >
               {status}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/deposits')}
+        accessibilityRole="button"
+        testID="ghar-deposits"
+      >
+        <Wallet size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('deposits.tile')}</Text>
+          {deposits ? (
+            <Text
+              style={[textStyle('caption', locale), styles.secondary]}
+              testID="ghar-deposits-status"
+            >
+              {deposits.data.length === 0
+                ? t('deposits.tileNone')
+                : deposits.allAcknowledged
+                  ? t('deposits.tileDone')
+                  : t('deposits.tileWaiting')}
             </Text>
           ) : null}
         </View>
