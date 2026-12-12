@@ -125,9 +125,19 @@ export default function MovePassScreen() {
           <Text style={[textStyle('label', locale), styles.secondary]}>
             {t('movePass.benefits')}
           </Text>
-          <Text style={[textStyle('body', locale), styles.primary]}>
-            • {t('movePass.benefitLikes')}
-          </Text>
+          {(
+            [
+              'movePass.benefitLikes',
+              'movePass.benefitSuper',
+              'movePass.benefitWho',
+              'movePass.benefitRewind',
+              'movePass.benefitPriority',
+            ] as const
+          ).map((k) => (
+            <Text key={k} style={[textStyle('body', locale), styles.primary]}>
+              • {t(k)}
+            </Text>
+          ))}
         </View>
       ) : null}
 

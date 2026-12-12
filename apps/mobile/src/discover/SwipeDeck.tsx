@@ -12,7 +12,7 @@ import { dragDecision } from '@flatrimony/client';
 import type { DeckCard } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
-import { Heart, X } from '../ui/icons';
+import { ArrowCounterClockwise, Heart, Star, X } from '../ui/icons';
 import { DeckCardView } from './DeckCardView';
 import { RoundButton } from './RoundButton';
 
@@ -177,20 +177,45 @@ export const SwipeDeck = forwardRef<
 export function DeckButtons({
   card,
   onAnswer,
+  movePass = false,
+  onSuperLike,
+  onRewind,
 }: {
   card: DeckCard | undefined;
   onAnswer: (action: 'like' | 'pass') => void;
+  /** Move Pass (FR-PAY-01): undo the last swipe and super like with a note. */
+  movePass?: boolean;
+  onSuperLike?: () => void;
+  onRewind?: () => void;
 }) {
   const { t } = useT();
   if (!card) return null;
   return (
     <View style={styles.buttons}>
+      {movePass && onRewind ? (
+        <RoundButton
+          testID="deck-rewind"
+          label={t('discover.actions.rewindLabel')}
+          onPress={onRewind}
+          icon={
+            <ArrowCounterClockwise size={26} color={theme.color.text.secondary} weight="bold" />
+          }
+        />
+      ) : null}
       <RoundButton
         testID="deck-pass"
         label={t('discover.actions.passLabel', { name: card.person.displayName })}
         onPress={() => onAnswer('pass')}
         icon={<X size={30} color={theme.semantic.match.pass} weight="bold" />}
       />
+      {movePass && onSuperLike ? (
+        <RoundButton
+          testID="deck-super-like"
+          label={t('discover.actions.superLikeLabel', { name: card.person.displayName })}
+          onPress={onSuperLike}
+          icon={<Star size={28} color={theme.color.brand.primary} weight="fill" />}
+        />
+      ) : null}
       <RoundButton
         testID="deck-like"
         label={t('discover.actions.likeLabel', { name: card.person.displayName })}

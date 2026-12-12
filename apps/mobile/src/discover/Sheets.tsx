@@ -1,11 +1,12 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { formatDate, formatINR } from '@flatrimony/i18n';
 import type { SwipeTarget } from '@flatrimony/client';
 import type { EmptyHint, SwipeResponse } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
 import { PrimaryButton, SecondaryButton } from '../ui/buttons';
-import { Clock, Heart, Sparkle } from '../ui/icons';
+import { Clock, Heart, Sparkle, Star } from '../ui/icons';
 
 /**
  * "It's a Rishta!" (FR-DISC-06; design "It's a Rishta"): who, the score and what they share. A
@@ -96,11 +97,14 @@ export function LimitSheet({
   open,
   onBiodata,
   onClose,
+  onMovePass,
 }: {
   limit: number;
   open: boolean;
   onBiodata: () => void;
   onClose: () => void;
+  /** Move Pass lifts the daily limit (FR-PAY-01). */
+  onMovePass?: () => void;
 }) {
   const { t, locale } = useT();
   return (
@@ -131,6 +135,15 @@ export function LimitSheet({
             onPress={onBiodata}
             locale={locale}
           />
+          {onMovePass ? (
+            <SecondaryButton
+              testID="limit-move-pass"
+              label={t('discover.limit.movePass')}
+              onPress={onMovePass}
+              locale={locale}
+              trailingArrow={false}
+            />
+          ) : null}
           <SecondaryButton
             testID="limit-later"
             label={t('discover.limit.later')}
@@ -212,6 +225,78 @@ export function EmptyDeck({
   );
 }
 
+/** Move Pass (FR-PAY-01): a super like with an optional short note (contact details are hidden). */
+export function SuperLikeSheet({
+  name,
+  open,
+  onSend,
+  onClose,
+}: {
+  name: string;
+  open: boolean;
+  onSend: (note: string) => void;
+  onClose: () => void;
+}) {
+  const { t, locale } = useT();
+  const [note, setNote] = useState('');
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+        <View
+          style={[styles.sheet, styles.bottom]}
+          testID="super-like-sheet"
+          accessibilityViewIsModal
+        >
+          <View style={styles.hero}>
+            <Star size={36} color={theme.color.brand.primary} weight="fill" />
+          </View>
+          <Text
+            style={[textStyle('h2', locale), styles.primary, styles.center]}
+            accessibilityRole="header"
+          >
+            {t('discover.superLike.title', { name })}
+          </Text>
+          <Text style={[textStyle('body', locale), styles.muted, styles.center]}>
+            {t('discover.superLike.body', { name })}
+          </Text>
+          <TextInput
+            style={[textStyle('body', locale), styles.input]}
+            value={note}
+            onChangeText={setNote}
+            maxLength={140}
+            placeholder={t('discover.superLike.placeholder')}
+            placeholderTextColor={theme.color.text.secondary}
+            accessibilityLabel={t('discover.superLike.placeholder')}
+            testID="super-like-note"
+          />
+          <PrimaryButton
+            testID="super-like-send"
+            label={t('discover.superLike.send')}
+            onPress={() => {
+              onSend(note);
+              setNote('');
+            }}
+            locale={locale}
+            trailingArrow={false}
+          />
+          <SecondaryButton
+            label={t('common.cancel')}
+            onPress={onClose}
+            locale={locale}
+            trailingArrow={false}
+          />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -226,6 +311,15 @@ const styles = StyleSheet.create({
     gap: theme.space['3'],
   },
   bottom: { marginTop: 'auto' },
+  input: {
+    minHeight: 48,
+    borderRadius: theme.radius.lg,
+    borderWidth: 1,
+    borderColor: theme.color.border.default,
+    paddingHorizontal: theme.space['3'],
+    color: theme.color.text.primary,
+    backgroundColor: theme.color.bg.app,
+  },
   hero: {
     alignSelf: 'center',
     width: 80,

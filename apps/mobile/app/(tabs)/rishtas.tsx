@@ -16,16 +16,17 @@ import { LIST_POLL_MS, previewOf, rishtaSections } from '@flatrimony/client';
 import { formatTime } from '@flatrimony/i18n';
 import type { MatchSummary } from '@flatrimony/shared';
 import { fetchMatches } from '../../src/chat/api';
+import { fetchLikesCount } from '../../src/discover/api';
 import { useMe } from '../../src/me';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
-import { ChatsCircle, SealCheck, WarningCircle } from '../../src/ui/icons';
+import { ChatsCircle, Heart, SealCheck, WarningCircle } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 
 /**
  * Rishtas (T5.3; FR-CHAT-01; docs/06 §8.9): new Rishtas nobody has written in yet (avatars), then
  * chats, newest first, with the last message and unread count. Refreshed while in front and on
- * pull-down. Likes received (Move Pass) and upcoming meet-ups join this tab later (v1.1, T5.5).
+ * pull-down. How many people liked the member sits on top: Move Pass shows who (FR-PAY-01).
  */
 export default function RishtasScreen() {
   const { t, locale } = useT();
@@ -33,8 +34,11 @@ export default function RishtasScreen() {
   const [matches, setMatches] = useState<MatchSummary[] | null>(null);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  /** People who liked the member and are not answered yet (Move Pass shows who, FR-PAY-01). */
+  const [likes, setLikes] = useState<number | null>(null);
 
   const load = useCallback(async () => {
+    void fetchLikesCount().then(setLikes);
     const res = await fetchMatches();
     if (res.ok) {
       setMatches(res.data.data);
@@ -60,6 +64,28 @@ export default function RishtasScreen() {
         {t('tabs.rishtas')}
       </Text>
       {error ? <Notice tone="error" locale={locale} message={t('rishtas.loadError')} /> : null}
+      {likes ? (
+        <Pressable
+          onPress={() =>
+            router.push(me?.entitlements.movePass.active ? '/likes' : '/profile/move-pass')
+          }
+          style={styles.likes}
+          accessibilityRole="button"
+          testID="rishtas-likes"
+        >
+          <Heart size={22} color={theme.semantic.match.like} weight="fill" />
+          <View style={{ flex: 1, gap: theme.space['1'] }}>
+            <Text style={[textStyle('label', locale), styles.primary]}>
+              {t('rishtas.likes.count', { count: likes })}
+            </Text>
+            <Text style={[textStyle('caption', locale), styles.secondary]}>
+              {me?.entitlements.movePass.active
+                ? t('rishtas.likes.see')
+                : t('rishtas.likes.movePass')}
+            </Text>
+          </View>
+        </Pressable>
+      ) : null}
       {fresh.length ? (
         <View style={styles.section}>
           <Text style={[textStyle('h3', locale), styles.primary]} accessibilityRole="header">
@@ -246,6 +272,15 @@ function Avatar({ match, size }: { match: MatchSummary; size: number }) {
 }
 
 const styles = StyleSheet.create({
+  likes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.space['3'],
+    backgroundColor: theme.color.bg.surface,
+    borderRadius: theme.radius.lg,
+    padding: theme.space['4'],
+    minHeight: 64,
+  },
   safe: { flex: 1, backgroundColor: theme.color.bg.app },
   centered: { alignItems: 'center', justifyContent: 'center' },
   list: {
@@ -308,5 +343,6 @@ const styles = StyleSheet.create({
   },
   center: { textAlign: 'center' },
   primary: { color: theme.color.text.primary },
+  secondary: { color: theme.color.text.secondary },
   muted: { color: theme.color.text.secondary },
 });

@@ -6,6 +6,7 @@
  * The viewer signs in and onboards through the API; the price is written straight into the
  * database and put back afterwards. Every run removes what it made.
  */
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -23,6 +24,8 @@ const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const mp = messages.en.movePass;
+const dl = messages.en.discover;
+const rl = messages.en.rishtas.likes;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -45,6 +48,50 @@ function supabaseConfig() {
 const phone = `+9186${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 const made: string[] = [];
 
+/** Statements in one transaction with triggers off (test data without photos or identity records). */
+async function seed(statements: [string, unknown[]][]) {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    for (const [text, values] of statements) await client.query(text, values);
+    await client.query('commit');
+  } finally {
+    await client.end();
+  }
+}
+
+/** Another member, DigiLocker-verified, in area 1 with the viewer's budget and dates. */
+async function member(name: string, intent = 'need_room') {
+  const id = randomUUID();
+  made.push(id);
+  const tel = `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  await seed([
+    [
+      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $2)`,
+      [id, tel],
+    ],
+    [
+      `insert into public.profiles (id, display_name, intent, is_identity_verified, verified_gender, date_of_birth)
+       values ($1, $2, $3::public.user_intent, true, 'female', '1998-08-15')`,
+      [id, name, intent],
+    ],
+    [
+      `insert into public.preferences (user_id, budget_min_inr, budget_max_inr, move_in_from, move_in_to)
+       values ($1, 10000, 20000, '2026-12-01', '2026-12-31')`,
+      [id],
+    ],
+    [
+      `insert into public.lifestyle (user_id, bedtime, wake_time, cleaning, smoking, pets, food)
+       values ($1, '23:00', '07:00', 'daily', 'no', 'ok', 'veg')`,
+      [id],
+    ],
+    [`insert into public.preference_areas (user_id, area_id) values ($1, 1)`, [id]],
+  ]);
+  return id;
+}
+
 async function query(text: string, values: unknown[] = []) {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();
@@ -56,6 +103,10 @@ async function query(text: string, values: unknown[] = []) {
 }
 
 test.afterAll(async () => {
+  await query(
+    'delete from public.swipes where swiper_id = any($1::uuid[]) or target_id = any($1::uuid[])',
+    [made],
+  );
   await query(
     'delete from public.purchases where user_id in (select id from auth.users where phone = $1)',
     [phone.slice(1)],
@@ -204,5 +255,61 @@ test('move pass: priced by an admin, bought through the test checkout, active on
     );
     expect(rows.rows).toEqual([{ status: 'paid', month: true }]);
     await shot(page, 'active');
+  });
+
+  await test.step('with Move Pass: see who liked you', async () => {
+    const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
+      .rows[0]!.id as string;
+    const sita = await member('Sita');
+    await seed([
+      [
+        `insert into public.swipes (swiper_id, target_id, action, note) values ($1, $2, 'super_like', 'Love your habits!')`,
+        [sita, viewer],
+      ],
+    ]);
+    await page.goto('/rishtas');
+    await expect(page.getByTestId('rishtas-likes')).toContainText('1 person liked you');
+    await page.getByTestId('rishtas-likes').click();
+    await expect(page.getByTestId(`like-${sita}`)).toContainText('Sita');
+    await expect(page.getByTestId(`like-${sita}`)).toContainText('Love your habits!');
+    await expect(page.getByRole('heading', { name: rl.title })).toBeVisible();
+    await shot(page, 'likes');
+  });
+
+  await test.step('with Move Pass: super like with a note, then undo it', async () => {
+    const tara = await member('Tara');
+    const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
+      .rows[0]!.id as string;
+    await page.goto('/');
+    await page.getByRole('radio', { name: dl.views.people }).click();
+    await expect(page.getByTestId(`deck-card-${tara}`)).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('deck-super-like').click();
+    await page.getByTestId('super-like-note').fill('Same bedtime as me!');
+    await shot(page, 'super-like');
+    await page.getByTestId('super-like-send').click();
+    await expect
+      .poll(
+        async () =>
+          (
+            await query(
+              'select action::text as action, note from public.swipes where swiper_id = $1 and target_id = $2',
+              [viewer, tara],
+            )
+          ).rows,
+      )
+      .toEqual([{ action: 'super_like', note: 'Same bedtime as me!' }]);
+    await page.getByTestId('deck-rewind').click();
+    await expect(page.getByTestId(`deck-card-${tara}`)).toBeVisible();
+    await expect
+      .poll(
+        async () =>
+          (
+            await query('select 1 from public.swipes where swiper_id = $1 and target_id = $2', [
+              viewer,
+              tara,
+            ])
+          ).rows.length,
+      )
+      .toBe(0);
   });
 });

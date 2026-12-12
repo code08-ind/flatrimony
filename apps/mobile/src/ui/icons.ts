@@ -45,6 +45,7 @@ export { SealCheck } from 'phosphor-react-native/src/icons/SealCheck';
 export { ShieldCheck } from 'phosphor-react-native/src/icons/ShieldCheck';
 export { Sparkle } from 'phosphor-react-native/src/icons/Sparkle';
 export { Star } from 'phosphor-react-native/src/icons/Star';
+export { ArrowCounterClockwise } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
 export { Sun } from 'phosphor-react-native/src/icons/Sun';
 export { Train } from 'phosphor-react-native/src/icons/Train';
 export { Translate } from 'phosphor-react-native/src/icons/Translate';

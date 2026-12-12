@@ -18,7 +18,7 @@ import {
   takePendingMatch,
 } from '../../src/discover/api';
 import { DeckCardView } from '../../src/discover/DeckCardView';
-import { EmptyDeck, LimitSheet, MatchSheet } from '../../src/discover/Sheets';
+import { EmptyDeck, LimitSheet, MatchSheet, SuperLikeSheet } from '../../src/discover/Sheets';
 import { Segmented } from '../../src/discover/Segmented';
 import { DeckButtons, SwipeDeck, type SwipeDeckHandle } from '../../src/discover/SwipeDeck';
 import { useDeck } from '../../src/discover/useDeck';
@@ -50,6 +50,9 @@ export default function DiscoverScreen() {
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
   const [hints, setHints] = useState<EmptyHint[] | null>(null);
   const [applying, setApplying] = useState(false);
+  /** Move Pass (FR-PAY-01): super likes with a note, and undoing the last swipe. */
+  const movePass = me?.entitlements.movePass.active ?? false;
+  const [superLiking, setSuperLiking] = useState(false);
   const deckRef = useRef<SwipeDeckHandle>(null);
 
   const handlers = useMemo(
@@ -315,7 +318,19 @@ export default function DiscoverScreen() {
         <Screen
           footer={
             view === 'deck' && deck.status === 'ready' && deck.cards.length > 0 ? (
-              <DeckButtons card={deck.cards[0]} onAnswer={(a) => deckRef.current?.answer(a)} />
+              <DeckButtons
+                card={deck.cards[0]}
+                onAnswer={(a) => deckRef.current?.answer(a)}
+                movePass={movePass}
+                onSuperLike={() => setSuperLiking(true)}
+                onRewind={() =>
+                  void deck
+                    .rewind()
+                    .then(
+                      (ok) => !ok && setNotice({ tone: 'info', key: 'discover.rewind.nothing' }),
+                    )
+                }
+              />
             ) : undefined
           }
         >
@@ -340,7 +355,24 @@ export default function DiscoverScreen() {
           else router.push('/rishtas');
         }}
       />
+      <SuperLikeSheet
+        open={superLiking}
+        name={deck.cards[0]?.person.displayName ?? ''}
+        onClose={() => setSuperLiking(false)}
+        onSend={(note) => {
+          setSuperLiking(false);
+          const card = deck.cards[0];
+          if (card) {
+            setNotice(null);
+            void deck.swipe(card, 'super_like', note);
+          }
+        }}
+      />
       <LimitSheet
+        onMovePass={() => {
+          setLikeLimit(null);
+          router.push('/profile/move-pass');
+        }}
         open={likeLimit !== null}
         limit={likeLimit ?? 0}
         onClose={() => setLikeLimit(null)}
