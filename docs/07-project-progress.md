@@ -226,7 +226,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | Epic | Scope | Status |
 | --- | --- | --- |
 | E11 Stays + Passport | Stays, review rounds, habit confirmations, references, double-blind reveal, flags | Done (started early, at the founder's request): T11.1–T11.3 |
-| E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | In progress: T12.1, T12.2 and T12.4 done; T12.3 (PDF export, P1) next |
+| E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | Done (T12.1–T12.4) |
 | E13 Replacement finder | Requests, candidate approvals | Done (T13.1) |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | In progress: T14.1–T14.2 done (mock provider); real Razorpay **Blocked** (founder account, T0.9) and Play Billing **Blocked** (OQ-04) |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
@@ -247,7 +247,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | --- | --- | --- | --- |
 | T12.1 | Move-in log: photos per room or item, signed by everyone, then locked with a hash; the Ghar tab | FR-MOVE-01, 02 | Done in the move-in-log PR. **DB** migration 0042 (docs/04 §15.34); bucket `move-in-logs` (runbook). **API** start, upload URL, confirm (re-encoded, no metadata, SHA-256), remove own photo, sign, lock (docs/05 §8.17). **App:** the Ghar tab during an active stay (overview: who lives here, the log's status) and the camera-first move-in log. Tests: pgTAP 0042, integration `move-in.db.test.ts`, E2E `e2e/web/move-in.spec.ts` |
 | T12.2 | Deposit shares: who paid how much to whom, each member acknowledges | FR-MOVE-03 | Done in the deposit-shares PR. **DB** migration 0043 (docs/04 §15.35). **API** `GET/PUT /stays/{id}/deposit-shares`, `POST …/acknowledge` (docs/05 §8.17). **App:** Ghar → Deposits (record everyone's share, confirm your own; never bank or card details), with a status tile on Ghar. Tests: pgTAP 0043, integration `deposits.db.test.ts`, shared schema tests, E2E step in `move-in.spec.ts` |
-| T12.3 | Export the move-in log as a PDF | FR-MOVE-04 (P1) | Not started |
+| T12.3 | Export the move-in log as a PDF | FR-MOVE-04 (P1) | Done in the move-in-pdf PR. **App:** "Export as PDF" on the move-in log. The page carries every photo (embedded), its SHA-256, the signatures and the fingerprint, with no address; the phone prints it (`expo-print`) and shares it (`expo-sharing`); on the web build it opens a print window. New native modules, so the Android dev build must be rebuilt once (EAS). Tests: unit `move-in-html.test.ts`, E2E step in `move-in.spec.ts` |
 | T12.4 | Retention: move-in logs and photos 2 years after the stay ends (docs/04 §12) | NFR privacy | Done in the deposit-shares PR: worker daily task `move_in.purge` deletes the logs of stays that ended more than 730 days ago (photos first, then rows; batched, SKIP LOCKED). Test: worker integration `move-in-retention.db.test.ts` |
 
 #### E13 tasks (v1.1)
@@ -330,6 +330,7 @@ Linked FR-ID and acceptance criteria · UI states defined · API contract define
 | 12 Dec 2026 | A member moving out may list their own room for a replacement even if their profile says they need one (FR-LST-01 still bars landlords and brokers: only someone living in the flat lists it). Everyone staying must approve a candidate; the candidate joins on the move-out date | docs/04 §15.36, docs/05 §8.18 |
 | 12 Dec 2026 | Payments are built against a mock provider (same signed-webhook path as Razorpay); nothing is on sale until the founder sets prices in admin. The app lists only Move Pass benefits that work today (no daily like limit); refunds point to the Terms awaiting legal review | docs/05 §8.19 |
 | 12 Dec 2026 | The welcome screen carries one promise and the language choice, nothing more: no feature tiles or chips, and no claims we cannot back (match quality, a list of cities) | docs/06 §8.1 |
+| 12 Dec 2026 | The move-in log PDF is made on the phone with Expo's print and share modules, not by the API, so Hindi is shaped by the system (a server PDF library would need fonts and still mis-shape Devanagari). The founder approved the new dependencies | docs/05 §8.17 |
 
 ## 7. Weekly status report template
 

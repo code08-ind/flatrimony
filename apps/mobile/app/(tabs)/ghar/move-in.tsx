@@ -20,7 +20,9 @@ import {
   startMoveInLog,
 } from '../../../src/stay/api';
 import { captureMoveInPhoto } from '../../../src/stay/capture';
+import { exportMoveInPdf } from '../../../src/stay/exportPdf';
 import { refreshStay } from '../../../src/stay/status';
+import type { Stay } from '@flatrimony/shared';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../../src/ui/buttons';
@@ -45,6 +47,7 @@ export default function MoveInScreen() {
   const { t, locale } = useT();
   const { me } = useMe();
   const [stayId, setStayId] = useState<string | null>(null);
+  const [stay, setStay] = useState<Stay | null>(null);
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
   const [room, setRoom] = useState('');
   const [note, setNote] = useState('');
@@ -59,6 +62,7 @@ export default function MoveInScreen() {
       return;
     }
     setStayId(s.id);
+    setStay(s);
     const res = await fetchMoveInLog(s.id);
     if (res.ok) setLog(res.data);
     else setError('moveIn.error');
@@ -252,6 +256,21 @@ export default function MoveInScreen() {
         </View>
       ))}
 
+      {log && stay && log.items.length > 0 ? (
+        <SecondaryButton
+          label={t('moveIn.pdf.export')}
+          onPress={() => {
+            setBusy(true);
+            void exportMoveInPdf(log, stay, t as Parameters<typeof exportMoveInPdf>[2], locale)
+              .then((ok) => !ok && setError('moveIn.pdf.exportError'))
+              .finally(() => setBusy(false));
+          }}
+          disabled={busy}
+          locale={locale}
+          trailingArrow={false}
+          testID="move-in-export"
+        />
+      ) : null}
       {log && !log.lockedAt && log.items.length > 0 ? (
         <View style={styles.card} testID="move-in-sign-card">
           {log.waitingFor.length && log.signatures.length ? (

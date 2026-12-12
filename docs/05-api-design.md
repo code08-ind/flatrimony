@@ -970,7 +970,7 @@ Implementation notes (T5.7):
 - **Changes clear signatures:** adding or removing a photo clears every signature, so members sign what is there now.
 - **Sign** (`POST …/sign`): needs at least one photo (`409 move_in.empty`). Others are notified (`stay.log_signed`). Once everyone living there has signed, the log is locked with `contentHash` (SHA-256, docs/04 §15.34) and the others get `stay.log_locked` (link `flatrimony://ghar`).
 - **After locking:** every change gets `409 move_in.locked`.
-- `GET /move-in-logs/{logId}/pdf` (FR-MOVE-04, P1) comes next.
+- **PDF export (FR-MOVE-04):** built in the app, not through `GET /move-in-logs/{logId}/pdf`. The app turns the log into a page with the photos embedded, each photo's SHA-256, the signatures and the fingerprint, then prints it to a PDF on the phone (`expo-print`) and opens the share sheet (`expo-sharing`). The phone's own text engine renders Hindi correctly. The API serves nothing new.
 
 **Built (FR-MOVE-03):**
 
@@ -997,7 +997,6 @@ Implementation notes (T5.7):
 - **Changes clear signatures:** adding or removing a photo clears every signature, so members sign what is there now.
 - **Sign** (`POST …/sign`): needs at least one photo (`409 move_in.empty`). Others are notified (`stay.log_signed`). Once everyone living there has signed, the log is locked with `contentHash` (SHA-256, docs/04 §15.34) and the others get `stay.log_locked` (link `flatrimony://ghar`).
 - **After locking:** every change gets `409 move_in.locked`.
-- `GET /move-in-logs/{logId}/pdf` (FR-MOVE-04, P1) and deposit shares (FR-MOVE-03) come next.
 
 ### 8.18 Replacement finder (v1.1)
 

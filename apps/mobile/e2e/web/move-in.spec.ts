@@ -283,6 +283,35 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     await shot(page, 'locked');
   });
 
+  await test.step('export the signed log as a PDF (the print page carries the fingerprint)', async () => {
+    await page.evaluate(() => {
+      const w = window as unknown as { __pdf?: string; open: unknown };
+      w.open = () => ({
+        document: {
+          write: (h: string) => {
+            w.__pdf = h;
+          },
+          close: () => {},
+        },
+        focus: () => {},
+        print: () => {},
+      });
+    });
+    await page.getByTestId('move-in-export').click();
+    const html = await page.waitForFunction(() => (window as unknown as { __pdf?: string }).__pdf);
+    const text = (await html.jsonValue()) as string;
+    const hash = (
+      await query(
+        `select encode(content_hash, 'hex') as h from public.move_in_logs where stay_id = $1`,
+        [stayId],
+      )
+    ).rows[0]!.h as string;
+    expect(text).toContain(hash);
+    expect(text).toContain('Kitchen');
+    expect(text).toContain('Crack in the left tile');
+    expect(text).toContain('data:image/');
+  });
+
   await test.step('deposits: record both shares; Asha confirms hers later', async () => {
     await page.goto('/ghar');
     await expect(page.getByTestId('ghar-deposits-status')).toHaveText(dp.tileNone);
