@@ -7,6 +7,8 @@ import {
   Bill,
   Bills,
   type CreateBillInput,
+  Nudges,
+  type NudgeTemplate,
   PaymentHandle,
   UpiLink,
   Chore,
@@ -210,6 +212,18 @@ export const fetchUpiId = () => call('/me/payment-handle', {}, handle);
 export const saveUpiId = (upiVpa: string) =>
   call('/me/payment-handle', { method: 'PUT', body: { upiVpa } }, handle);
 export const removeUpiId = () => call('/me/payment-handle', { method: 'DELETE' }, () => null);
+
+/** Anonymous nudges to the home (FR-HOME-03). */
+export const fetchNudges = (stayId: string) =>
+  call(`/stays/${stayId}/nudges`, {}, (b) => {
+    const p = Nudges.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+export const sendNudge = (stayId: string, template: NudgeTemplate) =>
+  call(`/stays/${stayId}/nudges`, { method: 'POST', body: { template } }, (b) => {
+    const left = (b as { leftToday?: unknown } | null)?.leftToday;
+    return typeof left === 'number' ? left : undefined;
+  });
 
 const replacement = (b: unknown) => {
   const p = CurrentReplacement.safeParse(b);

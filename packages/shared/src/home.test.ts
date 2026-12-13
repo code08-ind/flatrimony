@@ -8,6 +8,7 @@ import {
   CreateChoreRequest,
   equalShares,
   PutPaymentHandleRequest,
+  SendNudgeRequest,
   UpdateChoreRequest,
 } from './index.js';
 
@@ -114,5 +115,13 @@ describe('bills (FR-HOME-02)', () => {
     expect(PutPaymentHandleRequest.safeParse({ upiVpa: ' ritu.s@okaxis ' }).success).toBe(true);
     for (const upiVpa of ['ritu', '@okaxis', 'ritu@', 'ri tu@okaxis', 'ritu@1bank'])
       expect(PutPaymentHandleRequest.safeParse({ upiVpa }).success).toBe(false);
+  });
+});
+
+describe('nudges (FR-HOME-03)', () => {
+  it('only the templates', () => {
+    expect(SendNudgeRequest.safeParse({ template: 'dishes_pending' }).success).toBe(true);
+    expect(SendNudgeRequest.safeParse({ template: 'you_are_late' }).success).toBe(false);
+    expect(SendNudgeRequest.safeParse({ template: 'trash_out', to: a }).success).toBe(false);
   });
 });

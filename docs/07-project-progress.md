@@ -16,9 +16,9 @@
 
 | Item | Status |
 | --- | --- |
-| Overall phase | **v1.0 code-complete (M1–M6) and v1.1 built (E11–E14), waiting on founder accounts and vendors** (staging, SMS, DigiLocker, Razorpay, Play, maps key, lawyer). Now building **v1.2 Living together (E15)**, which needs no vendor: T15.1 house agreement, T15.2 chores and T15.3 bills done |
+| Overall phase | **v1.0 code-complete (M1–M6) and v1.1 built (E11–E14), waiting on founder accounts and vendors** (staging, SMS, DigiLocker, Razorpay, Play, maps key, lawyer). **v1.2 Living together (E15)** built too (house agreement, chores, bills with UPI links, nudges); iOS is not a focus now |
 | Overall health | 🟢 On track (M1 and M2 code merged to `main` with CI green, including E2E journey 1 on web and Android; staging blocked on founder accounts) |
-| Next milestone | L1 closed testing once the founder's accounts are in (see the blocked items in M1, M6 and E14). Meanwhile v1.2 E15: nudges (T15.4) |
+| Next milestone | L1 closed testing once the founder's accounts are in (see the blocked items in M1, M6 and E14). v1.2's iOS app waits until iPhone users are a focus |
 | Biggest risk right now | External dependencies with lead time: DLT SMS registration, DigiLocker provider onboarding, Razorpay KYC, Play developer account |
 | Decisions pending | ADR-0007 (custom domains), ADR-0008 (metro/transit commute data), ADR-0012 (Android billing), name clearance, Google Places key and map tile host (T2.8), commute approximation speeds (T2.9) |
 | Reminder | None open. (Done 7 Dec 2026: `cross-spawn` overridden to the patched 7.1.2 and its audit exception removed; two more Windows-only cross-spawn advisories closed with it.) |
@@ -51,7 +51,7 @@ flowchart LR
 | L1 | Closed testing | Play closed testing running with required testers/time; Sev-1/2 bugs zero | Not started | — |
 | L2 | Public launch (NCR) | PRD section 14 release criteria met | Not started | — |
 | V11 | v1.1 | Stays, Passport reviews, move-in log, deposits, replacement, payments, video tours | Built (E11–E14, T13.2), started early at the founder's request; **Blocked:** real Razorpay and Play Billing (T14.3), video tours and suggested meet-up spots (vendors, maps key) | — |
-| V12 | v1.2 | Chores, bills, nudges, house agreement, iOS | In progress: E15 T15.1 house agreement, T15.2 chores and T15.3 bills done; iOS deferred (not a focus now) | — |
+| V12 | v1.2 | Chores, bills, nudges, house agreement, iOS | In progress: E15 Living together done (T15.1–T15.4); iOS deferred (not a focus now) | — |
 
 > Dates are intentionally blank: the founder sets them after M1, once real velocity is known. Estimate in story points per ticket; track velocity weekly.
 
@@ -230,7 +230,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | E13 Replacement finder | Requests, candidate approvals | Done (T13.1) |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | In progress: T14.1–T14.2 done (mock provider); real Razorpay **Blocked** (founder account, T0.9) and Play Billing **Blocked** (OQ-04) |
 | Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Check-in done (T13.2); suggested spots **Blocked** (maps key, T2.8); video tours **Blocked** (founder: video-call vendor) |
-| E15 Living together | Chores, bills + UPI links, nudges, house agreement | In progress: T15.1–T15.3 done; T15.4 nudges next |
+| E15 Living together | Chores, bills + UPI links, nudges, house agreement | Done (T15.1–T15.4) |
 | iOS | EAS iOS builds, App Store review, DigiLocker/Integrity equivalents (App Attest) | Deferred to v1.2 |
 
 #### E11 tasks (v1.1)
@@ -272,7 +272,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | T15.1 | House agreement: quiet hours, guests, cleaning, bills, groceries, notice and the deposit shares; signed by everyone living there; versioned | FR-HOME-04 | Done in the house-agreement PR. **DB** migration 0046 (docs/04 §15.38). **API** `GET/POST /stays/{id}/agreements`, `POST /agreements/{id}/sign`, `409 agreement.superseded` for an older version (docs/05 §8.20). **App:** a "House agreement" tile on Ghar with its status; the agreement screen shows the latest version (terms, deposits, who signed, who is waiting), a sign button, "Propose a change" (prefilled from the latest version) and earlier versions. **Data export:** versions written and signatures. **Tests:** pgTAP 0046, shared unit, API integration (sign, supersede, strangers and past members, inactive stay), worker export, mobile-web E2E (in `move-in.spec.ts`) |
 | T15.2 | Chore rota with recurrence and fair rotation; a skip moves the member to the end | FR-HOME-01 | Done in the chore-rota PR. **DB** migration 0047 (docs/04 §15.39). **API** list, add, change, stop; done and skip by whoever's turn it is, with the due day they saw (a double tap never counts twice); the next member is notified; moving out leaves every rotation (docs/05 §8.20). **App:** a "Chores" tile on Ghar ("Your turn: Dishes"); the chores screen with each chore's turn, due day, who is next and who did it last, Done and Skip, and a form (name, how often, who takes turns in which order, first day). **Data export:** turns done or skipped. **Tests:** pgTAP 0047, shared unit, API integration (turns, skip order, moving out, monthly, edits, access), mobile-web E2E (in `move-in.spec.ts`) |
 | T15.3 | Bills: amount, payer, equal or custom split, due date; UPI payment link per share; settled by payer or debtor | FR-HOME-02 | Done in the bills PR. **DB** migration 0048 (docs/04 §15.40). **API** bills list with the caller's balance, record (equal: the payer takes the odd paise; custom: must add up), the debtor's UPI link to the payer's encrypted UPI ID, settle by debtor or payer, own UPI ID get/save/remove (docs/05 §8.20). **App:** a "Bills" tile on Ghar ("You owe ₹300" / "All settled"); the bills screen with what you owe and are owed, each bill's shares, "Pay ₹… via UPI" (opens any UPI app), "I've paid", "Mark as received", the add form (equal or by amounts, optional due date) and your UPI ID. **Data export:** bills paid, own shares, when a UPI ID was saved. **Tests:** pgTAP 0048, shared unit (equal split, custom sums, UPI ID shape), mobile unit (rupee amounts), API integration (split, link, settle, balances, access), mobile-web E2E (`move-in.spec.ts`, the v1.2 test) |
-| T15.4 | Anonymous nudges from templates, 3 a day per member | FR-HOME-03 | Not started |
+| T15.4 | Anonymous nudges from templates, 3 a day per member | FR-HOME-03 | Done in the nudges PR. **DB** migration 0049: `nudges` without a sender column; the daily count in `private.nudge_quota` (count only, earlier days deleted) (docs/04 §15.41). **API** send (everyone else living there is notified; `429 nudge.daily_limit` after 3) and the latest 20 with the caller's remaining count (docs/05 §8.20). **App:** a "Send a nudge" tile on Ghar ("Anonymous. 3 left today"); the nudge screen with five templates, the anonymity copy (and the two-of-you caveat) and recent nudges. **Tests:** pgTAP 0049 (including no sender column), shared unit, API integration (who is told, the limit per member, access, inactive stay), mobile-web E2E (`move-in.spec.ts`, the v1.2 test) |
 
 ## 4. Definitions
 

@@ -1373,7 +1373,7 @@ Encryption at rest for the whole database and storage is provided by Supabase/AW
 | 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
 | 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
 | 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40) |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40; nudges as 0049, §15.41) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
@@ -1761,3 +1761,13 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
 - **`payment_handles`:** `upi_vpa_enc` is the UPI ID encrypted with the field key, the user id as context. It is decrypted only to build a debtor's UPI link and to show the member their own ID.
 - **Access:** API-only. Bills and shares go with the stay; a UPI ID goes with its member.
 - **Data export:** `billsPaid`, `billShares` (the member's own) and `paymentHandle` (only `updated_at`: the ID stays encrypted, as trusted contacts' numbers do).
+
+### 15.41 Nudges (FR-HOME-03; migration file 0049)
+
+`public.nudges` follows §6.8: the template (one of five) and the time, **never the sender**. pgTAP checks that the table has no other columns. Index on `(stay_id, created_at desc)`.
+
+- **Daily limit:** §6.8 counted it in `private.rate_limits`, which was never built (the API's limiter is in memory, per instance). Instead, `private.nudge_quota (user_id, day, sent)` holds how many nudges a member sent on a day in India time (1–3), never which ones.
+  - The API increments it in the same transaction as the nudge; it returns nothing once the day's 3 are used.
+  - Each send deletes that member's earlier days, so only today's count is ever kept.
+- **Access:** API-only (RLS on both). Nudges go with the stay; the quota goes with the member.
+- **Data export:** none. A nudge has no sender to export, and the quota is a same-day operational count, like the in-memory rate limits.

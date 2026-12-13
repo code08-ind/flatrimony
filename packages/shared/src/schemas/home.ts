@@ -222,3 +222,28 @@ export function equalShares(amountPaise: number, n: number): number[] {
   const base = Math.floor(amountPaise / n);
   return Array.from({ length: n }, (_, i) => base + (i < amountPaise - base * n ? 1 : 0));
 }
+
+/** Anonymous nudges (FR-HOME-03): templates only, 3 a day per member. */
+export const NUDGE_TEMPLATES = [
+  'dishes_pending',
+  'trash_out',
+  'bill_due',
+  'quiet_hours',
+  'cleaning_turn',
+] as const;
+export const NudgeTemplate = z.enum(NUDGE_TEMPLATES);
+export type NudgeTemplate = z.infer<typeof NudgeTemplate>;
+export const NUDGE_LIMITS = { perDay: 3, listed: 20 } as const;
+
+/** `GET /stays/{stayId}/nudges`: the latest nudges to the home (never who sent them). */
+export const Nudges = z
+  .object({
+    data: z.array(z.object({ template: NudgeTemplate, createdAt: IsoDateTime }).strict()),
+    /** How many more the caller may send today (India time). */
+    leftToday: z.number().int().min(0),
+  })
+  .strict();
+export type Nudges = z.infer<typeof Nudges>;
+
+/** `POST /stays/{stayId}/nudges`. */
+export const SendNudgeRequest = z.object({ template: NudgeTemplate }).strict();
