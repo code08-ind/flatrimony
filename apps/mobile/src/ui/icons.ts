@@ -43,6 +43,7 @@ export { Motorcycle } from 'phosphor-react-native/src/icons/Motorcycle';
 export { PawPrint } from 'phosphor-react-native/src/icons/PawPrint';
 export { PersonSimpleWalk } from 'phosphor-react-native/src/icons/PersonSimpleWalk';
 export { Plus } from 'phosphor-react-native/src/icons/Plus';
+export { Receipt } from 'phosphor-react-native/src/icons/Receipt';
 export { SealCheck } from 'phosphor-react-native/src/icons/SealCheck';
 export { ShieldCheck } from 'phosphor-react-native/src/icons/ShieldCheck';
 export { Sparkle } from 'phosphor-react-native/src/icons/Sparkle';

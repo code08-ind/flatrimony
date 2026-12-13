@@ -1373,7 +1373,7 @@ Encryption at rest for the whole database and storage is provided by Supabase/AW
 | 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
 | 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
 | 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39) |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
@@ -1743,3 +1743,21 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - A member who moves out leaves every rotation of the stay; a chore left with nobody stops (`is_active = false`).
 - **Access:** API-only. The rows go with the stay.
 - **Data export:** `choreTurns` (what the member did or skipped).
+
+### 15.40 Bills and UPI IDs (FR-HOME-02; migration file 0048)
+
+`public.bills`, `public.bill_shares` and `public.payment_handles` follow §6.8–6.9, with these changes:
+
+- **`bills`:**
+  - `title` is 1–60 visible characters (contact details hidden by the API); `amount_paise` is 1 to ₹10,00,000.
+  - `paid_by` and `created_by` are set null when that account is purged, so the bill stays for the others.
+  - Index on `(stay_id, created_at desc)`.
+- **`bill_shares`:** `amount_paise` is 0 to ₹10,00,000. New `settled_by` (who marked it). A share is settled exactly when `settled_at` is set (check). Index on `(user_id, status)`.
+- **Recording (API):**
+  - An equal split divides among everyone living there; the payer takes any odd paise.
+  - A custom split must add up to the amount.
+  - The payer's own share, and any zero share, is settled at once.
+  - The debtor or the payer marks a share settled.
+- **`payment_handles`:** `upi_vpa_enc` is the UPI ID encrypted with the field key, the user id as context. It is decrypted only to build a debtor's UPI link and to show the member their own ID.
+- **Access:** API-only. Bills and shares go with the stay; a UPI ID goes with its member.
+- **Data export:** `billsPaid`, `billShares` (the member's own) and `paymentHandle` (only `updated_at`: the ID stays encrypted, as trusted contacts' numbers do).

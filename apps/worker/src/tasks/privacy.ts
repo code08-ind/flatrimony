@@ -406,6 +406,29 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    // Bills the member paid for the home (FR-HOME-02).
+    name: 'billsPaid',
+    table: 'public.bills',
+    keep: ['id', 'stay_id', 'title', 'amount_paise', 'due_on', 'created_at'],
+    omit: ['paid_by', 'created_by'],
+    where: byUser('paid_by'),
+  },
+  {
+    name: 'billShares',
+    table: 'public.bill_shares',
+    keep: ['bill_id', 'amount_paise', 'status', 'settled_at'],
+    omit: ['id', 'user_id', 'settled_by'],
+    where: byUser('user_id'),
+  },
+  {
+    // That a UPI ID is saved, and when (the ID itself stays encrypted, as phone numbers do).
+    name: 'paymentHandle',
+    table: 'public.payment_handles',
+    keep: ['updated_at'],
+    omit: ['user_id', 'upi_vpa_enc'],
+    where: byUser('user_id'),
+  },
+  {
     // What the member bought (FR-PAY-03); provider references and refund notes stay internal.
     name: 'purchases',
     table: 'public.purchases',
