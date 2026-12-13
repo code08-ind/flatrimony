@@ -1373,7 +1373,7 @@ Encryption at rest for the whole database and storage is provided by Supabase/AW
 | 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
 | 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
 | 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
@@ -1716,3 +1716,14 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - It is valid for the product's days, starting now or when the same running entitlement ends (they stack).
   - A boost raises `listings.boost_until`; a refunded boost lowers it to the boosts still paid.
 - **Data export:** `purchases` (provider references and refund notes stay internal).
+
+### 15.38 House agreements (FR-HOME-04; migration file 0046)
+
+`public.house_agreements` and `public.agreement_signatures` follow §6.8, with these changes:
+
+- **`created_by`:** nullable, set null when that account is purged, so deleting a member never fails on a version they wrote.
+- **`terms`:** must be a JSON object. The API checks its shape: quiet hours, guests, cleaning, bills and groceries (the house-rules quiz choices, FR-CHAT-09), `noticeDays` (0–90), `notes` (up to 500 characters, contact details hidden). The API also copies in the stay's deposit shares at that moment (`deposits: [{ userId, amountInr }]`), so everyone signs the same amounts.
+- **`version`:** 1, 2, 3… per stay (unique). A change is a new version; only the latest can be signed.
+- **Signatures:** a trigger lets only a member of the agreement's stay sign. Index on `user_id`.
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `houseAgreementsWritten` (the versions the member wrote, with their terms) and `houseAgreementSignatures`.

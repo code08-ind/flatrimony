@@ -383,6 +383,21 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    // House agreement versions the member wrote (FR-HOME-04), with the terms everyone signed.
+    name: 'houseAgreementsWritten',
+    table: 'public.house_agreements',
+    keep: ['id', 'stay_id', 'version', 'terms', 'created_at'],
+    omit: ['created_by'],
+    where: byUser('created_by'),
+  },
+  {
+    name: 'houseAgreementSignatures',
+    table: 'public.agreement_signatures',
+    keep: ['agreement_id', 'signed_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
     // What the member bought (FR-PAY-03); provider references and refund notes stay internal.
     name: 'purchases',
     table: 'public.purchases',

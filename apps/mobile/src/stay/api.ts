@@ -3,6 +3,9 @@
  */
 import {
   type AddMoveInItemInput,
+  type AgreementTermsInput,
+  HouseAgreement,
+  HouseAgreements,
   CurrentMoveInLog,
   CurrentReplacement,
   CurrentReviewRound,
@@ -136,6 +139,21 @@ export const putDeposits = (stayId: string, shares: PutDepositSharesInput['share
   call(`/stays/${stayId}/deposit-shares`, { method: 'PUT', body: { shares } }, deposits);
 export const acknowledgeDeposit = (stayId: string) =>
   call(`/stays/${stayId}/deposit-shares/acknowledge`, { method: 'POST' }, deposits);
+
+/** The house agreement of a stay (FR-HOME-04): every version, newest first. */
+export const fetchAgreements = (stayId: string) =>
+  call(`/stays/${stayId}/agreements`, {}, (b) => {
+    const p = HouseAgreements.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+const agreement = (b: unknown) => {
+  const p = HouseAgreement.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+export const writeAgreement = (stayId: string, terms: AgreementTermsInput) =>
+  call(`/stays/${stayId}/agreements`, { method: 'POST', body: { terms } }, agreement);
+export const signAgreement = (agreementId: string) =>
+  call(`/agreements/${agreementId}/sign`, { method: 'POST' }, agreement);
 
 const replacement = (b: unknown) => {
   const p = CurrentReplacement.safeParse(b);

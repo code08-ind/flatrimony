@@ -1096,6 +1096,15 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | POST | `/bill-shares/{shareId}/settle` | debtor or payer | Mark settled | FR-HOME-02 |
 | POST | `/stays/{stayId}/nudges` | member | `{ template }` (max 3/day per member; anonymous) | FR-HOME-03 |
 
+- **House agreement (FR-HOME-04), as built:**
+  - `GET /stays/{stayId}/agreements` → `{ data: HouseAgreement[] }`, newest first. Any member of the stay, past ones too; anyone else gets `404`.
+  - `POST /stays/{stayId}/agreements { terms }` → `201 HouseAgreement`. Only a member living in an active stay (`404` otherwise; `409 move_in.not_active` once the stay is not active).
+    - `terms`: `quiet`, `guests`, `cleaning`, `bills` and `groceries` take the house-rules quiz choices (§8.10); `noticeDays` is 0–90; `notes` is up to 500 characters, with contact details hidden as in chat.
+    - The writer signs the new version at once. The stay's deposit shares at that moment are copied in (`deposits`). The others living there are notified (`stay.agreement_proposed`).
+  - `POST /agreements/{agreementId}/sign` → `HouseAgreement`. Only a member living there; signing again changes nothing. An older version answers `409 agreement.superseded`. When the last member signs, the others are notified (`stay.agreement_signed`).
+  - `HouseAgreement`: `id`, `version`, `terms`, `deposits` (with names), `createdBy`, `createdAt`, `signatures`, `waitingFor` (members living there who have not signed; empty for older versions), `latest`, `allSigned`.
+  - Writes share a rate limit of 30 an hour.
+
 ### 8.21 Admin (served under `/v1/admin`, requires moderator/admin role + Cloudflare Access)
 
 | Method | Path | Role | Description | FR |
@@ -1254,6 +1263,7 @@ Every endpoint implementation must satisfy:
 | `move_in.empty` | 409 | Nothing to sign: add a photo first |
 | `replacement.exists` | 409 | A replacement is already being looked for |
 | `replacement.alone` | 409 | Nobody else lives in the stay |
+| `agreement.superseded` | 409 | A newer version of the house agreement exists; only the latest can be signed |
 | `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
 | `replacement.closed` | 409 | The request was filled or cancelled |
 | `safety.contacts_required` | 409 | Add a trusted contact first |

@@ -2,7 +2,7 @@
  * Ghar and the move-in log (v1.1; FR-MOVE-01, 02; docs/06 §8.14) on the app's web build against
  * the real local stack: the Ghar tab during an active stay, starting the log, a photo from the
  * camera (a file on the web) with a room and a note, and signing last so the log locks with its
- * fingerprint.
+ * fingerprint. Then the deposits, and the house agreement (FR-HOME-04) with the deposits in it.
  *
  * The viewer signs in and onboards through the API; the flatmate, the stay and her signature are
  * written straight into the database. Every run removes what it made.
@@ -20,6 +20,8 @@ const DATABASE_URL =
 const g = messages.en.ghar;
 const mi = messages.en.moveIn;
 const dp = messages.en.deposits;
+const ag = messages.en.agreement;
+const hr = messages.en.houseRules;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -340,5 +342,47 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     );
     await page.goto('/ghar');
     await expect(page.getByTestId('ghar-deposits-status')).toHaveText(dp.tileDone);
+  });
+
+  await test.step('house agreement: write it with the deposits in it; Asha signs', async () => {
+    await expect(page.getByTestId('ghar-agreement-status')).toHaveText(ag.tileNone);
+    await page.getByTestId('ghar-agreement').click();
+    await expect(page.getByTestId('agreement-none')).toBeVisible();
+    await page.getByTestId('agreement-edit').click();
+    for (const option of [
+      hr.options.with_notice,
+      hr.options.rota,
+      hr.options.equal,
+      hr.options.after_10pm,
+      hr.options.separate,
+    ])
+      await page.getByRole('radio', { name: option }).click();
+    await page.getByTestId('agreement-notice').fill('45');
+    await page.getByTestId('agreement-notes').fill('No smoking inside. Call 9876543210 first.');
+    await page.getByTestId('agreement-save').click();
+    const latest = page.getByTestId('agreement-latest');
+    await expect(latest).toContainText(ag.version.replace('{version}', '1'));
+    await expect(latest).toContainText('45 days');
+    await expect(latest).toContainText(hr.options.with_notice);
+    await expect(latest).toContainText('Asha: ₹25,000');
+    await expect(latest).not.toContainText('9876543210');
+    await expect(page.getByTestId('agreement-status')).toHaveText(
+      ag.waitingFor.replace('{names}', 'Asha'),
+    );
+    await expect(page.getByTestId('agreement-sign')).toHaveCount(0);
+    await shot(page, 'agreement');
+    const rows = await query(
+      `select a.id, a.terms->>'noticeDays' as notice, count(s.*)::int as signed
+         from public.house_agreements a left join public.agreement_signatures s on s.agreement_id = a.id
+        where a.stay_id = $1 group by a.id`,
+      [stayId],
+    );
+    expect(rows.rows).toMatchObject([{ notice: '45', signed: 1 }]);
+    await query('insert into public.agreement_signatures (agreement_id, user_id) values ($1, $2)', [
+      rows.rows[0]!.id,
+      asha,
+    ]);
+    await page.goto('/ghar');
+    await expect(page.getByTestId('ghar-agreement-status')).toHaveText(ag.tileDone);
   });
 });

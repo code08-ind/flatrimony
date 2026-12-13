@@ -1057,7 +1057,9 @@
       "depositRecorded": "A flatmate recorded the deposit shares. Check yours.",
       "replacementStarted": "A flatmate is moving out and looking for a replacement.",
       "replacementAccepted": "You've been accepted into a new home. Welcome!",
-      "replacementFilled": "The room is taken: your new flatmate is confirmed."
+      "replacementFilled": "The room is taken: your new flatmate is confirmed.",
+      "agreementProposed": "A flatmate wrote a house agreement. Read and sign it.",
+      "agreementSigned": "Everyone signed the house agreement."
     },
     "payment": {
       "movePass": "Your Move Pass is active.",
@@ -1870,6 +1872,35 @@
     "edit": "Change",
     "error": "Something went wrong. Try again.",
     "invalid": "Enter an amount and who it was paid to for everyone."
+  },
+  "agreement": {
+    "title": "House agreement",
+    "tile": "House agreement",
+    "tileNone": "Not written yet",
+    "tileWaiting": "Waiting for {names} to sign",
+    "tileDone": "Signed by everyone",
+    "intro": "Agree on how you live together: quiet hours, guests, cleaning, bills and notice before moving out. Everyone living here signs it. A change is a new version that everyone signs again.",
+    "none": "No agreement yet. Write one together.",
+    "write": "Write the agreement",
+    "change": "Propose a change",
+    "version": "Version {version}",
+    "writtenOn": "Written on {date}",
+    "noticeDays": "Notice before moving out",
+    "noticeValue": "{count, plural, one {# day} other {# days}}",
+    "notes": "Anything else",
+    "notesPlaceholder": "No smoking inside. Dishes washed the same night.",
+    "deposits": "Deposits",
+    "depositsNone": "No deposit shares recorded yet. Record them in Deposits first.",
+    "signedBy": "Signed by {names}",
+    "waitingFor": "Waiting for {names}",
+    "allSigned": "Everyone living here signed this version.",
+    "sign": "I agree and sign",
+    "save": "Save and sign",
+    "cancel": "Cancel",
+    "earlier": "Earlier versions",
+    "superseded": "A newer version exists. It is shown now.",
+    "invalid": "Enter the notice period in days, up to 90.",
+    "error": "Something went wrong. Try again."
   },
   "replacement": {
     "title": "Find a replacement",
