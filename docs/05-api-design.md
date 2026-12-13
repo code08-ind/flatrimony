@@ -792,6 +792,13 @@ Implementation notes (T5.2):
 | POST | `/meetups/{meetupId}/check-in` | member | v1.1 check-in | FR-SAFE-05 |
 | GET | `/meetups/{meetupId}/suggested-spots` | member | v1.1 public places near the flat | FR-SAFE-05 |
 
+**Built (FR-SAFE-05, check-in):** `POST /meetups/{meetupId}/check-in`.
+- **Who and when:** a member of an accepted (or just completed) meet-up, from 30 minutes before it starts until 3 hours after (`MEETUP_LIMITS`). Outside that window, `409 meetup.check_in_closed`. It is checked on the database's clock.
+- **What happens:** the caller is added to `checkedInBy`; checking in again changes nothing. A chat note (`checked_in`) is added, and the other member is notified (`meetup.checked_in`).
+- **Response:** the same `Meetup`, which now carries `checkedInBy`.
+- **Gates:** the same as the other meet-up actions (members only; an open match; both verified).
+- **Suggested spots:** `GET /meetups/{meetupId}/suggested-spots` waits for a places search near the flat (Google Places with the maps key, T2.8: **Blocked**).
+
 Rules: `startsAt` must be at least 1 hour in the future and within 30 days; one active proposal per match at a time; system messages are posted in the chat for each state change.
 
 Implementation notes (T5.5):
@@ -1236,6 +1243,7 @@ Every endpoint implementation must satisfy:
 | `message.new_conversation_limit` | 429 | New-account conversation cap |
 | `meetup.invalid_time` | 422 | Outside allowed window |
 | `meetup.active_exists` | 409 | Another proposal is open |
+| `meetup.check_in_closed` | 409 | Check-in is open from 30 minutes before an accepted meet-up until 3 hours after it starts |
 | `stay.not_moving_in` | 409 | The match is not Rishta pakka yet |
 | `stay.already_in_stay` | 409 | A member is already in a stay |
 | `stay.not_pending` | 409 | The stay is no longer waiting for confirmation |

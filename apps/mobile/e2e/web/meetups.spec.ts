@@ -298,5 +298,22 @@ test('pehli mulaqat: plan, accept, answer, and "still interested?"', async ({ pa
       proposed,
     ]);
     expect(row.rows).toEqual([{ status: 'accepted', responded_by: viewer }]);
+
+    // FR-SAFE-05: at the meeting (it starts in 10 minutes), "I'm here".
+    await seed([
+      [
+        `update public.meetups set starts_at = now() + interval '10 minutes' where id = $1`,
+        [proposed],
+      ],
+    ]);
+    await page.reload();
+    const at = page.getByTestId(`meetup-${proposed}`);
+    await at.getByTestId('meetup-check-in').click();
+    await expect(at.getByTestId('meetup-checked-in')).toHaveText(mt.checkedInYou);
+    const checked = await query('select checked_in_by from public.meetups where id = $1', [
+      proposed,
+    ]);
+    expect(checked.rows[0].checked_in_by).toEqual([viewer]);
+    await shot(page, 'checked-in');
   });
 });

@@ -246,4 +246,50 @@ describe.skipIf(!url)('meet-ups and "Still interested?" (Postgres)', () => {
       where user_id = ${a} and type = 'match.ended'`.execute(db);
     expect(ended.rows).toEqual([{ params: { matchId: m } }]);
   });
+
+  it('check in at the meeting: in its window only, once each, the other told (FR-SAFE-05)', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const outsider = await member('Olga');
+    const m = await match(asha, meera);
+    const mu = Meetup.parse(
+      (await propose(asha, m, { startsAt: inHours(26), placeName: 'Cafe at Cyber Hub' })).json(),
+    );
+    await act(meera, mu.id, 'respond', { response: 'accept' });
+    const checkIn = (user: string) =>
+      app.inject({ method: 'POST', url: `/v1/meetups/${mu.id}/check-in`, headers: as(user) });
+    // A day ahead: too early.
+    expect((await checkIn(asha)).json().code).toBe('meetup.check_in_closed');
+    // Starting in 10 minutes: open.
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`update public.meetups set starts_at = now() + interval '10 minutes' where id = ${mu.id}`.execute(
+        tx,
+      );
+    });
+    const first = Meetup.parse((await checkIn(asha)).json());
+    expect(first.checkedInBy).toEqual([asha]);
+    expect(Meetup.parse((await checkIn(asha)).json()).checkedInBy).toEqual([asha]);
+    expect(Meetup.parse((await checkIn(meera)).json()).checkedInBy).toEqual([asha, meera]);
+    expect((await checkIn(outsider)).statusCode).toBe(404);
+    const notes = await sql<{ event: string; sender: string }>`
+      select metadata ->> 'event' as event, sender_id as sender from public.messages
+       where match_id = ${m} and metadata ->> 'event' = 'checked_in' order by created_at`.execute(
+      db,
+    );
+    expect(notes.rows).toEqual([
+      { event: 'checked_in', sender: asha },
+      { event: 'checked_in', sender: meera },
+    ]);
+    const told = await sql<{ n: number }>`select count(*)::int as n from public.notifications
+      where user_id = ${meera} and type = 'meetup.checked_in'`.execute(db);
+    expect(told.rows[0]!.n).toBe(1);
+    // Long after: closed.
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`update public.meetups set starts_at = now() - interval '4 hours',
+                  checked_in_by = '{}' where id = ${mu.id}`.execute(tx);
+    });
+    expect((await checkIn(asha)).json().code).toBe('meetup.check_in_closed');
+  });
 });

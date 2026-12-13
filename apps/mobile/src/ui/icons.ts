@@ -67,6 +67,7 @@ export { UserPlus } from 'phosphor-react-native/src/icons/UserPlus';
 export { Wallet } from 'phosphor-react-native/src/icons/Wallet';
 export { CardsThree } from 'phosphor-react-native/src/icons/CardsThree';
 export { ListBullets } from 'phosphor-react-native/src/icons/ListBullets';
+export { CheckCircle } from 'phosphor-react-native/src/icons/CheckCircle';
 export { Camera } from 'phosphor-react-native/src/icons/Camera';
 export { Bell } from 'phosphor-react-native/src/icons/Bell';
 export { DotsThreeVertical } from 'phosphor-react-native/src/icons/DotsThreeVertical';

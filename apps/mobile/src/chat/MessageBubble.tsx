@@ -32,6 +32,7 @@ export function MessageBubble({
       accepted: mine ? 'meetup.note.youAccepted' : 'meetup.note.theyAccepted',
       declined: mine ? 'meetup.note.youDeclined' : 'meetup.note.theyDeclined',
       cancelled: mine ? 'meetup.note.youCancelled' : 'meetup.note.theyCancelled',
+      checked_in: mine ? 'meetup.note.youCheckedIn' : 'meetup.note.theyCheckedIn',
       meetup_unanswered: 'meetup.note.unanswered',
       decision_open: 'meetup.note.decisionOpen',
       rishta_pakka: 'meetup.note.rishtaPakka',

@@ -15,6 +15,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
+import { MEETUP_LIMITS } from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
 
 export interface MeetupRow {
@@ -28,6 +29,7 @@ export interface MeetupRow {
   status: 'proposed' | 'accepted' | 'declined' | 'cancelled' | 'completed';
   respondedBy: string | null;
   respondedAt: Date | null;
+  checkedInBy: string[];
   createdAt: Date;
 }
 
@@ -69,6 +71,11 @@ export interface MeetupsRepository {
   ): Promise<MeetupOutcome>;
   respond(meetupId: string, callerId: string, accept: boolean): Promise<MeetupOutcome>;
   cancel(meetupId: string, callerId: string): Promise<MeetupOutcome>;
+  /**
+   * The caller checks in at the meeting (FR-SAFE-05): an accepted meet-up, from 30 minutes before
+   * it starts until 3 hours after. Again is fine (no second note).
+   */
+  checkIn(meetupId: string, callerId: string): Promise<MeetupOutcome>;
   decisionState(
     matchId: string,
     callerId: string,
@@ -88,6 +95,7 @@ type MeetupRecord = {
   status: MeetupRow['status'];
   responded_by: string | null;
   responded_at: Date | string | null;
+  checked_in_by: string[];
   created_at: Date | string;
 };
 
@@ -104,6 +112,7 @@ const toMeetup = (r: MeetupRecord): MeetupRow => ({
   status: r.status,
   respondedBy: r.responded_by,
   respondedAt: r.responded_at === null ? null : date(r.responded_at),
+  checkedInBy: r.checked_in_by ?? [],
   createdAt: date(r.created_at),
 });
 
@@ -111,7 +120,7 @@ const MEETUP_COLUMNS = sql`
   mu.id, mu.match_id, mu.proposed_by, mu.starts_at, mu.place_name,
   extensions.st_y(mu.place_location::extensions.geometry) as lat,
   extensions.st_x(mu.place_location::extensions.geometry) as lng,
-  mu.is_flat_visit, mu.status, mu.responded_by, mu.responded_at, mu.created_at`;
+  mu.is_flat_visit, mu.status, mu.responded_by, mu.responded_at, mu.checked_in_by, mu.created_at`;
 
 export function pgMeetupsRepository(db: Database): MeetupsRepository {
   /** The match as the caller's, locked for writes. */
@@ -289,6 +298,25 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
         if (Number(cancelled.numUpdatedRows) === 0) return { status: 'not_open' as const };
         await note(tx, mu.match_id, callerId, meetupId, 'cancelled');
         await notify(tx, [m.other_id], mu.match_id, 'meetup.cancelled');
+        return { status: 'ok' as const, meetup: toMeetup((await meetupById(tx, meetupId))!) };
+      });
+    },
+
+    async checkIn(meetupId, callerId) {
+      return change(meetupId, callerId, async (tx, mu, m) => {
+        if (!['accepted', 'completed'].includes(mu.status)) return { status: 'not_open' as const };
+        if ((mu.checked_in_by ?? []).includes(callerId))
+          return { status: 'ok' as const, meetup: toMeetup(mu) };
+        // The window, on the database's clock, guarded in the statement itself.
+        const done = await sql<{ id: string }>`
+          update public.meetups set checked_in_by = array_append(checked_in_by, ${callerId}::uuid)
+           where id = ${meetupId} and not (${callerId}::uuid = any(checked_in_by))
+             and now() between starts_at - make_interval(mins => ${MEETUP_LIMITS.checkInBeforeMinutes}::int)
+                           and starts_at + make_interval(mins => ${MEETUP_LIMITS.checkInAfterMinutes}::int)
+          returning id`.execute(tx);
+        if (!done.rows.length) return { status: 'not_open' as const };
+        await note(tx, mu.match_id, callerId, meetupId, 'checked_in');
+        await notify(tx, [m.other_id], mu.match_id, 'meetup.checked_in');
         return { status: 'ok' as const, meetup: toMeetup((await meetupById(tx, meetupId))!) };
       });
     },

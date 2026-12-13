@@ -15,6 +15,7 @@ import {
   onDay,
   plannerDays,
   sameIstDay,
+  canCheckIn,
   canShareFor,
   startProblem,
   stepTime,
@@ -24,7 +25,16 @@ import type { Meetup } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
 import { PrimaryButton, SecondaryButton } from '../ui/buttons';
-import { CalendarBlank, Clock, House, MapPin, Minus, Plus, ShieldCheck } from '../ui/icons';
+import {
+  CalendarBlank,
+  CheckCircle,
+  Clock,
+  House,
+  MapPin,
+  Minus,
+  Plus,
+  ShieldCheck,
+} from '../ui/icons';
 import { ChoiceChip } from '../ui/onboarding';
 import { Notice } from '../ui/Notice';
 
@@ -194,6 +204,7 @@ export function MeetupCard({
   onCancel,
   onShareLocation,
   sharing = false,
+  onCheckIn,
 }: {
   meetup: Meetup;
   me: string;
@@ -206,6 +217,8 @@ export function MeetupCard({
   onShareLocation?: () => void;
   /** Safety sharing is live already. */
   sharing?: boolean;
+  /** "I'm here" at the meeting (FR-SAFE-05). */
+  onCheckIn?: () => void;
 }) {
   const { t, locale } = useT();
   const actions = meetupActions(meetup, me, new Date());
@@ -274,6 +287,33 @@ export function MeetupCard({
             {t('meetup.waiting', { name })}
           </Text>
         </View>
+      ) : null}
+      {meetup.checkedInBy.length ? (
+        <View style={styles.line} testID="meetup-checked-in">
+          <CheckCircle size={18} color={theme.semantic.status.verified.fg} weight="fill" />
+          <Text style={[textStyle('caption', locale), styles.primary, styles.flex]}>
+            {meetup.checkedInBy
+              .map((u) =>
+                u === me ? t('meetup.checkedInYou') : t('meetup.checkedInThem', { name }),
+              )
+              .join(' · ')}
+          </Text>
+        </View>
+      ) : null}
+      {onCheckIn && canCheckIn(meetup, me, new Date()) ? (
+        <>
+          <PrimaryButton
+            label={t('meetup.checkIn')}
+            onPress={onCheckIn}
+            disabled={busy}
+            locale={locale}
+            trailingArrow={false}
+            testID="meetup-check-in"
+          />
+          <Text style={[textStyle('caption', locale), styles.muted]}>
+            {t('meetup.checkInHint', { name })}
+          </Text>
+        </>
       ) : null}
       {onShareLocation && !sharing && canShareFor(meetup, Date.now()) ? (
         <SecondaryButton
