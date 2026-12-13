@@ -540,6 +540,7 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
     res = await call(user, 'PUT', '/v1/me/scenario-answers', [
       { questionId: q.id, optionId: options[1]!.id },
     ]);
+    expect(res.statusCode, res.body).toBe(200);
     const stored = await db
       .selectFrom('scenario_answers')
       .select('option_id')
