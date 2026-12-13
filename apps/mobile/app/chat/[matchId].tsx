@@ -24,6 +24,7 @@ import type { DecisionState, Meetup, Message, SharingState } from '@flatrimony/s
 import { activeMeetup, joinNames } from '@flatrimony/client';
 import {
   cancelMeetup,
+  checkInMeetup,
   fetchDecision,
   fetchMeetups,
   fetchSharing,
@@ -381,6 +382,11 @@ export default function ChatScreen() {
                 onCancel={() =>
                   void withBusy(async () =>
                     afterMeetupChange(await cancelMeetup(String(item.message.metadata.meetupId))),
+                  )
+                }
+                onCheckIn={() =>
+                  void withBusy(async () =>
+                    afterMeetupChange(await checkInMeetup(String(item.message.metadata.meetupId))),
                   )
                 }
               />

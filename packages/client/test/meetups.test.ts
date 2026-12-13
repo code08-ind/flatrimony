@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Meetup } from '@flatrimony/shared';
 import {
   activeMeetup,
+  canCheckIn,
   defaultStart,
   meetupActions,
   meetupProblem,
@@ -26,6 +27,7 @@ const meetup = (over: Partial<Meetup> = {}): Meetup => ({
   status: 'proposed',
   respondedBy: null,
   respondedAt: null,
+  checkedInBy: [],
   createdAt: '2026-12-01T10:00:00.000Z',
   ...over,
 });
@@ -89,5 +91,29 @@ describe('meet-up cards', () => {
     ).toBe('meetup.errors.outsideNcr');
     expect(meetupProblem(409, { code: 'conflict' })).toBe('meetup.errors.changed');
     expect(meetupProblem('network')).toBe('chat.errors.network');
+  });
+});
+
+describe('check-in at the meeting (FR-SAFE-05)', () => {
+  const accepted = meetup({ status: 'accepted' });
+  it('opens 30 minutes before an accepted meet-up and closes 3 hours after it starts', () => {
+    expect(canCheckIn(accepted, ME, at('2026-12-05T11:59:00Z'))).toBe(false);
+    expect(canCheckIn(accepted, ME, at('2026-12-05T12:00:00Z'))).toBe(true);
+    expect(canCheckIn(accepted, ME, at('2026-12-05T15:30:00Z'))).toBe(true);
+    expect(canCheckIn(accepted, ME, at('2026-12-05T15:31:00Z'))).toBe(false);
+  });
+  it('not for a proposal, nor twice', () => {
+    expect(canCheckIn(meetup(), ME, at('2026-12-05T12:30:00Z'))).toBe(false);
+    expect(canCheckIn({ ...accepted, checkedInBy: [ME] }, ME, at('2026-12-05T12:30:00Z'))).toBe(
+      false,
+    );
+    expect(canCheckIn({ ...accepted, checkedInBy: [THEM] }, ME, at('2026-12-05T12:30:00Z'))).toBe(
+      true,
+    );
+  });
+  it('a closed window says so', () => {
+    expect(meetupProblem(409, { code: 'meetup.check_in_closed' })).toBe(
+      'meetup.errors.checkInClosed',
+    );
   });
 });

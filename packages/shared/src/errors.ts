@@ -32,6 +32,7 @@ export const ERROR_CATALOGUE = {
   'message.new_conversation_limit': 429,
   'meetup.invalid_time': 422,
   'meetup.active_exists': 409,
+  'meetup.check_in_closed': 409,
   'stay.not_moving_in': 409,
   'stay.already_in_stay': 409,
   'stay.not_pending': 409,

@@ -70,6 +70,7 @@ const shown = (m: MeetupRow): Meetup => ({
   status: m.status,
   respondedBy: m.respondedBy,
   respondedAt: m.respondedAt?.toISOString() ?? null,
+  checkedInBy: m.checkedInBy,
   createdAt: m.createdAt.toISOString(),
 });
 
@@ -167,6 +168,8 @@ export const meetupsRoutes: FastifyPluginAsyncZod<MeetupsRoutesOptions> = async 
         repo.respond(id, user, (body as { response: 'accept' | 'decline' }).response === 'accept'),
     ],
     ['/meetups/:meetupId/cancel', (id: string, user: string) => repo.cancel(id, user)],
+    // FR-SAFE-05: "I'm here" at the meeting (from 30 minutes before to 3 hours after the start).
+    ['/meetups/:meetupId/check-in', (id: string, user: string) => repo.checkIn(id, user)],
   ] as const) {
     app.post(
       path,
@@ -188,6 +191,12 @@ export const meetupsRoutes: FastifyPluginAsyncZod<MeetupsRoutesOptions> = async 
           );
           return shown(outcome.meetup);
         }
+        if (outcome.status === 'not_open' && path.endsWith('check-in'))
+          throw new ApiError('meetup.check_in_closed', {
+            title: 'Check-in is not open',
+            detail:
+              'Check in from 30 minutes before an accepted meet-up until 3 hours after it starts.',
+          });
         if (outcome.status === 'not_open')
           throw new ApiError('conflict', {
             title: 'This meet-up cannot be changed now',

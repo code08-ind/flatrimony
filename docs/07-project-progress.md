@@ -229,7 +229,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | E12 Move-in log + deposit | Capture, sign, lock, PDF export, deposit shares | Done (T12.1–T12.4) |
 | E13 Replacement finder | Requests, candidate approvals | Done (T13.1) |
 | E14 Payments | Products, Razorpay/Play Billing, webhooks, entitlements, refunds | In progress: T14.1–T14.2 done (mock provider); real Razorpay **Blocked** (founder account, T0.9) and Play Billing **Blocked** (OQ-04) |
-| Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Deferred to v1.1 |
+| Video tours + meet-up spots + check-in | FR-SAFE-05, 06 | Check-in done (T13.2); suggested spots **Blocked** (maps key, T2.8); video tours **Blocked** (founder: video-call vendor) |
 | E15 Living together | Chores, bills + UPI links, nudges, house agreement | Deferred to v1.2 |
 | iOS | EAS iOS builds, App Store review, DigiLocker/Integrity equivalents (App Attest) | Deferred to v1.2 |
 
@@ -255,6 +255,7 @@ Recorded on 8 Dec 2026 at the founder's request: everything else that can be bui
 | ID | Task | Req | Status |
 | --- | --- | --- | --- |
 | T13.1 | Replacement finder: request with a copied draft listing, candidates who like it, unanimous approval, the candidate joins | FR-REPL-01..03 | Done in the replacement-finder PR. **DB** migration 0044, including `lists_own_room` (FR-LST-01 refined for a member replacing themselves; docs/04 §15.36). **API** `GET /stays/{id}/replacement`, `POST /stays/{id}/replacements`, `PUT /replacements/{id}/listing`, `POST …/approvals`, `POST …/cancel`; the listing editor and publish accept the leaving member (docs/05 §8.18). **App:** Your stay → Moving out? Find a replacement (date, finish the copied listing, candidates with Yes/No for those staying, stop looking). Tests: pgTAP 0044, integration `replacements.db.test.ts` (with the listings suite), E2E `e2e/web/replacement.spec.ts` |
+| T13.2 | Check-in at the meet-up (FR-SAFE-05; P1 v1.1 in the PRD) | FR-SAFE-05 | Done in the meetup-check-in PR. **API** `POST /meetups/{id}/check-in`, from 30 minutes before to 3 hours after; the chat note and the other member's notification (docs/05 §8.11). **App:** "I'm here: check in" on the meet-up card, and who has checked in, next to Share live location. Tests: integration in `meetups.db.test.ts`, client `canCheckIn`, E2E step in `meetups.spec.ts`. Suggested spots **Blocked** on the maps key |
 
 #### E14 tasks (v1.1)
 

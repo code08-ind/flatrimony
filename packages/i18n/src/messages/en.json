@@ -1032,7 +1032,8 @@
       "declined": "Your Pehli Mulaqat was declined.",
       "cancelled": "Your Pehli Mulaqat was cancelled.",
       "reminderDay": "Your Pehli Mulaqat is tomorrow.",
-      "reminderHour": "Your Pehli Mulaqat starts in an hour."
+      "reminderHour": "Your Pehli Mulaqat starts in an hour.",
+      "checkedIn": "Your Rishta has arrived at the Pehli Mulaqat."
     },
     "safety": {
       "sessionStarted": "Safety sharing is on"
@@ -1347,7 +1348,9 @@
       "theyCancelled": "{name} cancelled the Pehli Mulaqat",
       "unanswered": "The Pehli Mulaqat wasn't answered in time. Plan another?",
       "decisionOpen": "How did your Pehli Mulaqat go?",
-      "rishtaPakka": "Rishta pakka! You both want to live together. 🏠"
+      "rishtaPakka": "Rishta pakka! You both want to live together. 🏠",
+      "youCheckedIn": "You checked in at the Pehli Mulaqat",
+      "theyCheckedIn": "{name} checked in at the Pehli Mulaqat"
     },
     "decision": {
       "question": "Still interested in living with {name}?",
@@ -1366,8 +1369,13 @@
       "invalid": "Add where you'll meet.",
       "time": "Pick a time at least an hour ahead and within 30 days.",
       "outsideNcr": "Pick a place in Delhi NCR.",
-      "notRoom": "Flat visits are for room matches."
-    }
+      "notRoom": "Flat visits are for room matches.",
+      "checkInClosed": "Check in from 30 minutes before the meet-up until 3 hours after it starts."
+    },
+    "checkIn": "I'm here: check in",
+    "checkedInYou": "You checked in",
+    "checkedInThem": "{name} checked in",
+    "checkInHint": "Checking in tells {name} you've arrived."
   },
   "sms": {
     "safety": {

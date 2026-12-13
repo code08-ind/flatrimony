@@ -21,11 +21,11 @@ founder reopens iPhone support.
 | FR-PASS-01 Flatmate Passport (v1.0 part) | The API returns it (verified, badges, member since); the profile detail screen does not show it | Done ([#110](https://github.com/code08-ind/flatrimony/pull/110)), with every badge and the v1.1 parts reading "None yet" |
 | FR-PRIV-04 (P1) Hide age, hide employer badge details | Pausing the profile exists; hiding age and badge details does not | Built: hide age ([#111](https://github.com/code08-ind/flatrimony/pull/111)); badges never name the employer, so nothing more to hide |
 | FR-CHAT-09 (P1) Icebreakers and a house-rules quiz in chat | Not built | Done ([#113](https://github.com/code08-ind/flatrimony/pull/113)) |
-| FR-VER-04 (priority not set) Selfie liveness check | Not built; needs a liveness vendor | Founder: vendor and priority |
-| FR-SAFE-05 (priority not set) Suggested public meeting spots, "check in" | The meet-up planner takes a place; no suggestions and no check-in button | To build after the priority is set |
+| FR-VER-04 (P1: v1.0 if budget allows, else v1.1) Selfie liveness check | Not built; needs a liveness vendor | **Blocked** (founder: vendor) |
+| FR-SAFE-05 (P1, v1.1) Suggested public meeting spots, "check in" | Check-in built (the meet-up card's "I'm here", from 30 minutes before to 3 hours after; the other member is told). Suggested spots need a places search near the flat | Check-in done; spots **Blocked** (maps key, T2.8) |
 | FR-BIO-10 (P2) Shareable Flat Biodata card | Not built | Later (P2) |
 | FR-CHAT-10 (P2) Group chat for 3+ | Not built | Later (P2) |
-| FR-SAFE-06 (priority not set) Live video tour in chat | Not built | Founder: priority |
+| FR-SAFE-06 (P1, v1.1) Live video tour in chat | Not built; needs a video-call vendor | **Blocked** (founder: vendor) |
 | FR-DISC-01 Map view | List and deck exist; the map waits on the maps key (T2.8) | Blocked (vendor key) |
 
 ## The website (iPhone parity deferred)

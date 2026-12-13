@@ -86,6 +86,21 @@ export function meetupActions(m: Meetup, me: string, now: Date): MeetupAction[] 
   return ['none'];
 }
 
+/**
+ * Whether the member can check in at this meet-up now (FR-SAFE-05): an accepted one, from 30
+ * minutes before it starts until 3 hours after, and not checked in already.
+ */
+export function canCheckIn(m: Meetup, me: string, now: Date): boolean {
+  if (m.status !== 'accepted' && m.status !== 'completed') return false;
+  if (m.checkedInBy.includes(me)) return false;
+  const start = new Date(m.startsAt).getTime();
+  const t = now.getTime();
+  return (
+    t >= start - MEETUP_LIMITS.checkInBeforeMinutes * 60_000 &&
+    t <= start + MEETUP_LIMITS.checkInAfterMinutes * 60_000
+  );
+}
+
 /** What the API's error means for the planner or a card (docs/05 §8.11). */
 export function meetupProblem(status: number | 'network', body?: unknown): MessageKey {
   const code = (body as { code?: string } | null | undefined)?.code;
@@ -94,6 +109,8 @@ export function meetupProblem(status: number | 'network', body?: unknown): Messa
       return 'meetup.errors.time';
     case 'meetup.active_exists':
       return 'meetup.errors.activeExists';
+    case 'meetup.check_in_closed':
+      return 'meetup.errors.checkInClosed';
     case 'match.decision_not_open':
       return 'meetup.errors.decisionNotOpen';
     case 'match.closed':

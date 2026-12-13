@@ -19,6 +19,8 @@ export const Meetup = z
     status: MeetupStatus,
     respondedBy: Uuid.nullable(),
     respondedAt: IsoDateTime.nullable(),
+    /** Members who checked in at the meeting (FR-SAFE-05). */
+    checkedInBy: z.array(Uuid),
     createdAt: IsoDateTime,
   })
   .strict();
@@ -58,4 +60,11 @@ export const DecisionState = z
 export type DecisionState = z.infer<typeof DecisionState>;
 
 /** Meet-up limits (docs/05 §8.11). */
-export const MEETUP_LIMITS = { minLeadMinutes: 60, maxAheadDays: 30 } as const;
+export const MEETUP_LIMITS = {
+  minLeadMinutes: 60,
+  maxAheadDays: 30,
+  /** Check-in at the meeting (FR-SAFE-05): from this long before the start… */
+  checkInBeforeMinutes: 30,
+  /** …until this long after it. */
+  checkInAfterMinutes: 180,
+} as const;

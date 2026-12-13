@@ -146,5 +146,8 @@ export const respondMeetup = (meetupId: string, accept: boolean) =>
   write(`/meetups/${meetupId}/respond`, { response: accept ? 'accept' : 'decline' }, Meetup);
 export const cancelMeetup = (meetupId: string) =>
   write(`/meetups/${meetupId}/cancel`, undefined, Meetup);
+/** "I'm here" at the meet-up (FR-SAFE-05). */
+export const checkInMeetup = (meetupId: string) =>
+  write(`/meetups/${meetupId}/check-in`, undefined, Meetup);
 export const sendDecision = (matchId: string, stillInterested: boolean) =>
   write(`/matches/${matchId}/decision`, { stillInterested }, DecisionState, true);
