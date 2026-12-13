@@ -149,6 +149,12 @@ export interface AddressShares {
   shared_by: string;
 }
 
+export interface AgreementSignatures {
+  agreement_id: string;
+  signed_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Anchors {
   kind: AnchorKind;
   label: string;
@@ -250,6 +256,15 @@ export interface HabitConfirmations {
   tag_id: string;
   to_user: string;
   verdict: ConfirmationVerdict;
+}
+
+export interface HouseAgreements {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  id: Generated<string>;
+  stay_id: string;
+  terms: Json;
+  version: number;
 }
 
 export interface Lifestyle {
@@ -957,6 +972,7 @@ export interface Verifications {
 export interface DB {
   address_requests: AddressRequests;
   address_shares: AddressShares;
+  agreement_signatures: AgreementSignatures;
   anchors: Anchors;
   appeals: Appeals;
   blocks: Blocks;
@@ -968,6 +984,7 @@ export interface DB {
   devices: Devices;
   flatmate_references: FlatmateReferences;
   habit_confirmations: HabitConfirmations;
+  house_agreements: HouseAgreements;
   lifestyle: Lifestyle;
   lifestyle_importance: LifestyleImportance;
   listing_costs: ListingCosts;

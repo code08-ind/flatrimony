@@ -23,6 +23,7 @@ export { Fingerprint } from 'phosphor-react-native/src/icons/Fingerprint';
 export { ForkKnife } from 'phosphor-react-native/src/icons/ForkKnife';
 export { Globe } from 'phosphor-react-native/src/icons/Globe';
 export { GraduationCap } from 'phosphor-react-native/src/icons/GraduationCap';
+export { Handshake } from 'phosphor-react-native/src/icons/Handshake';
 export { Heart } from 'phosphor-react-native/src/icons/Heart';
 export { House } from 'phosphor-react-native/src/icons/House';
 export { HouseLine } from 'phosphor-react-native/src/icons/HouseLine';

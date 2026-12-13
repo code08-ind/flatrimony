@@ -17,6 +17,7 @@ import { pgStaysRepository } from './modules/stays/repository.js';
 import { pgReviewsRepository } from './modules/stays/reviews-repository.js';
 import { pgMoveInRepository } from './modules/stays/move-in-repository.js';
 import { pgDepositsRepository } from './modules/stays/deposits-repository.js';
+import { pgAgreementsRepository } from './modules/stays/agreements-repository.js';
 import { pgReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { pgPaymentsRepository } from './modules/payments/repository.js';
 import { pgSafetyRepository } from './modules/safety/repository.js';
@@ -56,6 +57,7 @@ const app = await buildApp({
         reviewsRepo: pgReviewsRepository(db),
         moveInRepo: pgMoveInRepository(db),
         depositsRepo: pgDepositsRepository(db),
+        agreementsRepo: pgAgreementsRepository(db),
         replacementsRepo: pgReplacementsRepository(db),
         paymentsRepo: pgPaymentsRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),

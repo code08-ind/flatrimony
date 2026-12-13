@@ -41,6 +41,7 @@ export const ERROR_CATALOGUE = {
   'move_in.locked': 409,
   'move_in.empty': 409,
   'move_in.not_active': 409,
+  'agreement.superseded': 409,
   'replacement.exists': 409,
   'replacement.closed': 409,
   'replacement.candidate_busy': 409,

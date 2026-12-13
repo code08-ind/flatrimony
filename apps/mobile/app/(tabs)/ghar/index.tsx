@@ -2,32 +2,39 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { formatDate } from '@flatrimony/i18n';
-import type { DepositShares, MoveInLog } from '@flatrimony/shared';
-import { fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
+import type { DepositShares, HouseAgreement, MoveInLog } from '@flatrimony/shared';
+import { fetchAgreements, fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
 import { refreshStay, useCurrentStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
-import { ArrowRight, Camera, House, Wallet } from '../../../src/ui/icons';
+import { ArrowRight, Camera, Handshake, House, Wallet } from '../../../src/ui/icons';
 import { Screen } from '../../../src/ui/Screen';
 
 /**
  * Ghar (v1.1; docs/06 §5.1, §8.14): the shared home while the member lives in an active stay —
- * who lives there and the move-in log's status. Deposits and (v1.2) chores and bills come here too.
+ * who lives there, the move-in log, deposits and the house agreement. Chores and bills (v1.2) come
+ * here too.
  */
 export default function GharScreen() {
   const { t, locale } = useT();
   const stay = useCurrentStay();
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
   const [deposits, setDeposits] = useState<DepositShares | null>(null);
+  const [agreement, setAgreement] = useState<HouseAgreement | null | undefined>(undefined);
 
   useFocusEffect(
     useCallback(() => {
       void (async () => {
         const s = await refreshStay();
         if (!s) return;
-        const [res, dep] = await Promise.all([fetchMoveInLog(s.id), fetchDeposits(s.id)]);
+        const [res, dep, agr] = await Promise.all([
+          fetchMoveInLog(s.id),
+          fetchDeposits(s.id),
+          fetchAgreements(s.id),
+        ]);
         if (res.ok) setLog(res.data);
         if (dep.ok) setDeposits(dep.data);
+        if (agr.ok) setAgreement(agr.data.data[0] ?? null);
       })();
     }, []),
   );
@@ -105,6 +112,33 @@ export default function GharScreen() {
                 : deposits.allAcknowledged
                   ? t('deposits.tileDone')
                   : t('deposits.tileWaiting')}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/agreement')}
+        accessibilityRole="button"
+        testID="ghar-agreement"
+      >
+        <Handshake size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('agreement.tile')}</Text>
+          {agreement !== undefined ? (
+            <Text
+              style={[textStyle('caption', locale), styles.secondary]}
+              testID="ghar-agreement-status"
+            >
+              {!agreement
+                ? t('agreement.tileNone')
+                : agreement.allSigned
+                  ? t('agreement.tileDone')
+                  : t('agreement.tileWaiting', {
+                      names: agreement.waitingFor.map((w) => w.displayName).join(', '),
+                    })}
             </Text>
           ) : null}
         </View>
