@@ -2,7 +2,8 @@
  * Living together (v1.2; docs/05 §8.20; FR-HOME-01..04): the shared home of an active stay.
  */
 import { z } from 'zod';
-import { IsoDateTime, Uuid } from '../primitives.js';
+import { ENUMS } from '../enums.js';
+import { IsoDate, IsoDateTime, Uuid } from '../primitives.js';
 import { HOUSE_RULES } from './chat.js';
 
 /** Bounds of the house agreement (FR-HOME-04). */
@@ -59,3 +60,65 @@ export type HouseAgreements = z.infer<typeof HouseAgreements>;
 /** `POST /stays/{stayId}/agreements`: a new version (the writer signs it at once). */
 export const CreateAgreementRequest = z.object({ terms: AgreementTerms }).strict();
 export type CreateAgreementInput = z.input<typeof CreateAgreementRequest>;
+
+/** Chore rota (FR-HOME-01). */
+export const CHORE_LIMITS = {
+  titleMaxChars: 60,
+  maxRotation: 12,
+  /** Active chores per stay. */
+  maxChores: 30,
+  /** How far ahead the first due day may be, in days. */
+  maxAheadDays: 60,
+} as const;
+export const ChoreRecurrence = z.enum(ENUMS.chore_recurrence);
+export type ChoreRecurrence = z.infer<typeof ChoreRecurrence>;
+
+export const Chore = z
+  .object({
+    id: Uuid,
+    title: z.string(),
+    recurrence: ChoreRecurrence,
+    /** The day the current turn is due (India time). */
+    nextDueOn: IsoDate,
+    /** Whose turn it is. */
+    assignee: Person,
+    /** Everyone in the rotation, in turn order starting with the assignee. */
+    rotation: z.array(Person),
+    /** The last time someone did or skipped it. */
+    last: Person.extend({ dueOn: IsoDate, skipped: z.boolean(), at: IsoDateTime })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type Chore = z.infer<typeof Chore>;
+
+/** `GET /stays/{stayId}/chores`: the active chores, soonest due first. */
+export const Chores = z.object({ data: z.array(Chore) }).strict();
+export type Chores = z.infer<typeof Chores>;
+
+const ChoreFields = {
+  title: z.string().trim().min(1).max(CHORE_LIMITS.titleMaxChars),
+  recurrence: ChoreRecurrence,
+  /** Members living there, in turn order (the first is up first). */
+  rotation: z
+    .array(Uuid)
+    .min(1)
+    .max(CHORE_LIMITS.maxRotation)
+    .refine((ids) => new Set(ids).size === ids.length, 'Each member once'),
+  nextDueOn: IsoDate,
+};
+
+/** `POST /stays/{stayId}/chores`. */
+export const CreateChoreRequest = z.object(ChoreFields).strict();
+export type CreateChoreInput = z.input<typeof CreateChoreRequest>;
+
+/** `PATCH /chores/{choreId}`: any of the fields; a new rotation starts with its first member. */
+export const UpdateChoreRequest = z
+  .object(ChoreFields)
+  .partial()
+  .strict()
+  .refine((b) => Object.keys(b).length > 0, 'Change at least one field');
+export type UpdateChoreInput = z.input<typeof UpdateChoreRequest>;
+
+/** `POST /chores/{choreId}/complete` and `/skip`: the due day the caller saw (a stale one is 409). */
+export const ChoreTurnRequest = z.object({ dueOn: IsoDate }).strict();

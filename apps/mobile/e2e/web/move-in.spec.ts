@@ -2,7 +2,8 @@
  * Ghar and the move-in log (v1.1; FR-MOVE-01, 02; docs/06 §8.14) on the app's web build against
  * the real local stack: the Ghar tab during an active stay, starting the log, a photo from the
  * camera (a file on the web) with a room and a note, and signing last so the log locks with its
- * fingerprint. Then the deposits, and the house agreement (FR-HOME-04) with the deposits in it.
+ * fingerprint. Then the deposits, the house agreement (FR-HOME-04) with the deposits in it, and
+ * the chore rota (FR-HOME-01).
  *
  * The viewer signs in and onboards through the API; the flatmate, the stay and her signature are
  * written straight into the database. Every run removes what it made.
@@ -22,6 +23,7 @@ const mi = messages.en.moveIn;
 const dp = messages.en.deposits;
 const ag = messages.en.agreement;
 const hr = messages.en.houseRules;
+const ch = messages.en.chores;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -384,5 +386,31 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     ]);
     await page.goto('/ghar');
     await expect(page.getByTestId('ghar-agreement-status')).toHaveText(ag.tileDone);
+  });
+
+  await test.step('chores: add the dishes, the viewer goes first, done passes it to Asha', async () => {
+    await expect(page.getByTestId('ghar-chores-status')).toHaveText(ch.tileNone);
+    await page.getByTestId('ghar-chores').click();
+    await expect(page.getByTestId('chores-none')).toBeVisible();
+    await page.getByTestId('chore-add').click();
+    await page.getByTestId('chore-title').fill('Dishes');
+    // Asha out and back in: her turn comes after the viewer's.
+    await page.getByRole('checkbox', { name: 'Asha' }).click();
+    await page.getByRole('checkbox', { name: 'Asha' }).click();
+    await page.getByTestId('chore-save').click();
+    const card = page.getByTestId('chore-Dishes');
+    await expect(card.getByTestId('chore-turn')).toHaveText(`${ch.yourTurn} · ${ch.dueToday}`);
+    await expect(card).toContainText(ch.then.replace('{names}', 'Asha'));
+    await shot(page, 'chores');
+    await card.getByTestId('chore-done').click();
+    await expect(card.getByTestId('chore-turn')).toContainText(ch.upNext.replace('{name}', 'Asha'));
+    await expect(card.getByTestId('chore-done')).toHaveCount(0);
+    const told = await query(
+      `select count(*)::int as n from public.notifications where user_id = $1 and type = 'stay.chore_turn'`,
+      [asha],
+    );
+    expect(told.rows[0]!.n).toBe(1);
+    await page.goto('/ghar');
+    await expect(page.getByTestId('ghar-chores-status')).toHaveText('1 chore, none yours now');
   });
 });

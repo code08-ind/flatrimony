@@ -4,6 +4,10 @@
 import {
   type AddMoveInItemInput,
   type AgreementTermsInput,
+  Chore,
+  Chores,
+  type CreateChoreInput,
+  type UpdateChoreInput,
   HouseAgreement,
   HouseAgreements,
   CurrentMoveInLog,
@@ -154,6 +158,25 @@ export const writeAgreement = (stayId: string, terms: AgreementTermsInput) =>
   call(`/stays/${stayId}/agreements`, { method: 'POST', body: { terms } }, agreement);
 export const signAgreement = (agreementId: string) =>
   call(`/agreements/${agreementId}/sign`, { method: 'POST' }, agreement);
+
+/** The chore rota of a stay (FR-HOME-01). */
+export const fetchChores = (stayId: string) =>
+  call(`/stays/${stayId}/chores`, {}, (b) => {
+    const p = Chores.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+const chore = (b: unknown) => {
+  const p = Chore.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+export const addChore = (stayId: string, body: CreateChoreInput) =>
+  call(`/stays/${stayId}/chores`, { method: 'POST', body }, chore);
+export const updateChore = (choreId: string, body: UpdateChoreInput) =>
+  call(`/chores/${choreId}`, { method: 'PATCH', body }, chore);
+export const removeChore = (choreId: string) =>
+  call(`/chores/${choreId}`, { method: 'DELETE' }, () => true as const);
+export const choreTurn = (choreId: string, action: 'complete' | 'skip', dueOn: string) =>
+  call(`/chores/${choreId}/${action}`, { method: 'POST', body: { dueOn } }, chore);
 
 const replacement = (b: unknown) => {
   const p = CurrentReplacement.safeParse(b);

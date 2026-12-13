@@ -1104,6 +1104,22 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
   - `POST /agreements/{agreementId}/sign` → `HouseAgreement`. Only a member living there; signing again changes nothing. An older version answers `409 agreement.superseded`. When the last member signs, the others are notified (`stay.agreement_signed`).
   - `HouseAgreement`: `id`, `version`, `terms`, `deposits` (with names), `createdBy`, `createdAt`, `signatures`, `waitingFor` (members living there who have not signed; empty for older versions), `latest`, `allSigned`.
   - Writes share a rate limit of 30 an hour.
+- **Chore rota (FR-HOME-01), as built:**
+  - `GET /stays/{stayId}/chores` → `{ data: Chore[] }`: the active chores, soonest due first. Any member of the stay; anyone else gets `404`.
+  - `POST /stays/{stayId}/chores { title, recurrence, rotation[], nextDueOn }` → `201 Chore`.
+    - Only a member living in an active stay (`404` otherwise; `409 move_in.not_active` once it is not active).
+    - Everyone in `rotation` must live there (`422`, `not_member` at `body.rotation.{i}`); each member once.
+    - `nextDueOn` is from yesterday to 60 days ahead (India time; `422 stay.invalid_date`).
+    - At most 30 active chores a stay (`409 chore.too_many`).
+  - `PATCH /chores/{choreId}` takes any of the same fields → `Chore`. A new rotation starts with its first member. `DELETE /chores/{choreId}` → `204` stops the chore.
+  - `POST /chores/{choreId}/complete` and `/skip` take `{ dueOn }`, the due day the caller saw, and return `Chore`.
+    - Only whoever's turn it is (`409 chore.not_your_turn`). A stale `dueOn` gets `409 chore.not_due`, so a double tap never counts twice.
+    - Done: the next member is up and the day moves on by the recurrence (an overdue chore is next due today).
+    - Skip: the caller goes to the end of the line and the next member takes the same day (`409 chore.no_one_else` when alone in the rotation).
+    - The member now up is notified (`stay.chore_turn`).
+  - `Chore`: `id`, `title`, `recurrence`, `nextDueOn`, `assignee`, `rotation` (in turn order, the assignee first), `last` (who did or skipped it last, for which day).
+  - Moving out takes the member out of every rotation; the turn passes to whoever was after them.
+  - Writes share a rate limit of 120 an hour.
 
 ### 8.21 Admin (served under `/v1/admin`, requires moderator/admin role + Cloudflare Access)
 
@@ -1264,6 +1280,10 @@ Every endpoint implementation must satisfy:
 | `replacement.exists` | 409 | A replacement is already being looked for |
 | `replacement.alone` | 409 | Nobody else lives in the stay |
 | `agreement.superseded` | 409 | A newer version of the house agreement exists; only the latest can be signed |
+| `chore.not_your_turn` | 409 | Someone else's turn for this chore |
+| `chore.not_due` | 409 | The turn moved on since the caller loaded it |
+| `chore.no_one_else` | 409 | A skip with nobody else in the rotation |
+| `chore.too_many` | 409 | The stay already shares 30 active chores |
 | `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
 | `replacement.closed` | 409 | The request was filled or cancelled |
 | `safety.contacts_required` | 409 | Add a trusted contact first |

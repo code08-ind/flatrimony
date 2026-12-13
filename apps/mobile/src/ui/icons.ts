@@ -9,6 +9,7 @@ export { ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise
 export { Backspace } from 'phosphor-react-native/src/icons/Backspace';
 export { Bed } from 'phosphor-react-native/src/icons/Bed';
 export { Briefcase } from 'phosphor-react-native/src/icons/Briefcase';
+export { Broom } from 'phosphor-react-native/src/icons/Broom';
 export { CalendarBlank } from 'phosphor-react-native/src/icons/CalendarBlank';
 export { Car } from 'phosphor-react-native/src/icons/Car';
 export { CaretLeft } from 'phosphor-react-native/src/icons/CaretLeft';
