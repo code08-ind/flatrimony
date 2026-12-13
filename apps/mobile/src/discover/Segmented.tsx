@@ -22,6 +22,7 @@ export function Segmented<T extends string>({
   locale,
   iconOnly = false,
   stretch = false,
+  testID,
 }: {
   segments: Segment<T>[];
   value: T;
@@ -30,6 +31,8 @@ export function Segmented<T extends string>({
   locale: Locale;
   iconOnly?: boolean;
   stretch?: boolean;
+  /** Each segment gets `${testID}-${value}`. */
+  testID?: string;
 }) {
   return (
     <View
@@ -47,6 +50,7 @@ export function Segmented<T extends string>({
             accessibilityLabel={s.label}
             accessibilityState={{ checked: selected }}
             aria-checked={selected}
+            testID={testID ? `${testID}-${s.value}` : undefined}
             style={[
               styles.segment,
               stretch && styles.flex,
@@ -54,7 +58,9 @@ export function Segmented<T extends string>({
               selected && styles.selected,
             ]}
           >
-            {s.icon ? s.icon(selected) : null}
+            {/* The icon never takes the touch: on Android an SVG under the finger can keep a tap
+                from reaching the segment inside a list header. */}
+            {s.icon ? <View pointerEvents="none">{s.icon(selected)}</View> : null}
             {iconOnly ? null : (
               <Text
                 style={[textStyle('label', locale), selected ? styles.selectedText : styles.text]}

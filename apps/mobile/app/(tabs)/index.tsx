@@ -194,6 +194,7 @@ export default function DiscoverScreen() {
         label={t('discover.views.viewLabel')}
         locale={locale}
         iconOnly
+        testID="discover-view"
         value={view}
         onChange={setView}
         segments={[
@@ -222,6 +223,7 @@ export default function DiscoverScreen() {
           label={t('discover.views.switchLabel')}
           locale={locale}
           stretch
+          testID="discover-mode"
           value={mode}
           onChange={(m) => {
             setHints(null);
