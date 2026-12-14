@@ -4,6 +4,11 @@
 import {
   type AddMoveInItemInput,
   type AgreementTermsInput,
+  Bill,
+  Bills,
+  type CreateBillInput,
+  PaymentHandle,
+  UpiLink,
   Chore,
   Chores,
   type CreateChoreInput,
@@ -177,6 +182,34 @@ export const removeChore = (choreId: string) =>
   call(`/chores/${choreId}`, { method: 'DELETE' }, () => true as const);
 export const choreTurn = (choreId: string, action: 'complete' | 'skip', dueOn: string) =>
   call(`/chores/${choreId}/${action}`, { method: 'POST', body: { dueOn } }, chore);
+
+/** Bills of a stay and UPI IDs (FR-HOME-02). */
+export const fetchBills = (stayId: string) =>
+  call(`/stays/${stayId}/bills`, {}, (b) => {
+    const p = Bills.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+const bill = (b: unknown) => {
+  const p = Bill.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+export const addBill = (stayId: string, body: CreateBillInput) =>
+  call(`/stays/${stayId}/bills`, { method: 'POST', body }, bill);
+export const settleShare = (shareId: string) =>
+  call(`/bill-shares/${shareId}/settle`, { method: 'POST' }, bill);
+export const fetchUpiLink = (shareId: string) =>
+  call(`/bill-shares/${shareId}/upi-link`, {}, (b) => {
+    const p = UpiLink.safeParse(b);
+    return p.success ? p.data.upiUri : undefined;
+  });
+const handle = (b: unknown) => {
+  const p = PaymentHandle.safeParse(b);
+  return p.success ? p.data.upiVpa : undefined;
+};
+export const fetchUpiId = () => call('/me/payment-handle', {}, handle);
+export const saveUpiId = (upiVpa: string) =>
+  call('/me/payment-handle', { method: 'PUT', body: { upiVpa } }, handle);
+export const removeUpiId = () => call('/me/payment-handle', { method: 'DELETE' }, () => null);
 
 const replacement = (b: unknown) => {
   const p = CurrentReplacement.safeParse(b);

@@ -46,6 +46,8 @@ export const ERROR_CATALOGUE = {
   'chore.not_due': 409,
   'chore.no_one_else': 409,
   'chore.too_many': 409,
+  'bill.no_upi': 409,
+  'bill.settled': 409,
   'replacement.exists': 409,
   'replacement.closed': 409,
   'replacement.candidate_busy': 409,

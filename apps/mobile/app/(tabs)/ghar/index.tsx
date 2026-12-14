@@ -1,20 +1,34 @@
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { formatDate } from '@flatrimony/i18n';
-import type { Chore, DepositShares, HouseAgreement, MoveInLog } from '@flatrimony/shared';
-import { fetchAgreements, fetchChores, fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
+import { formatDate, formatPaise } from '@flatrimony/i18n';
+import type { Bills, Chore, DepositShares, HouseAgreement, MoveInLog } from '@flatrimony/shared';
+import {
+  fetchAgreements,
+  fetchBills,
+  fetchChores,
+  fetchDeposits,
+  fetchMoveInLog,
+} from '../../../src/stay/api';
 import { refreshStay, useCurrentStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
-import { ArrowRight, Broom, Camera, Handshake, House, Wallet } from '../../../src/ui/icons';
+import {
+  ArrowRight,
+  Broom,
+  Camera,
+  Handshake,
+  House,
+  Receipt,
+  Wallet,
+} from '../../../src/ui/icons';
 import { useMe } from '../../../src/me';
 import { Screen } from '../../../src/ui/Screen';
 
 /**
  * Ghar (v1.1; docs/06 §5.1, §8.14): the shared home while the member lives in an active stay —
- * who lives there, the move-in log, deposits and the house agreement. Chores and bills (v1.2) come
- * here too.
+ * who lives there, chores and bills, the move-in log, deposits and the house agreement (v1.2:
+ * FR-HOME-01, 02, 04).
  */
 export default function GharScreen() {
   const { t, locale } = useT();
@@ -23,6 +37,7 @@ export default function GharScreen() {
   const [deposits, setDeposits] = useState<DepositShares | null>(null);
   const [agreement, setAgreement] = useState<HouseAgreement | null | undefined>(undefined);
   const [chores, setChores] = useState<Chore[] | null>(null);
+  const [bills, setBills] = useState<Bills | null>(null);
   const { me } = useMe();
 
   useFocusEffect(
@@ -30,13 +45,15 @@ export default function GharScreen() {
       void (async () => {
         const s = await refreshStay();
         if (!s) return;
-        const [res, dep, agr, ch] = await Promise.all([
+        const [res, dep, agr, ch, bl] = await Promise.all([
           fetchMoveInLog(s.id),
           fetchDeposits(s.id),
           fetchAgreements(s.id),
           fetchChores(s.id),
+          fetchBills(s.id),
         ]);
         if (ch.ok) setChores(ch.data.data);
+        if (bl.ok) setBills(bl.data);
         if (res.ok) setLog(res.data);
         if (dep.ok) setDeposits(dep.data);
         if (agr.ok) setAgreement(agr.data.data[0] ?? null);
@@ -96,6 +113,36 @@ export default function GharScreen() {
                 : myChore
                   ? t('chores.tileMine', { title: myChore.title })
                   : t('chores.tileOthers', { count: chores.length })}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/bills')}
+        accessibilityRole="button"
+        testID="ghar-bills"
+      >
+        <Receipt size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('bills.tile')}</Text>
+          {bills ? (
+            <Text
+              style={[
+                textStyle('caption', locale),
+                bills.youOwePaise > 0 ? styles.brand : styles.secondary,
+              ]}
+              testID="ghar-bills-status"
+            >
+              {bills.data.length === 0
+                ? t('bills.tileNone')
+                : bills.youOwePaise > 0
+                  ? t('bills.tileOwe', { amount: formatPaise(bills.youOwePaise, locale) })
+                  : bills.owedToYouPaise > 0
+                    ? t('bills.tileOwed', { amount: formatPaise(bills.owedToYouPaise, locale) })
+                    : t('bills.tileSettled')}
             </Text>
           ) : null}
         </View>

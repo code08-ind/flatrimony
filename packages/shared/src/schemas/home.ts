@@ -122,3 +122,103 @@ export type UpdateChoreInput = z.input<typeof UpdateChoreRequest>;
 
 /** `POST /chores/{choreId}/complete` and `/skip`: the due day the caller saw (a stale one is 409). */
 export const ChoreTurnRequest = z.object({ dueOn: IsoDate }).strict();
+
+/** Bills (FR-HOME-02). Amounts are whole paise. */
+export const BILL_LIMITS = {
+  titleMaxChars: 60,
+  /** ₹10,00,000. */
+  maxAmountPaise: 100_000_000,
+  /** Bills listed (newest first). */
+  listLimit: 100,
+} as const;
+
+/** A UPI ID (VPA): name@bank. */
+export const UpiVpa = z
+  .string()
+  .trim()
+  .max(100)
+  .regex(/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z][a-zA-Z0-9.-]{1,32}$/, 'A UPI ID looks like name@bank');
+
+export const BillShare = z
+  .object({
+    id: Uuid,
+    userId: Uuid,
+    displayName: z.string(),
+    amountPaise: z.number().int(),
+    status: z.enum(ENUMS.bill_share_status),
+    settledAt: IsoDateTime.nullable(),
+  })
+  .strict();
+export type BillShare = z.infer<typeof BillShare>;
+
+export const Bill = z
+  .object({
+    id: Uuid,
+    title: z.string(),
+    amountPaise: z.number().int(),
+    /** Who paid it (null once that account is gone). */
+    paidBy: Person.nullable(),
+    dueOn: IsoDate.nullable(),
+    createdAt: IsoDateTime,
+    /** The payer has saved a UPI ID, so a share can be paid with a UPI link. */
+    payerHasUpi: z.boolean(),
+    shares: z.array(BillShare),
+    settled: z.boolean(),
+  })
+  .strict();
+export type Bill = z.infer<typeof Bill>;
+
+/** `GET /stays/{stayId}/bills`: newest first, with what the caller owes and is owed (pending). */
+export const Bills = z
+  .object({
+    data: z.array(Bill),
+    youOwePaise: z.number().int(),
+    owedToYouPaise: z.number().int(),
+  })
+  .strict();
+export type Bills = z.infer<typeof Bills>;
+
+const Paise = z.number().int().min(1).max(BILL_LIMITS.maxAmountPaise);
+
+/** `POST /stays/{stayId}/bills`: split equally among everyone living there, or as given. */
+export const CreateBillRequest = z
+  .object({
+    title: z.string().trim().min(1).max(BILL_LIMITS.titleMaxChars),
+    amountPaise: Paise,
+    paidBy: Uuid,
+    dueOn: IsoDate.nullable().default(null),
+    split: z.union([
+      z.literal('equal'),
+      z
+        .array(
+          z
+            .object({
+              userId: Uuid,
+              amountPaise: z.number().int().min(0).max(BILL_LIMITS.maxAmountPaise),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(12)
+        .refine((s) => new Set(s.map((x) => x.userId)).size === s.length, 'Each member once'),
+    ]),
+  })
+  .strict()
+  .refine(
+    (b) => b.split === 'equal' || b.split.reduce((n, s) => n + s.amountPaise, 0) === b.amountPaise,
+    { message: 'The shares add up to the amount', path: ['split'] },
+  );
+export type CreateBillInput = z.input<typeof CreateBillRequest>;
+
+/** `GET /bill-shares/{shareId}/upi-link`. */
+export const UpiLink = z.object({ upiUri: z.string() }).strict();
+
+/** `GET|PUT /me/payment-handle`: the caller's own UPI ID (null when none is saved). */
+export const PaymentHandle = z.object({ upiVpa: UpiVpa.nullable() }).strict();
+export const PutPaymentHandleRequest = z.object({ upiVpa: UpiVpa }).strict();
+
+/** The share of `amount` each of `n` members pays: equal, the first ones taking the odd paise. */
+export function equalShares(amountPaise: number, n: number): number[] {
+  const base = Math.floor(amountPaise / n);
+  return Array.from({ length: n }, (_, i) => base + (i < amountPaise - base * n ? 1 : 0));
+}

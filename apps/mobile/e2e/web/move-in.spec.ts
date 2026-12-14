@@ -3,7 +3,7 @@
  * the real local stack: the Ghar tab during an active stay, starting the log, a photo from the
  * camera (a file on the web) with a room and a note, and signing last so the log locks with its
  * fingerprint. Then the deposits, the house agreement (FR-HOME-04) with the deposits in it, and
- * the chore rota (FR-HOME-01).
+ * the chore rota (FR-HOME-01) and bills with UPI IDs (FR-HOME-02).
  *
  * The viewer signs in and onboards through the API; the flatmate, the stay and her signature are
  * written straight into the database. Every run removes what it made.
@@ -24,6 +24,7 @@ const dp = messages.en.deposits;
 const ag = messages.en.agreement;
 const hr = messages.en.houseRules;
 const ch = messages.en.chores;
+const bl = messages.en.bills;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -43,7 +44,9 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9189${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+/** A fresh phone number per test, so each test's member has their own rate-limit window. */
+const newPhone = () => `+9189${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const phones: string[] = [];
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -114,14 +117,15 @@ test.afterAll(async () => {
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = $2', [
+  await query('delete from auth.users where id = any($1::uuid[]) or phone = any($2::text[])', [
     made,
-    phone.slice(1),
+    phones.map((p) => p.slice(1)),
   ]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
-async function onboardedUser(page: Page): Promise<{ access_token: string }> {
+async function onboardedUser(page: Page, phone: string): Promise<{ access_token: string }> {
+  phones.push(phone);
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
@@ -224,8 +228,10 @@ async function jpeg(page: Page): Promise<Buffer> {
   return Buffer.from(b64, 'base64');
 }
 
-test('ghar: the move-in log, photographed, signed by everyone and locked', async ({ page }) => {
-  const session = await onboardedUser(page);
+/** The viewer, verified, living with Asha in an active stay, signed in on the page. */
+async function livingWithAsha(page: Page) {
+  const phone = newPhone();
+  const session = await onboardedUser(page, phone);
   const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
     .rows[0]!.id as string;
   await seed([
@@ -240,6 +246,11 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     localStorage.setItem('flatrimony.auth', value);
   }, JSON.stringify(session));
   page.on('dialog', (d) => void d.accept());
+  return { viewer, asha, stayId };
+}
+
+test('ghar: the move-in log, photographed, signed by everyone and locked', async ({ page }) => {
+  const { viewer, asha, stayId } = await livingWithAsha(page);
 
   await test.step('the Ghar tab shows during an active stay', async () => {
     await page.goto('/');
@@ -345,7 +356,17 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     await page.goto('/ghar');
     await expect(page.getByTestId('ghar-deposits-status')).toHaveText(dp.tileDone);
   });
+});
 
+test('ghar v1.2: the house agreement, chores and bills (FR-HOME-01, 02, 04)', async ({ page }) => {
+  const { viewer, asha, stayId } = await livingWithAsha(page);
+  // The deposits are recorded and confirmed (the first test covers recording them).
+  await query(
+    `insert into public.deposit_shares (stay_id, user_id, amount_inr, paid_to, acknowledged_at)
+     values ($1, $2, 25000, 'Owner', now()), ($1, $3, 25000, 'Owner', now())`,
+    [stayId, viewer, asha],
+  );
+  await page.goto('/ghar');
   await test.step('house agreement: write it with the deposits in it; Asha signs', async () => {
     await expect(page.getByTestId('ghar-agreement-status')).toHaveText(ag.tileNone);
     await page.getByTestId('ghar-agreement').click();
@@ -412,5 +433,55 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
     expect(told.rows[0]!.n).toBe(1);
     await page.goto('/ghar');
     await expect(page.getByTestId('ghar-chores-status')).toHaveText('1 chore, none yours now');
+  });
+
+  await test.step('bills: the viewer pays Wi-Fi, Asha pays gas; settle both ways', async () => {
+    await expect(page.getByTestId('ghar-bills-status')).toHaveText(bl.tileNone);
+    await page.getByTestId('ghar-bills').click();
+    await expect(page.getByTestId('bills-none')).toBeVisible();
+
+    // The viewer's UPI ID, saved encrypted.
+    await page.getByTestId('upi-input').fill('ritu.s@okaxis');
+    await page.getByTestId('upi-save').click();
+    await expect(page.getByText(bl.upiSaved)).toBeVisible();
+    const enc = await query('select upi_vpa_enc from public.payment_handles where user_id = $1', [
+      viewer,
+    ]);
+    expect((enc.rows[0]!.upi_vpa_enc as Buffer).toString('utf8')).not.toContain('okaxis');
+
+    // ₹999 paid by the viewer, split equally: Asha owes ₹499.50.
+    await page.getByTestId('bill-add').click();
+    await page.getByTestId('bill-title').fill('Wi-Fi December');
+    await page.getByTestId('bill-amount').fill('999');
+    await page.getByTestId('bill-save').click();
+    const wifi = page.getByTestId('bill-Wi-Fi December');
+    await expect(wifi.getByTestId('share-Asha')).toContainText('₹499.50');
+    await expect(wifi.getByTestId('share-Asha').getByTestId('share-status')).toHaveText(bl.pending);
+    await expect(page.getByTestId('bills-owed')).toHaveText('₹499.50');
+    await shot(page, 'bills');
+    await wifi.getByTestId('share-received').click();
+    await expect(wifi.getByTestId('share-Asha').getByTestId('share-status')).toHaveText(bl.settled);
+    await expect(page.getByTestId('bills-owed')).toHaveText('₹0');
+
+    // ₹600 of gas paid by Asha: the viewer owes ₹300; Asha has no UPI ID, so the app says so.
+    await page.getByTestId('bill-add').click();
+    await page.getByTestId('bill-title').fill('Gas');
+    await page.getByTestId('bill-amount').fill('600');
+    await page.getByRole('radio', { name: 'Asha' }).click();
+    await page.getByTestId('bill-save').click();
+    await expect(page.getByTestId('bills-owe')).toHaveText('₹300');
+    const gas = page.getByTestId('bill-Gas');
+    await gas.getByTestId('share-pay').click();
+    await expect(page.getByText(bl.noUpi.replace('{name}', 'Asha'))).toBeVisible();
+    await gas.getByTestId('share-paid').click();
+    await expect(page.getByTestId('bills-owe')).toHaveText('₹0');
+    const settled = await query(
+      `select count(*)::int as n from public.notifications where user_id = $1 and type = 'stay.bill_settled'`,
+      [asha],
+    );
+    // Told twice: her Wi-Fi share was marked received, and the viewer paid her for the gas.
+    expect(settled.rows[0]!.n).toBe(2);
+    await page.goto('/ghar');
+    await expect(page.getByTestId('ghar-bills-status')).toHaveText(bl.tileSettled);
   });
 });

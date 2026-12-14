@@ -1120,6 +1120,19 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
   - `Chore`: `id`, `title`, `recurrence`, `nextDueOn`, `assignee`, `rotation` (in turn order, the assignee first), `last` (who did or skipped it last, for which day).
   - Moving out takes the member out of every rotation; the turn passes to whoever was after them.
   - Writes share a rate limit of 120 an hour.
+- **Bills and UPI IDs (FR-HOME-02), as built:**
+  - `GET /stays/{stayId}/bills` → `{ data: Bill[], youOwePaise, owedToYouPaise }`: the latest 100, newest first, and the caller's pending balance. Any member of the stay; anyone else gets `404`.
+  - `POST /stays/{stayId}/bills { title, amountPaise, paidBy, dueOn?, split: "equal" | [{ userId, amountPaise }] }` → `201 Bill`.
+    - Only a member living in an active stay. `paidBy` and every share are members living there (`422`, `not_member` at the path).
+    - A custom split adds up to the amount (`422`); `"equal"` divides among everyone living there, the payer taking any odd paise.
+    - The payer's share (and any zero share) is settled at once. The others with a share are notified (`stay.bill_added`).
+  - `GET /bill-shares/{shareId}/upi-link` → `{ upiUri }`, for the debtor only (`404` for anyone else): `upi://pay?pa=<payer's UPI ID>&pn=<payer's name>&am=<rupees.paise>&cu=INR&tn=<title>`.
+    - `409 bill.no_upi` when the payer has no UPI ID yet; `409 bill.settled` once the share is settled.
+    - The link travels in the response body, never in a URL the API logs.
+  - `POST /bill-shares/{shareId}/settle` → `Bill`, by the debtor or the payer (`404` for anyone else); idempotent. The other side is notified (`stay.bill_settled`).
+  - `GET /me/payment-handle` → `{ upiVpa | null }`, the caller's own UPI ID; `PUT { upiVpa }` saves it (`name@bank`, encrypted at rest); `DELETE` → `204` removes it.
+  - `Bill`: `id`, `title`, `amountPaise`, `paidBy` (null once that account is gone), `dueOn`, `createdAt`, `payerHasUpi`, `shares` (`id`, `userId`, `displayName`, `amountPaise`, `status`, `settledAt`), `settled`.
+  - Logs carry ids and counts, never amounts, titles or UPI IDs. Writes share a rate limit of 120 an hour.
 
 ### 8.21 Admin (served under `/v1/admin`, requires moderator/admin role + Cloudflare Access)
 
@@ -1284,6 +1297,8 @@ Every endpoint implementation must satisfy:
 | `chore.not_due` | 409 | The turn moved on since the caller loaded it |
 | `chore.no_one_else` | 409 | A skip with nobody else in the rotation |
 | `chore.too_many` | 409 | The stay already shares 30 active chores |
+| `bill.no_upi` | 409 | The payer has not saved a UPI ID yet |
+| `bill.settled` | 409 | The share is already settled (no UPI link) |
 | `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
 | `replacement.closed` | 409 | The request was filled or cancelled |
 | `safety.contacts_required` | 409 | Add a trusted contact first |

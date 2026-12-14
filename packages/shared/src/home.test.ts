@@ -4,7 +4,10 @@ import {
   CHORE_LIMITS,
   ChoreTurnRequest,
   CreateAgreementRequest,
+  CreateBillRequest,
   CreateChoreRequest,
+  equalShares,
+  PutPaymentHandleRequest,
   UpdateChoreRequest,
 } from './index.js';
 
@@ -70,5 +73,46 @@ describe('chore rota (FR-HOME-01)', () => {
     expect(UpdateChoreRequest.safeParse({ rotation: [b, b] }).success).toBe(false);
     expect(ChoreTurnRequest.safeParse({ dueOn: '2026-12-13' }).success).toBe(true);
     expect(ChoreTurnRequest.safeParse({ dueOn: 'today' }).success).toBe(false);
+  });
+});
+
+describe('bills (FR-HOME-02)', () => {
+  const bill = { title: 'Wi-Fi', amountPaise: 99_900, paidBy: a, split: 'equal' };
+
+  it('splits equally, the first members taking the odd paise', () => {
+    expect(equalShares(100, 3)).toEqual([34, 33, 33]);
+    expect(equalShares(99_900, 2)).toEqual([49_950, 49_950]);
+    expect(equalShares(1, 2)).toEqual([1, 0]);
+  });
+
+  it('a custom split adds up to the amount, each member once', () => {
+    const ok = CreateBillRequest.safeParse({
+      ...bill,
+      split: [
+        { userId: a, amountPaise: 60_000 },
+        { userId: b, amountPaise: 39_900 },
+      ],
+    });
+    expect(ok.success && ok.data.dueOn).toBe(null);
+    expect(
+      CreateBillRequest.safeParse({ ...bill, split: [{ userId: a, amountPaise: 1 }] }).success,
+    ).toBe(false);
+    expect(
+      CreateBillRequest.safeParse({
+        ...bill,
+        amountPaise: 2,
+        split: [
+          { userId: a, amountPaise: 1 },
+          { userId: a, amountPaise: 1 },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(CreateBillRequest.safeParse({ ...bill, amountPaise: 0 }).success).toBe(false);
+  });
+
+  it('a UPI ID looks like name@bank', () => {
+    expect(PutPaymentHandleRequest.safeParse({ upiVpa: ' ritu.s@okaxis ' }).success).toBe(true);
+    for (const upiVpa of ['ritu', '@okaxis', 'ritu@', 'ri tu@okaxis', 'ritu@1bank'])
+      expect(PutPaymentHandleRequest.safeParse({ upiVpa }).success).toBe(false);
   });
 });

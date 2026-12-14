@@ -11,6 +11,8 @@ export type AppLocale = 'en' | 'hi';
 
 export type ApprovalVerdict = 'approved' | 'rejected';
 
+export type BillShareStatus = 'pending' | 'settled';
+
 export type ChoreRecurrence = 'daily' | 'monthly' | 'weekly';
 
 export type CleaningLevel = 'daily' | 'few_times_week' | 'rarely' | 'weekly';
@@ -176,6 +178,27 @@ export interface Appeals {
   resolved_at: Timestamp | null;
   resolver_id: string | null;
   status: Generated<ReportStatus>;
+  user_id: string;
+}
+
+export interface Bills {
+  amount_paise: Int8;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  due_on: string | null;
+  id: Generated<string>;
+  paid_by: string | null;
+  stay_id: string;
+  title: string;
+}
+
+export interface BillShares {
+  amount_paise: Int8;
+  bill_id: string;
+  id: Generated<string>;
+  settled_at: Timestamp | null;
+  settled_by: string | null;
+  status: Generated<BillShareStatus>;
   user_id: string;
 }
 
@@ -507,6 +530,12 @@ export interface NotificationSettings {
   quiet_hours: Generated<boolean>;
   quiet_start: Generated<string>;
   updated_at: Generated<Timestamp>;
+  user_id: string;
+}
+
+export interface PaymentHandles {
+  updated_at: Generated<Timestamp>;
+  upi_vpa_enc: Buffer;
   user_id: string;
 }
 
@@ -999,6 +1028,8 @@ export interface DB {
   agreement_signatures: AgreementSignatures;
   anchors: Anchors;
   appeals: Appeals;
+  bill_shares: BillShares;
+  bills: Bills;
   blocks: Blocks;
   chore_completions: ChoreCompletions;
   chores: Chores;
@@ -1026,6 +1057,7 @@ export interface DB {
   move_in_logs: MoveInLogs;
   notification_settings: NotificationSettings;
   notifications: Notifications;
+  payment_handles: PaymentHandles;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
   'private.audit_log': PrivateAuditLog;

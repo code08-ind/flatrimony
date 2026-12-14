@@ -104,6 +104,8 @@ import type { AgreementsRepository } from './modules/stays/agreements-repository
 import { agreementsRoutes } from './modules/stays/agreements-routes.js';
 import type { ChoresRepository } from './modules/stays/chores-repository.js';
 import { choresRoutes } from './modules/stays/chores-routes.js';
+import type { BillsRepository } from './modules/stays/bills-repository.js';
+import { billsRoutes } from './modules/stays/bills-routes.js';
 import type { ReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
@@ -171,6 +173,8 @@ export interface BuildOptions {
   depositsRepo?: DepositsRepository;
   agreementsRepo?: AgreementsRepository;
   choresRepo?: ChoresRepository;
+  /** Bills and UPI IDs (Postgres in server.ts), built with the field cipher (UPI IDs). */
+  billsRepo?: (deps: { cipher: FieldCipher }) => BillsRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
@@ -269,6 +273,7 @@ export async function buildApp({
   depositsRepo,
   agreementsRepo,
   choresRepo,
+  billsRepo,
   replacementsRepo,
   paymentsRepo,
   moveInStorage,
@@ -514,6 +519,7 @@ export async function buildApp({
   if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
   if (agreementsRepo) await app.register(agreementsRoutes, { prefix: '/v1', repo: agreementsRepo });
   if (choresRepo) await app.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
+  if (billsRepo) await app.register(billsRoutes, { prefix: '/v1', repo: billsRepo({ cipher }) });
   if (replacementsRepo)
     await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
 
