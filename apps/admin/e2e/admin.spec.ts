@@ -146,6 +146,48 @@ test('an admin signs in, decides a report, reveals a number with a reason and ch
     expect(warned.rows[0].n).toBe(1);
   });
 
+  await test.step('A decides the highlighted report from the queue, then the next is focused', async () => {
+    // One open report per reporter and member: Asha reports Rohan, and Rohan Asha.
+    const quick = async (reason: string, reporter: string, about: string) =>
+      (
+        await sql(
+          `insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, details, priority)
+           values ($1, 'user', $2, $2, $3, 'From the queue', 3) returning id`,
+          [reporter, about, reason],
+        )
+      ).rows[0].id as string;
+    const first = await quick('spam', ids.asha, ids.rohan);
+    await quick('other', ids.rohan, ids.asha);
+    await page.getByRole('link', { name: 'Reports', exact: true }).click();
+    const row = page.getByTestId(`report-row-${first}`);
+    await row.focus();
+    await expect(row).toHaveAttribute('aria-selected', 'true');
+
+    // Escape closes the dialog without deciding.
+    await page.keyboard.press('a');
+    await expect(page.getByTestId('decide-dialog')).toBeVisible();
+    const axe = await new AxeBuilder({ page }).include('dialog').analyze();
+    expect(axe.violations.map((v) => v.id)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('decide-dialog')).toBeHidden();
+    await expect(row).toBeFocused();
+
+    // A reason is required, then the report is decided and leaves the queue.
+    await page.keyboard.press('a');
+    await page.getByTestId('quick-decide-action').selectOption('dismiss');
+    await page.getByRole('button', { name: 'Record the decision' }).click();
+    await expect(page.getByTestId('decide-dialog').getByRole('alert')).toContainText('reason');
+    await page.getByTestId('quick-decide-reason').fill('Not spam: an ordinary first message');
+    await page.getByRole('button', { name: 'Record the decision' }).click();
+    await expect(page.getByTestId('decide-dialog')).toBeHidden();
+    await expect(row).toHaveCount(0);
+    await expect(
+      page.locator('[data-testid="report-queue"] tr[aria-selected="true"]'),
+    ).toBeFocused();
+    const decided = await sql(`select status::text from public.reports where id = $1`, [first]);
+    expect(decided.rows[0].status).toBe('dismissed');
+  });
+
   await test.step('a flagged Passport reference is shown and removed (FR-PASS-06)', async () => {
     const stay = (
       await sql(
