@@ -124,8 +124,13 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
       dup: 0,
     });
     const action = (
-      await sql<{ actor_role: string; actor_id: string | null; details: Record<string, unknown> }>`
-        select actor_role, actor_id, details from private.moderation_actions
+      await sql<{
+        id: string;
+        actor_role: string;
+        actor_id: string | null;
+        details: Record<string, unknown>;
+      }>`
+        select id, actor_role, actor_id, details from private.moderation_actions
          where target_user = ${broker} and action = 'pause'`.execute(db)
     ).rows[0]!;
     expect(action).toMatchObject({
@@ -133,6 +138,10 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
       actor_id: null,
       details: { rule: 'broker_risk', score: 5060, threshold: THRESHOLD },
     });
+    // The member is told, with the action to appeal; never the score or the signals.
+    const told = await sql<{ type: string; params: Record<string, unknown> }>`
+      select type, params from public.notifications where user_id = ${broker}`.execute(db);
+    expect(told.rows).toEqual([{ type: 'account.paused', params: { actionId: action.id } }]);
 
     // Running again adds no signal and no second pause; the member cannot unpause themselves.
     await task().run(ctx());

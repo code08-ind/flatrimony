@@ -4,6 +4,7 @@
  */
 import { Platform } from 'react-native';
 import {
+  AppealCreated,
   NotificationPage,
   NotificationSettings,
   UnreadCount,
@@ -79,3 +80,10 @@ export async function forgetDevice(): Promise<void> {
 
 /** Sign-out of all devices: none of the member's phones gets pushes any more. */
 export const forgetAllDevices = () => call<void>('/devices', { method: 'DELETE' }, null);
+
+/**
+ * Appeal a moderation action on the member's own account, once (PRD §9.4; docs/05 §8.13). The
+ * action's id comes from its notification. 409: already appealed; 404: not theirs or a restore.
+ */
+export const sendAppeal = (actionId: string, message: string) =>
+  call('/me/appeals', { method: 'POST', body: { actionId, message } }, AppealCreated);
