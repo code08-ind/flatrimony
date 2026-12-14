@@ -17,7 +17,9 @@ export type IdentifierHasher = (
     | 'email'
     | 'waitlist_phone'
     | 'waitlist_email'
-    | 'rate_bucket',
+    | 'rate_bucket'
+    // ban_appeal_code: `${userId}:${code}` for a banned member's appeal code (migration 0052).
+    | 'ban_appeal_code',
   value: string,
 ) => Buffer;
 

@@ -17,11 +17,12 @@ import {
   getPendingSignIn,
   setPendingSignIn,
 } from '@flatrimony/client';
+import { setBanAppealPhone } from '../../src/banAppeal';
 import { getDeviceId } from '../../src/device';
 import { supabase } from '../../src/supabase';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
-import { BackButton, PrimaryButton } from '../../src/ui/buttons';
+import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
 import { Keypad } from '../../src/ui/Keypad';
 import { LegalConsent } from '../../src/ui/LegalConsent';
 import { Notice } from '../../src/ui/Notice';
@@ -125,6 +126,19 @@ export default function PhoneScreen() {
                 {t('auth.phone.digilockerNote')}
               </Text>
             </View>
+          )}
+          {/* A banned number may appeal (docs/07 S5): a code to it proves it is theirs. */}
+          {error && !error.ok && error.reason === 'banned' && (
+            <SecondaryButton
+              testID="ban-appeal"
+              locale={locale}
+              label={t('banAppeal.open')}
+              trailingArrow={false}
+              onPress={() => {
+                setBanAppealPhone(toE164(digits));
+                router.push('/ban-appeal');
+              }}
+            />
           )}
           <PrimaryButton
             testID="send-code"

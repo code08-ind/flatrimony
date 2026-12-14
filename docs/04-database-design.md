@@ -1792,3 +1792,13 @@ The ranking's new-member boost (packages/matching `rank.ts`: joined in the last 
 - **New members only:** the API records only cards whose owner joined in the last 14 days, and the daily job `card_impressions.purge` deletes rows older than 14 days (§12). The table holds two weeks of new members at most.
 - **Use:** a deck build reads the counts for its candidates; recording never fails a page.
 - **Access:** API-only (RLS on, no grants). Rows go with either member's account (cascade). Not in the data export: a short-lived ranking count, like the deck cache.
+
+### 15.44 Ban appeal codes (docs/07 S5; migration file 0052)
+
+A banned member cannot sign in, so they prove the number is theirs with a one-time code to it from the sign-in screen (docs/05 §8.13). `private.ban_appeal_codes (user_id, code_hash, code_expires_at, attempts, sends, sends_day, last_sent_at, ticket_hash, ticket_expires_at)`, one row per account:
+
+- **Hashes only:** the code as an HMAC under `HASH_PEPPER` (bound to the account), the ticket as a SHA-256; never the number, the code or the ticket.
+- **Limits:** a code lasts 10 minutes and 5 wrong tries; one send a minute and 5 a day (India date) per account. A right code is spent and becomes a 30-minute ticket for this one appeal; it is never a session.
+- **The appeal** is an ordinary `public.appeals` row against the standing ban (admins decide; a lifted ban removes the banned identities, so the number signs in again).
+- **Access:** API-only (RLS on, no grants); goes with the account (cascade). Not in the data export (`NOT_EXPORTED`: hashes; the appeal itself is exported).
+

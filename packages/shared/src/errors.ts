@@ -50,6 +50,8 @@ export const ERROR_CATALOGUE = {
   'bill.settled': 409,
   'nudge.daily_limit': 429,
   'appeal.already_made': 409,
+  'ban_appeal.code_invalid': 422,
+  'ban_appeal.ticket_expired': 401,
   'replacement.exists': 409,
   'replacement.closed': 409,
   'replacement.candidate_busy': 409,
