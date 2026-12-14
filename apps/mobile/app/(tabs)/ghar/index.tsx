@@ -2,19 +2,28 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { formatDate, formatPaise } from '@flatrimony/i18n';
-import type { Bills, Chore, DepositShares, HouseAgreement, MoveInLog } from '@flatrimony/shared';
+import type {
+  Bills,
+  Chore,
+  DepositShares,
+  HouseAgreement,
+  MoveInLog,
+  Nudges,
+} from '@flatrimony/shared';
 import {
   fetchAgreements,
   fetchBills,
   fetchChores,
   fetchDeposits,
   fetchMoveInLog,
+  fetchNudges,
 } from '../../../src/stay/api';
 import { refreshStay, useCurrentStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
 import {
   ArrowRight,
+  BellRinging,
   Broom,
   Camera,
   Handshake,
@@ -27,8 +36,8 @@ import { Screen } from '../../../src/ui/Screen';
 
 /**
  * Ghar (v1.1; docs/06 §5.1, §8.14): the shared home while the member lives in an active stay —
- * who lives there, chores and bills, the move-in log, deposits and the house agreement (v1.2:
- * FR-HOME-01, 02, 04).
+ * who lives there, chores, bills and nudges, the move-in log, deposits and the house agreement
+ * (v1.2: FR-HOME-01..04).
  */
 export default function GharScreen() {
   const { t, locale } = useT();
@@ -38,6 +47,7 @@ export default function GharScreen() {
   const [agreement, setAgreement] = useState<HouseAgreement | null | undefined>(undefined);
   const [chores, setChores] = useState<Chore[] | null>(null);
   const [bills, setBills] = useState<Bills | null>(null);
+  const [nudges, setNudges] = useState<Nudges | null>(null);
   const { me } = useMe();
 
   useFocusEffect(
@@ -45,13 +55,15 @@ export default function GharScreen() {
       void (async () => {
         const s = await refreshStay();
         if (!s) return;
-        const [res, dep, agr, ch, bl] = await Promise.all([
+        const [res, dep, agr, ch, bl, nd] = await Promise.all([
           fetchMoveInLog(s.id),
           fetchDeposits(s.id),
           fetchAgreements(s.id),
           fetchChores(s.id),
           fetchBills(s.id),
+          fetchNudges(s.id),
         ]);
+        if (nd.ok) setNudges(nd.data);
         if (ch.ok) setChores(ch.data.data);
         if (bl.ok) setBills(bl.data);
         if (res.ok) setLog(res.data);
@@ -143,6 +155,27 @@ export default function GharScreen() {
                   : bills.owedToYouPaise > 0
                     ? t('bills.tileOwed', { amount: formatPaise(bills.owedToYouPaise, locale) })
                     : t('bills.tileSettled')}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/nudge')}
+        accessibilityRole="button"
+        testID="ghar-nudge"
+      >
+        <BellRinging size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('nudges.tile')}</Text>
+          {nudges ? (
+            <Text
+              style={[textStyle('caption', locale), styles.secondary]}
+              testID="ghar-nudge-status"
+            >
+              {t('nudges.tileSub', { count: nudges.leftToday })}
             </Text>
           ) : null}
         </View>

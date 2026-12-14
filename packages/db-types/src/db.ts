@@ -533,6 +533,13 @@ export interface NotificationSettings {
   user_id: string;
 }
 
+export interface Nudges {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  stay_id: string;
+  template: string;
+}
+
 export interface PaymentHandles {
   updated_at: Generated<Timestamp>;
   upi_vpa_enc: Buffer;
@@ -691,6 +698,12 @@ export interface PrivateModerationActions {
   reviewed_at: Timestamp | null;
   reviewed_by: string | null;
   target_user: string | null;
+}
+
+export interface PrivateNudgeQuota {
+  day: string;
+  sent: number;
+  user_id: string;
 }
 
 export interface PrivatePaymentEvents {
@@ -1057,6 +1070,7 @@ export interface DB {
   move_in_logs: MoveInLogs;
   notification_settings: NotificationSettings;
   notifications: Notifications;
+  nudges: Nudges;
   payment_handles: PaymentHandles;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
@@ -1072,6 +1086,7 @@ export interface DB {
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
+  'private.nudge_quota': PrivateNudgeQuota;
   'private.payment_events': PrivatePaymentEvents;
   'private.phone_change_grants': PrivatePhoneChangeGrants;
   'private.review_accounts': PrivateReviewAccounts;

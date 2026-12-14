@@ -1133,6 +1133,14 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
   - `GET /me/payment-handle` → `{ upiVpa | null }`, the caller's own UPI ID; `PUT { upiVpa }` saves it (`name@bank`, encrypted at rest); `DELETE` → `204` removes it.
   - `Bill`: `id`, `title`, `amountPaise`, `paidBy` (null once that account is gone), `dueOn`, `createdAt`, `payerHasUpi`, `shares` (`id`, `userId`, `displayName`, `amountPaise`, `status`, `settledAt`), `settled`.
   - Logs carry ids and counts, never amounts, titles or UPI IDs. Writes share a rate limit of 120 an hour.
+- **Nudges (FR-HOME-03), as built:**
+  - `POST /stays/{stayId}/nudges { template }` → `201 { leftToday }`.
+    - `template` is one of `dishes_pending`, `trash_out`, `bill_due`, `quiet_hours`, `cleaning_turn`.
+    - Only a member living in an active stay (`404` otherwise; `409 move_in.not_active` once it is not active).
+    - Everyone else living there is notified (`stay.nudge`, title `notifications.nudge.<template>`). The sender is never stored, returned or logged with the nudge.
+    - 3 a day per member, India time (`429 nudge.daily_limit`).
+  - `GET /stays/{stayId}/nudges` → `{ data: [{ template, createdAt }], leftToday }`: the latest 20 to the home. Any member of the stay; anyone else gets `404`.
+  - The app says nudges are anonymous, and says when there are only two members that the other will likely guess.
 
 ### 8.21 Admin (served under `/v1/admin`, requires moderator/admin role + Cloudflare Access)
 
@@ -1299,6 +1307,7 @@ Every endpoint implementation must satisfy:
 | `chore.too_many` | 409 | The stay already shares 30 active chores |
 | `bill.no_upi` | 409 | The payer has not saved a UPI ID yet |
 | `bill.settled` | 409 | The share is already settled (no UPI link) |
+| `nudge.daily_limit` | 429 | The member has sent 3 nudges today (India time) |
 | `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
 | `replacement.closed` | 409 | The request was filled or cancelled |
 | `safety.contacts_required` | 409 | Add a trusted contact first |

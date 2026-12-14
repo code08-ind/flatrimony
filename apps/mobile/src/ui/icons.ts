@@ -8,6 +8,7 @@ export { ArrowRight } from 'phosphor-react-native/src/icons/ArrowRight';
 export { ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise';
 export { Backspace } from 'phosphor-react-native/src/icons/Backspace';
 export { Bed } from 'phosphor-react-native/src/icons/Bed';
+export { BellRinging } from 'phosphor-react-native/src/icons/BellRinging';
 export { Briefcase } from 'phosphor-react-native/src/icons/Briefcase';
 export { Broom } from 'phosphor-react-native/src/icons/Broom';
 export { CalendarBlank } from 'phosphor-react-native/src/icons/CalendarBlank';

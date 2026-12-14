@@ -3,7 +3,7 @@
  * the real local stack: the Ghar tab during an active stay, starting the log, a photo from the
  * camera (a file on the web) with a room and a note, and signing last so the log locks with its
  * fingerprint. Then the deposits, the house agreement (FR-HOME-04) with the deposits in it, and
- * the chore rota (FR-HOME-01) and bills with UPI IDs (FR-HOME-02).
+ * the chore rota (FR-HOME-01), bills with UPI IDs (FR-HOME-02) and anonymous nudges (FR-HOME-03).
  *
  * The viewer signs in and onboards through the API; the flatmate, the stay and her signature are
  * written straight into the database. Every run removes what it made.
@@ -25,6 +25,7 @@ const ag = messages.en.agreement;
 const hr = messages.en.houseRules;
 const ch = messages.en.chores;
 const bl = messages.en.bills;
+const nd = messages.en.nudges;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -358,7 +359,9 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
   });
 });
 
-test('ghar v1.2: the house agreement, chores and bills (FR-HOME-01, 02, 04)', async ({ page }) => {
+test('ghar v1.2: the house agreement, chores, bills and nudges (FR-HOME-01..04)', async ({
+  page,
+}) => {
   const { viewer, asha, stayId } = await livingWithAsha(page);
   // The deposits are recorded and confirmed (the first test covers recording them).
   await query(
@@ -483,5 +486,27 @@ test('ghar v1.2: the house agreement, chores and bills (FR-HOME-01, 02, 04)', as
     expect(settled.rows[0]!.n).toBe(2);
     await page.goto('/ghar');
     await expect(page.getByTestId('ghar-bills-status')).toHaveText(bl.tileSettled);
+  });
+
+  await test.step('nudges: one to Asha, anonymous, two left today', async () => {
+    await expect(page.getByTestId('ghar-nudge-status')).toHaveText('Anonymous. 3 left today');
+    await page.getByTestId('ghar-nudge').click();
+    // Only two of them: the copy says she will likely guess.
+    await expect(page.getByTestId('nudge-two')).toHaveText(nd.twoOfYou);
+    await page.getByTestId('nudge-dishes_pending').click();
+    await expect(page.getByText(nd.sent)).toBeVisible();
+    await expect(page.getByTestId('nudge-left')).toHaveText('2 nudges left today');
+    await expect(page.getByTestId('nudge-recent')).toContainText(nd.templates.dishes_pending);
+    await shot(page, 'nudge');
+    const toAsha = await query(
+      `select title_key from public.notifications where user_id = $1 and type = 'stay.nudge'`,
+      [asha],
+    );
+    expect(toAsha.rows).toEqual([{ title_key: 'notifications.nudge.dishesPending' }]);
+    const toViewer = await query(
+      `select count(*)::int as n from public.notifications where user_id = $1 and type = 'stay.nudge'`,
+      [viewer],
+    );
+    expect(toViewer.rows[0]!.n).toBe(0);
   });
 });

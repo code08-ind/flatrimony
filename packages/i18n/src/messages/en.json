@@ -1067,6 +1067,13 @@
     "payment": {
       "movePass": "Your Move Pass is active.",
       "boost": "Your listing boost is active."
+    },
+    "nudge": {
+      "dishesPending": "Dishes are pending",
+      "trashOut": "The trash needs to go out",
+      "billDue": "A bill is due soon",
+      "quietHours": "Please keep it down, it's quiet hours",
+      "cleaningTurn": "It's cleaning day"
     }
   },
   "discover": {
@@ -1991,6 +1998,26 @@
     "invalid": "Enter what it was for, the amount and who paid.",
     "customInvalid": "The shares must add up to {amount}.",
     "error": "Something went wrong. Try again."
+  },
+  "nudges": {
+    "tile": "Send a nudge",
+    "tileSub": "Anonymous. {count, plural, one {# left today} other {# left today}}",
+    "title": "Send a nudge",
+    "intro": "A friendly reminder to everyone else at home. Nobody sees who sent it. You can send 3 a day.",
+    "twoOfYou": "There are two of you, so they'll likely guess it was you.",
+    "left": "{count, plural, =0 {No nudges left today} one {# nudge left today} other {# nudges left today}}",
+    "sent": "Sent. Nobody sees it was you.",
+    "limit": "You've sent 3 nudges today. You can send more tomorrow.",
+    "recent": "Recent nudges",
+    "none": "No nudges yet.",
+    "error": "Something went wrong. Try again.",
+    "templates": {
+      "dishes_pending": "Dishes are pending",
+      "trash_out": "The trash needs to go out",
+      "bill_due": "A bill is due soon",
+      "quiet_hours": "Please keep it down, it's quiet hours",
+      "cleaning_turn": "It's cleaning day"
+    }
   },
   "replacement": {
     "title": "Find a replacement",
