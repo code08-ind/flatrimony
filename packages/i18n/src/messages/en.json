@@ -1043,7 +1043,8 @@
       "warning": "A moderator has warned you about something on your account. Please follow the Community Standards.",
       "suspended": "Your account has been suspended for breaking the Community Standards.",
       "contentRemoved": "A moderator removed something you posted for breaking the Community Standards.",
-      "paused": "Your profile is paused while our team reviews it. You can appeal."
+      "paused": "Your profile is paused while our team reviews it. You can appeal.",
+      "studentBadgeEnded": "Your student badge has ended with your course. Add a work email to get the work badge."
     },
     "stay": {
       "confirmRequested": "Your flatmate started your stay. Confirm it.",

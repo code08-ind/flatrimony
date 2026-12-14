@@ -22,7 +22,7 @@ import {
 } from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
-import { emailLinkPurge } from './tasks/email-links.js';
+import { emailLinkPurge, studentBadgeExpiry } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
 import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
 import { moveInRetention } from './tasks/move-in-retention.js';
@@ -63,7 +63,14 @@ export function tasksFor(env: WorkerEnv): {
   // Ended chats are purged 90 days after an unmatch, 12 months after any other close (T5.8).
   // Broker signals → risk score → pause pending review (T6.4, docs/04 §11; the threshold is the
   // founder's).
-  const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge(), brokerRisk()];
+  // The student badge ends with the course (FR-VER-05).
+  const daily: Task[] = [
+    commuteRefresh(),
+    emailLinkPurge(),
+    studentBadgeExpiry(),
+    chatPurge(),
+    brokerRisk(),
+  ];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
     // Move-in logs 2 years after the stay ended (v1.1, T12.4; docs/04 §12).
