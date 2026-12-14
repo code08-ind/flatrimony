@@ -229,6 +229,9 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
       const toDate = monthLater(viewer.moveInTo);
       const later = (await deps.repo.countIf(viewer.id, mode, { moveInTo: toDate })) - now;
       if (later > 0) hints.push({ code: 'widen_move_in', toDate, estimatedMore: later });
+      // More areas, while the member has fewer than 3: counted with the nearest ones they lack.
+      const nearby = (await deps.repo.countIf(viewer.id, mode, { nearestAreas: true })) - now;
+      if (nearby > 0) hints.push({ code: 'add_areas', estimatedMore: nearby });
       if (!viewer.isIdentityVerified) hints.push({ code: 'verify_identity' });
       if (hints.length === 0) hints.push({ code: 'check_back_later' });
       return { hints };

@@ -488,6 +488,37 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       ).hints;
       expect(unverifiedHints.some((h) => h.code === 'verify_identity')).toBe(true);
     });
+
+    it('with fewer than 3 areas, the hint counts what the nearest areas would bring', async () => {
+      // The area nearest the rooms' area: adding areas reaches those rooms.
+      const near = (
+        await sql<{ id: number }>`select b.id from ref.areas a, ref.areas b
+          where a.id = ${area} and b.id <> a.id and b.is_active
+          order by extensions.st_distance(a.centroid, b.centroid) limit 1`.execute(db)
+      ).rows[0]!.id;
+      const faraway = await member({ name: 'Esha', gender: 'female', areaId: near });
+      const hints = EmptyHints.parse(
+        (await get(faraway, '/discover/empty-hints?mode=rooms')).json(),
+      ).hints;
+      const add = hints.find((h) => h.code === 'add_areas') as
+        { code: 'add_areas'; estimatedMore: number } | undefined;
+      expect(add?.estimatedMore).toBeGreaterThan(0);
+      // Counting leaves the member's areas as they were.
+      const areas = await sql<{ id: number }>`select area_id as id from public.preference_areas
+        where user_id = ${faraway}`.execute(db);
+      expect(areas.rows).toEqual([{ id: near }]);
+
+      // With 3 areas already there is nothing to add.
+      const full = await member({ name: 'Gita', gender: 'female', areaId: near });
+      await sql`insert into public.preference_areas (user_id, area_id)
+        select ${full}, id from ref.areas where id not in (${near}) and is_active order by id limit 2`.execute(
+        db,
+      );
+      const fullHints = EmptyHints.parse(
+        (await get(full, '/discover/empty-hints?mode=rooms')).json(),
+      ).hints;
+      expect(fullHints.some((h) => h.code === 'add_areas')).toBe(false);
+    });
   });
 
   describe('flatmate preferences by link (founder decision 2026-11-30)', () => {
