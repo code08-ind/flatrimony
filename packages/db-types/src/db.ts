@@ -639,6 +639,16 @@ export interface PrivateHouseRulesAnswers {
   user_id: string;
 }
 
+export interface PrivateIdempotencyKeys {
+  body_enc: Buffer | null;
+  content_type: string | null;
+  created_at: Generated<Timestamp>;
+  key: string;
+  request_hash: string;
+  status_code: number | null;
+  user_id: string;
+}
+
 export interface PrivateIdentityRecords {
   digilocker_id_hash: Buffer;
   user_id: string;
@@ -721,6 +731,13 @@ export interface PrivatePhoneChangeGrants {
   expires_at: Timestamp;
   new_phone_hash: Buffer;
   user_id: string;
+}
+
+export interface PrivateRateLimits {
+  bucket: Buffer;
+  count: Generated<number>;
+  window_end: Timestamp;
+  window_start: Timestamp;
 }
 
 export interface PrivateReviewAccounts {
@@ -1081,6 +1098,7 @@ export interface DB {
   'private.data_exports': PrivateDataExports;
   'private.email_verifications': PrivateEmailVerifications;
   'private.house_rules_answers': PrivateHouseRulesAnswers;
+  'private.idempotency_keys': PrivateIdempotencyKeys;
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
@@ -1089,6 +1107,7 @@ export interface DB {
   'private.nudge_quota': PrivateNudgeQuota;
   'private.payment_events': PrivatePaymentEvents;
   'private.phone_change_grants': PrivatePhoneChangeGrants;
+  'private.rate_limits': PrivateRateLimits;
   'private.review_accounts': PrivateReviewAccounts;
   'private.safety_alerts': PrivateSafetyAlerts;
   'private.safety_location_points': PrivateSafetyLocationPoints;

@@ -79,19 +79,20 @@ export const rateLimitPlugin = fp<RateLimitOptions>(
       const t = now();
 
       const ip = clientIp(req);
-      const verdicts: Verdict[] = [];
       const g = globalPerIpLimit
         ? { limit: globalPerIpLimit, windowMs: 60_000 }
         : RATE_LIMITS.globalPerIp;
-      verdicts.push(await check(`ip:${ip}`, g.limit, g.windowMs, t));
+      // Counted together: with the Postgres store each bucket is a round trip.
+      const pending = [check(`ip:${ip}`, g.limit, g.windowMs, t)];
       if (req.user) {
         const u = RATE_LIMITS.perUser;
-        verdicts.push(await check(`user:${req.user.id}`, u.limit, u.windowMs, t));
+        pending.push(check(`user:${req.user.id}`, u.limit, u.windowMs, t));
       }
       if (route) {
         const subject = route.by === 'ip' || !req.user ? `ip:${ip}` : `user:${req.user.id}`;
-        verdicts.push(await check(`${route.bucket}:${subject}`, route.limit, route.windowMs, t));
+        pending.push(check(`${route.bucket}:${subject}`, route.limit, route.windowMs, t));
       }
+      const verdicts: Verdict[] = await Promise.all(pending);
 
       // Report the tightest bucket.
       const tightest = verdicts.reduce((a, b) => (b.remaining < a.remaining ? b : a));

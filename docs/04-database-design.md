@@ -1322,6 +1322,8 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Messages | 12 months after match closes; 90 days if unmatched | Daily job (hard delete) |
 | Swipes (`pass`) | 90 days | Daily job |
 | Deck cache | 24 hours | Tick job |
+| API rate-limit counters (`private.rate_limits`) | 1 day after their window ends | Tick job `api.purge-stores` |
+| Idempotent responses (`private.idempotency_keys`) | 24 hours | Tick job `api.purge-stores`; with the account (cascade) |
 | Expired email verification tokens | 7 days | Daily job |
 | Move-in logs and photos | 2 years after stay ends | Daily job |
 | Deleted accounts | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job |
@@ -1334,8 +1336,8 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 
 | Field | Method | Key |
 | --- | --- | --- |
-| `identity_records.verified_name_enc`, `listings.address_enc`, `trusted_contacts.phone_enc` | AES-256-GCM in the API; stored as `version(1 byte) ‖ iv(12) ‖ ciphertext ‖ tag(16)` | `FIELD_ENCRYPTION_KEY` (Secret Manager), versioned for rotation |
-| `user_contact.phone_hash`, `identity_records.digilocker_id_hash`, `devices.device_hash`, `banned_identities.*_hash` | HMAC-SHA-256 | `HASH_PEPPER` |
+| `identity_records.verified_name_enc`, `listings.address_enc`, `trusted_contacts.phone_enc`, `idempotency_keys.body_enc` | AES-256-GCM in the API; stored as `version(1 byte) ‖ iv(12) ‖ ciphertext ‖ tag(16)` | `FIELD_ENCRYPTION_KEY` (Secret Manager), versioned for rotation |
+| `user_contact.phone_hash`, `identity_records.digilocker_id_hash`, `devices.device_hash`, `banned_identities.*_hash`, `rate_limits.bucket` | HMAC-SHA-256 | `HASH_PEPPER` |
 | `safety_sessions.share_token_hash`, `email_verifications.token_hash` | SHA-256 of a 32-byte random token | — |
 | Move-in log `content_hash` | SHA-256 over ordered item hashes | — |
 
@@ -1766,8 +1768,17 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
 
 `public.nudges` follows §6.8: the template (one of five) and the time, **never the sender**. pgTAP checks that the table has no other columns. Index on `(stay_id, created_at desc)`.
 
-- **Daily limit:** §6.8 counted it in `private.rate_limits`, which was never built (the API's limiter is in memory, per instance). Instead, `private.nudge_quota (user_id, day, sent)` holds how many nudges a member sent on a day in India time (1–3), never which ones.
+- **Daily limit:** §6.8 counted it in `private.rate_limits`, which did not exist yet (it came with 0050, §15.42, for fixed windows only). Instead, `private.nudge_quota (user_id, day, sent)` holds how many nudges a member sent on a day in India time (1–3), never which ones.
   - The API increments it in the same transaction as the nudge; it returns nothing once the day's 3 are used.
   - Each send deletes that member's earlier days, so only today's count is ever kept.
 - **Access:** API-only (RLS on both). Nudges go with the stay; the quota goes with the member.
-- **Data export:** none. A nudge has no sender to export, and the quota is a same-day operational count, like the in-memory rate limits.
+- **Data export:** none. A nudge has no sender to export, and the quota is a same-day operational count, like the rate limits.
+
+### 15.42 Shared API stores (T1.7; migration file 0050)
+
+§6.9 planned `private.idempotency_keys` and `private.rate_limits` for 0012; until now the API kept both in each instance's memory, so with more than one Cloud Run instance a limit counted per instance and a retried request that reached another instance ran twice. 0050 builds them, with these changes from §6.9:
+
+- **`private.rate_limits (bucket, window_start, window_end, count)`:** the bucket is the HMAC-SHA-256 of its name under `HASH_PEPPER` (32 bytes, checked), because names hold IP addresses and user ids. One upsert per bucket per request (`count + 1 … returning count`), fixed windows as before. `window_end` is stored for the purge. If Postgres cannot be reached the API counts in memory for that request and warns at most once a minute: an outage must not turn every request into an error.
+- **`private.idempotency_keys (user_id, key, request_hash, status_code, content_type, body_enc, created_at)`:** a claim is an insert; a key past its 24 hours can be claimed again before the purge runs. `body_enc` is the response encrypted with the field cipher, bound to the user and key (§13). A row is either in flight (no status, body or type) or done (status 100–499 and a body): a server error releases the key instead, so it is never replayed. A body that no longer decrypts (a key rotation) is dropped and the request runs as new. `user_id` references `auth.users` on delete cascade.
+- **Access:** API-only (RLS on both, no grants). Not in the data export: operational records that last a day at most.
+- **Purge:** worker tick job `api.purge-stores` (§12), up to 10,000 rows of each per tick.

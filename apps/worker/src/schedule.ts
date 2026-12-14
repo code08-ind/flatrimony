@@ -30,6 +30,7 @@ import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safet
 import { notificationPush } from './tasks/notifications.js';
 import { chatPurge } from './tasks/chat-purge.js';
 import { brokerRisk } from './tasks/broker-risk.js';
+import { apiStorePurge } from './tasks/api-stores.js';
 import { expoPushSender, mockPushSender } from './push.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
@@ -74,6 +75,8 @@ export function tasksFor(env: WorkerEnv): {
   const tick: Task[] = [
     // Deck caches older than a day (T6.5; docs/04 §12).
     deckCacheRetention(),
+    // The API's spent rate-limit counters and day-old idempotent responses (migration 0050).
+    apiStorePurge(),
     // Exports past their 7 days (T6.5), every tick: a 24-hour download link signed near the end
     // stops working within minutes of the expiry, when its files go.
     ...(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY

@@ -1,8 +1,8 @@
 /**
- * Storage for rate-limit counters and idempotent responses. The shapes mirror
- * private.rate_limits and private.idempotency_keys (docs/04 §6.9), which arrive with
- * migration 0012. Until then the in-memory stores are per instance: good enough for one
- * Cloud Run instance, and Cloudflare rules add an edge limit (docs/03 §14).
+ * Storage for rate-limit counters and idempotent responses. The API with a database uses the
+ * Postgres stores (pg-stores.ts; private.rate_limits and private.idempotency_keys, migration
+ * 0050), shared by every instance. The in-memory stores here are per instance: tests, local runs
+ * without DATABASE_URL, and the rate limiter's fallback while Postgres is out of reach.
  */
 
 export interface RateLimitStore {

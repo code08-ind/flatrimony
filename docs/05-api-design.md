@@ -178,13 +178,15 @@ The full list of `code` values is in section 13. Messages are localised by `Acce
 
 ### 6.1 Idempotency
 
-`Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /reports`, and accepted (never required) on `POST /safety/sos`, so an SOS from a client that forgot it still goes through. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`.
+`Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /reports`, and accepted (never required) on `POST /safety/sos`, so an SOS from a client that forgot it still goes through. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`. Keys and responses live in Postgres (`private.idempotency_keys`, docs/04 §15.42; the body encrypted), so a retry that reaches another API instance is replayed too.
 
 ### 6.2 Optimistic concurrency
 
 Mutable singletons (`/me`, `/me/preferences`, `/listings/{id}`) return an `ETag`. Clients send `If-Match` on `PATCH`/`PUT`; mismatch returns `412`.
 
 ### 6.3 Rate limits (initial values; remote-configurable)
+
+Fixed windows, counted in Postgres (`private.rate_limits`, docs/04 §15.42; bucket names stored only as HMACs) so every API instance shares them. While Postgres is out of reach an instance counts in memory. Cloudflare adds an edge limit (docs/03 §14).
 
 | Scope | Limit |
 | --- | --- |
@@ -1178,7 +1180,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | Method | Path | Source | Verification | Behaviour |
 | --- | --- | --- | --- | --- |
 | POST | `/webhooks/digilocker` | DigiLocker provider | HMAC signature header with `DIGILOCKER_WEBHOOK_SECRET`; timestamp tolerance 5 min | Fetch result server-to-server; complete verification |
-| POST | `/webhooks/auth/send-sms` | Supabase Auth (Send SMS hook) | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (HMAC-SHA256 of `id.timestamp.raw body`) with `SEND_SMS_HOOK_SECRETS`; timestamp tolerance 5 min; replayed `webhook-id`s are no-ops per instance (cross-instance dedupe with migration 0012) | Synchronous (Auth waits ≤ 5 s): Indian mobiles only (a Postgres `before_user_created` hook also refuses other numbers before Auth creates a user), send the OTP via the SMS provider (DLT; mock until T0.6) with a 2 s abortable timeout, reply `200 {}` or `{ "error": { "http_code", "message" } }`; provider failure or in-flight duplicate → `503` + `retry-after: 1`. Never logs phone or OTP. Exempt from the per-IP request limit (all calls come from Auth); failed signature checks are capped per IP. T2.2 |
+| POST | `/webhooks/auth/send-sms` | Supabase Auth (Send SMS hook) | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (HMAC-SHA256 of `id.timestamp.raw body`) with `SEND_SMS_HOOK_SECRETS`; timestamp tolerance 5 min; replayed `webhook-id`s are no-ops per instance (cross-instance dedupe: later) | Synchronous (Auth waits ≤ 5 s): Indian mobiles only (a Postgres `before_user_created` hook also refuses other numbers before Auth creates a user), send the OTP via the SMS provider (DLT; mock until T0.6) with a 2 s abortable timeout, reply `200 {}` or `{ "error": { "http_code", "message" } }`; provider failure or in-flight duplicate → `503` + `retry-after: 1`. Never logs phone or OTP. Exempt from the per-IP request limit (all calls come from Auth); failed signature checks are capped per IP. T2.2 |
 | POST | `/webhooks/razorpay` | Razorpay | `X-Razorpay-Signature` HMAC-SHA256 of raw body with webhook secret | Store in `private.payment_events` (unique `event_id`), process idempotently, grant entitlement |
 | POST | `/internal/jobs/run` | Cloud Scheduler / worker | Google OIDC token, audience = service URL, service account allow-list | Optional HTTP trigger for maintenance tasks |
 

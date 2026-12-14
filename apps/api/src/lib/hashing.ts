@@ -9,7 +9,15 @@ import { normaliseIndianMobile } from './phone.js';
 export type IdentifierHasher = (
   // waitlist_*: the same canonical forms as phone and email, but their own hashes, so waitlist
   // entries cannot be matched to accounts, bans or work emails (T0.4 review).
-  kind: 'phone' | 'device' | 'digilocker' | 'email' | 'waitlist_phone' | 'waitlist_email',
+  // rate_bucket: rate-limit bucket names (they hold IP addresses and user ids; migration 0050).
+  kind:
+    | 'phone'
+    | 'device'
+    | 'digilocker'
+    | 'email'
+    | 'waitlist_phone'
+    | 'waitlist_email'
+    | 'rate_bucket',
   value: string,
 ) => Buffer;
 
