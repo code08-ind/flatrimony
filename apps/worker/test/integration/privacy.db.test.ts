@@ -14,6 +14,7 @@ import type { Job } from '../../src/queue.js';
 import type { AnyJobDefinition, JobDefinition } from '../../src/runner.js';
 import type { ObjectStore } from '../../src/storage.js';
 import {
+  NOT_EXPORTED,
   SECTIONS,
   deckCacheRetention,
   exportExpiry,
@@ -99,6 +100,15 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
       values (${asha}, 'Priya', ${Buffer.concat([Buffer.from([1]), Buffer.alloc(40, 7)])}, '3210')`.execute(
       db,
     );
+    // Number shared, house-rules answers and a "still interested?" answer: hers and his.
+    await sql`insert into public.contact_shares (match_id, user_id) values (${matchId}, ${asha})`.execute(
+      db,
+    );
+    await sql`insert into public.match_decisions (match_id, user_id, still_interested)
+      values (${matchId}, ${asha}, true), (${matchId}, ${rohan}, false)`.execute(db);
+    await sql`insert into private.house_rules_answers (match_id, user_id, answers) values
+      (${matchId}, ${asha}, '{"guests":"her-answer"}'::jsonb),
+      (${matchId}, ${rohan}, '{"guests":"his-answer"}'::jsonb)`.execute(db);
     const photoKey = `${asha}/${randomUUID()}.webp`;
     await db.transaction().execute(async (tx) => {
       await sql`set local session_replication_role = replica`.execute(tx);
@@ -134,6 +144,12 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     expect(text).not.toContain('phone_enc');
     expect(text).toContain('3210');
     expect(text).not.toContain('secret');
+    expect(json.numberShares).toEqual([expect.objectContaining({ match_id: matchId })]);
+    expect(json.matchDecisions).toEqual([
+      expect.objectContaining({ match_id: matchId, still_interested: true }),
+    ]);
+    expect(text).toContain('her-answer');
+    expect(text).not.toContain('his-answer');
     const told = await sql<{ n: number }>`select count(*)::int as n from public.notifications
       where user_id = ${asha} and type = 'account.export_ready'`.execute(db);
     expect(told.rows[0]!.n).toBe(1);
@@ -147,6 +163,25 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
       status: string;
     }>`select status from private.data_exports where id = ${exportId}`.execute(db);
     expect(after.rows[0]!.status).toBe('expired');
+  });
+
+  it('every table that points at a member is exported or left out with a reason', async () => {
+    const { rows } = await sql<{ t: string }>`
+      select distinct n.nspname || '.' || c.relname as t
+        from pg_constraint co
+        join pg_class c on c.oid = co.conrelid
+        join pg_namespace n on n.oid = c.relnamespace
+       where co.contype = 'f'
+         and co.confrelid in ('public.profiles'::regclass, 'auth.users'::regclass)
+         and n.nspname in ('public', 'private')`.execute(db);
+    const covered = new Set([...SECTIONS.map((s) => s.table), ...Object.keys(NOT_EXPORTED)]);
+    expect(
+      rows
+        .map((r) => r.t)
+        .filter((t) => !covered.has(t))
+        .sort(),
+    ).toEqual([]);
+    expect(SECTIONS.filter((s) => s.table in NOT_EXPORTED).map((s) => s.table)).toEqual([]);
   });
 
   it('every column of an exported table is either kept or left out on purpose', async () => {

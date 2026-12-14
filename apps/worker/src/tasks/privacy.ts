@@ -54,6 +54,30 @@ const ownListing = (userId: string): RawBuilder<unknown> =>
 const ownMatch = (userId: string): RawBuilder<unknown> =>
   sql`t.match_id in (select id from public.matches where ${userId} in (user_a, user_b))`;
 
+/**
+ * Tables that reference a member but are not in the export, each with the reason. A test fails when
+ * a migration adds a table that points at a member and is in neither list.
+ */
+export const NOT_EXPORTED: Record<string, string> = {
+  'public.commute_zones': 'derived from the exported anchor by the routing service',
+  'public.deck_cache': 'a ranked list of other members, rebuilt every 10 minutes',
+  'private.card_impressions': "who saw a new member's card, kept 14 days for ranking only",
+  'private.nudge_quota': 'a same-day count of nudges, which never record their sender',
+  'private.idempotency_keys': 'request replay records, kept 24 hours',
+  'private.data_exports': 'the export requests themselves',
+  'private.email_verifications': 'link tokens and address hashes; the badge is in the profile',
+  'private.identity_records': 'encrypted DigiLocker name and id hash; the verification is exported',
+  'private.user_contact': 'the phone number, written at the top of the export instead',
+  'private.phone_change_grants': 'ten-minute grants holding a number hash only',
+  'private.message_tombstones': 'deleted messages kept for moderators only',
+  'private.moderation_actions':
+    "moderators' decisions and notes; appeals and suspension are exported",
+  'private.broker_signals': 'risk signals for moderators',
+  'private.broker_risk': 'risk scores for moderators',
+  'private.staff_roles': 'staff access, not member data',
+  'private.review_accounts': 'Play review test accounts, not member data',
+};
+
 export const SECTIONS: Section[] = [
   {
     name: 'profile',
@@ -426,6 +450,85 @@ export const SECTIONS: Section[] = [
     table: 'public.payment_handles',
     keep: ['updated_at'],
     omit: ['user_id', 'upi_vpa_enc'],
+    where: byUser('user_id'),
+  },
+  {
+    // Chores the member added to the home's rota (FR-HOME-01); the rota names other members.
+    name: 'choresCreated',
+    table: 'public.chores',
+    keep: ['id', 'stay_id', 'title', 'recurrence', 'next_due_on', 'is_active', 'created_at'],
+    omit: ['created_by', 'rotation', 'current_index'],
+    where: byUser('created_by'),
+  },
+  {
+    // Move-in logs the member started (v1.1, FR-STAY); the hash is a seal, not member data.
+    name: 'moveInLogsStarted',
+    table: 'public.move_in_logs',
+    keep: ['id', 'stay_id', 'locked_at', 'created_at'],
+    omit: ['created_by', 'content_hash'],
+    where: byUser('created_by'),
+  },
+  {
+    // Review rounds the member was part of, and when they submitted.
+    name: 'reviewRounds',
+    table: 'public.review_round_members',
+    keep: ['round_id', 'submitted_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    // Replacements the member asked for when moving out; the chosen candidate is someone else.
+    name: 'replacementRequests',
+    table: 'public.replacement_requests',
+    keep: ['id', 'stay_id', 'listing_id', 'move_out_on', 'status', 'created_at', 'decided_at'],
+    omit: ['leaving_user', 'accepted_candidate'],
+    where: byUser('leaving_user'),
+  },
+  {
+    // The member's votes on replacement candidates (not who the candidates were).
+    name: 'replacementVotes',
+    table: 'public.replacement_approvals',
+    keep: ['request_id', 'verdict', 'decided_at'],
+    omit: ['candidate_id', 'approver_id'],
+    where: byUser('approver_id'),
+  },
+  {
+    // "Still interested?" after a Pehli Mulaqat (FR-MEET).
+    name: 'matchDecisions',
+    table: 'public.match_decisions',
+    keep: ['match_id', 'still_interested', 'decided_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    // That the member shared their number in a match, and when (FR-CHAT; the number is in profile).
+    name: 'numberShares',
+    table: 'public.contact_shares',
+    keep: ['match_id', 'shared_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    // Room addresses the member shared (the address is with their listing, encrypted).
+    name: 'addressShares',
+    table: 'public.address_shares',
+    keep: ['match_id', 'listing_id', 'shared_at'],
+    omit: ['shared_by'],
+    where: byUser('shared_by'),
+  },
+  {
+    name: 'addressRequests',
+    table: 'public.address_requests',
+    keep: ['match_id', 'listing_id', 'requested_at'],
+    omit: ['requested_by'],
+    where: byUser('requested_by'),
+  },
+  {
+    // The member's own house-rules quiz answers (FR-CHAT-09), never the other member's.
+    name: 'houseRulesAnswers',
+    table: 'private.house_rules_answers',
+    keep: ['match_id', 'answers', 'updated_at'],
+    omit: ['user_id'],
     where: byUser('user_id'),
   },
   {

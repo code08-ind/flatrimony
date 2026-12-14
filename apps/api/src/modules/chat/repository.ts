@@ -241,7 +241,9 @@ export function pgChatRepository(db: Database): ChatRepository {
              lm.created_at as lm_created
         from chosen m
         join public.profiles me on me.id = ${callerId} and me.deleted_at is null
-        join public.profiles o on o.id = m.other_id
+        -- A deleted member is gone from the list and the detail at once (docs/04 §12: every query
+        -- filters deleted_at), though the match row waits for the purge.
+        join public.profiles o on o.id = m.other_id and o.deleted_at is null
         left join public.listings l on l.id = m.listing_id and l.deleted_at is null
         left join lateral (
           select x.sender_id, x.kind, x.body, x.deleted_at, x.is_flagged, x.created_at
