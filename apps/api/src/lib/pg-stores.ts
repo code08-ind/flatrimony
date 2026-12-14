@@ -103,6 +103,19 @@ export function pgIdempotencyStore(
         const createdAt = Math.round(Number(row.created_ms));
         if (row.status_code === null || row.body_enc === null)
           return { state: 'in_flight', requestHash: row.request_hash, createdAt };
+        let body: string;
+        try {
+          body = deps.cipher.decrypt(row.body_enc, context(scope));
+        } catch {
+          // Stored under another key (a rotation, or a local restart's throwaway key): it cannot
+          // be replayed, so it is dropped and the request runs as new rather than failing for a day.
+          await sql`
+            delete from private.idempotency_keys
+             where user_id = ${userId}::uuid and key = ${key}::uuid and status_code is not null`.execute(
+            db,
+          );
+          continue;
+        }
         const record: IdempotencyRecord = {
           state: 'done',
           requestHash: row.request_hash,
@@ -110,7 +123,7 @@ export function pgIdempotencyStore(
           response: {
             statusCode: row.status_code,
             contentType: row.content_type ?? undefined,
-            body: deps.cipher.decrypt(row.body_enc, context(scope)),
+            body,
           },
         };
         return record;

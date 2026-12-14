@@ -32,9 +32,9 @@ describe.skipIf(!url)('shared API stores (Postgres)', () => {
   let calls = 0;
   let clock = Date.now();
 
-  async function instance(): Promise<FastifyInstance> {
+  async function instance(over: Record<string, string> = {}): Promise<FastifyInstance> {
     const app = await buildApp({
-      env: loadEnv(env),
+      env: loadEnv({ ...env, ...over }),
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       rateLimitStore: (deps) => pgRateLimitStore(db, deps),
       idempotencyStore: ({ cipher }) =>
@@ -120,6 +120,23 @@ describe.skipIf(!url)('shared API stores (Postgres)', () => {
     expect(later.statusCode).toBe(201);
     expect(later.json().text).toBe('later words');
     clock -= IDEMPOTENCY_TTL_MS + 1;
+  });
+
+  it('runs a request again when its stored response was sealed with another key', async () => {
+    const a = await instance();
+    const rotated = await instance({
+      FIELD_ENCRYPTION_KEY: `v1:${Buffer.alloc(32, 9).toString('base64')}`,
+    });
+    const user = await member();
+    const key = randomUUID();
+    const before = calls;
+    expect((await post(a, user, key, 'note')).statusCode).toBe(201);
+    const again = await post(rotated, user, key, 'note');
+    expect(again.statusCode, again.body).toBe(201);
+    expect(again.headers['idempotent-replayed']).toBe(undefined);
+    expect(calls).toBe(before + 2);
+    // Now stored under the new key, it replays there.
+    expect((await post(rotated, user, key, 'note')).headers['idempotent-replayed']).toBe('true');
   });
 
   it('counts one per-user bucket across instances, storing only its hash', async () => {
