@@ -1043,6 +1043,7 @@
       "warning": "A moderator has warned you about something on your account. Please follow the Community Standards.",
       "suspended": "Your account has been suspended for breaking the Community Standards.",
       "contentRemoved": "A moderator removed something you posted for breaking the Community Standards.",
+      "paused": "Your profile is paused while our team reviews it. You can appeal.",
       "studentBadgeEnded": "Your student badge has ended with your course. Add a work email to get the work badge."
     },
     "stay": {
@@ -2088,5 +2089,17 @@
     "benefitWho": "See who liked you",
     "benefitRewind": "Undo your last swipe",
     "benefitPriority": "Shown a little higher in decks"
+  },
+  "appeal": {
+    "title": "Appeal this decision",
+    "intro": "Tell us why you think this decision was wrong. A different moderator will look at it. You can appeal each decision once.",
+    "message": "Your appeal",
+    "send": "Send appeal",
+    "tooShort": "Write your appeal first.",
+    "sent": "Your appeal was sent. We'll tell you what was decided.",
+    "already": "You have already appealed this decision.",
+    "gone": "This decision can't be appealed any more.",
+    "error": "That didn't work. Try again.",
+    "action": "Appeal"
   }
 }

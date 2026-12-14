@@ -49,6 +49,7 @@ export const ERROR_CATALOGUE = {
   'bill.no_upi': 409,
   'bill.settled': 409,
   'nudge.daily_limit': 429,
+  'appeal.already_made': 409,
   'replacement.exists': 409,
   'replacement.closed': 409,
   'replacement.candidate_busy': 409,
