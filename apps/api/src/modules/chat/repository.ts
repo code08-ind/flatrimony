@@ -6,9 +6,9 @@
  * for masking (FR-CHAT-05) is the one the message lands in. The database's own triggers check the
  * rest again (members only, open matches, visible text, receipts).
  */
-import { sql, type RawBuilder } from 'kysely';
+import { sql, type RawBuilder, type Transaction } from 'kysely';
 import { checkMessage, EARLY_MESSAGES, type ContentReason } from '@flatrimony/shared';
-import type { Json } from '@flatrimony/db-types';
+import type { DB, Json } from '@flatrimony/db-types';
 import type { Database } from '../../lib/db.js';
 
 export const DEFAULT_NEW_CONVERSATION_LIMIT = 10;
@@ -92,15 +92,22 @@ export interface ChatRepository {
   ): Promise<MessageRow[]>;
   /** The other member's messages reached the caller's app (FR-CHAT-02 receipts). */
   markDelivered(matchId: string, callerId: string): Promise<void>;
+  /** The match's message with the sender app's id, if one was sent (an image retry). */
+  messageByClientId(matchId: string, clientId: string): Promise<MessageRow | null>;
   /** Marks the other member's messages up to and including that one as read; how many changed. */
   markRead(matchId: string, callerId: string, upToMessageId: string): Promise<number | null>;
-  send(write: {
-    matchId: string;
-    senderId: string;
-    recipientId: string;
-    clientId: string;
-    body: string;
-  }): Promise<SendOutcome>;
+  send(
+    write: {
+      matchId: string;
+      senderId: string;
+      recipientId: string;
+      clientId: string;
+    } & (
+      | { kind?: 'text'; body: string }
+      /** FR-CHAT-02: an image already re-encoded and stored under `key` (chat-images bucket). */
+      | { kind: 'image'; image: { key: string; width: number; height: number } }
+    ),
+  ): Promise<SendOutcome>;
   /** Both members' house-rules quiz answers (FR-CHAT-09), unchecked JSON; null when not given. */
   houseRules(
     matchId: string,
@@ -170,6 +177,18 @@ const toMessage = (r: MessageRecord): MessageRow => ({
   clientId: r.client_id,
   cursorAt: r.cursor_at,
 });
+
+/** One unread "new message" notification per chat at a time (push delivery: T5.7). */
+async function notifyRecipient(tx: Transaction<DB>, recipientId: string, matchId: string) {
+  await sql`
+    insert into public.notifications (user_id, type, title_key, params, deep_link)
+    select ${recipientId}, 'message.received', 'notifications.message.received',
+           ${JSON.stringify({ matchId })}::jsonb, ${`flatrimony://matches/${matchId}`}
+     where not exists (
+       select 1 from public.notifications n
+        where n.user_id = ${recipientId} and n.type = 'message.received'
+          and n.read_at is null and n.params ->> 'matchId' = ${matchId})`.execute(tx);
+}
 
 export function pgChatRepository(db: Database): ChatRepository {
   /**
@@ -410,6 +429,16 @@ export function pgChatRepository(db: Database): ChatRepository {
       });
     },
 
+    async messageByClientId(matchId, clientId) {
+      const row = await db
+        .selectFrom('messages')
+        .select([...messageColumns, exact('created_at').as('cursor_at')])
+        .where('match_id', '=', matchId)
+        .where('client_id', '=', clientId)
+        .executeTakeFirst();
+      return row ? toMessage(row as MessageRecord) : null;
+    },
+
     async send(w) {
       return db.transaction().execute(async (tx) => {
         await sql`select pg_advisory_xact_lock(hashtextextended(${`chat:${w.senderId}`}, 0))`.execute(
@@ -433,11 +462,15 @@ export function pgChatRepository(db: Database): ChatRepository {
           .executeTakeFirst();
         if (existing) {
           // The stored text may have been masked when it was sent: either form is the same text.
+          // An image retried is the image already sent (its upload was spent by the first try).
           const same =
             existing.sender_id === w.senderId &&
             existing.deleted_at === null &&
-            (existing.body === w.body ||
-              existing.body === checkMessage(w.body, { early: true }).body);
+            ('image' in w
+              ? existing.kind === 'image'
+              : existing.kind === 'text' &&
+                (existing.body === w.body ||
+                  existing.body === checkMessage(w.body, { early: true }).body));
           if (!same) return { status: 'client_id_reused' as const };
           return {
             status: 'ok' as const,
@@ -512,6 +545,29 @@ export function pgChatRepository(db: Database): ChatRepository {
           }
         }
 
+        if ('image' in w) {
+          // No text to check: images are reported like any message (FR-CHAT-06).
+          const image = await tx
+            .insertInto('messages')
+            .values({
+              match_id: w.matchId,
+              sender_id: w.senderId,
+              kind: 'image',
+              body: null,
+              metadata: JSON.stringify({ image: w.image }),
+              client_id: w.clientId,
+            })
+            .returning([...messageColumns, exact('created_at').as('cursor_at')])
+            .executeTakeFirstOrThrow();
+          await notifyRecipient(tx, w.recipientId, w.matchId);
+          return {
+            status: 'ok' as const,
+            message: toMessage(image as MessageRecord),
+            created: true,
+            reasons: [],
+          };
+        }
+
         // FR-CHAT-05: masked until both have written EARLY_MESSAGES each (one member writing alone
         // cannot end it).
         const early = mine < EARLY_MESSAGES || theirs < EARLY_MESSAGES;
@@ -567,15 +623,7 @@ export function pgChatRepository(db: Database): ChatRepository {
             .execute();
         }
 
-        // One unread "new message" notification per chat at a time (push delivery: T5.7).
-        await sql`
-          insert into public.notifications (user_id, type, title_key, params, deep_link)
-          select ${w.recipientId}, 'message.received', 'notifications.message.received',
-                 ${JSON.stringify({ matchId: w.matchId })}::jsonb, ${`flatrimony://matches/${w.matchId}`}
-           where not exists (
-             select 1 from public.notifications n
-              where n.user_id = ${w.recipientId} and n.type = 'message.received'
-                and n.read_at is null and n.params ->> 'matchId' = ${w.matchId})`.execute(tx);
+        await notifyRecipient(tx, w.recipientId, w.matchId);
 
         return {
           status: 'ok' as const,

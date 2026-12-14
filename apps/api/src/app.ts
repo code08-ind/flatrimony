@@ -189,6 +189,8 @@ export interface BuildOptions {
   paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
   moveInStorage?: PhotoStorage;
+  /** Photos sent in chats (FR-CHAT-02; the chat-images bucket). */
+  chatImageStorage?: PhotoStorage;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
   safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
   /** Data export and account deletion (Postgres in server.ts). */
@@ -288,6 +290,7 @@ export async function buildApp({
   replacementsRepo,
   paymentsRepo,
   moveInStorage,
+  chatImageStorage,
   safetyRepo,
   safetyTexter,
   notificationsRepo,
@@ -528,6 +531,8 @@ export async function buildApp({
       prefix: '/v1',
       repo: chatRepo,
       ...(photoStorage ? { photos: photoStorage } : {}),
+      ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
+      ...(now ? { now } : {}),
     });
 
   // Sharing a number or the flat's address in a chat (T5.4).
@@ -610,6 +615,7 @@ export async function buildApp({
       prefix: '/v1',
       repo: adminRepo({ hasher, cipher }),
       payments: mockPaymentProvider(),
+      ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
       ...(now ? { now } : {}),
     });
 

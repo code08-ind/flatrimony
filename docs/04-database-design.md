@@ -1319,7 +1319,7 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Data | Retention | Mechanism |
 | --- | --- | --- |
 | Safety location points | Until session end/expiry | Job `safety.purge` (≤ 5 min after end) |
-| Messages | 12 months after match closes; 90 days if unmatched | Daily job (hard delete) |
+| Messages (and photos sent in the chat: `chat-images` bucket, `<match_id>/…`) | 12 months after match closes; 90 days if unmatched | Daily job `chats.purge` (hard delete; photos first, in the same transaction) |
 | Swipes (`pass`) | 90 days | Daily job |
 | Deck cache | 24 hours | Tick job |
 | Card impressions (`private.card_impressions`) | 14 days | Daily job `card_impressions.purge` |
