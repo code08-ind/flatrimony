@@ -17,6 +17,13 @@ import { Screen } from '../../../src/ui/Screen';
  * dot and a label, tap to open (and mark read), "Mark all as read", older ones on request; it
  * reloads whenever it comes back into view. Wording comes from each notification's key: never message content (FR-NOTIF-04).
  */
+/** The moderation action an account notice is about, when the member can appeal it. */
+function appealableAction(n: Notification): string | null {
+  if (!n.type.startsWith('account.') || n.type === 'account.export_ready') return null;
+  const id = n.params.actionId;
+  return typeof id === 'string' ? id : null;
+}
+
 export default function NotificationsScreen() {
   const { t, locale } = useT();
   const { setUnread, unread } = useNotifications();
@@ -63,6 +70,9 @@ export default function NotificationsScreen() {
       else
         setItems((list) => (list ?? []).map((x) => (x.id === n.id ? { ...x, readAt: null } : x)));
     }
+    // A decision on the member's account can be appealed once (PRD §9.4).
+    const actionId = appealableAction(n);
+    if (actionId) return router.push({ pathname: '/profile/appeal', params: { actionId } });
     const to = routeFor(n.deepLink);
     if (to !== '/profile/notifications') router.push(to);
   };
@@ -139,6 +149,7 @@ export default function NotificationsScreen() {
             accessibilityLabel={[
               title(n).replace(/[.।]\s*$/, ''),
               n.readAt ? null : t('inbox.unreadDot'),
+              appealableAction(n) ? t('appeal.action') : null,
             ]
               .filter(Boolean)
               .join('. ')}
@@ -157,6 +168,11 @@ export default function NotificationsScreen() {
               <Text style={[textStyle('caption', locale), styles.secondary]}>
                 {`${formatDate(n.createdAt, locale)}, ${formatTime(n.createdAt, locale)}`}
               </Text>
+              {appealableAction(n) && (
+                <Text style={[textStyle('label', locale), styles.linkText]}>
+                  {t('appeal.action')}
+                </Text>
+              )}
             </View>
           </Pressable>
         ))}

@@ -124,14 +124,21 @@ export function brokerRisk(opts: BrokerRiskOptions = {}): Task {
              order by r.score desc
              limit ${batch}
              for update of p skip locked`.execute(tx);
-          for (const r of rows)
-            await sql`
+          for (const r of rows) {
+            const action = await sql<{ id: string }>`
               insert into private.moderation_actions (target_user, action, reason, actor_role, details)
               values (${r.id}, 'pause', ${PAUSE_REASON}, 'system',
                       jsonb_build_object('rule', 'broker_risk', 'score', ${r.score}::int,
-                                         'threshold', ${threshold}::int, 'signals', ${r.signals}::int))`.execute(
-              tx,
-            );
+                                         'threshold', ${threshold}::int, 'signals', ${r.signals}::int))
+              returning id`.execute(tx);
+            // The member is told, with the action's id so they can appeal it from the app (never
+            // the score or the signals: those would teach how to avoid them).
+            await sql`
+              insert into public.notifications (user_id, type, title_key, params, deep_link)
+              values (${r.id}, 'account.paused', 'notifications.account.paused',
+                      jsonb_build_object('actionId', ${action.rows[0]!.id}::text),
+                      'flatrimony://notifications')`.execute(tx);
+          }
           return rows.length;
         });
         paused += done;
