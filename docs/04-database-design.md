@@ -1476,6 +1476,8 @@ The worker's 5-minute tick (`apps/worker/src/tasks/listing-expiry.ts`) reminds o
 - Deferred constraint triggers (checked at commit, like the identity record in §15.1): `profiles.has_work_badge` / `has_college_badge` need a confirmed link of that type for the member, so no code path can hand out a badge without one, and a confirmed link backing a badge cannot be deleted.
 - The worker's daily task `verifications.purge-email-links` deletes unconfirmed links 7 days after they expired (§12); attempts stay (status only), and confirmed links stay because they back the badge and the one-mailbox rule.
 
+**Student badge end (T3.3 follow-up).** The college-email badge lasts while the member studies: the daily worker job `verifications.student-badge-expiry` sets `has_college_badge = false` once `course_end_date` (the last day of the course's month) is before today in India time, and notifies the member (`account.student_badge_ended`). The confirmed college link stays, so that mailbox still cannot badge another account; members without a course end date keep the badge.
+
 ### 15.11 Discovery, swipes and matches (T4.2, migration file 0016)
 
 0016 creates the §6.5 tables (the plan's "0007") with these additions:
