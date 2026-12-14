@@ -14,6 +14,7 @@ import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import type { PhotoStorage } from '../../src/lib/photo-storage.js';
+import { pgChatRepository } from '../../src/modules/chat/repository.js';
 import { pgPrivacyRepository } from '../../src/modules/privacy/repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -62,6 +63,7 @@ describe.skipIf(!url)('data export and account deletion (Postgres)', () => {
       },
       now: () => NOW,
       privacyRepo: pgPrivacyRepository(db),
+      chatRepo: pgChatRepository(db),
       exportStorage,
     });
   });
@@ -240,6 +242,21 @@ describe.skipIf(!url)('data export and account deletion (Postgres)', () => {
       db,
     );
     expect(job.rows[0]!.n).toBe(1);
+
+    // Kavya no longer sees Meera: not by the match's id, not among closed chats.
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/v1/matches/${matchId}`,
+      headers: as(kavya),
+    });
+    expect(detail.statusCode).toBe(404);
+    const closed = await app.inject({
+      method: 'GET',
+      url: '/v1/matches?status=closed',
+      headers: as(kavya),
+    });
+    expect(closed.statusCode, closed.body).toBe(200);
+    expect(JSON.stringify(closed.json())).not.toContain('Meera');
 
     // Again: the same schedule, nothing doubled.
     const again = await del();
