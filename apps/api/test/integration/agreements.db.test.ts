@@ -111,11 +111,14 @@ describe.skipIf(!url)('house agreements (Postgres)', () => {
     const v1 = HouseAgreement.parse(res.json());
     expect(v1).toMatchObject({ version: 1, latest: true, allSigned: false, createdBy: asha });
     expect(v1.terms.notes).not.toContain('9876543210');
+    // In user id order (the ids are random: sort the plain values, then match).
     expect(v1.deposits).toEqual(
       [
-        expect.objectContaining({ userId: asha, displayName: 'Asha', amountInr: 25000 }),
-        expect.objectContaining({ userId: meera, displayName: 'Meera', amountInr: 25000 }),
-      ].sort((a, b) => (a.userId < b.userId ? -1 : 1)),
+        { userId: asha, displayName: 'Asha', amountInr: 25000 },
+        { userId: meera, displayName: 'Meera', amountInr: 25000 },
+      ]
+        .sort((a, b) => (a.userId < b.userId ? -1 : 1))
+        .map((d) => expect.objectContaining(d)),
     );
     expect(v1.signatures.map((x) => x.userId)).toEqual([asha]);
     expect(v1.waitingFor).toEqual([{ userId: meera, displayName: 'Meera' }]);

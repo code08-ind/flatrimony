@@ -142,10 +142,11 @@ export function pgVerificationRepository(
         )
         .execute();
       // One pending attempt per user and type (verifications_one_pending_idx): a new start
-      // replaces an unfinished one.
+      // replaces an unfinished one. now() is this transaction's start, which can be earlier than
+      // an attempt a concurrent start just committed: never end an attempt before it began.
       await tx
         .updateTable('verifications')
-        .set({ status: 'expired', completed_at: sql`now()` })
+        .set({ status: 'expired', completed_at: sql`greatest(now(), started_at)` })
         .where('user_id', '=', userId)
         .where('type', '=', 'digilocker')
         .where('status', '=', 'pending')
