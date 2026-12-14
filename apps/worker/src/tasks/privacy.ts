@@ -767,3 +767,18 @@ export function deckCacheRetention(): Task {
     },
   };
 }
+
+/**
+ * Card impressions older than 14 days (migration 0051; docs/04 §12): the new-member boost they
+ * count lasts 14 days, so by then the card's owner is no longer new.
+ */
+export function cardImpressionRetention(): Task {
+  return {
+    name: 'card_impressions.purge',
+    async run({ db }: { db: Database }) {
+      const r = await sql`delete from private.card_impressions
+                           where seen_at < now() - interval '14 days'`.execute(db);
+      return { impressions: Number(r.numAffectedRows ?? 0) };
+    },
+  };
+}

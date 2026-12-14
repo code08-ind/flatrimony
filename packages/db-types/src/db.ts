@@ -606,6 +606,12 @@ export interface PrivateBrokerSignals {
   weight: number;
 }
 
+export interface PrivateCardImpressions {
+  seen_at: Generated<Timestamp>;
+  target_id: string;
+  viewer_id: string;
+}
+
 export interface PrivateDataExports {
   created_at: Generated<Timestamp>;
   expires_at: Timestamp | null;
@@ -1095,6 +1101,7 @@ export interface DB {
   'private.banned_identities': PrivateBannedIdentities;
   'private.broker_risk': PrivateBrokerRisk;
   'private.broker_signals': PrivateBrokerSignals;
+  'private.card_impressions': PrivateCardImpressions;
   'private.data_exports': PrivateDataExports;
   'private.email_verifications': PrivateEmailVerifications;
   'private.house_rules_answers': PrivateHouseRulesAnswers;

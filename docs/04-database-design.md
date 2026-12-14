@@ -1322,6 +1322,7 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Messages | 12 months after match closes; 90 days if unmatched | Daily job (hard delete) |
 | Swipes (`pass`) | 90 days | Daily job |
 | Deck cache | 24 hours | Tick job |
+| Card impressions (`private.card_impressions`) | 14 days | Daily job `card_impressions.purge` |
 | API rate-limit counters (`private.rate_limits`) | 1 day after their window ends | Tick job `api.purge-stores` |
 | Idempotent responses (`private.idempotency_keys`) | 24 hours | Tick job `api.purge-stores`; with the account (cascade) |
 | Expired email verification tokens | 7 days | Daily job |
@@ -1782,3 +1783,12 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
 - **`private.idempotency_keys (user_id, key, request_hash, status_code, content_type, body_enc, created_at)`:** a claim is an insert; a key past its 24 hours can be claimed again before the purge runs. `body_enc` is the response encrypted with the field cipher, bound to the user and key (§13). A row is either in flight (no status, body or type) or done (status 100–499 and a body): a server error releases the key instead, so it is never replayed. A body that no longer decrypts (a key rotation) is dropped and the request runs as new. `user_id` references `auth.users` on delete cascade.
 - **Access:** API-only (RLS on both, no grants). Not in the data export: operational records that last a day at most.
 - **Purge:** worker tick job `api.purge-stores` (§12), up to 10,000 rows of each per tick.
+
+### 15.43 Card impressions (T4.5 follow-up; migration file 0051)
+
+The ranking's new-member boost (packages/matching `rank.ts`: joined in the last 14 days and shown to fewer than 50 members) had no impressions to read, so every new member kept it for 14 days whatever their exposure. `private.card_impressions (target_id, viewer_id, seen_at)` records that a member was shown another's card in a deck or list page:
+
+- **Once per viewer** (primary key): a count is how many different members saw the card, so one member paging back and forth cannot use up someone's boost.
+- **New members only:** the API records only cards whose owner joined in the last 14 days, and the daily job `card_impressions.purge` deletes rows older than 14 days (§12). The table holds two weeks of new members at most.
+- **Use:** a deck build reads the counts for its candidates; recording never fails a page.
+- **Access:** API-only (RLS on, no grants). Rows go with either member's account (cascade). Not in the data export: a short-lived ranking count, like the deck cache.
