@@ -22,6 +22,7 @@ import { pgAgreementsRepository } from './modules/stays/agreements-repository.js
 import { pgChoresRepository } from './modules/stays/chores-repository.js';
 import { pgBillsRepository } from './modules/stays/bills-repository.js';
 import { pgNudgesRepository } from './modules/stays/nudges-repository.js';
+import { pgBanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { pgReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { pgPaymentsRepository } from './modules/payments/repository.js';
 import { pgSafetyRepository } from './modules/safety/repository.js';
@@ -70,6 +71,7 @@ const app = await buildApp({
         choresRepo: pgChoresRepository(db),
         billsRepo: (deps) => pgBillsRepository(db, deps),
         nudgesRepo: pgNudgesRepository(db),
+        banAppealsRepo: pgBanAppealsRepository(db),
         replacementsRepo: pgReplacementsRepository(db),
         paymentsRepo: pgPaymentsRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),

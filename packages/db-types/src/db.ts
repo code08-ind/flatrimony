@@ -574,6 +574,18 @@ export interface PrivateAuditLog {
   target_type: string | null;
 }
 
+export interface PrivateBanAppealCodes {
+  attempts: Generated<number>;
+  code_expires_at: Timestamp | null;
+  code_hash: Buffer | null;
+  last_sent_at: Timestamp | null;
+  sends: Generated<number>;
+  sends_day: Generated<string>;
+  ticket_expires_at: Timestamp | null;
+  ticket_hash: Buffer | null;
+  user_id: string;
+}
+
 export interface PrivateBannedIdentities {
   /**
    * The ban action that made this row (T6.2); an upheld appeal against it removes the row.
@@ -1098,6 +1110,7 @@ export interface DB {
   preference_areas: PreferenceAreas;
   preferences: Preferences;
   'private.audit_log': PrivateAuditLog;
+  'private.ban_appeal_codes': PrivateBanAppealCodes;
   'private.banned_identities': PrivateBannedIdentities;
   'private.broker_risk': PrivateBrokerRisk;
   'private.broker_signals': PrivateBrokerSignals;

@@ -68,6 +68,8 @@ export const NOT_EXPORTED: Record<string, string> = {
   'private.email_verifications': 'link tokens and address hashes; the badge is in the profile',
   'private.identity_records': 'encrypted DigiLocker name and id hash; the verification is exported',
   'private.user_contact': 'the phone number, written at the top of the export instead',
+  'private.ban_appeal_codes':
+    'one-time code and ticket hashes for a ban appeal; the appeal is exported',
   'private.phone_change_grants': 'ten-minute grants holding a number hash only',
   'private.message_tombstones': 'deleted messages kept for moderators only',
   'private.moderation_actions':
