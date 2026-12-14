@@ -11,6 +11,10 @@ export type AppLocale = 'en' | 'hi';
 
 export type ApprovalVerdict = 'approved' | 'rejected';
 
+export type BillShareStatus = 'pending' | 'settled';
+
+export type ChoreRecurrence = 'daily' | 'monthly' | 'weekly';
+
 export type CleaningLevel = 'daily' | 'few_times_week' | 'rarely' | 'weekly';
 
 export type ConfirmationVerdict = 'confirmed' | 'disputed';
@@ -149,6 +153,12 @@ export interface AddressShares {
   shared_by: string;
 }
 
+export interface AgreementSignatures {
+  agreement_id: string;
+  signed_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Anchors {
   kind: AnchorKind;
   label: string;
@@ -171,10 +181,53 @@ export interface Appeals {
   user_id: string;
 }
 
+export interface Bills {
+  amount_paise: Int8;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  due_on: string | null;
+  id: Generated<string>;
+  paid_by: string | null;
+  stay_id: string;
+  title: string;
+}
+
+export interface BillShares {
+  amount_paise: Int8;
+  bill_id: string;
+  id: Generated<string>;
+  settled_at: Timestamp | null;
+  settled_by: string | null;
+  status: Generated<BillShareStatus>;
+  user_id: string;
+}
+
 export interface Blocks {
   blocked_id: string;
   blocker_id: string;
   created_at: Generated<Timestamp>;
+}
+
+export interface ChoreCompletions {
+  chore_id: string;
+  completed_at: Generated<Timestamp>;
+  due_on: string;
+  id: Generated<string>;
+  skipped: Generated<boolean>;
+  user_id: string;
+}
+
+export interface Chores {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  current_index: Generated<number>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  next_due_on: string;
+  recurrence: ChoreRecurrence;
+  rotation: string[];
+  stay_id: string;
+  title: string;
 }
 
 export interface CommuteZones {
@@ -250,6 +303,15 @@ export interface HabitConfirmations {
   tag_id: string;
   to_user: string;
   verdict: ConfirmationVerdict;
+}
+
+export interface HouseAgreements {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  id: Generated<string>;
+  stay_id: string;
+  terms: Json;
+  version: number;
 }
 
 export interface Lifestyle {
@@ -471,6 +533,19 @@ export interface NotificationSettings {
   user_id: string;
 }
 
+export interface Nudges {
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  stay_id: string;
+  template: string;
+}
+
+export interface PaymentHandles {
+  updated_at: Generated<Timestamp>;
+  upi_vpa_enc: Buffer;
+  user_id: string;
+}
+
 export interface PreferenceAreas {
   area_id: number;
   user_id: string;
@@ -623,6 +698,12 @@ export interface PrivateModerationActions {
   reviewed_at: Timestamp | null;
   reviewed_by: string | null;
   target_user: string | null;
+}
+
+export interface PrivateNudgeQuota {
+  day: string;
+  sent: number;
+  user_id: string;
 }
 
 export interface PrivatePaymentEvents {
@@ -957,9 +1038,14 @@ export interface Verifications {
 export interface DB {
   address_requests: AddressRequests;
   address_shares: AddressShares;
+  agreement_signatures: AgreementSignatures;
   anchors: Anchors;
   appeals: Appeals;
+  bill_shares: BillShares;
+  bills: Bills;
   blocks: Blocks;
+  chore_completions: ChoreCompletions;
+  chores: Chores;
   commute_zones: CommuteZones;
   consents: Consents;
   contact_shares: ContactShares;
@@ -968,6 +1054,7 @@ export interface DB {
   devices: Devices;
   flatmate_references: FlatmateReferences;
   habit_confirmations: HabitConfirmations;
+  house_agreements: HouseAgreements;
   lifestyle: Lifestyle;
   lifestyle_importance: LifestyleImportance;
   listing_costs: ListingCosts;
@@ -983,6 +1070,8 @@ export interface DB {
   move_in_logs: MoveInLogs;
   notification_settings: NotificationSettings;
   notifications: Notifications;
+  nudges: Nudges;
+  payment_handles: PaymentHandles;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
   'private.audit_log': PrivateAuditLog;
@@ -997,6 +1086,7 @@ export interface DB {
   'private.listing_flags': PrivateListingFlags;
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
+  'private.nudge_quota': PrivateNudgeQuota;
   'private.payment_events': PrivatePaymentEvents;
   'private.phone_change_grants': PrivatePhoneChangeGrants;
   'private.review_accounts': PrivateReviewAccounts;

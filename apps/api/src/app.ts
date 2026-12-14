@@ -100,6 +100,14 @@ import type { MoveInRepository } from './modules/stays/move-in-repository.js';
 import { moveInRoutes } from './modules/stays/move-in-routes.js';
 import type { DepositsRepository } from './modules/stays/deposits-repository.js';
 import { depositsRoutes } from './modules/stays/deposits-routes.js';
+import type { AgreementsRepository } from './modules/stays/agreements-repository.js';
+import { agreementsRoutes } from './modules/stays/agreements-routes.js';
+import type { ChoresRepository } from './modules/stays/chores-repository.js';
+import { choresRoutes } from './modules/stays/chores-routes.js';
+import type { BillsRepository } from './modules/stays/bills-repository.js';
+import { billsRoutes } from './modules/stays/bills-routes.js';
+import type { NudgesRepository } from './modules/stays/nudges-repository.js';
+import { nudgesRoutes } from './modules/stays/nudges-routes.js';
 import type { ReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
@@ -165,6 +173,11 @@ export interface BuildOptions {
   reviewsRepo?: ReviewsRepository;
   moveInRepo?: MoveInRepository;
   depositsRepo?: DepositsRepository;
+  agreementsRepo?: AgreementsRepository;
+  choresRepo?: ChoresRepository;
+  /** Bills and UPI IDs (Postgres in server.ts), built with the field cipher (UPI IDs). */
+  billsRepo?: (deps: { cipher: FieldCipher }) => BillsRepository;
+  nudgesRepo?: NudgesRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
@@ -261,6 +274,10 @@ export async function buildApp({
   reviewsRepo,
   moveInRepo,
   depositsRepo,
+  agreementsRepo,
+  choresRepo,
+  billsRepo,
+  nudgesRepo,
   replacementsRepo,
   paymentsRepo,
   moveInStorage,
@@ -504,6 +521,10 @@ export async function buildApp({
   if (staysRepo && reviewsRepo)
     await app.register(staysRoutes, { prefix: '/v1', repo: staysRepo, reviews: reviewsRepo });
   if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
+  if (agreementsRepo) await app.register(agreementsRoutes, { prefix: '/v1', repo: agreementsRepo });
+  if (choresRepo) await app.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
+  if (billsRepo) await app.register(billsRoutes, { prefix: '/v1', repo: billsRepo({ cipher }) });
+  if (nudgesRepo) await app.register(nudgesRoutes, { prefix: '/v1', repo: nudgesRepo });
   if (replacementsRepo)
     await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
 

@@ -1,38 +1,80 @@
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { formatDate } from '@flatrimony/i18n';
-import type { DepositShares, MoveInLog } from '@flatrimony/shared';
-import { fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
+import { formatDate, formatPaise } from '@flatrimony/i18n';
+import type {
+  Bills,
+  Chore,
+  DepositShares,
+  HouseAgreement,
+  MoveInLog,
+  Nudges,
+} from '@flatrimony/shared';
+import {
+  fetchAgreements,
+  fetchBills,
+  fetchChores,
+  fetchDeposits,
+  fetchMoveInLog,
+  fetchNudges,
+} from '../../../src/stay/api';
 import { refreshStay, useCurrentStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
-import { ArrowRight, Camera, House, Wallet } from '../../../src/ui/icons';
+import {
+  ArrowRight,
+  BellRinging,
+  Broom,
+  Camera,
+  Handshake,
+  House,
+  Receipt,
+  Wallet,
+} from '../../../src/ui/icons';
+import { useMe } from '../../../src/me';
 import { Screen } from '../../../src/ui/Screen';
 
 /**
  * Ghar (v1.1; docs/06 §5.1, §8.14): the shared home while the member lives in an active stay —
- * who lives there and the move-in log's status. Deposits and (v1.2) chores and bills come here too.
+ * who lives there, chores, bills and nudges, the move-in log, deposits and the house agreement
+ * (v1.2: FR-HOME-01..04).
  */
 export default function GharScreen() {
   const { t, locale } = useT();
   const stay = useCurrentStay();
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
   const [deposits, setDeposits] = useState<DepositShares | null>(null);
+  const [agreement, setAgreement] = useState<HouseAgreement | null | undefined>(undefined);
+  const [chores, setChores] = useState<Chore[] | null>(null);
+  const [bills, setBills] = useState<Bills | null>(null);
+  const [nudges, setNudges] = useState<Nudges | null>(null);
+  const { me } = useMe();
 
   useFocusEffect(
     useCallback(() => {
       void (async () => {
         const s = await refreshStay();
         if (!s) return;
-        const [res, dep] = await Promise.all([fetchMoveInLog(s.id), fetchDeposits(s.id)]);
+        const [res, dep, agr, ch, bl, nd] = await Promise.all([
+          fetchMoveInLog(s.id),
+          fetchDeposits(s.id),
+          fetchAgreements(s.id),
+          fetchChores(s.id),
+          fetchBills(s.id),
+          fetchNudges(s.id),
+        ]);
+        if (nd.ok) setNudges(nd.data);
+        if (ch.ok) setChores(ch.data.data);
+        if (bl.ok) setBills(bl.data);
         if (res.ok) setLog(res.data);
         if (dep.ok) setDeposits(dep.data);
+        if (agr.ok) setAgreement(agr.data.data[0] ?? null);
       })();
     }, []),
   );
 
   const living = stay?.members.filter((m) => !m.leftOn) ?? [];
+  const myChore = chores?.find((c) => c.assignee.userId === me?.id);
   const status = !log
     ? t('ghar.moveInNone')
     : log.lockedAt
@@ -60,6 +102,82 @@ export default function GharScreen() {
           <Text style={[textStyle('caption', locale), styles.secondary]}>
             {living.map((m) => m.displayName).join(', ')}
           </Text>
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/chores')}
+        accessibilityRole="button"
+        testID="ghar-chores"
+      >
+        <Broom size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('chores.tile')}</Text>
+          {chores ? (
+            <Text
+              style={[textStyle('caption', locale), myChore ? styles.brand : styles.secondary]}
+              testID="ghar-chores-status"
+            >
+              {chores.length === 0
+                ? t('chores.tileNone')
+                : myChore
+                  ? t('chores.tileMine', { title: myChore.title })
+                  : t('chores.tileOthers', { count: chores.length })}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/bills')}
+        accessibilityRole="button"
+        testID="ghar-bills"
+      >
+        <Receipt size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('bills.tile')}</Text>
+          {bills ? (
+            <Text
+              style={[
+                textStyle('caption', locale),
+                bills.youOwePaise > 0 ? styles.brand : styles.secondary,
+              ]}
+              testID="ghar-bills-status"
+            >
+              {bills.data.length === 0
+                ? t('bills.tileNone')
+                : bills.youOwePaise > 0
+                  ? t('bills.tileOwe', { amount: formatPaise(bills.youOwePaise, locale) })
+                  : bills.owedToYouPaise > 0
+                    ? t('bills.tileOwed', { amount: formatPaise(bills.owedToYouPaise, locale) })
+                    : t('bills.tileSettled')}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/nudge')}
+        accessibilityRole="button"
+        testID="ghar-nudge"
+      >
+        <BellRinging size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('nudges.tile')}</Text>
+          {nudges ? (
+            <Text
+              style={[textStyle('caption', locale), styles.secondary]}
+              testID="ghar-nudge-status"
+            >
+              {t('nudges.tileSub', { count: nudges.leftToday })}
+            </Text>
+          ) : null}
         </View>
         <ArrowRight size={18} color={theme.color.text.secondary} />
       </Pressable>
@@ -110,6 +228,33 @@ export default function GharScreen() {
         </View>
         <ArrowRight size={18} color={theme.color.text.secondary} />
       </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/agreement')}
+        accessibilityRole="button"
+        testID="ghar-agreement"
+      >
+        <Handshake size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('agreement.tile')}</Text>
+          {agreement !== undefined ? (
+            <Text
+              style={[textStyle('caption', locale), styles.secondary]}
+              testID="ghar-agreement-status"
+            >
+              {!agreement
+                ? t('agreement.tileNone')
+                : agreement.allSigned
+                  ? t('agreement.tileDone')
+                  : t('agreement.tileWaiting', {
+                      names: agreement.waitingFor.map((w) => w.displayName).join(', '),
+                    })}
+            </Text>
+          ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
     </Screen>
   );
 }
@@ -117,6 +262,7 @@ export default function GharScreen() {
 const styles = StyleSheet.create({
   primary: { color: theme.color.text.primary },
   secondary: { color: theme.color.text.secondary },
+  brand: { color: theme.color.brand.primary },
   flex: { flex: 1, gap: theme.space['1'] },
   tile: {
     flexDirection: 'row',

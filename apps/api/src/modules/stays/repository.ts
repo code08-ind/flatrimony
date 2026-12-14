@@ -15,6 +15,7 @@
 import { sql } from 'kysely';
 import { STAY_LIMITS } from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
+import { dropFromChoresIn } from './chores-repository.js';
 import { openRoundIn } from './reviews-repository.js';
 
 export interface StayMemberRow {
@@ -292,6 +293,8 @@ export async function leaveStayIn(
                where id = ${stayId}`.execute(tx);
     await notify(tx, otherIds, stayId, 'stay.ended');
   } else {
+    // The others keep sharing chores without them (FR-HOME-01).
+    await dropFromChoresIn(tx, stayId, callerId);
     await notify(tx, otherIds, stayId, 'stay.member_left');
   }
   return { status: 'ok', stay: await stayById(tx, stayId) };

@@ -383,6 +383,52 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    // House agreement versions the member wrote (FR-HOME-04), with the terms everyone signed.
+    name: 'houseAgreementsWritten',
+    table: 'public.house_agreements',
+    keep: ['id', 'stay_id', 'version', 'terms', 'created_at'],
+    omit: ['created_by'],
+    where: byUser('created_by'),
+  },
+  {
+    name: 'houseAgreementSignatures',
+    table: 'public.agreement_signatures',
+    keep: ['agreement_id', 'signed_at'],
+    omit: ['user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    // Chores the member did or skipped (FR-HOME-01).
+    name: 'choreTurns',
+    table: 'public.chore_completions',
+    keep: ['chore_id', 'due_on', 'completed_at', 'skipped'],
+    omit: ['id', 'user_id'],
+    where: byUser('user_id'),
+  },
+  {
+    // Bills the member paid for the home (FR-HOME-02).
+    name: 'billsPaid',
+    table: 'public.bills',
+    keep: ['id', 'stay_id', 'title', 'amount_paise', 'due_on', 'created_at'],
+    omit: ['paid_by', 'created_by'],
+    where: byUser('paid_by'),
+  },
+  {
+    name: 'billShares',
+    table: 'public.bill_shares',
+    keep: ['bill_id', 'amount_paise', 'status', 'settled_at'],
+    omit: ['id', 'user_id', 'settled_by'],
+    where: byUser('user_id'),
+  },
+  {
+    // That a UPI ID is saved, and when (the ID itself stays encrypted, as phone numbers do).
+    name: 'paymentHandle',
+    table: 'public.payment_handles',
+    keep: ['updated_at'],
+    omit: ['user_id', 'upi_vpa_enc'],
+    where: byUser('user_id'),
+  },
+  {
     // What the member bought (FR-PAY-03); provider references and refund notes stay internal.
     name: 'purchases',
     table: 'public.purchases',

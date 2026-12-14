@@ -1373,7 +1373,7 @@ Encryption at rest for the whole database and storage is provided by Supabase/AW
 | 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
 | 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
 | 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40; nudges as 0049, §15.41) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
@@ -1716,3 +1716,58 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - It is valid for the product's days, starting now or when the same running entitlement ends (they stack).
   - A boost raises `listings.boost_until`; a refunded boost lowers it to the boosts still paid.
 - **Data export:** `purchases` (provider references and refund notes stay internal).
+
+### 15.38 House agreements (FR-HOME-04; migration file 0046)
+
+`public.house_agreements` and `public.agreement_signatures` follow §6.8, with these changes:
+
+- **`created_by`:** nullable, set null when that account is purged, so deleting a member never fails on a version they wrote.
+- **`terms`:** must be a JSON object. The API checks its shape: quiet hours, guests, cleaning, bills and groceries (the house-rules quiz choices, FR-CHAT-09), `noticeDays` (0–90), `notes` (up to 500 characters, contact details hidden). The API also copies in the stay's deposit shares at that moment (`deposits: [{ userId, amountInr }]`), so everyone signs the same amounts.
+- **`version`:** 1, 2, 3… per stay (unique). A change is a new version; only the latest can be signed.
+- **Signatures:** a trigger lets only a member of the agreement's stay sign. Index on `user_id`.
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `houseAgreementsWritten` (the versions the member wrote, with their terms) and `houseAgreementSignatures`.
+
+### 15.39 Chore rota (FR-HOME-01; migration file 0047)
+
+`public.chores` and `public.chore_completions` follow §6.8, with these changes:
+
+- **`chores`:**
+  - `title` is 1–60 visible characters (contact details hidden by the API).
+  - `rotation` holds 1–12 members, and `current_index` must point inside it (checks).
+  - New `created_by` (set null when that account is purged). Partial index on active chores per stay.
+- **`chore_completions`:** `completed_at` is required (a skip is a row too, `skipped = true`). Unique per chore, due day and member, so a skip and the next member's done on the same day both fit. Index on `user_id`.
+- **Turns (API):**
+  - Done moves `current_index` on and `next_due_on` by the recurrence, never into the past.
+  - A skip rewrites the rotation in turn order from the next member, with the skipper last, and starts it at index 0.
+  - A member who moves out leaves every rotation of the stay; a chore left with nobody stops (`is_active = false`).
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `choreTurns` (what the member did or skipped).
+
+### 15.40 Bills and UPI IDs (FR-HOME-02; migration file 0048)
+
+`public.bills`, `public.bill_shares` and `public.payment_handles` follow §6.8–6.9, with these changes:
+
+- **`bills`:**
+  - `title` is 1–60 visible characters (contact details hidden by the API); `amount_paise` is 1 to ₹10,00,000.
+  - `paid_by` and `created_by` are set null when that account is purged, so the bill stays for the others.
+  - Index on `(stay_id, created_at desc)`.
+- **`bill_shares`:** `amount_paise` is 0 to ₹10,00,000. New `settled_by` (who marked it). A share is settled exactly when `settled_at` is set (check). Index on `(user_id, status)`.
+- **Recording (API):**
+  - An equal split divides among everyone living there; the payer takes any odd paise.
+  - A custom split must add up to the amount.
+  - The payer's own share, and any zero share, is settled at once.
+  - The debtor or the payer marks a share settled.
+- **`payment_handles`:** `upi_vpa_enc` is the UPI ID encrypted with the field key, the user id as context. It is decrypted only to build a debtor's UPI link and to show the member their own ID.
+- **Access:** API-only. Bills and shares go with the stay; a UPI ID goes with its member.
+- **Data export:** `billsPaid`, `billShares` (the member's own) and `paymentHandle` (only `updated_at`: the ID stays encrypted, as trusted contacts' numbers do).
+
+### 15.41 Nudges (FR-HOME-03; migration file 0049)
+
+`public.nudges` follows §6.8: the template (one of five) and the time, **never the sender**. pgTAP checks that the table has no other columns. Index on `(stay_id, created_at desc)`.
+
+- **Daily limit:** §6.8 counted it in `private.rate_limits`, which was never built (the API's limiter is in memory, per instance). Instead, `private.nudge_quota (user_id, day, sent)` holds how many nudges a member sent on a day in India time (1–3), never which ones.
+  - The API increments it in the same transaction as the nudge; it returns nothing once the day's 3 are used.
+  - Each send deletes that member's earlier days, so only today's count is ever kept.
+- **Access:** API-only (RLS on both). Nudges go with the stay; the quota goes with the member.
+- **Data export:** none. A nudge has no sender to export, and the quota is a same-day operational count, like the in-memory rate limits.
