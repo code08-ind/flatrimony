@@ -20,6 +20,7 @@ import {
   exportJob,
   purgeJob,
   swipeRetention,
+  cardImpressionRetention,
 } from '../../src/tasks/privacy.js';
 
 const URL = process.env.DATABASE_URL;
@@ -316,5 +317,20 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
       n: number;
     }>`select count(*)::int as n from public.deck_cache where user_id = ${x}`.execute(db);
     expect(decks.rows[0]!.n).toBe(0);
+  });
+
+  it('card impressions go after 14 days', async () => {
+    const x = await member('X');
+    const y = await member('Y');
+    const z = await member('Z');
+    await sql`insert into private.card_impressions (target_id, viewer_id, seen_at) values
+      (${y}, ${x}, now() - interval '15 days'), (${z}, ${x}, now() - interval '13 days')`.execute(
+      db,
+    );
+    await cardImpressionRetention().run(ctx());
+    const left = await sql<{
+      target_id: string;
+    }>`select target_id from private.card_impressions where viewer_id = ${x}`.execute(db);
+    expect(left.rows).toEqual([{ target_id: z }]);
   });
 });

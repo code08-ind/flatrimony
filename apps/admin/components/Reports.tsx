@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { z } from 'zod';
 import type { AdminReportDetail, AdminReportQueue } from '@flatrimony/shared';
 import {
@@ -44,14 +44,28 @@ export function ReportQueue() {
     ...(priority ? { priority } : {}),
     ...(cursor ? { cursor } : {}),
   });
-  const { state } = useLoad<Queue>(`/reports?${q.toString()}`);
+  const { state, reload } = useLoad<Queue>(`/reports?${q.toString()}`);
   const rows = useMemo(() => (state.kind === 'ok' ? state.data.data : []), [state]);
+  const [deciding, setDeciding] = useState<Queue['data'][number] | null>(null);
+  // Keyboard moves and decisions take focus to the highlighted row (roving focus); a mouse user
+  // reading the page keeps theirs.
+  const focusRow = useRef(false);
 
-  // The highlighted row stays on screen.
+  // After a decision the list reloads without that report: the same position is the next one.
   useEffect(() => {
-    document
-      .querySelector('[data-testid="report-queue"] tr[aria-selected="true"]')
-      ?.scrollIntoView({ block: 'nearest' });
+    if (rows.length > 0 && selected > rows.length - 1) setSelected(rows.length - 1);
+  }, [rows, selected]);
+
+  // The highlighted row stays on screen, and has the focus after a keyboard move.
+  useEffect(() => {
+    const row = document.querySelector<HTMLElement>(
+      '[data-testid="report-queue"] tr[aria-selected="true"]',
+    );
+    row?.scrollIntoView({ block: 'nearest' });
+    if (row && focusRow.current) {
+      focusRow.current = false;
+      row.focus();
+    }
   }, [selected, rows]);
 
   useEffect(() => {
@@ -60,13 +74,21 @@ export function ReportQueue() {
         return;
       const el = e.target instanceof Element ? e.target : null;
       if (el?.closest('a, button, input, select, textarea, [contenteditable]')) return;
-      if (e.key === 'j') setSelected((i) => Math.min(i + 1, rows.length - 1));
-      if (e.key === 'k') setSelected((i) => Math.max(i - 1, 0));
+      if (deciding) return;
+      if (e.key === 'j' || e.key === 'k') {
+        focusRow.current = true;
+        setSelected((i) => (e.key === 'j' ? Math.min(i + 1, rows.length - 1) : Math.max(i - 1, 0)));
+      }
       if (e.key === 'Enter' && rows[selected]) router.push(`/reports/${rows[selected]!.id}`);
+      // A: decide the highlighted report here, with a reason (docs/06 §8.15).
+      if (e.key === 'a' && status === 'open' && rows[selected]) {
+        e.preventDefault();
+        setDeciding(rows[selected]!);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [rows, selected, router]);
+  }, [rows, selected, router, deciding, status]);
 
   return (
     <>
@@ -106,7 +128,9 @@ export function ReportQueue() {
             <option value="3">3</option>
           </select>
         </label>
-        <span className="muted small hint">J/K to move, Enter to open</span>
+        <span className="muted small hint">
+          J/K to move, Enter to open{status === 'open' ? ', A to decide' : ''}
+        </span>
       </div>
       <Loaded state={state}>
         {(data) =>
@@ -137,7 +161,10 @@ export function ReportQueue() {
                     <tr
                       key={r.id}
                       aria-selected={i === selected}
+                      tabIndex={i === selected ? 0 : -1}
+                      onFocus={(e) => e.target === e.currentTarget && setSelected(i)}
                       className={r.overdue ? 'overdue' : ''}
+                      data-testid={`report-row-${r.id}`}
                     >
                       <td>
                         <span className={`prio prio-${r.priority}`}>P{r.priority}</span>
@@ -177,7 +204,63 @@ export function ReportQueue() {
           )
         }
       </Loaded>
+      {deciding && (
+        <DecisionDialog
+          report={deciding}
+          onClose={(decided) => {
+            setDeciding(null);
+            focusRow.current = true;
+            if (decided) reload();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/** The A shortcut's dialog: the same decision as the report page, then back to the queue. */
+function DecisionDialog({
+  report,
+  onClose,
+}: {
+  report: Queue['data'][number];
+  onClose: (decided: boolean) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="decide-dialog"
+      aria-labelledby="decide-dialog-title"
+      data-testid="decide-dialog"
+      onClose={() => onClose(false)}
+    >
+      <h2 id="decide-dialog-title">
+        Decide: {REASONS[report.reason] ?? report.reason} · P{report.priority}
+      </h2>
+      <p className="muted small">
+        About {report.target?.displayName ?? 'a deleted member'} ({report.targetType}).{' '}
+        <Link href={`/reports/${report.id}`}>Open the report</Link> to read the chat first.
+      </p>
+      <DecisionForm
+        reportId={report.id}
+        testId="quick-decide"
+        onDecided={() => {
+          // Closed by hand so onClose (the dialog's own close event) does not run as a cancel.
+          const dialog = ref.current;
+          if (dialog) dialog.onclose = null;
+          dialog?.close();
+          onClose(true);
+        }}
+      />
+      <button type="button" className="secondary" onClick={() => ref.current?.close()}>
+        Cancel
+      </button>
+    </dialog>
   );
 }
 
@@ -192,9 +275,6 @@ const ACTIONS = [
 /** One report: what was said, the chat around it, the member's history, and the decision. */
 export function ReportView({ id }: { id: string }) {
   const { state, reload } = useLoad<Detail>(`/reports/${id}`);
-  const staff = useStaff();
-  const [action, setAction] = useState<(typeof ACTIONS)[number]['value']>('dismiss');
-  const [days, setDays] = useState(7);
   return (
     <Loaded state={state}>
       {(d) => {
@@ -276,49 +356,7 @@ export function ReportView({ id }: { id: string }) {
             {open ? (
               <section className="card">
                 <h2>Decision</h2>
-                <ReasonForm
-                  testId="decide"
-                  label="Record the decision"
-                  danger={action === 'ban' || action === 'suspend'}
-                  submit={async (reason) => {
-                    const err = await act(`/reports/${id}/decision`, {
-                      action,
-                      reason,
-                      ...(action === 'suspend' ? { suspendDays: days } : {}),
-                    });
-                    if (!err) reload();
-                    return err;
-                  }}
-                >
-                  <label>
-                    Action
-                    <select
-                      value={action}
-                      onChange={(e) => setAction(e.target.value as typeof action)}
-                      data-testid="decide-action"
-                    >
-                      {ACTIONS.filter((a) => a.value !== 'ban' || staff.role === 'admin').map(
-                        (a) => (
-                          <option key={a.value} value={a.value}>
-                            {a.label}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  {action === 'suspend' && (
-                    <label>
-                      Days (1–30)
-                      <input
-                        type="number"
-                        min={1}
-                        max={30}
-                        value={days}
-                        onChange={(e) => setDays(Number(e.target.value))}
-                      />
-                    </label>
-                  )}
-                </ReasonForm>
+                <DecisionForm reportId={id} testId="decide" onDecided={reload} />
               </section>
             ) : (
               <section className="card">
@@ -336,6 +374,64 @@ export function ReportView({ id }: { id: string }) {
         );
       }}
     </Loaded>
+  );
+}
+
+/** The decision on one report: an action (ban for admins only) and the reason recorded with it. */
+function DecisionForm({
+  reportId,
+  testId,
+  onDecided,
+}: {
+  reportId: string;
+  testId: string;
+  onDecided: () => void;
+}) {
+  const staff = useStaff();
+  const [action, setAction] = useState<(typeof ACTIONS)[number]['value']>('dismiss');
+  const [days, setDays] = useState(7);
+  return (
+    <ReasonForm
+      testId={testId}
+      label="Record the decision"
+      danger={action === 'ban' || action === 'suspend'}
+      submit={async (reason) => {
+        const err = await act(`/reports/${reportId}/decision`, {
+          action,
+          reason,
+          ...(action === 'suspend' ? { suspendDays: days } : {}),
+        });
+        if (!err) onDecided();
+        return err;
+      }}
+    >
+      <label>
+        Action
+        <select
+          value={action}
+          onChange={(e) => setAction(e.target.value as typeof action)}
+          data-testid={`${testId}-action`}
+        >
+          {ACTIONS.filter((a) => a.value !== 'ban' || staff.role === 'admin').map((a) => (
+            <option key={a.value} value={a.value}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {action === 'suspend' && (
+        <label>
+          Days (1–30)
+          <input
+            type="number"
+            min={1}
+            max={30}
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+          />
+        </label>
+      )}
+    </ReasonForm>
   );
 }
 
