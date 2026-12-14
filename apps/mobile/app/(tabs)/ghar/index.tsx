@@ -2,12 +2,13 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { formatDate } from '@flatrimony/i18n';
-import type { DepositShares, HouseAgreement, MoveInLog } from '@flatrimony/shared';
-import { fetchAgreements, fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
+import type { Chore, DepositShares, HouseAgreement, MoveInLog } from '@flatrimony/shared';
+import { fetchAgreements, fetchChores, fetchDeposits, fetchMoveInLog } from '../../../src/stay/api';
 import { refreshStay, useCurrentStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
-import { ArrowRight, Camera, Handshake, House, Wallet } from '../../../src/ui/icons';
+import { ArrowRight, Broom, Camera, Handshake, House, Wallet } from '../../../src/ui/icons';
+import { useMe } from '../../../src/me';
 import { Screen } from '../../../src/ui/Screen';
 
 /**
@@ -21,17 +22,21 @@ export default function GharScreen() {
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
   const [deposits, setDeposits] = useState<DepositShares | null>(null);
   const [agreement, setAgreement] = useState<HouseAgreement | null | undefined>(undefined);
+  const [chores, setChores] = useState<Chore[] | null>(null);
+  const { me } = useMe();
 
   useFocusEffect(
     useCallback(() => {
       void (async () => {
         const s = await refreshStay();
         if (!s) return;
-        const [res, dep, agr] = await Promise.all([
+        const [res, dep, agr, ch] = await Promise.all([
           fetchMoveInLog(s.id),
           fetchDeposits(s.id),
           fetchAgreements(s.id),
+          fetchChores(s.id),
         ]);
+        if (ch.ok) setChores(ch.data.data);
         if (res.ok) setLog(res.data);
         if (dep.ok) setDeposits(dep.data);
         if (agr.ok) setAgreement(agr.data.data[0] ?? null);
@@ -40,6 +45,7 @@ export default function GharScreen() {
   );
 
   const living = stay?.members.filter((m) => !m.leftOn) ?? [];
+  const myChore = chores?.find((c) => c.assignee.userId === me?.id);
   const status = !log
     ? t('ghar.moveInNone')
     : log.lockedAt
@@ -67,6 +73,31 @@ export default function GharScreen() {
           <Text style={[textStyle('caption', locale), styles.secondary]}>
             {living.map((m) => m.displayName).join(', ')}
           </Text>
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/chores')}
+        accessibilityRole="button"
+        testID="ghar-chores"
+      >
+        <Broom size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('chores.tile')}</Text>
+          {chores ? (
+            <Text
+              style={[textStyle('caption', locale), myChore ? styles.brand : styles.secondary]}
+              testID="ghar-chores-status"
+            >
+              {chores.length === 0
+                ? t('chores.tileNone')
+                : myChore
+                  ? t('chores.tileMine', { title: myChore.title })
+                  : t('chores.tileOthers', { count: chores.length })}
+            </Text>
+          ) : null}
         </View>
         <ArrowRight size={18} color={theme.color.text.secondary} />
       </Pressable>
@@ -151,6 +182,7 @@ export default function GharScreen() {
 const styles = StyleSheet.create({
   primary: { color: theme.color.text.primary },
   secondary: { color: theme.color.text.secondary },
+  brand: { color: theme.color.brand.primary },
   flex: { flex: 1, gap: theme.space['1'] },
   tile: {
     flexDirection: 'row',

@@ -11,6 +11,8 @@ export type AppLocale = 'en' | 'hi';
 
 export type ApprovalVerdict = 'approved' | 'rejected';
 
+export type ChoreRecurrence = 'daily' | 'monthly' | 'weekly';
+
 export type CleaningLevel = 'daily' | 'few_times_week' | 'rarely' | 'weekly';
 
 export type ConfirmationVerdict = 'confirmed' | 'disputed';
@@ -181,6 +183,28 @@ export interface Blocks {
   blocked_id: string;
   blocker_id: string;
   created_at: Generated<Timestamp>;
+}
+
+export interface ChoreCompletions {
+  chore_id: string;
+  completed_at: Generated<Timestamp>;
+  due_on: string;
+  id: Generated<string>;
+  skipped: Generated<boolean>;
+  user_id: string;
+}
+
+export interface Chores {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  current_index: Generated<number>;
+  id: Generated<string>;
+  is_active: Generated<boolean>;
+  next_due_on: string;
+  recurrence: ChoreRecurrence;
+  rotation: string[];
+  stay_id: string;
+  title: string;
 }
 
 export interface CommuteZones {
@@ -976,6 +1000,8 @@ export interface DB {
   anchors: Anchors;
   appeals: Appeals;
   blocks: Blocks;
+  chore_completions: ChoreCompletions;
+  chores: Chores;
   commute_zones: CommuteZones;
   consents: Consents;
   contact_shares: ContactShares;

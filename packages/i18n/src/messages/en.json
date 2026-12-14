@@ -1059,7 +1059,8 @@
       "replacementAccepted": "You've been accepted into a new home. Welcome!",
       "replacementFilled": "The room is taken: your new flatmate is confirmed.",
       "agreementProposed": "A flatmate wrote a house agreement. Read and sign it.",
-      "agreementSigned": "Everyone signed the house agreement."
+      "agreementSigned": "Everyone signed the house agreement.",
+      "choreTurn": "It's your turn for a chore at home."
     },
     "payment": {
       "movePass": "Your Move Pass is active.",
@@ -1901,6 +1902,47 @@
     "superseded": "A newer version exists. It is shown now.",
     "invalid": "Enter the notice period in days, up to 90.",
     "error": "Something went wrong. Try again."
+  },
+  "chores": {
+    "tile": "Chores",
+    "tileNone": "No chores yet",
+    "tileMine": "Your turn: {title}",
+    "tileOthers": "{count, plural, one {# chore} other {# chores}}, none yours now",
+    "title": "Chores",
+    "intro": "Share the work fairly. Each chore goes round everyone in turn. Skip a turn and you move to the end of the line.",
+    "none": "No chores yet. Add the first one, like dishes or taking out the trash.",
+    "add": "Add a chore",
+    "edit": "Change",
+    "remove": "Remove",
+    "removeTitle": "Remove this chore?",
+    "removeBody": "It stops going round. Nothing else changes.",
+    "choreTitle": "Chore",
+    "titlePlaceholder": "Dishes",
+    "recurrence": "How often",
+    "recurrences": {
+      "daily": "Every day",
+      "weekly": "Every week",
+      "monthly": "Every month"
+    },
+    "rotation": "Who takes turns",
+    "rotationHint": "Turns go in this order. Tap a name to leave them out; tap it again to add them at the end.",
+    "firstDue": "First turn on",
+    "dueToday": "Due today",
+    "dueOn": "Due {date}",
+    "overdue": "Overdue since {date}",
+    "upNext": "Up next: {name}",
+    "yourTurn": "Your turn",
+    "then": "Then: {names}",
+    "lastDone": "{name} did it for {date}",
+    "lastSkipped": "{name} skipped {date}",
+    "done": "Done",
+    "skip": "Skip my turn",
+    "save": "Save",
+    "cancel": "Cancel",
+    "moved": "Someone already did or skipped this turn. It is up to date now.",
+    "invalid": "Give the chore a name and pick at least one person.",
+    "error": "Something went wrong. Try again.",
+    "tooMany": "A home can share up to 30 chores."
   },
   "replacement": {
     "title": "Find a replacement",

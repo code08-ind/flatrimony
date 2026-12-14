@@ -398,6 +398,14 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    // Chores the member did or skipped (FR-HOME-01).
+    name: 'choreTurns',
+    table: 'public.chore_completions',
+    keep: ['chore_id', 'due_on', 'completed_at', 'skipped'],
+    omit: ['id', 'user_id'],
+    where: byUser('user_id'),
+  },
+  {
     // What the member bought (FR-PAY-03); provider references and refund notes stay internal.
     name: 'purchases',
     table: 'public.purchases',

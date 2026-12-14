@@ -102,6 +102,8 @@ import type { DepositsRepository } from './modules/stays/deposits-repository.js'
 import { depositsRoutes } from './modules/stays/deposits-routes.js';
 import type { AgreementsRepository } from './modules/stays/agreements-repository.js';
 import { agreementsRoutes } from './modules/stays/agreements-routes.js';
+import type { ChoresRepository } from './modules/stays/chores-repository.js';
+import { choresRoutes } from './modules/stays/chores-routes.js';
 import type { ReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
@@ -168,6 +170,7 @@ export interface BuildOptions {
   moveInRepo?: MoveInRepository;
   depositsRepo?: DepositsRepository;
   agreementsRepo?: AgreementsRepository;
+  choresRepo?: ChoresRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
@@ -265,6 +268,7 @@ export async function buildApp({
   moveInRepo,
   depositsRepo,
   agreementsRepo,
+  choresRepo,
   replacementsRepo,
   paymentsRepo,
   moveInStorage,
@@ -509,6 +513,7 @@ export async function buildApp({
     await app.register(staysRoutes, { prefix: '/v1', repo: staysRepo, reviews: reviewsRepo });
   if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
   if (agreementsRepo) await app.register(agreementsRoutes, { prefix: '/v1', repo: agreementsRepo });
+  if (choresRepo) await app.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
   if (replacementsRepo)
     await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
 

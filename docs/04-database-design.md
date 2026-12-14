@@ -1373,7 +1373,7 @@ Encryption at rest for the whole database and storage is provided by Supabase/AW
 | 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
 | 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
 | 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38) |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
@@ -1727,3 +1727,19 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
 - **Signatures:** a trigger lets only a member of the agreement's stay sign. Index on `user_id`.
 - **Access:** API-only. The rows go with the stay.
 - **Data export:** `houseAgreementsWritten` (the versions the member wrote, with their terms) and `houseAgreementSignatures`.
+
+### 15.39 Chore rota (FR-HOME-01; migration file 0047)
+
+`public.chores` and `public.chore_completions` follow §6.8, with these changes:
+
+- **`chores`:**
+  - `title` is 1–60 visible characters (contact details hidden by the API).
+  - `rotation` holds 1–12 members, and `current_index` must point inside it (checks).
+  - New `created_by` (set null when that account is purged). Partial index on active chores per stay.
+- **`chore_completions`:** `completed_at` is required (a skip is a row too, `skipped = true`). Unique per chore, due day and member, so a skip and the next member's done on the same day both fit. Index on `user_id`.
+- **Turns (API):**
+  - Done moves `current_index` on and `next_due_on` by the recurrence, never into the past.
+  - A skip rewrites the rotation in turn order from the next member, with the skipper last, and starts it at index 0.
+  - A member who moves out leaves every rotation of the stay; a chore left with nobody stops (`is_active = false`).
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `choreTurns` (what the member did or skipped).
