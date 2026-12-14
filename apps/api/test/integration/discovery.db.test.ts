@@ -524,6 +524,60 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
     });
   });
 
+  describe('card impressions (new-member boost)', () => {
+    it('counts each viewer once for new members only; 50 viewers end the boost', async () => {
+      const viewer = await member({ name: 'Ira', gender: 'female', areaId: otherArea });
+      const fresh = await member({ name: 'Tara', gender: 'female', areaId: otherArea });
+      const seen = await member({ name: 'Uma', gender: 'female', areaId: otherArea });
+      const old = await member({ name: 'Veda', gender: 'female', areaId: otherArea });
+      await sql`update public.profiles set created_at = now() - interval '30 days' where id = ${old}`.execute(
+        db,
+      );
+      // Uma's card has already been shown to 50 other members.
+      const others = Array.from({ length: 50 }, () => randomUUID());
+      users.push(...others);
+      await db.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        for (const o of others) {
+          await sql`insert into auth.users (id, aud, role) values (${o}, 'authenticated', 'authenticated')`.execute(
+            tx,
+          );
+          await sql`insert into public.profiles (id, display_name, intent) values (${o}, 'Seen', 'need_room')`.execute(
+            tx,
+          );
+        }
+      });
+      for (const o of others)
+        await sql`insert into private.card_impressions (target_id, viewer_id) values (${seen}, ${o})`.execute(
+          db,
+        );
+
+      const all: string[] = [];
+      let cursor = '';
+      for (;;) {
+        const page = await deck(viewer, 'people', cursor ? `&cursor=${cursor}` : '');
+        all.push(...page.data.map((c) => c.person.id));
+        if (!page.page.nextCursor) break;
+        cursor = encodeURIComponent(page.page.nextCursor);
+      }
+      expect(all).toEqual(expect.arrayContaining([fresh, seen, old]));
+      // Same score; only Tara still has the boost.
+      expect(all.indexOf(fresh)).toBeLessThan(all.indexOf(seen));
+
+      const rows = async () =>
+        (
+          await sql<{ target_id: string }>`select target_id from private.card_impressions
+            where viewer_id = ${viewer} order by target_id`.execute(db)
+        ).rows.map((r) => r.target_id);
+      const recorded = await rows();
+      expect(recorded).toEqual(expect.arrayContaining([fresh, seen]));
+      expect(recorded).not.toContain(old); // joined 30 days ago: not new, not counted
+      // Seeing the deck again counts nobody twice.
+      await deck(viewer, 'people');
+      expect(await rows()).toEqual(recorded);
+    });
+  });
+
   describe('profile detail', () => {
     it('a visible member with a Rishta report; blocked, paused, self and unknown are 404', async () => {
       const ok = await get(woman, `/profiles/${owner}`);

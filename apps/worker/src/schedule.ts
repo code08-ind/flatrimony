@@ -18,6 +18,7 @@ import {
   PURGE_KIND,
   purgeJob,
   swipeRetention,
+  cardImpressionRetention,
 } from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
@@ -70,6 +71,8 @@ export function tasksFor(env: WorkerEnv): {
   } else skipped.push('photos.sweep-uploads', 'exports.expire', 'move_in.purge');
   // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
   daily.push(swipeRetention());
+  // Card impressions after the new-member boost's 14 days (migration 0051).
+  daily.push(cardImpressionRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
   // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
   const tick: Task[] = [

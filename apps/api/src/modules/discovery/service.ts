@@ -7,6 +7,7 @@ import {
   canSee,
   compatibility,
   dealbreakerConflicts,
+  NEW_DAYS,
   rankCandidates,
   rishtaFacts,
   type MatchProfile,
@@ -103,11 +104,13 @@ export async function deckItems(
       isVerified: other.isIdentityVerified,
       lastActiveAt: other.lastActiveAt,
       createdAt: other.createdAt,
-      // Card impressions are not counted yet (T4.5): every new member gets the new-member boost.
+      // How many members have seen their card (new members only are counted; migration 0051).
       impressions: 0,
       isBoosted: c.boosted === true,
     });
   }
+  const seen = await deps.repo.impressions(scored.map((c) => c.targetId));
+  for (const c of scored) c.impressions = seen.get(c.targetId) ?? 0;
   const items = rankCandidates(scored, new Date(deps.now())).map(
     ({ targetId, listingId, score, locked }) => ({ targetId, listingId, score, locked }),
   );
@@ -338,6 +341,14 @@ export async function deckPage(
       if (card) cards.push(card);
     }
   }
+  // Shown: the new-member boost ends once enough members have seen a card. Never fails the page.
+  await deps.repo
+    .recordImpressions(
+      viewer.id,
+      cards.map((c) => c.person.id),
+      NEW_DAYS,
+    )
+    .catch(() => undefined);
   const next = pos < live.length ? live[pos]!.index : null;
   return { cards, nextCursor: next === null ? null : encodeCursor(next, id) };
 }

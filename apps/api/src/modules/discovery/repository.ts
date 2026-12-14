@@ -124,6 +124,16 @@ export interface DiscoveryRepository {
   references?(userId: string): Promise<{ id: string; body: string; writtenOn: string }[]>;
   cachedDeck(viewerId: string, mode: DiscoveryMode): Promise<CachedDeck | null>;
   saveDeck(viewerId: string, mode: DiscoveryMode, deck: CachedDeck): Promise<void>;
+  /**
+   * How many different members have been shown each of these members' cards (migration 0051).
+   * Members missing from the map have none recorded.
+   */
+  impressions(ids: readonly string[]): Promise<Map<string, number>>;
+  /**
+   * The viewer was shown these members' cards: recorded once per viewer, and only for members who
+   * joined in the last `newDays` days (the new-member boost's window).
+   */
+  recordImpressions(viewerId: string, ids: readonly string[], newDays: number): Promise<void>;
   /** A cheap fingerprint of what the deck depends on (preferences, habits, verification). */
   deckParams(viewerId: string): Promise<string | null>;
   /**
@@ -589,6 +599,28 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           }),
         )
         .execute();
+    },
+
+    async impressions(ids) {
+      const out = new Map<string, number>();
+      if (ids.length === 0) return out;
+      const { rows } = await sql<{ target_id: string; n: number }>`
+        select target_id, count(*)::int as n from private.card_impressions
+         where target_id = any(${[...ids]}::uuid[])
+         group by target_id`.execute(db);
+      for (const r of rows) out.set(r.target_id, r.n);
+      return out;
+    },
+
+    async recordImpressions(viewerId, ids, newDays) {
+      if (ids.length === 0) return;
+      await sql`
+        insert into private.card_impressions (target_id, viewer_id)
+        select p.id, ${viewerId}::uuid from public.profiles p
+         where p.id = any(${[...new Set(ids)]}::uuid[])
+           and p.id <> ${viewerId}::uuid
+           and p.created_at > now() - make_interval(days => ${newDays}::int)
+        on conflict (target_id, viewer_id) do nothing`.execute(db);
     },
 
     async countIf(viewerId, mode, change) {
