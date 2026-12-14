@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
+import { pgIdempotencyStore, pgRateLimitStore } from './lib/pg-stores.js';
 import { pgSystemRepository } from './modules/system/pg-repository.js';
 import { pgBansRepository } from './modules/auth/bans.js';
 import { pgPhoneChangeRepository } from './modules/auth/phone-change.js';
@@ -32,6 +33,7 @@ import { pgWaitlistRepository } from './modules/waitlist/repository.js';
 import { pgListingRepository } from './modules/listings/repository.js';
 import { supabasePhotoStorage } from './lib/photo-storage.js';
 import { restrictImageDecoders } from './lib/image.js';
+import { IDEMPOTENCY_TTL_MS } from '@flatrimony/shared';
 
 const env = loadEnv();
 // Only JPEG and WebP decoders may read uploaded bytes (review T2.10).
@@ -48,6 +50,10 @@ const app = await buildApp({
         phoneChangeRepo: pgPhoneChangeRepository(db),
         // A signed-out or revoked session's token stops working (docs/05 §2).
         sessionLookup: cachedSessionLookup(pgSessionLookup(db)),
+        // Shared by every instance (docs/04 §6.9): limits hold and retries replay across them.
+        rateLimitStore: (deps) => pgRateLimitStore(db, deps),
+        idempotencyStore: ({ cipher }) =>
+          pgIdempotencyStore(db, { cipher, ttlMs: IDEMPOTENCY_TTL_MS }),
         meRepo: pgMeRepository(db),
         verificationRepo: (deps) => pgVerificationRepository(db, deps),
         emailVerificationRepo: pgEmailVerificationRepository(db),

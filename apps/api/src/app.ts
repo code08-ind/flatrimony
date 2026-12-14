@@ -128,8 +128,15 @@ export interface BuildOptions {
   jwtVerifier?: JwtVerifier;
   /** Session revocation check (Postgres auth.sessions in server.ts, cached; docs/05 §2). */
   sessionLookup?: SessionLookup;
-  rateLimitStore?: RateLimitStore;
-  idempotencyStore?: IdempotencyStore;
+  /** A store, or one built with the app's bucket hash (Postgres in server.ts, docs/04 §6.9). */
+  rateLimitStore?:
+    | RateLimitStore
+    | ((deps: {
+        hash: (bucket: string) => Buffer;
+        onError: (err: Error) => void;
+      }) => RateLimitStore);
+  /** A store, or one built with the app's field cipher (Postgres in server.ts). */
+  idempotencyStore?: IdempotencyStore | ((deps: { cipher: FieldCipher }) => IdempotencyStore);
   now?: () => number;
   /** OTP SMS provider (defaults to the one named by SMS_PROVIDER; tests inject their own). */
   smsProvider?: SmsProvider;
@@ -358,7 +365,26 @@ export async function buildApp({
     ...(verifier ? { verifier } : {}),
     ...(sessionLookup ? { sessions: sessionLookup } : {}),
   });
-  const limiter = rateLimitStore ?? memoryRateLimitStore();
+  // Bucket names and stored responses go to Postgres only hashed and encrypted (migration 0050):
+  // HASH_PEPPER and FIELD_ENCRYPTION_KEY are required outside local (throwaway ones locally).
+  const hasher = createIdentifierHasher(env.HASH_PEPPER ?? ephemeralPepper());
+  const cipher = createFieldCipher(
+    env.FIELD_ENCRYPTION_KEY ? parseFieldKey(env.FIELD_ENCRYPTION_KEY) : ephemeralFieldKey(),
+  );
+  let lastStoreWarning = 0;
+  const limiter =
+    typeof rateLimitStore === 'function'
+      ? rateLimitStore({
+          hash: (bucket) => hasher('rate_bucket', bucket),
+          // At most one warning a minute while the shared counters are out of reach.
+          onError: (err) => {
+            const t = Date.now();
+            if (t - lastStoreWarning < 60_000) return;
+            lastStoreWarning = t;
+            app.log.warn({ err: err.name }, 'rate-limit store unavailable; counting in memory');
+          },
+        })
+      : (rateLimitStore ?? memoryRateLimitStore());
   await app.register(rateLimitPlugin, {
     store: limiter,
     ...(env.WEB_PROXY_SECRET ? { trustedProxySecret: env.WEB_PROXY_SECRET } : {}),
@@ -368,7 +394,10 @@ export async function buildApp({
     ...(now ? { now } : {}),
   });
   await app.register(idempotencyPlugin, {
-    store: idempotencyStore ?? memoryIdempotencyStore(IDEMPOTENCY_TTL_MS),
+    store:
+      typeof idempotencyStore === 'function'
+        ? idempotencyStore({ cipher })
+        : (idempotencyStore ?? memoryIdempotencyStore(IDEMPOTENCY_TTL_MS)),
     ...(now ? { now } : {}),
   });
 
@@ -378,7 +407,6 @@ export async function buildApp({
 
   // OTP guard (T2.3). Identifiers are HMAC'd with HASH_PEPPER (required outside local; a throwaway
   // pepper locally, so local bans by hash do not survive a restart).
-  const hasher = createIdentifierHasher(env.HASH_PEPPER ?? ephemeralPepper());
   const bans = bansRepo ?? memoryBansRepository();
   const otpCounters = otpStore ?? memorySlidingWindowStore();
   const phoneChanges = phoneChangeRepo ?? memoryPhoneChangeRepository();
@@ -391,11 +419,8 @@ export async function buildApp({
   });
 
   // Account and consents (T2.5). Needs Postgres: the rules live in database constraints.
-  // DigiLocker identity verification (T3.1). The verified name is encrypted with
-  // FIELD_ENCRYPTION_KEY (required outside local; a throwaway key in local development).
-  const cipher = createFieldCipher(
-    env.FIELD_ENCRYPTION_KEY ? parseFieldKey(env.FIELD_ENCRYPTION_KEY) : ephemeralFieldKey(),
-  );
+  // DigiLocker identity verification (T3.1). The verified name is encrypted with the field cipher
+  // (FIELD_ENCRYPTION_KEY, built above).
   const dlProvider: DigiLockerProvider =
     digilocker ??
     mockDigiLockerProvider({
