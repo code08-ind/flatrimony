@@ -23,15 +23,15 @@
     "check": "bash scripts/check-local.sh"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@flatrimony/config": "workspace:*",
     "eslint": "^9.39.5",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.0",
-    "prettier": "^3.9.10",
-    "supabase": "^3.0.0",
-    "turbo": "^2.11.10",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.2",
+    "supabase": "^3.5.0",
+    "turbo": "^2.11.13",
     "typescript": "~6.0.3"
   },
   "lint-staged": {
