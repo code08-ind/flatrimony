@@ -417,9 +417,9 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       message: 'It was a misunderstanding',
     });
     expect(made.statusCode).toBe(201);
-    expect(
-      (await post(target, '/me/appeals', { actionId: suspension, message: 'Again' })).statusCode,
-    ).toBe(409);
+    const again = await post(target, '/me/appeals', { actionId: suspension, message: 'Again' });
+    expect(again.statusCode).toBe(409);
+    expect(again.json().code).toBe('appeal.already_made');
     expect(
       (await post(reporter, '/me/appeals', { actionId: suspension, message: 'Not mine' }))
         .statusCode,

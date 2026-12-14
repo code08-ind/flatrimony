@@ -594,7 +594,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       const out = await repo.createAppeal(req.user!.id, req.body.actionId, req.body.message);
       if (out.status === 'not_found') throw notFound();
       if (out.status === 'exists')
-        throw new ApiError('verification.identity_in_use', {
+        throw new ApiError('appeal.already_made', {
           title: 'Already appealed',
           detail: 'You can appeal an action once.',
         });
