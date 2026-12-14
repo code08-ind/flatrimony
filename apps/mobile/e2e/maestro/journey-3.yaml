@@ -157,14 +157,19 @@ env:
 
 # The list view lists the same room
 - extendedWaitUntil:
-    visible: List
+    visible: { id: discover-view-list }
     timeout: 10000
-- tapOn: List
+- tapOn:
+    id: discover-view-list
+    retryTapIfNoChange: true
 - extendedWaitUntil:
     visible: { id: discover-list }
     timeout: 10000
 - assertVisible: 'Meera, \d+'
-- tapOn: Deck
+# The deck/list switch is icon-only: tap it by id (its label is for screen readers).
+- tapOn:
+    id: discover-view-deck
+    retryTapIfNoChange: true
 
 # A swipe to the right likes it (past 35% of the width); no more rooms: the empty deck
 - extendedWaitUntil:

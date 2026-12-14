@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   defaultMode,
   hintAction,
@@ -194,6 +195,7 @@ export default function DiscoverScreen() {
         label={t('discover.views.viewLabel')}
         locale={locale}
         iconOnly
+        testID="discover-view"
         value={view}
         onChange={setView}
         segments={[
@@ -222,6 +224,7 @@ export default function DiscoverScreen() {
           label={t('discover.views.switchLabel')}
           locale={locale}
           stretch
+          testID="discover-mode"
           value={mode}
           onChange={(m) => {
             setHints(null);
@@ -283,37 +286,41 @@ export default function DiscoverScreen() {
   return (
     <>
       {view === 'list' && !empty && deck.status === 'ready' ? (
-        <FlatList
-          style={styles.list}
-          contentContainerStyle={styles.listContent}
-          data={deck.cards}
-          keyExtractor={(c) => `${c.person.id}|${c.listing?.id ?? ''}`}
-          ListHeaderComponent={
-            <View style={styles.header}>
-              {title}
-              {header}
-            </View>
-          }
-          renderItem={({ item }) => (
-            <DeckCardView
-              card={item}
-              compact
-              onOpen={() => open(item)}
-              onVerify={() => router.push('/profile/verify')}
-            />
-          )}
-          onEndReached={deck.loadMore}
-          onEndReachedThreshold={0.5}
-          ListFooterComponent={
-            deck.hasMore ? (
-              <ActivityIndicator
-                color={theme.color.brand.primary}
-                accessibilityLabel={t('state.loading')}
+        // Below the status bar like every Screen: on Android (edge to edge) the header with the
+        // deck/list switch would otherwise sit under it, out of reach.
+        <SafeAreaView style={styles.list} edges={['top']}>
+          <FlatList
+            style={styles.flex}
+            contentContainerStyle={styles.listContent}
+            data={deck.cards}
+            keyExtractor={(c) => `${c.person.id}|${c.listing?.id ?? ''}`}
+            ListHeaderComponent={
+              <View style={styles.header}>
+                {title}
+                {header}
+              </View>
+            }
+            renderItem={({ item }) => (
+              <DeckCardView
+                card={item}
+                compact
+                onOpen={() => open(item)}
+                onVerify={() => router.push('/profile/verify')}
               />
-            ) : undefined
-          }
-          testID="discover-list"
-        />
+            )}
+            onEndReached={deck.loadMore}
+            onEndReachedThreshold={0.5}
+            ListFooterComponent={
+              deck.hasMore ? (
+                <ActivityIndicator
+                  color={theme.color.brand.primary}
+                  accessibilityLabel={t('state.loading')}
+                />
+              ) : undefined
+            }
+            testID="discover-list"
+          />
+        </SafeAreaView>
       ) : (
         <Screen
           footer={
