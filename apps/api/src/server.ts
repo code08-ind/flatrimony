@@ -1,6 +1,8 @@
 import { buildApp } from './app.js';
 import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
+import { createMediaRunner } from './lib/media-runner.js';
+import { pgMediaUploads } from './modules/me/media-uploads.js';
 import { pgIdempotencyStore, pgRateLimitStore } from './lib/pg-stores.js';
 import { pgSystemRepository } from './modules/system/pg-repository.js';
 import { pgBansRepository } from './modules/auth/bans.js';
@@ -57,6 +59,9 @@ const app = await buildApp({
         idempotencyStore: ({ cipher }) =>
           pgIdempotencyStore(db, { cipher, ttlMs: IDEMPOTENCY_TTL_MS }),
         meRepo: pgMeRepository(db),
+        mediaUploadsRepo: pgMediaUploads(db),
+        // Photos are processed by this instance right after the confirm (T1.14).
+        mediaRunner: (deps) => createMediaRunner({ db, ...deps }),
         verificationRepo: (deps) => pgVerificationRepository(db, deps),
         emailVerificationRepo: pgEmailVerificationRepository(db),
         discoveryRepo: pgDiscoveryRepository(db),

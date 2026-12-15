@@ -701,6 +701,22 @@ export interface PrivateListingFlags {
   weight: number;
 }
 
+export interface PrivateMediaUploads {
+  attempts: Generated<number>;
+  created_at: Generated<Timestamp>;
+  error_code: string | null;
+  final_key: string;
+  finished_at: Timestamp | null;
+  id: Generated<string>;
+  kind: string;
+  locked_at: Timestamp | null;
+  position: number;
+  run_after: Generated<Timestamp>;
+  status: Generated<string>;
+  upload_key: string;
+  user_id: string;
+}
+
 export interface PrivateMessageTombstones {
   body: string | null;
   created_at: Timestamp;
@@ -1131,6 +1147,7 @@ export interface DB {
   'private.identity_records': PrivateIdentityRecords;
   'private.jobs': PrivateJobs;
   'private.listing_flags': PrivateListingFlags;
+  'private.media_uploads': PrivateMediaUploads;
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
   'private.nudge_quota': PrivateNudgeQuota;

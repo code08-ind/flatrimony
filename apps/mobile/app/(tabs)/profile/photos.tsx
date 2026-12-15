@@ -116,7 +116,7 @@ export default function Photos() {
 
       <View style={styles.grid}>
         {me.photos.map((p, i) => (
-          <View key={p.id} style={styles.slot}>
+          <View key={p.id} style={styles.slot} testID={`photo-slot-${i}`}>
             <Image
               source={{ uri: p.url }}
               style={styles.image}
@@ -166,6 +166,7 @@ export default function Photos() {
             disabled={!!busy}
             onPress={() => void add()}
             style={[styles.slot, styles.addSlot]}
+            testID="photo-add"
           >
             {busy === 'add' ? (
               <>

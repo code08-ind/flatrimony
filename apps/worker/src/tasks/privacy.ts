@@ -66,6 +66,8 @@ export const NOT_EXPORTED: Record<string, string> = {
   'private.nudge_quota': 'a same-day count of nudges, which never record their sender',
   'private.idempotency_keys': 'request replay records, kept 24 hours',
   'private.data_exports': 'the export requests themselves',
+  'private.media_uploads':
+    'photos waiting to be processed (seconds); the photos themselves are exported',
   'private.email_verifications': 'link tokens and address hashes; the badge is in the profile',
   'private.identity_records': 'encrypted DigiLocker name and id hash; the verification is exported',
   'private.user_contact': 'the phone number, written at the top of the export instead',

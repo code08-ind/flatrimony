@@ -178,6 +178,9 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   return session;
 }
 
+// The copy buttons write to the clipboard; the test reads it back.
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
+
 test("sharing: the flat's address, and numbers once both shared", async ({ page }) => {
   const session = await onboardedUser(page);
   const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
@@ -250,6 +253,11 @@ test("sharing: the flat's address, and numbers once both shared", async ({ page 
       timeout: 15_000,
     });
     await expect(page.getByText(s.note.theirRequest.replace('{name}', 'Asha'))).toBeVisible();
+    await page.getByTestId('share-copy-address').click();
+    await expect(page.getByTestId('share-copy-address')).toHaveAttribute('aria-label', s.copied);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      'Tower B, Flat 1203',
+    );
   });
 
   await test.step('"Share my number" waits for the other member', async () => {
@@ -271,6 +279,12 @@ test("sharing: the flat's address, and numbers once both shared", async ({ page 
     const shown = `+91 ${ashaPhone.slice(2, 7)} ${ashaPhone.slice(7)}`;
     await expect(page.getByTestId('share-numbers')).toContainText(shown, { timeout: 15_000 });
     await expect(page.getByText(s.note.theirNumber.replace('{name}', 'Asha'))).toBeVisible();
+    // Copy puts the number on the clipboard without spaces, ready to paste or save.
+    await page.getByTestId('share-copy-number').click();
+    await expect(page.getByTestId('share-copy-number')).toHaveAttribute('aria-label', s.copied);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      shown.replace(/\s/g, ''),
+    );
     await shot(page, 'numbers');
   });
 });

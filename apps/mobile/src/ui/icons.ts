@@ -20,6 +20,7 @@ export { Check } from 'phosphor-react-native/src/icons/Check';
 export { CigaretteSlash } from 'phosphor-react-native/src/icons/CigaretteSlash';
 export { Clock } from 'phosphor-react-native/src/icons/Clock';
 export { Compass } from 'phosphor-react-native/src/icons/Compass';
+export { Copy } from 'phosphor-react-native/src/icons/Copy';
 export { EnvelopeSimple } from 'phosphor-react-native/src/icons/EnvelopeSimple';
 export { Fingerprint } from 'phosphor-react-native/src/icons/Fingerprint';
 export { ForkKnife } from 'phosphor-react-native/src/icons/ForkKnife';

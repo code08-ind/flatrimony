@@ -6,6 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { memoryPhotoStorage } from '../src/lib/photo-storage.js';
+import { memoryMedia } from '../src/modules/me/media-uploads.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { Me, type ConsentGrant, type ConsentRecord } from '@flatrimony/shared';
@@ -256,6 +257,7 @@ async function setup(
   };
   const logs: string[] = [];
   const storage = memoryPhotoStorage();
+  const media = memoryMedia();
   app = await buildApp({
     env: loadEnv({ NODE_ENV: 'test', HASH_PEPPER: PEPPER }),
     jwtVerifier: async (token) => {
@@ -267,22 +269,28 @@ async function setup(
       ? { verificationRepo: () => ({ verifiedName: async () => state.verifiedName! }) as never }
       : {}),
     photoStorage: storage,
+    mediaUploadsRepo: media.repo,
+    mediaRunner: media.runner,
     bansRepo: memoryBansRepository(banned),
     now: () => nowMs,
     logStream: { write: (line) => void logs.push(line) },
   });
-  const call = (
+  const call = async (
     method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
     url: string,
     payload?: unknown,
-  ) =>
-    app!.inject({
+  ) => {
+    const res = await app!.inject({
       method,
       url,
       headers: { authorization: 'Bearer a.b.c' },
       ...(payload !== undefined ? { payload: payload as object } : {}),
     });
-  return { state, logs, call, storage };
+    // A confirmed photo is processed in the background (T1.14): run it, as the runner would.
+    if (method === 'POST' && url === '/v1/me/photos') await media.drain();
+    return res;
+  };
+  return { state, logs, call, storage, media };
 }
 
 const bootstrapBody = (over: Record<string, unknown> = {}) => ({
@@ -1244,8 +1252,12 @@ describe('photos (T2.10)', () => {
     const { call, storage, state } = await setup({ profile: profile() });
     const key = await upload(call, storage, await jpeg());
     const res = await call('POST', '/v1/me/photos', { storageKey: key, position: 0 });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({ position: 0, moderationStatus: 'pending' });
+    expect(res.statusCode, res.body).toBe(202);
+    expect(res.json()).toMatchObject({ status: 'processing', position: 0, error: null });
+    expect(res.headers.location).toBe(`/v1/me/photo-uploads/${res.json().id}`);
+    // Processed in the background: the status says done.
+    const done = await call('GET', `/v1/me/photo-uploads/${res.json().id}`);
+    expect(done.json()).toEqual({ id: res.json().id, status: 'done', position: 0, error: null });
     expect(storage.objects.has(key)).toBe(false);
     const stored = state.photos[0]!.storagePath;
     expect(stored).toMatch(new RegExp(`^${USER}/[0-9a-f-]{36}\\.webp$`));
@@ -1286,9 +1298,12 @@ describe('photos (T2.10)', () => {
     expect(missing.json().errors[0].code).toBe('upload_missing');
     const text = await upload(call, storage, Buffer.from('not a photo at all'));
     const res = await call('POST', '/v1/me/photos', { storageKey: text, position: 0 });
-    expect(res.statusCode).toBe(422);
-    expect(res.json().errors[0].code).toBe('unsupported_format');
+    expect(res.statusCode).toBe(202);
+    const failed = await call('GET', `/v1/me/photo-uploads/${res.json().id}`);
+    expect(failed.json()).toMatchObject({ status: 'failed', error: 'unsupported_format' });
     expect(storage.objects.has(text)).toBe(false); // the rejected upload is removed
+    // Someone else's upload id is not found.
+    expect((await call('GET', `/v1/me/photo-uploads/${randomUUID()}`)).statusCode).toBe(404);
     expect(
       (await call('POST', '/v1/me/photos', { storageKey: text, position: 6 })).statusCode,
     ).toBe(422);
@@ -1402,9 +1417,8 @@ describe('photos (T2.10)', () => {
     const gap = await call('POST', '/v1/me/photos', { storageKey: key, position: 1 });
     expect(gap.json().errors[0].code).toBe('position_gap');
     const ok = await call('POST', '/v1/me/photos', { storageKey: key, position: 0 });
-    expect(ok.statusCode).toBe(201);
-    expect(ok.headers.location).toBe('/v1/me');
-    expect(ok.headers.etag).toMatch(/^W\/"\d+"$/);
+    expect(ok.statusCode).toBe(202);
+    expect(ok.headers.location).toMatch(/^\/v1\/me\/photo-uploads\//);
     await call('POST', '/v1/me/photos', {
       storageKey: await upload(call, storage, await jpeg()),
       position: 1,

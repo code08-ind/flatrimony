@@ -3,7 +3,7 @@ import type { HomeChatRepository } from './modules/stays/home-chat-repository.js
 import { banAppealRoutes } from './modules/ban-appeals/routes.js';
 import type { BanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { randomBytes } from 'node:crypto';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import {
   serializerCompiler,
@@ -59,6 +59,8 @@ import {
 import { memorySlidingWindowStore, type SlidingWindowStore } from './lib/sliding-window.js';
 import { inMemorySystemRepository, type SystemRepository } from './modules/system/repository.js';
 import { meRoutes } from './modules/me/routes.js';
+import { profilePhotoJob, type MediaUploadsRepository } from './modules/me/media-uploads.js';
+import type { MediaJob, MediaKind, MediaRunner } from './lib/media-runner.js';
 import {
   createFieldCipher,
   ephemeralFieldKey,
@@ -221,6 +223,16 @@ export interface BuildOptions {
   digilocker?: DigiLockerProvider;
   /** Profile photo storage (Supabase Storage in server.ts; tests inject a memory store). */
   photoStorage?: PhotoStorage;
+  /** Photos waiting to be processed (T1.14, private.media_uploads). */
+  mediaUploadsRepo?: MediaUploadsRepository;
+  /**
+   * The background runner for them (lib/media-runner.ts), built from the jobs; started when the
+   * app is ready and stopped when it closes. Tests build one they can run by hand.
+   */
+  mediaRunner?: (deps: {
+    jobs: Record<MediaKind, MediaJob>;
+    log: FastifyBaseLogger;
+  }) => MediaRunner;
   /** Place search (default: from PLACES_PROVIDER; tests inject their own). */
   placesProvider?: PlacesProvider;
   /** Commute zone previews (default: from ROUTING_URL, radius approximation without it). */
@@ -315,6 +327,8 @@ export async function buildApp({
   integrity,
   digilocker,
   photoStorage,
+  mediaUploadsRepo,
+  mediaRunner,
   commutePreview,
   placesProvider,
   logStream,
@@ -446,11 +460,28 @@ export async function buildApp({
     : [randomBytes(32)];
   const verifications = meRepo && verificationRepo ? verificationRepo({ hasher, cipher }) : null;
 
+  // Photos processed in the background (T1.14): the runner lives as long as the app.
+  const media =
+    meRepo && photoStorage && mediaUploadsRepo && mediaRunner
+      ? mediaRunner({
+          jobs: {
+            profile_photo: profilePhotoJob({ repo: meRepo, photos: photoStorage, log: app.log }),
+          },
+          log: app.log,
+        })
+      : undefined;
+  if (media) {
+    app.addHook('onReady', async () => media.start());
+    app.addHook('onClose', async () => media.stop());
+  }
+
   if (meRepo) {
     await app.register(meRoutes, {
       prefix: '/v1',
       repo: meRepo,
       ...(photoStorage ? { photos: photoStorage } : {}),
+      ...(mediaUploadsRepo ? { uploads: mediaUploadsRepo } : {}),
+      ...(media ? { media } : {}),
       ...(verifications ? { verifiedName: (id: string) => verifications.verifiedName(id) } : {}),
       commutePreview:
         commutePreview ??

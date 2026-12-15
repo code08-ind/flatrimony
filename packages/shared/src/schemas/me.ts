@@ -192,6 +192,33 @@ export const PhotoConfirmRequest = z
   .strict();
 export type PhotoConfirmRequest = z.infer<typeof PhotoConfirmRequest>;
 
+/**
+ * `POST /me/photos` → 202 and `GET /me/photo-uploads/{id}` (T1.14): the photo is processed in the
+ * background; `done` means it is on the profile (reload Me), `failed` says why.
+ */
+export const PhotoUploadStatus = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(['processing', 'done', 'failed']),
+    position: z
+      .number()
+      .int()
+      .min(0)
+      .max(LIMITS.profilePhotos.max - 1),
+    error: z
+      .enum([
+        'unsupported_format',
+        'not_an_image',
+        'animated',
+        'too_large',
+        'upload_missing',
+        'processing_failed',
+      ])
+      .nullable(),
+  })
+  .strict();
+export type PhotoUploadStatus = z.infer<typeof PhotoUploadStatus>;
+
 export const PhotoOrderRequest = z
   .object({
     photoIds: z
