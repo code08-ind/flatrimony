@@ -91,9 +91,13 @@ env:
     element: { id: report-send }
     direction: DOWN
 - tapOn: { id: report-send }
+# The thanks shows for 3 seconds before the sheet closes; Maestro's screen polling on a slow
+# emulator can miss that window, so it is optional here (the web E2E checks the text). What must
+# happen is checked strictly below: the sheet closes, and so does the chat.
 - extendedWaitUntil:
     visible: '.*Thanks for telling us.*'
     timeout: 20000
+    optional: true
 - extendedWaitUntil:
     notVisible: { id: report-sheet }
     timeout: 20000

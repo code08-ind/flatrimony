@@ -24,6 +24,9 @@ import { DotsThreeVertical, Flag, Prohibit, UserMinus } from '../ui/icons';
 import { Notice } from '../ui/Notice';
 import { blockMember, sendReport, unmatch } from './api';
 
+/** How long "Thanks for telling us" stays before the sheet closes: long enough to read it. */
+const SENT_SHOWN_MS = 3000;
+
 type Reason = (typeof ENUMS.report_reason)[number];
 
 export function ChatActions({
@@ -230,7 +233,7 @@ function ReportSheet({
     if (alsoBlock && !blocked) return setState('blockFailed');
     setState('sent');
     // Shown briefly, then the sheet closes (and the chat, if blocked).
-    setTimeout(() => close(blocked), 1800);
+    setTimeout(() => close(blocked), SENT_SHOWN_MS);
   };
 
   const retryBlock = async () => {
@@ -240,7 +243,7 @@ function ReportSheet({
     setBusy(false);
     if (blocked) {
       setState('sent');
-      setTimeout(() => close(true), 1800);
+      setTimeout(() => close(true), SENT_SHOWN_MS);
     }
   };
 
