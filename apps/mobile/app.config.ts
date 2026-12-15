@@ -84,6 +84,18 @@ const config: ExpoConfig = {
         isAndroidForegroundServiceEnabled: false,
       },
     ],
+    // Release builds go through R8 (docs/runbooks/security-checklist.md, T6.8): unused code and
+    // resources are removed and class names obfuscated, so the APK is smaller and harder to read.
+    // The Android E2E run (assembleRelease, journeys 1–4) exercises the shrunk build.
+    [
+      'expo-build-properties',
+      {
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+        },
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {
