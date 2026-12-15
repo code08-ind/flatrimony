@@ -156,6 +156,15 @@ public = false
 file_size_limit = "8MiB"
 allowed_mime_types = ["image/jpeg", "image/webp"]
 
+# Photos sent in chats (FR-CHAT-02): <match_id>/uploads/<sender_id>/<uuid> (the original, removed at
+# once), then <match_id>/<uuid>.webp re-encoded by the API without metadata. Private; the match's two
+# members see them through 1-hour signed URLs; purged with the chat. Production: create the same
+# bucket (docs/runbooks/supabase-storage.md).
+[storage.buckets.chat-images]
+public = false
+file_size_limit = "8MiB"
+allowed_mime_types = ["image/jpeg", "image/webp"]
+
 # Uncomment to configure local storage buckets
 # [storage.buckets.images]
 # public = false

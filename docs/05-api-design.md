@@ -758,7 +758,7 @@ Sharing (T5.4; FR-CHAT-03, FR-LST-06):
 | POST | `/matches/{matchId}/read` | member | `{ upToMessageId }` marks read | FR-CHAT-02 |
 | GET | `/matches/{matchId}/house-rules` | member | The house-rules quiz: `{ mine, theirsAnswered, theirs }`; `theirs` stays `null` until the caller has answered (nobody copies). `404` for a closed match, like its chat | FR-CHAT-09 |
 | PUT | `/matches/{matchId}/house-rules` | member | All five answers `{ guests, cleaning, bills, quiet, groceries }` (options in `HOUSE_RULES`, packages/shared) → the same view. An open match with both members verified (the chat's rule: `403 verification.required` / `verification.other_party_pending`) | FR-CHAT-09 |
-| POST | `/matches/{matchId}/messages/image-upload-url` | verified member | P1 image messages | FR-CHAT-02 |
+| POST | `/matches/{matchId}/messages/image-upload-url` | verified member (both verified) | `{ contentType, sizeBytes }` (JPEG or WebP, ≤ 8 MB) → `{ uploadUrl, storageKey, expiresAt }`: a staging key `<matchId>/uploads/<senderId>/<uuid>` in the private `chat-images` bucket; 30 an hour | FR-CHAT-02 |
 
 `POST /matches/{matchId}/messages` (header `Idempotency-Key`):
 
@@ -767,6 +767,8 @@ Sharing (T5.4; FR-CHAT-03, FR-LST-06):
 ```
 
 Response `201` → `Message`. Server pipeline: authorise → both verified (`403 verification.required` / `verification.other_party_pending`) → match not closed → rate limits (new-conversation cap) → content checks (length, phone numbers/UPI IDs/URLs in first 5 messages are masked and flagged, scam keywords) → insert (unique `match_id, client_id`) → push notification to recipient. Realtime delivers the row to both clients.
+
+**Photos (FR-CHAT-02, P1).** After uploading to the signed URL, the app sends `{ "clientId", "kind": "image", "storageKey" }`. Same gates as text (open match, both verified, not suspended, not blocked, the new-conversation cap). The key must be the caller's staging key in this match (`422 invalid_key`); `422 upload_missing` without an upload, or `unsupported_format` / `not_an_image` / `animated` / `too_large` for one that is not a still JPEG or WebP. The original is deleted at once; the photo is re-encoded as `<matchId>/<uuid>.webp` with no metadata (no EXIF or GPS). No text checks run (there is no text); photos are reported like any message. A retry with the same `clientId` after the upload was used answers the message already sent (`200`). In every message the API returns, an image's `metadata` is `{ url, width, height }`: a 1-hour signed URL (null if Storage is out of reach), never the storage key. The Rishtas list says "Photo". Moderators see the photo in the report view (`imageUrl`, also after it is removed). The chat purge (docs/04 §12) deletes a chat's photos with its messages.
 
 Implementation notes (T5.2):
 

@@ -63,12 +63,17 @@ export function tasksFor(env: WorkerEnv): {
   // Ended chats are purged 90 days after an unmatch, 12 months after any other close (T5.8).
   // Broker signals → risk score → pause pending review (T6.4, docs/04 §11; the threshold is the
   // founder's).
+  // Chat photos go with the purged chat when Storage is configured (FR-CHAT-02).
+  const chatImages =
+    env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+      ? supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
+      : undefined;
   // The student badge ends with the course (FR-VER-05).
   const daily: Task[] = [
     commuteRefresh(),
     emailLinkPurge(),
     studentBadgeExpiry(),
-    chatPurge(),
+    chatPurge(undefined, chatImages),
     brokerRisk(),
   ];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {

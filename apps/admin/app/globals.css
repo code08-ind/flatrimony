@@ -942,3 +942,12 @@ table.queue td.zero {
   align-items: center;
   gap: var(--space-2);
 }
+
+/* A photo sent in a reported chat (FR-CHAT-02) */
+img.chat-photo {
+  display: block;
+  max-width: 280px;
+  max-height: 280px;
+  border-radius: var(--radius-md);
+  border: var(--border-width-default) solid var(--color-border-default);
+}

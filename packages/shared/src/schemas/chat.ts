@@ -46,15 +46,28 @@ export const MessagesQuery = z
   })
   .strict();
 
-/** `POST /matches/{matchId}/messages`. Image messages are P1 (FR-CHAT-02). */
-export const SendMessageRequest = z
-  .object({
-    /** The app's id for the message: a retried send is one message. */
-    clientId: Uuid,
-    kind: z.literal('text'),
-    body: z.string().min(1).max(2000),
-  })
-  .strict();
+/**
+ * `POST /matches/{matchId}/messages`: text, or an image (FR-CHAT-02, P1) uploaded first to the key
+ * from `POST /matches/{matchId}/messages/image-upload-url`. An image message's `metadata` is
+ * `{ url, width, height }` (a 1-hour signed URL; null if Storage is out of reach).
+ */
+export const SendMessageRequest = z.discriminatedUnion('kind', [
+  z
+    .object({
+      /** The app's id for the message: a retried send is one message. */
+      clientId: Uuid,
+      kind: z.literal('text'),
+      body: z.string().min(1).max(2000),
+    })
+    .strict(),
+  z
+    .object({
+      clientId: Uuid,
+      kind: z.literal('image'),
+      storageKey: z.string().min(1).max(200),
+    })
+    .strict(),
+]);
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 
 export const ReadRequest = z.object({ upToMessageId: Uuid }).strict();

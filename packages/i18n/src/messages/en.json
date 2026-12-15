@@ -1320,6 +1320,21 @@
       "three": "How do you like to split chores at home?",
       "four": "What made you pick this part of the city?",
       "five": "How often do you have friends over?"
+    },
+    "photo": {
+      "preview": "Photo",
+      "send": "Send a photo",
+      "label": "Photo from {name}",
+      "mine": "Your photo",
+      "unavailable": "This photo can't be shown right now.",
+      "failed": "The photo didn't send. Tap to try again.",
+      "sending": "Sending photo…",
+      "close": "Close photo",
+      "errors": {
+        "tooLarge": "That photo is too large. Try another one.",
+        "notPhoto": "Send a JPEG or WebP photo.",
+        "failed": "The photo couldn't be sent. Try again."
+      }
     }
   },
   "meetup": {

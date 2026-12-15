@@ -3,7 +3,7 @@
  * receipts. Each answers with parsed data or why not; nothing here decides what the screen shows.
  */
 import { randomUUID } from 'expo-crypto';
-import { meetupProblem, sendProblem, type SendProblem } from '@flatrimony/client';
+import { fetchWithTimeout, meetupProblem, sendProblem, type SendProblem } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import {
   DecisionState,
@@ -13,6 +13,7 @@ import {
   MeetupList,
   Message,
   MessagePage,
+  PhotoUploadUrlResponse,
   SharingState,
   type ProposeMeetupRequest,
 } from '@flatrimony/shared';
@@ -54,13 +55,17 @@ export type SendResult = { ok: true; message: Message } | { ok: false; problem: 
 /** One send. A retry of the same message reuses its client id and key, so it lands once. */
 export async function sendMessage(
   matchId: string,
-  pending: { clientId: string; key: string; body: string },
+  pending: { clientId: string; key: string; body: string; image?: { storageKey?: string } },
 ): Promise<SendResult> {
   try {
     const res = await api(`/matches/${matchId}/messages`, {
       method: 'POST',
-      body: { clientId: pending.clientId, kind: 'text', body: pending.body },
+      body: pending.image?.storageKey
+        ? { clientId: pending.clientId, kind: 'image', storageKey: pending.image.storageKey }
+        : { clientId: pending.clientId, kind: 'text', body: pending.body },
       idempotencyKey: pending.key,
+      // A photo is re-encoded before the answer.
+      ...(pending.image ? { timeoutMs: PHOTO_TIMEOUT_MS } : {}),
     });
     const parsed = Message.safeParse(res.body);
     if ((res.status === 201 || res.status === 200) && parsed.success)
@@ -151,3 +156,43 @@ export const checkInMeetup = (meetupId: string) =>
   write(`/meetups/${meetupId}/check-in`, undefined, Meetup);
 export const sendDecision = (matchId: string, stillInterested: boolean) =>
   write(`/matches/${matchId}/decision`, { stillInterested }, DecisionState, true);
+
+/** Uploading and the API's re-encoding take longer than an ordinary request on slow 4G. */
+const PHOTO_TIMEOUT_MS = 60_000;
+
+/**
+ * FR-CHAT-02: uploads a photo already scaled down and saved as JPEG on the device to the signed
+ * URL the API gives; answers the storage key to send. The API removes all metadata.
+ */
+export async function uploadChatPhoto(
+  matchId: string,
+  uri: string,
+): Promise<{ ok: true; storageKey: string } | { ok: false; problem: SendProblem }> {
+  try {
+    const blob = await (await fetch(uri)).blob();
+    const res = await api(`/matches/${matchId}/messages/image-upload-url`, {
+      method: 'POST',
+      body: { contentType: 'image/jpeg', sizeBytes: blob.size },
+    });
+    const parsed = PhotoUploadUrlResponse.safeParse(res.body);
+    if (res.status !== 200 || !parsed.success)
+      return { ok: false, problem: sendProblem(res.status, res.body) };
+    const put = await fetchWithTimeout(
+      parsed.data.uploadUrl,
+      { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: blob },
+      PHOTO_TIMEOUT_MS,
+    );
+    if (!put.ok)
+      return {
+        ok: false,
+        problem: {
+          kind: 'failed',
+          message: put.status === 413 ? 'chat.photo.errors.tooLarge' : 'chat.photo.errors.failed',
+        },
+      };
+    return { ok: true, storageKey: parsed.data.storageKey };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, problem: sendProblem('network') };
+    return { ok: false, problem: { kind: 'failed', message: 'chat.photo.errors.failed' } };
+  }
+}

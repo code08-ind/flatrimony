@@ -3,7 +3,9 @@
  *   GET  /v1/matches?status=active|closed&cursor=   the Rishtas list, newest chat first
  *   GET  /v1/matches/{matchId}                      one match (the chat header, the Rishta report)
  *   GET  /v1/matches/{matchId}/messages?cursor=     newest first; the other member's arrive "delivered"
- *   POST /v1/matches/{matchId}/messages             send (Idempotency-Key; both members verified)
+ *   POST /v1/matches/{matchId}/messages/image-upload-url  where to upload one photo (FR-CHAT-02)
+ *   POST /v1/matches/{matchId}/messages             send text or an uploaded photo (Idempotency-Key;
+ *                                                   both members verified)
  *   POST /v1/matches/{matchId}/read                 { upToMessageId }: read receipts
  *   GET  /v1/matches/{matchId}/house-rules          the house-rules quiz (FR-CHAT-09): mine, and
  *                                                   theirs only once I have answered
@@ -15,7 +17,12 @@
  * and, for new accounts, room under the daily new-conversation cap (FR-CHAT-04). Content checks
  * (FR-CHAT-05) mask contact details early in a chat and flag scam words for the recipient. Logs
  * carry ids and outcomes only, never message text.
+ *
+ * Photos (FR-CHAT-02, P1) go to the private `chat-images` bucket: the original to a staging key
+ * (removed at once), re-encoded without metadata (no EXIF or GPS) as `<matchId>/<uuid>.webp`, and
+ * shown to the two members only through 1-hour signed URLs. They are purged with the chat.
  */
+import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { RishtaFacts } from '@flatrimony/matching';
@@ -28,6 +35,8 @@ import {
   Message,
   MessagePage,
   MessagesQuery,
+  PhotoUploadUrlRequest,
+  PhotoUploadUrlResponse,
   RATE_LIMITS,
   ReadRequest,
   ReadResponse,
@@ -36,7 +45,8 @@ import {
 } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
 import { localeOf } from '../../lib/locale.js';
-import type { PhotoStorage } from '../../lib/photo-storage.js';
+import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
+import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
 import { rishtaReport } from '../discovery/labels.js';
 import type { ChatRepository, MatchRow, MessageRow } from './repository.js';
 
@@ -44,6 +54,9 @@ export interface ChatRoutesOptions {
   repo: ChatRepository;
   /** Profile photos (signed URLs for the list); without it photos are left out. */
   photos?: PhotoStorage;
+  /** Photos sent in chats (the chat-images bucket); without it photos cannot be sent. */
+  chatImages?: PhotoStorage;
+  now?: () => number;
 }
 
 const MatchParams = z.object({ matchId: z.uuid() }).strict();
@@ -103,6 +116,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, opts) => {
   const { repo } = opts;
+  const now = opts.now ?? Date.now;
 
   /** The match for one of its members, or 404. */
   async function memberMatch(matchId: string, callerId: string): Promise<MatchRow> {
@@ -159,9 +173,33 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
     lastMessageAt: m.lastMessageAt?.toISOString() ?? null,
   });
 
+  /** The stored image of an image message (its storage key and size), if any. */
+  const imageOf = (r: MessageRow) =>
+    r.kind === 'image' && r.deletedAt === null
+      ? (r.metadata.image as { key: string; width: number; height: number } | undefined)
+      : undefined;
+
+  /** 1-hour signed URLs for the image messages among these (none if Storage is out of reach). */
+  async function imageUrls(rows: MessageRow[]): Promise<Map<string, string>> {
+    const keys = rows.map((r) => imageOf(r)?.key).filter((k): k is string => !!k);
+    if (!opts.chatImages || keys.length === 0) return new Map();
+    try {
+      return await opts.chatImages.signedUrls(keys);
+    } catch {
+      return new Map();
+    }
+  }
+
   /** A message as the caller sees it: the warning to the recipient, "masked" to the sender. */
-  function shown(r: MessageRow, callerId: string): Message {
-    const { masked, ...metadata } = r.metadata;
+  function shown(r: MessageRow, callerId: string, urls = new Map<string, string>()): Message {
+    const { masked, ...rest } = r.metadata;
+    const image = imageOf(r);
+    // An image's storage key never leaves the API: the members get a signed URL and the size.
+    const metadata = image
+      ? { url: urls.get(image.key) ?? null, width: image.width, height: image.height }
+      : r.kind === 'image'
+        ? {}
+        : rest;
     const deleted = r.deletedAt !== null;
     return {
       id: r.id,
@@ -271,11 +309,145 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       const last = page[page.length - 1];
       const hasMore = rows.length > limit;
       return {
-        data: page.map((r) => shown(r, callerId)),
+        data: await imageUrls(page).then((urls) => page.map((r) => shown(r, callerId, urls))),
         page: {
           hasMore,
           nextCursor: hasMore && last ? b64(`${last.cursorAt}|${last.id}`) : null,
         },
+      };
+    },
+  );
+
+  /** The gates every send passes (FR-CHAT-01): an open match, not suspended, both verified. */
+  function assertCanSend(match: MatchRow) {
+    if (match.status === 'closed')
+      throw new ApiError('match.closed', { title: 'This chat has ended' });
+    if (match.callerSuspended)
+      throw new ApiError('account.suspended', { title: 'Account suspended' });
+    if (!match.callerVerified)
+      throw new ApiError('verification.required', {
+        title: 'Verify to start chatting',
+        detail: 'Chat opens once both of you are verified with DigiLocker.',
+      });
+    if (!match.other.verified)
+      throw new ApiError('verification.other_party_pending', {
+        title: 'Waiting for them to verify',
+        detail: 'Chat opens once both of you are verified with DigiLocker.',
+      });
+  }
+
+  function chatImages(): PhotoStorage {
+    if (!opts.chatImages)
+      throw new ApiError('upstream.unavailable', { title: 'Photos cannot be sent right now' });
+    return opts.chatImages;
+  }
+
+  const invalidKey = (code: string, message: string) =>
+    new ApiError('validation.failed', {
+      title: 'Validation failed',
+      errors: [{ path: 'body.storageKey', code, message }],
+    });
+
+  type Outcome = Awaited<ReturnType<ChatRepository['send']>>;
+  /** A send's refusals as API errors; what is left was sent (or was already). */
+  function settled(outcome: Outcome): Extract<Outcome, { status: 'ok' }> {
+    if (outcome.status === 'closed')
+      throw new ApiError('match.closed', { title: 'This chat has ended' });
+    if (outcome.status === 'not_found') throw notFound();
+    if (outcome.status === 'suspended')
+      throw new ApiError('account.suspended', { title: 'Account suspended' });
+    if (outcome.status === 'verification')
+      throw new ApiError('verification.other_party_pending', {
+        title: 'Waiting for them to verify',
+        detail: 'Chat opens once both of you are verified with DigiLocker.',
+      });
+    if (outcome.status === 'client_id_reused')
+      throw new ApiError('idempotency.key_reused', {
+        title: 'This message id was already used',
+        detail: 'Send the new message with a new clientId.',
+      });
+    if (outcome.status === 'conversation_limit')
+      throw new ApiError('message.new_conversation_limit', {
+        title: 'That is all the new chats for today',
+        detail: `New accounts can start ${outcome.limit} new chats a day. Reply to your other chats, or start this one tomorrow.`,
+      });
+    return outcome as Extract<Outcome, { status: 'ok' }>;
+  }
+
+  /** FR-CHAT-02: the uploaded photo, re-encoded without metadata, sent as an image message. */
+  async function sendImage(
+    storageKey: string,
+    clientId: string,
+    match: MatchRow,
+    callerId: string,
+  ) {
+    if (!storageKey.startsWith(`${match.id}/uploads/${callerId}/`) || storageKey.includes('..'))
+      throw invalidKey('invalid_key', 'Use the key from image-upload-url');
+    // A retried send whose upload the first try used: the message already sent.
+    const sent = await repo.messageByClientId(match.id, clientId);
+    if (sent) {
+      if (sent.senderId !== callerId || sent.kind !== 'image' || sent.deletedAt !== null)
+        throw new ApiError('idempotency.key_reused', {
+          title: 'This message id was already used',
+          detail: 'Send the new message with a new clientId.',
+        });
+      return { message: sent, created: false };
+    }
+    const store = chatImages();
+    const original = await store.download(storageKey);
+    if (!original) throw invalidKey('upload_missing', 'Upload the photo first');
+    // The original (with its EXIF/GPS) goes at once, whatever happens next.
+    await store.remove([storageKey]).catch(() => undefined);
+    let processed;
+    try {
+      processed = await withImageSlot(() => processPhoto(original));
+    } catch (err) {
+      if (err instanceof ImageError) throw invalidKey(err.reason, 'Send a JPEG or WebP photo');
+      throw err;
+    }
+    const key = `${match.id}/${randomUUID()}.webp`;
+    await store.upload(key, processed.webp, 'image/webp');
+    let outcome;
+    try {
+      outcome = settled(
+        await repo.send({
+          matchId: match.id,
+          senderId: callerId,
+          recipientId: match.other.id,
+          clientId,
+          kind: 'image',
+          image: { key, width: processed.width, height: processed.height },
+        }),
+      );
+    } catch (err) {
+      await store.remove([key]).catch(() => undefined);
+      throw err;
+    }
+    if (!outcome.created) await store.remove([key]).catch(() => undefined);
+    return outcome;
+  }
+
+  app.post(
+    '/matches/:matchId/messages/image-upload-url',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'chat_image_upload_urls', ...RATE_LIMITS.uploadUrls } },
+      schema: {
+        params: MatchParams,
+        body: PhotoUploadUrlRequest,
+        response: { 200: PhotoUploadUrlResponse },
+      },
+    },
+    async (req) => {
+      const callerId = req.user!.id;
+      const match = await memberMatch(req.params.matchId, callerId);
+      assertCanSend(match);
+      // The original goes to a staging key of the sender's; only the re-encoded copy is shown.
+      const storageKey = `${match.id}/uploads/${callerId}/${randomUUID()}`;
+      return {
+        uploadUrl: await chatImages().createUploadUrl(storageKey),
+        storageKey,
+        expiresAt: new Date(now() + UPLOAD_URL_TTL_SECONDS * 1000).toISOString(),
       };
     },
   );
@@ -301,21 +473,14 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
     async (req, reply) => {
       const callerId = req.user!.id;
       const match = await memberMatch(req.params.matchId, callerId);
-      if (match.status === 'closed')
-        throw new ApiError('match.closed', { title: 'This chat has ended' });
-      if (match.callerSuspended)
-        throw new ApiError('account.suspended', { title: 'Account suspended' });
       // FR-CHAT-01: chat opens once both members are DigiLocker-verified.
-      if (!match.callerVerified)
-        throw new ApiError('verification.required', {
-          title: 'Verify to start chatting',
-          detail: 'Chat opens once both of you are verified with DigiLocker.',
-        });
-      if (!match.other.verified)
-        throw new ApiError('verification.other_party_pending', {
-          title: 'Waiting for them to verify',
-          detail: 'Chat opens once both of you are verified with DigiLocker.',
-        });
+      assertCanSend(match);
+      if (req.body.kind === 'image') {
+        const out = await sendImage(req.body.storageKey, req.body.clientId, match, callerId);
+        reply.code(out.created ? 201 : 200);
+        const urls = await imageUrls([out.message]);
+        return shown(out.message, callerId, urls);
+      }
       const body = req.body.body;
       if (BIDI_OVERRIDE.test(body))
         throw new ApiError('validation.failed', {
@@ -348,26 +513,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
           });
         throw err;
       }
-      if (outcome.status === 'closed')
-        throw new ApiError('match.closed', { title: 'This chat has ended' });
-      if (outcome.status === 'not_found') throw notFound();
-      if (outcome.status === 'suspended')
-        throw new ApiError('account.suspended', { title: 'Account suspended' });
-      if (outcome.status === 'verification')
-        throw new ApiError('verification.other_party_pending', {
-          title: 'Waiting for them to verify',
-          detail: 'Chat opens once both of you are verified with DigiLocker.',
-        });
-      if (outcome.status === 'client_id_reused')
-        throw new ApiError('idempotency.key_reused', {
-          title: 'This message id was already used',
-          detail: 'Send the new message with a new clientId.',
-        });
-      if (outcome.status === 'conversation_limit')
-        throw new ApiError('message.new_conversation_limit', {
-          title: 'That is all the new chats for today',
-          detail: `New accounts can start ${outcome.limit} new chats a day. Reply to your other chats, or start this one tomorrow.`,
-        });
+      outcome = settled(outcome);
       req.log.info(
         {
           matchId: match.id,
