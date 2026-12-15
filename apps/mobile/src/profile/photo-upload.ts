@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { MessageKey } from '@flatrimony/i18n';
-import { PhotoUploadUrlResponse } from '@flatrimony/shared';
+import { PhotoUploadStatus, PhotoUploadUrlResponse } from '@flatrimony/shared';
 import { api } from '../api';
 import { fetchWithTimeout } from '@flatrimony/client';
 import { photoErrorKey, resizeFor } from './logic';
@@ -9,13 +9,42 @@ import { photoErrorKey, resizeFor } from './logic';
 export type PhotoResult =
   { ok: true } | { ok: false; error: MessageKey } | { ok: false; cancelled: true };
 
-/** Uploading and server-side processing take longer than an ordinary request on slow 4G. */
+/** Uploading takes longer than an ordinary request on slow 4G. */
 const UPLOAD_TIMEOUT_MS = 60_000;
+/** The API processes the photo in the background (T1.14): ask how it went this often, this long. */
+const POLL_EVERY_MS = 1_000;
+const POLL_FOR_MS = 45_000;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits for the background processing of a confirmed upload: ok once it is on the profile, the
+ * reason when the photo was refused, "still processing" if it takes longer than POLL_FOR_MS (it
+ * shows up on the profile when it is done).
+ */
+export async function waitForPhoto(
+  uploadId: string,
+  opts: { everyMs?: number; forMs?: number } = {},
+): Promise<PhotoResult> {
+  const deadline = Date.now() + (opts.forMs ?? POLL_FOR_MS);
+  for (;;) {
+    const res = await api(`/me/photo-uploads/${uploadId}`);
+    if (res.status === 200) {
+      const upload = PhotoUploadStatus.parse(res.body);
+      if (upload.status === 'done') return { ok: true };
+      if (upload.status === 'failed')
+        return { ok: false, error: photoErrorKey(422, { errors: [{ code: upload.error }] }) };
+    }
+    if (Date.now() >= deadline)
+      return { ok: false, error: 'profile.photos.errors.stillProcessing' };
+    await pause(opts.everyMs ?? POLL_EVERY_MS);
+  }
+}
 
 /**
  * Pick a photo from the library (the system photo picker: no storage permission needed on
  * Android 13+), scale it down and save it as JPEG on the device, upload it with the signed URL from
- * the API and confirm it at `position` (docs/05 §8.3). The API then removes all metadata.
+ * the API and confirm it at `position` (docs/05 §8.3). The API then processes it in the background
+ * (removing all metadata) and the app waits until it is on the profile.
  * `ifMatch` is the profile version `position` was read from: if the photos changed meanwhile (on
  * another device) the confirm answers 412 instead of replacing a photo at that position.
  */
@@ -60,15 +89,10 @@ export async function pickAndUploadPhoto(position: number, ifMatch?: string): Pr
       method: 'POST',
       body: { storageKey, position },
       ifMatch,
-      timeoutMs: UPLOAD_TIMEOUT_MS,
     });
-    // 503 "Photo saved": stored, only the view link failed; the profile reload shows it.
-    const savedWithoutLink =
-      confirm.status === 503 &&
-      (confirm.body as { title?: string } | null)?.title === 'Photo saved';
-    if (confirm.status !== 201 && !savedWithoutLink)
+    if (confirm.status !== 202)
       return { ok: false, error: photoErrorKey(confirm.status, confirm.body) };
-    return { ok: true };
+    return await waitForPhoto(PhotoUploadStatus.parse(confirm.body).id);
   } catch {
     return { ok: false, error: 'profile.photos.errors.failed' };
   }

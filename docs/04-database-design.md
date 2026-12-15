@@ -1815,3 +1815,14 @@ A banned member cannot sign in, so they prove the number is theirs with a one-ti
 - **Retention:** the daily job `home_chat.purge` deletes a stay's chat 12 months after it ended (§12).
 - **Access:** API-only (RLS on, no grants). **Data export:** `homeChatSent` (what the member wrote).
 
+### 15.46 Photo processing off the request path (T1.14 `media.process`; migration file 0054)
+
+`private.media_uploads (id, user_id, kind, upload_key, final_key, position, status, error_code, attempts, run_after, locked_at, created_at, finished_at)`: a confirmed profile photo waiting to be processed, and its outcome.
+
+- **Flow:** `POST /me/photos` checks the key, the position and that the upload is there, adds a row (`processing`) and answers `202` at once. The API's own media runner (`apps/api/src/lib/media-runner.ts`) claims rows with `FOR UPDATE SKIP LOCKED` (several instances never take the same row), downloads the original, re-encodes it (as before: still JPEG/WebP only, EXIF/GPS removed, WebP ≤ 1600 px, perceptual hash), stores `final_key`, adds the photo at its position (the next free one if a photo was removed meanwhile) and removes the original. The app polls the row through `GET /me/photo-uploads/{id}`.
+- **Why the API runs it, not the worker:** the worker's tick is every 5 minutes; a member would wait minutes for their photo. A confirm kicks the runner, so a photo is usually ready within a second or two; it also looks for work every 30 seconds. On Cloud Run the API service needs CPU outside requests (CPU always allocated, or a minimum instance), or that work slows until the next request.
+- **Outcomes:** `done`; `failed` with `error_code` (`unsupported_format`, `not_an_image`, `animated`, `too_large` from the image checks, which end at once and remove the original; `upload_missing`; `processing_failed` after 3 tries of a passing failure such as storage being down, 10 s then 20 s apart). A lock older than 5 minutes (an instance stopped mid-photo) is released. Finished rows are deleted after a day.
+- **Rules:** keys belong to the row's member (`<user>/uploads/<uuid>`, `<user>/<uuid>.webp`); a failure has its reason and only a failure; a finished row has its time. Rows go with the account (cascade); the upload sweeps still remove any original left behind after 2 hours.
+- **Access:** API-only (RLS on, no grants). **Data export:** not exported (`NOT_EXPORTED`: seconds-long processing state; the photos themselves are exported).
+- **Scope:** profile photos. Listing photos, chat photos and move-in log photos are still processed in the request (listing photos are checked for duplicates as they are saved, T3.8, which background processing must keep).
+
