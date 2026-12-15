@@ -359,7 +359,7 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
   });
 });
 
-test('ghar v1.2: the house agreement, chores, bills and nudges (FR-HOME-01..04)', async ({
+test('ghar v1.2: the house agreement, chores, bills, nudges and the home chat (FR-HOME-01..04, FR-CHAT-10)', async ({
   page,
 }) => {
   const { viewer, asha, stayId } = await livingWithAsha(page);
@@ -508,5 +508,28 @@ test('ghar v1.2: the house agreement, chores, bills and nudges (FR-HOME-01..04)'
       [viewer],
     );
     expect(toViewer.rows[0]!.n).toBe(0);
+  });
+
+  await test.step('home chat: the viewer writes, Asha is told, her reply arrives (FR-CHAT-10)', async () => {
+    await page.goto('/ghar');
+    await page.getByTestId('ghar-chat').click();
+    await expect(page.getByText(messages.en.homeChat.empty)).toBeVisible();
+    await page.getByTestId('home-chat-input').fill('Dinner at 9 tonight?');
+    await page.getByTestId('home-chat-send').click();
+    await expect(page.getByText('Dinner at 9 tonight?')).toBeVisible();
+    const told = await query(
+      `select count(*)::int as n from public.notifications where user_id = $1 and type = 'stay.message'`,
+      [asha],
+    );
+    expect(told.rows[0]!.n).toBe(1);
+    // Asha replies (as her app would); it arrives without a refresh, with her name.
+    await query(
+      `insert into public.stay_messages (stay_id, sender_id, body, client_id)
+       values ($1, $2, 'Yes! I will bring dessert', gen_random_uuid())`,
+      [stayId, asha],
+    );
+    await expect(page.getByText('Yes! I will bring dessert')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('home-chat-list')).toContainText('Asha');
+    await shot(page, 'home-chat');
   });
 });

@@ -24,6 +24,7 @@ import { useT } from '../../../src/useT';
 import {
   ArrowRight,
   BellRinging,
+  ChatsCircle,
   Broom,
   Camera,
   Handshake,
@@ -157,6 +158,23 @@ export default function GharScreen() {
                     : t('bills.tileSettled')}
             </Text>
           ) : null}
+        </View>
+        <ArrowRight size={18} color={theme.color.text.secondary} />
+      </Pressable>
+
+      <Pressable
+        style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
+        onPress={() => router.push('/ghar/chat')}
+        accessibilityRole="button"
+        accessibilityLabel={`${t('homeChat.tile')}. ${t('homeChat.tileSub')}`}
+        testID="ghar-chat"
+      >
+        <ChatsCircle size={24} color={theme.color.brand.primary} />
+        <View style={styles.flex}>
+          <Text style={[textStyle('label', locale), styles.primary]}>{t('homeChat.tile')}</Text>
+          <Text style={[textStyle('caption', locale), styles.secondary]}>
+            {t('homeChat.tileSub')}
+          </Text>
         </View>
         <ArrowRight size={18} color={theme.color.text.secondary} />
       </Pressable>

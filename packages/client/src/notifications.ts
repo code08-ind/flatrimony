@@ -16,6 +16,7 @@ export function routeFor(
   | '/profile/stay'
   | '/profile/review'
   | '/ghar'
+  | '/ghar/chat'
   | '/profile/move-pass' {
   const m = /^flatrimony:\/\/matches\/([0-9a-f-]{36})$/i.exec(deepLink ?? '');
   if (m) return { pathname: '/chat/[matchId]', params: { matchId: m[1]!.toLowerCase() } };
@@ -26,6 +27,7 @@ export function routeFor(
   if (deepLink === 'flatrimony://stay') return '/profile/stay';
   if (deepLink === 'flatrimony://review') return '/profile/review';
   if (deepLink === 'flatrimony://ghar') return '/ghar';
+  if (deepLink === 'flatrimony://ghar/chat') return '/ghar/chat';
   if (deepLink === 'flatrimony://move-pass') return '/profile/move-pass';
   return '/profile/notifications';
 }
