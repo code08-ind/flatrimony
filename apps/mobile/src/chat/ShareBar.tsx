@@ -1,14 +1,26 @@
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import type { SharingState } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
-import { Check, MapPin, Phone } from '../ui/icons';
+import { Check, Copy, MapPin, Phone } from '../ui/icons';
 
 /**
  * Above the composer (docs/06 §8.9): the number chip — "Share my number" → "You shared · waiting
  * for Meera" → "Numbers shared" with theirs to call (FR-CHAT-03) — and, in a room match, the flat's
  * address in a room match: the seeker asks and the owner shares, in either order, and only then
- * the exact address and a map pin for both (FR-LST-06: both sides agree).
+ * the exact address and a map pin for both (FR-LST-06: both sides agree). Once shared, a copy
+ * button beside each puts the number or the address on the clipboard (to save it or paste it in a
+ * maps app).
  */
 export function ShareBar({
   state,
@@ -30,18 +42,27 @@ export function ShareBar({
   return (
     <View style={styles.bar}>
       {contact.numbers ? (
-        <Pressable
-          style={[styles.chip, styles.done]}
-          onPress={() => void Linking.openURL(`tel:${contact.numbers!.theirs.replace(/\s/g, '')}`)}
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.share.call', { name, number: contact.numbers.theirs })}
-          testID="share-numbers"
-        >
-          <Phone size={18} color={theme.semantic.status.verified.fg} weight="fill" />
-          <Text style={[textStyle('label', locale), styles.primary, styles.shrink]} selectable>
-            {t('chat.share.numbers', { name, number: contact.numbers.theirs })}
-          </Text>
-        </Pressable>
+        <View style={styles.pair}>
+          <Pressable
+            style={[styles.chip, styles.done]}
+            onPress={() =>
+              void Linking.openURL(`tel:${contact.numbers!.theirs.replace(/\s/g, '')}`)
+            }
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.share.call', { name, number: contact.numbers.theirs })}
+            testID="share-numbers"
+          >
+            <Phone size={18} color={theme.semantic.status.verified.fg} weight="fill" />
+            <Text style={[textStyle('label', locale), styles.primary, styles.shrink]} selectable>
+              {t('chat.share.numbers', { name, number: contact.numbers.theirs })}
+            </Text>
+          </Pressable>
+          <CopyButton
+            value={contact.numbers.theirs.replace(/\s/g, '')}
+            label={t('chat.share.copyNumber', { name })}
+            testID="share-copy-number"
+          />
+        </View>
       ) : contact.mine ? (
         <View
           style={[styles.chip, styles.waiting]}
@@ -71,27 +92,37 @@ export function ShareBar({
       )}
 
       {address.place ? (
-        <Pressable
-          style={[styles.chip, styles.done]}
-          onPress={() => {
-            const { lat, lng } = address.place!.location;
-            void Linking.openURL(
-              Platform.OS === 'android'
-                ? `geo:${lat},${lng}?q=${lat},${lng}`
-                : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
-            );
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={t('chat.share.openMap', {
-            address: address.place.address ?? t('chat.share.addressPin'),
-          })}
-          testID="share-address-place"
-        >
-          <MapPin size={18} color={theme.semantic.status.verified.fg} weight="fill" />
-          <Text style={[textStyle('label', locale), styles.primary, styles.shrink]} selectable>
-            {address.place.address ?? t('chat.share.addressPin')}
-          </Text>
-        </Pressable>
+        <View style={styles.pair}>
+          <Pressable
+            style={[styles.chip, styles.done]}
+            onPress={() => {
+              const { lat, lng } = address.place!.location;
+              void Linking.openURL(
+                Platform.OS === 'android'
+                  ? `geo:${lat},${lng}?q=${lat},${lng}`
+                  : `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
+              );
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.share.openMap', {
+              address: address.place.address ?? t('chat.share.addressPin'),
+            })}
+            testID="share-address-place"
+          >
+            <MapPin size={18} color={theme.semantic.status.verified.fg} weight="fill" />
+            <Text style={[textStyle('label', locale), styles.primary, styles.shrink]} selectable>
+              {address.place.address ?? t('chat.share.addressPin')}
+            </Text>
+          </Pressable>
+          <CopyButton
+            value={
+              address.place.address ??
+              `${address.place.location.lat.toFixed(6)}, ${address.place.location.lng.toFixed(6)}`
+            }
+            label={t('chat.share.copyAddress')}
+            testID="share-copy-address"
+          />
+        </View>
       ) : address.role === 'owner' ? (
         address.shared ? (
           <Waiting
@@ -156,6 +187,44 @@ function Action({
   );
 }
 
+/** Copies a shared number or address; the icon turns to a tick for 2 seconds ("Copied"). */
+function CopyButton({ value, label, testID }: { value: string; label: string; testID: string }) {
+  const { t } = useT();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (
+    <Pressable
+      style={[styles.copy, copied && styles.done]}
+      onPress={async () => {
+        try {
+          await Clipboard.setStringAsync(value);
+        } catch {
+          return; // No clipboard (an old web browser): the text stays selectable.
+        }
+        setCopied(true);
+        AccessibilityInfo.announceForAccessibility(t('chat.share.copied'));
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(false), 2000);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={copied ? t('chat.share.copied') : label}
+      testID={testID}
+    >
+      {copied ? (
+        <Check size={20} color={theme.semantic.status.verified.fg} weight="bold" />
+      ) : (
+        <Copy size={20} color={theme.color.text.primary} />
+      )}
+    </Pressable>
+  );
+}
+
 function Waiting({ label, testID }: { label: string; testID: string }) {
   const { locale } = useT();
   return (
@@ -194,4 +263,15 @@ const styles = StyleSheet.create({
   primary: { color: theme.color.text.primary },
   muted: { color: theme.color.text.secondary },
   shrink: { flexShrink: 1 },
+  pair: { flexDirection: 'row', alignItems: 'center', gap: theme.space['1'], maxWidth: '100%' },
+  copy: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radius.full,
+    borderWidth: 1,
+    borderColor: theme.color.border.default,
+    backgroundColor: theme.color.bg.surface,
+  },
 });
