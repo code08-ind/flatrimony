@@ -22,6 +22,7 @@ import {
   EnvelopeSimple,
   House,
   SealCheck,
+  ShareNetwork,
   ShieldCheck,
   Sparkle,
   UserCircle,
@@ -198,6 +199,7 @@ export default function ProfileTab() {
       <StayRow />
 
       <PassportRow />
+      <BiodataCardRow />
 
       <MovePassRow />
 
@@ -295,6 +297,33 @@ function MovePassRow() {
         </Text>
         <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
           {t('movePass.rowSub')}
+        </Text>
+      </View>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** The shareable Flat Biodata card (FR-BIO-10): for WhatsApp or Instagram. */
+function BiodataCardRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="biodata-card-row"
+      accessibilityRole="button"
+      accessibilityLabel={`${t('biodataCard.share')}. ${t('biodataCard.shareSub')}`}
+      onPress={() => router.push('/profile/biodata-card')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <ShareNetwork size={22} color={theme.color.brand.primary} />
+      </View>
+      <View style={{ flex: 1, gap: theme.space['1'] }}>
+        <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>
+          {t('biodataCard.share')}
+        </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('biodataCard.shareSub')}
         </Text>
       </View>
       <ArrowRight size={18} color={theme.color.text.secondary} />

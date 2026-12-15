@@ -2154,5 +2154,26 @@
     "you": "You",
     "someone": "A former member",
     "older": "Show older messages"
+  },
+  "biodataCard": {
+    "title": "Flat Biodata",
+    "lookingFor": "Looking for",
+    "aboutMe": "About me",
+    "budget": "Budget",
+    "perMonth": "{amount} a month",
+    "budgetRange": "{min} to {max} a month",
+    "moveIn": "Moving in",
+    "moveInFrom": "From {date}",
+    "areas": "Areas",
+    "habits": "Habits",
+    "footer": "Find DigiLocker-verified flatmates on Flatrimony",
+    "share": "Share my Flat Biodata",
+    "shareSub": "A card for WhatsApp or Instagram, without your number or address",
+    "previewTitle": "Your Flat Biodata card",
+    "previewNote": "It shows your first name, age (unless you hide it), budget, move-in date, areas and habits. Never your phone number, surname or address.",
+    "shareButton": "Share",
+    "saveButton": "Download",
+    "error": "The card couldn’t be made. Try again.",
+    "incomplete": "Finish your Flat Biodata first."
   }
 }

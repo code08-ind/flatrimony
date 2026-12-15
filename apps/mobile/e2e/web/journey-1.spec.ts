@@ -160,4 +160,17 @@ test('journey 1: sign up with OTP → onboarding → Discover', async ({ page })
       }),
     ).toBeVisible();
   });
+
+  await test.step('the Flat Biodata card: previewed, then shared (downloaded on the web)', async () => {
+    await page.getByTestId('biodata-card-row').click();
+    await expect(page.getByRole('heading', { name: en.biodataCard.previewTitle })).toBeVisible();
+    const image = page.getByTestId('biodata-card-image');
+    await expect(image).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(en.biodataCard.previewNote)).toBeVisible();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('biodata-card-share').click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('flat-biodata.png');
+  });
 });
