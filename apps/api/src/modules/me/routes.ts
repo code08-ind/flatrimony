@@ -39,11 +39,11 @@ import {
   LIMITS,
   Me,
   MePatch,
-  Photo,
   PhotoConfirmRequest,
   PhotoOrderRequest,
   PhotoUploadUrlRequest,
   PhotoUploadUrlResponse,
+  PhotoUploadStatus,
   RATE_LIMITS,
   REQUIRED_CONSENTS,
   type FieldError,
@@ -53,7 +53,11 @@ import { ApiError } from '../../plugins/errors.js';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import type { BansRepository } from '../auth/bans.js';
 import { BANNED_MESSAGE } from '../auth/otp-guard.js';
-import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
+import {
+  finalPhotoKey,
+  type MediaUploadsRepository,
+  type MediaUploadStatus,
+} from './media-uploads.js';
 import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
 import { createCommutePreview, type CommutePreview } from '../../lib/commute-preview.js';
 import {
@@ -70,6 +74,10 @@ export interface MeRoutesOptions {
   hasher: IdentifierHasher;
   /** Profile photo storage (T2.10). Without it the photo routes answer 503 and Me has no photos. */
   photos?: PhotoStorage;
+  /** Queued photo uploads (T1.14); without it confirming a photo answers 503. */
+  uploads?: MediaUploadsRepository;
+  /** The API's media runner: told to look for work after each confirm. */
+  media?: { kick(): void };
   /** Commute zone previews (T2.9); without it previews are the radius approximation. */
   commutePreview?: CommutePreview;
   /** The DigiLocker verified name (T3.1): a verified user's new display name must still match it. */
@@ -88,13 +96,6 @@ const safeHash = (hasher: IdentifierHasher, phone: string): Buffer | null => {
   } catch {
     return null;
   }
-};
-
-const IMAGE_ERROR_MESSAGE: Record<ImageError['reason'], string> = {
-  unsupported_format: 'Use a JPEG or WebP photo',
-  not_an_image: 'This file is not a photo we can read',
-  animated: 'Use a still photo, not an animation',
-  too_large: 'Use a photo up to 8 MB and 50 megapixels',
 };
 
 const invalid = (errors: FieldError[]) =>
@@ -566,15 +567,27 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
   );
 
   // ------------------------------------------------------------------ photos (T2.10)
-  // Upload straight to storage with a signed URL, then confirm: the API checks and re-encodes the
-  // image (EXIF/GPS removed), stores it as <user>/<uuid>.webp with its perceptual hash and deletes
-  // the original. This runs in the request until the job runner exists (media.process, T1.14).
+  // Upload straight to storage with a signed URL, then confirm: the confirm queues the upload and
+  // answers 202 at once; the API's media runner checks and re-encodes the image (EXIF/GPS removed),
+  // stores it as <user>/<uuid>.webp with its perceptual hash and deletes the original
+  // (media-uploads.ts, T1.14). The app polls GET /me/photo-uploads/{id}.
   function storage(): PhotoStorage {
     if (!opts.photos)
       throw new ApiError('upstream.unavailable', { title: 'Photo storage is not configured' });
     return opts.photos;
   }
   const UPLOAD_KEY = /^([0-9a-f-]{36})\/uploads\/([0-9a-f-]{36})$/;
+  function mediaUploads(): MediaUploadsRepository {
+    if (!opts.uploads)
+      throw new ApiError('upstream.unavailable', { title: 'Photo processing is not configured' });
+    return opts.uploads;
+  }
+  const uploadStatus = (u: MediaUploadStatus) => ({
+    id: u.id,
+    status: u.status,
+    position: u.position,
+    error: u.errorCode,
+  });
 
   // The shareable Flat Biodata card (FR-BIO-10): a PNG of what other members already see.
   app.get(
@@ -670,7 +683,7 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
           windowMs: RATE_LIMITS.uploadUrls.windowMs,
         },
       },
-      schema: { body: PhotoConfirmRequest, response: { 201: Photo } },
+      schema: { body: PhotoConfirmRequest, response: { 202: PhotoUploadStatus } },
     },
     async (req, reply) => {
       const userId = req.user!.id;
@@ -704,82 +717,39 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
           },
         ]);
 
-      const original = await store.download(storageKey);
-      if (!original)
+      // Cheap: is the upload there? Downloading and decoding it is the background job's work.
+      const uploaded = (await store.list(`${userId}/uploads`)).some((o) => o.key === storageKey);
+      if (!uploaded)
         throw invalid([
           { path: 'body.storageKey', code: 'upload_missing', message: 'Upload the file first' },
         ]);
-      // The original (with its EXIF/GPS) is not kept a moment longer than needed: whatever happens
-      // next, it is gone. On a failure the app uploads again.
-      await store
-        .remove([storageKey])
-        .catch((err: unknown) =>
-          req.log.warn({ err: (err as Error).name }, 'photo cleanup failed'),
-        );
-
-      let processed;
-      try {
-        processed = await withImageSlot(() => processPhoto(original));
-      } catch (err) {
-        if (err instanceof ImageError)
-          throw invalid([
-            { path: 'body.storageKey', code: err.reason, message: IMAGE_ERROR_MESSAGE[err.reason] },
-          ]);
-        throw err;
-      }
-      const finalKey = `${userId}/${randomUUID()}.webp`;
-      await store.upload(finalKey, processed.webp, 'image/webp');
-      let saved: Awaited<ReturnType<MeRepository['addPhoto']>>;
-      try {
-        saved = await rethrowDb(
-          repo.addPhoto(
-            userId,
-            {
-              storagePath: finalKey,
-              position,
-              width: processed.width,
-              height: processed.height,
-              phash: processed.phash,
-            },
-            ifVersion,
-          ),
-        );
-      } catch (err) {
-        await store.remove([finalKey]).catch(() => {});
-        throw err;
-      }
-      if (!saved) {
-        await store.remove([finalKey]).catch(() => {});
-        throw new ApiError('precondition.failed', { title: 'Profile changed' });
-      }
-      if (saved.replacedPath)
-        await store
-          .remove([saved.replacedPath])
-          .catch((err: unknown) =>
-            req.log.warn({ err: (err as Error).name }, 'photo cleanup failed'),
-          );
-      const after = await repo.profileState(userId);
-      if (after) reply.header('etag', etagFor(after.version));
-      let url: string | undefined;
-      try {
-        url = (await store.signedUrls([finalKey])).get(finalKey);
-      } catch {
-        url = undefined;
-      }
-      if (!url)
-        // Saved, but the link could not be made: the app reloads the profile (GET /v1/me).
-        throw new ApiError('upstream.unavailable', {
-          title: 'Photo saved',
-          detail: 'Your photo was saved. Reload your profile to see it.',
-        });
-      // The photo is part of the profile (there is no single-photo resource).
-      reply.header('location', '/v1/me');
-      return reply.status(201).send({
-        id: saved.id,
-        url,
+      const uploads = mediaUploads();
+      const id = await uploads.queue(userId, {
+        uploadKey: storageKey,
+        finalKey: finalPhotoKey(userId),
         position,
-        moderationStatus: 'pending' as const,
       });
+      opts.media?.kick();
+      const queued = (await uploads.status(userId, id))!;
+      req.log.info({ uploadId: id }, 'photo queued');
+      reply.header('location', `/v1/me/photo-uploads/${id}`);
+      return reply.status(202).send(uploadStatus(queued));
+    },
+  );
+
+  app.get(
+    '/me/photo-uploads/:uploadId',
+    {
+      onRequest: app.requireUser,
+      schema: {
+        params: z.object({ uploadId: z.uuid() }).strict(),
+        response: { 200: PhotoUploadStatus },
+      },
+    },
+    async (req) => {
+      const found = await mediaUploads().status(req.user!.id, req.params.uploadId);
+      if (!found) throw new ApiError('not_found', { title: 'Not found' });
+      return uploadStatus(found);
     },
   );
 

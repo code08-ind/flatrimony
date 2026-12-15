@@ -184,6 +184,10 @@ resource "google_cloud_run_v2_service" "svc" {
       image = var.placeholder_image
       resources {
         limits = { cpu = each.value.cpu, memory = each.value.memory }
+
+        # The API processes confirmed photos right after answering (T1.14 media.process, docs/04
+        # §15.46): it needs CPU outside requests, or that work waits for the next request.
+        cpu_idle = each.key != "api"
       }
       env {
         name  = "APP_ENV"

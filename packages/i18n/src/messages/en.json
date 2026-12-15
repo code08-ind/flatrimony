@@ -451,7 +451,8 @@
         "failed": "Couldn't upload. Check your connection and try again.",
         "notAvailable": "Photos aren't available right now.",
         "removeFailed": "Couldn't remove the photo. Check your connection and try again.",
-        "reorderFailed": "Couldn't change your main photo. Check your connection and try again."
+        "reorderFailed": "Couldn't change your main photo. Check your connection and try again.",
+        "stillProcessing": "Your photo is still being processed. It will show up on your profile shortly."
       },
       "makeMainN": "Make photo {n} your main photo",
       "removeN": "Remove photo {n}"

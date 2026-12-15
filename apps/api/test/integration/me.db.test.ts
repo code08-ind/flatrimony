@@ -12,6 +12,8 @@ import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { createIdentifierHasher } from '../../src/lib/hashing.js';
 import { pgBansRepository } from '../../src/modules/auth/bans.js';
+import { createMediaRunner, type MediaRunner } from '../../src/lib/media-runner.js';
+import { pgMediaUploads } from '../../src/modules/me/media-uploads.js';
 import { pgMeRepository } from '../../src/modules/me/repository.js';
 import { memoryPhotoStorage } from '../../src/lib/photo-storage.js';
 import sharp from 'sharp';
@@ -27,6 +29,7 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
   const storage = memoryPhotoStorage();
   let db: Database;
   let app: FastifyInstance;
+  let runner: MediaRunner;
   const users: { id: string; phone: string; token: string }[] = [];
 
   async function newUser() {
@@ -83,6 +86,8 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
       meRepo: pgMeRepository(db),
       bansRepo: pgBansRepository(db),
       photoStorage: storage,
+      mediaUploadsRepo: pgMediaUploads(db),
+      mediaRunner: (deps) => (runner = createMediaRunner({ db, ...deps })),
     });
   });
   afterAll(async () => {
@@ -714,8 +719,19 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
       const key = url.json().storageKey as string;
       storage.objects.set(key, await jpeg(bg));
       const res = await call(user, 'POST', '/v1/me/photos', { storageKey: key, position });
-      expect(res.statusCode, res.body).toBe(201);
-      return res.json().id as string;
+      expect(res.statusCode, res.body).toBe(202);
+      // Processed in the background (T1.14): run it now, then the status says done.
+      await runner.runOnce();
+      const status = await call(user, 'GET', `/v1/me/photo-uploads/${res.json().id}`);
+      expect(status.json()).toMatchObject({ status: 'done', position, error: null });
+      expect(storage.objects.has(key)).toBe(false);
+      const row = await db
+        .selectFrom('profile_photos')
+        .select('id')
+        .where('user_id', '=', user.id)
+        .where('position', '=', position)
+        .executeTakeFirstOrThrow();
+      return row.id;
     };
     const a = await add(0, '#335');
     const b = await add(1, '#a53');
