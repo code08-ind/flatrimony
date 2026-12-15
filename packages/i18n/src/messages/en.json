@@ -151,7 +151,7 @@
       "rateLimited": "Too many attempts. Try again in {minutes} min.",
       "resendTooSoon": "Please wait a few seconds before asking for another code.",
       "tooManyRequests": "Too many requests right now. Try again in a few minutes.",
-      "banned": "We can’t send a code to this number. If you think this is a mistake, contact support.",
+      "banned": "This number can’t be used on Flatrimony. If you think this is a mistake, you can appeal.",
       "network": "No internet connection. Check your connection and try again.",
       "unavailable": "Something went wrong on our side. Please try again.",
       "notConfigured": "Sign-in isn’t set up in this build yet."
@@ -1043,7 +1043,8 @@
       "warning": "A moderator has warned you about something on your account. Please follow the Community Standards.",
       "suspended": "Your account has been suspended for breaking the Community Standards.",
       "contentRemoved": "A moderator removed something you posted for breaking the Community Standards.",
-      "paused": "Your profile is paused while our team reviews it. You can appeal."
+      "paused": "Your profile is paused while our team reviews it. You can appeal.",
+      "studentBadgeEnded": "Your student badge has ended with your course. Add a work email to get the work badge."
     },
     "stay": {
       "confirmRequested": "Your flatmate started your stay. Confirm it.",
@@ -2115,5 +2116,27 @@
     "gone": "This decision can't be appealed any more.",
     "error": "That didn't work. Try again.",
     "action": "Appeal"
+  },
+  "banAppeal": {
+    "open": "Appeal the ban",
+    "title": "Appeal the ban",
+    "intro": "We’ll text a code to {number} to check it’s yours. This doesn’t sign you in.",
+    "sendCode": "Send code",
+    "codeLabel": "Code from the SMS",
+    "verify": "Continue",
+    "newCode": "Send a new code",
+    "codeInvalid": "That code isn’t right. Check it, or ask for a new one.",
+    "tooMany": "Wait a little before asking for another code.",
+    "expired": "That took too long. Ask for a new code.",
+    "message": "Why should the ban be lifted?",
+    "tooShort": "Write your appeal first.",
+    "send": "Send appeal",
+    "sent": "Your appeal was sent. An admin will look at it. If the ban is lifted, you can sign in again with this number.",
+    "already": "You have already appealed this ban.",
+    "statusOpen": "Your appeal is waiting for a decision. If the ban is lifted, you can sign in again with this number.",
+    "statusLifted": "Your appeal was accepted and the ban is lifted. You can sign in again.",
+    "statusUpheld": "Your appeal was looked at, and the ban stays.",
+    "noNumber": "Enter your number on the sign-in screen first.",
+    "error": "That didn’t work. Try again."
   }
 }

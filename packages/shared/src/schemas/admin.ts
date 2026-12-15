@@ -289,6 +289,33 @@ export const CreateAppealRequest = z
   .strict();
 export const AppealCreated = z.object({ appealId: Uuid }).strict();
 
+/**
+ * A banned member's appeal from the sign-in screen (docs/07 S5; docs/05 §8.13): a code to the
+ * banned number proves it is theirs and gives a ticket for this one appeal (never a session).
+ */
+export const BanAppealCodeRequest = z.object({ phone: z.string().min(10).max(16) }).strict();
+export const BanAppealVerifyRequest = z
+  .object({ phone: z.string().min(10).max(16), code: z.string().regex(/^\d{6}$/) })
+  .strict();
+export const BanAppealVerified = z
+  .object({
+    ticket: z.string().min(40).max(64),
+    /** The appeal already made against this ban, if any (decided ones say how). */
+    appeal: z
+      .object({
+        status: z.enum(['open', 'actioned', 'dismissed']),
+        createdAt: IsoDateTime,
+        resolvedAt: IsoDateTime.nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type BanAppealVerified = z.infer<typeof BanAppealVerified>;
+export const CreateBanAppealRequest = z
+  .object({ ticket: z.string().min(40).max(64), message: z.string().trim().min(1).max(1000) })
+  .strict();
+
 export const AuditEntry = z
   .object({
     id: z.string(),

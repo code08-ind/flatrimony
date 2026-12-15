@@ -22,7 +22,7 @@ import {
 } from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
-import { emailLinkPurge } from './tasks/email-links.js';
+import { emailLinkPurge, studentBadgeExpiry } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
 import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
 import { moveInRetention } from './tasks/move-in-retention.js';
@@ -68,9 +68,11 @@ export function tasksFor(env: WorkerEnv): {
     env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
       ? supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
       : undefined;
+  // The student badge ends with the course (FR-VER-05).
   const daily: Task[] = [
     commuteRefresh(),
     emailLinkPurge(),
+    studentBadgeExpiry(),
     chatPurge(undefined, chatImages),
     brokerRisk(),
   ];

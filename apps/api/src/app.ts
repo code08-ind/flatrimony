@@ -1,3 +1,5 @@
+import { banAppealRoutes } from './modules/ban-appeals/routes.js';
+import type { BanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { randomBytes } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
@@ -140,6 +142,8 @@ export interface BuildOptions {
   now?: () => number;
   /** OTP SMS provider (defaults to the one named by SMS_PROVIDER; tests inject their own). */
   smsProvider?: SmsProvider;
+  /** Ban appeals from the sign-in screen (Postgres; docs/07 S5). */
+  banAppealsRepo?: BanAppealsRepository;
   /** Banned identities (Postgres in server.ts; in-memory default). */
   bansRepo?: BansRepository;
   /** FR-AUTH-03 phone-number change grants (Postgres in server.ts). */
@@ -267,6 +271,7 @@ export async function buildApp({
   idempotencyStore,
   now,
   smsProvider,
+  banAppealsRepo,
   bansRepo,
   phoneChangeRepo,
   otpStore,
@@ -666,6 +671,9 @@ export async function buildApp({
 
   // Supabase Auth Send SMS hook (only when its secret is configured; required outside local).
   const sms = smsProvider ?? createSmsProvider(env.SMS_PROVIDER);
+  // A banned member's appeal from the sign-in screen (docs/07 S5): a code to the banned number.
+  if (banAppealsRepo)
+    await app.register(banAppealRoutes, { prefix: '/v1', repo: banAppealsRepo, hasher, sms });
   if (env.SEND_SMS_HOOK_SECRETS) {
     const keys = parseWebhookSecrets(env.SEND_SMS_HOOK_SECRETS);
     await app.register(sendSmsHookRoutes, {

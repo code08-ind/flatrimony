@@ -1476,6 +1476,8 @@ The worker's 5-minute tick (`apps/worker/src/tasks/listing-expiry.ts`) reminds o
 - Deferred constraint triggers (checked at commit, like the identity record in §15.1): `profiles.has_work_badge` / `has_college_badge` need a confirmed link of that type for the member, so no code path can hand out a badge without one, and a confirmed link backing a badge cannot be deleted.
 - The worker's daily task `verifications.purge-email-links` deletes unconfirmed links 7 days after they expired (§12); attempts stay (status only), and confirmed links stay because they back the badge and the one-mailbox rule.
 
+**Student badge end (T3.3 follow-up).** The college-email badge lasts while the member studies: the daily worker job `verifications.student-badge-expiry` sets `has_college_badge = false` once `course_end_date` (the last day of the course's month) is before today in India time, and notifies the member (`account.student_badge_ended`). The confirmed college link stays, so that mailbox still cannot badge another account; members without a course end date keep the badge.
+
 ### 15.11 Discovery, swipes and matches (T4.2, migration file 0016)
 
 0016 creates the §6.5 tables (the plan's "0007") with these additions:
@@ -1792,3 +1794,13 @@ The ranking's new-member boost (packages/matching `rank.ts`: joined in the last 
 - **New members only:** the API records only cards whose owner joined in the last 14 days, and the daily job `card_impressions.purge` deletes rows older than 14 days (§12). The table holds two weeks of new members at most.
 - **Use:** a deck build reads the counts for its candidates; recording never fails a page.
 - **Access:** API-only (RLS on, no grants). Rows go with either member's account (cascade). Not in the data export: a short-lived ranking count, like the deck cache.
+
+### 15.44 Ban appeal codes (docs/07 S5; migration file 0052)
+
+A banned member cannot sign in, so they prove the number is theirs with a one-time code to it from the sign-in screen (docs/05 §8.13). `private.ban_appeal_codes (user_id, code_hash, code_expires_at, attempts, sends, sends_day, last_sent_at, ticket_hash, ticket_expires_at)`, one row per account:
+
+- **Hashes only:** the code as an HMAC under `HASH_PEPPER` (bound to the account), the ticket as a SHA-256; never the number, the code or the ticket.
+- **Limits:** a code lasts 10 minutes and 5 wrong tries; one send a minute and 5 a day (India date) per account. A right code is spent and becomes a 30-minute ticket for this one appeal; it is never a session.
+- **The appeal** is an ordinary `public.appeals` row against the standing ban (admins decide; a lifted ban removes the banned identities, so the number signs in again).
+- **Access:** API-only (RLS on, no grants); goes with the account (cascade). Not in the data export (`NOT_EXPORTED`: hashes; the appeal itself is exported).
+
