@@ -562,7 +562,7 @@ export function pgAdminRepository(
        where u.id = ${userId} for update of p`.execute(tx);
     const w = who.rows[0];
     if (!w) return null;
-    let phoneHash: Buffer | null = null;
+    let phoneHash: Buffer | null;
     try {
       phoneHash = w.phone ? deps.hasher('phone', w.phone) : null;
     } catch {
@@ -1074,7 +1074,7 @@ export function pgAdminRepository(
       return db.transaction().execute(async (tx) => {
         // The most sensitive route: the role is re-read here too.
         await actAs(tx, staff);
-        let value: string | null = null;
+        let value: string | null;
         if (field === 'phone') {
           value =
             (

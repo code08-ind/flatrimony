@@ -3,7 +3,7 @@
 // a tester would: find the newest waiting consent page (a local-only, loopback-only dev route) and
 // post "Allow" with an identity whose first name matches the profile (FR-VER-03).
 // The app may still be starting the session: ask again for up to about 15 s.
-let latest = null;
+let latest;
 const until = Date.now() + 15000;
 do {
   latest = http.post(API_URL + '/dev/digilocker-latest', {

@@ -32,7 +32,7 @@ export async function adminApi<T = unknown>(
     throw new NetworkError();
   }
   const text = await res.text();
-  let parsed: unknown = null;
+  let parsed: unknown;
   try {
     parsed = text ? JSON.parse(text) : null;
   } catch {

@@ -183,7 +183,7 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
       // A phone-number change (FR-AUTH-03): Auth texts the new number while user.phone is the old
       // one. Only after the API confirmed the old number for exactly this new one.
       if (normaliseIndianMobile(payload.user.phone) !== phone) {
-        let allowed = false;
+        let allowed: boolean;
         try {
           allowed = opts.phoneChange
             ? await withDeadline(
