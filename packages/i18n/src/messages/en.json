@@ -1216,6 +1216,8 @@
   "rishtas": {
     "newRishtas": "New Rishtas",
     "chats": "Chats",
+    "upcoming": "Upcoming Pehli Mulaqat",
+    "upcomingWith": "Pehli Mulaqat with {name}",
     "emptyTitle": "No Rishtas yet",
     "emptyBody": "When you and someone like each other, they show up here.",
     "sayHi": "Say hi to {name}",

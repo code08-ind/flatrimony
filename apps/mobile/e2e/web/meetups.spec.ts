@@ -2,7 +2,8 @@
  * Pehli Mulaqat (T5.5; FR-MEET-01, 03; docs/06 §8.10) on the app's web build against the real local
  * stack: planning a meet-up in a chat (the planner, the card waiting for the other member), the
  * other member accepting it, answering someone else's proposal, and the private "Still
- * interested?" after the meet-up, ending in "Rishta pakka" once both say yes.
+ * interested?" after the meet-up, ending in "Rishta pakka" once both say yes; and the Rishtas tab's
+ * "Upcoming Pehli Mulaqat" (docs/06 §8.9).
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -315,5 +316,32 @@ test('pehli mulaqat: plan, accept, answer, and "still interested?"', async ({ pa
     ]);
     expect(checked.rows[0].checked_in_by).toEqual([viewer]);
     await shot(page, 'checked-in');
+  });
+
+  await test.step('the Rishtas tab lists the meet-ups still ahead; a tap opens the chat', async () => {
+    // A proposal from Asha's room too (her first meet-up is over), five days out.
+    const later = (
+      await query(
+        `insert into public.meetups (match_id, proposed_by, starts_at, place_name, is_flat_visit)
+         values ($1, $2, now() + interval '5 days', 'The flat', true) returning id`,
+        [withAsha, asha],
+      )
+    ).rows[0]!.id as string;
+    await page.goto('/rishtas');
+    const section = page.getByTestId('rishtas-upcoming');
+    await expect(section).toBeVisible({ timeout: 15_000 });
+    await expect(section.getByText(messages.en.rishtas.upcoming)).toBeVisible();
+    const rows = section.locator('[data-testid^="rishtas-upcoming-"]');
+    await expect(rows).toHaveCount(2);
+    // Soonest first: Riya's (now) before Asha's flat visit.
+    await expect(rows.nth(0)).toContainText('Riya');
+    await expect(rows.nth(0)).toContainText('Huda City Centre metro');
+    await expect(rows.nth(0)).toContainText(mt.status.accepted);
+    await expect(rows.nth(1)).toContainText('Asha');
+    await expect(rows.nth(1)).toContainText(mt.theFlat);
+    await expect(rows.nth(1)).toContainText(mt.status.proposed);
+    await shot(page, 'rishtas-upcoming');
+    await page.getByTestId(`rishtas-upcoming-${later}`).click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${withAsha}`));
   });
 });

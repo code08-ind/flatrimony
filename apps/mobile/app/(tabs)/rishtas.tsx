@@ -13,20 +13,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { LIST_POLL_MS, previewOf, rishtaSections } from '@flatrimony/client';
-import { formatTime } from '@flatrimony/i18n';
-import type { MatchSummary } from '@flatrimony/shared';
-import { fetchMatches } from '../../src/chat/api';
+import { formatDate, formatTime } from '@flatrimony/i18n';
+import type { MatchSummary, Meetup } from '@flatrimony/shared';
+import { fetchMatches, fetchUpcomingMeetups } from '../../src/chat/api';
 import { fetchLikesCount } from '../../src/discover/api';
 import { useMe } from '../../src/me';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
-import { ChatsCircle, Heart, SealCheck, WarningCircle } from '../../src/ui/icons';
+import { CalendarBlank, ChatsCircle, Heart, SealCheck, WarningCircle } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 
 /**
  * Rishtas (T5.3; FR-CHAT-01; docs/06 §8.9): new Rishtas nobody has written in yet (avatars), then
  * chats, newest first, with the last message and unread count. Refreshed while in front and on
- * pull-down. How many people liked the member sits on top: Move Pass shows who (FR-PAY-01).
+ * pull-down. How many people liked the member sits on top: Move Pass shows who (FR-PAY-01). Then
+ * "Upcoming Pehli Mulaqat": every Rishta's meet-ups still ahead, soonest first; a tap opens the chat.
  */
 export default function RishtasScreen() {
   const { t, locale } = useT();
@@ -36,9 +37,14 @@ export default function RishtasScreen() {
   const [refreshing, setRefreshing] = useState(false);
   /** People who liked the member and are not answered yet (Move Pass shows who, FR-PAY-01). */
   const [likes, setLikes] = useState<number | null>(null);
+  /** Meet-ups still ahead across the member's Rishtas (docs/06 §8.9). */
+  const [upcoming, setUpcoming] = useState<Meetup[]>([]);
 
   const load = useCallback(async () => {
     void fetchLikesCount().then(setLikes);
+    void fetchUpcomingMeetups().then((r) => {
+      if (r.ok) setUpcoming(r.data.data);
+    });
     const res = await fetchMatches();
     if (res.ok) {
       setMatches(res.data.data);
@@ -57,6 +63,12 @@ export default function RishtasScreen() {
   const open = (m: MatchSummary) =>
     router.push({ pathname: '/chat/[matchId]', params: { matchId: m.id } });
   const { fresh, chats } = rishtaSections(matches ?? []);
+  // Only meet-ups of Rishtas in the list (a match closed meanwhile drops out with it).
+  const byId = new Map((matches ?? []).map((m) => [m.id, m]));
+  const meetups = upcoming.flatMap((mu) => {
+    const m = byId.get(mu.matchId);
+    return m ? [{ meetup: mu, match: m }] : [];
+  });
 
   const header = (
     <View style={styles.header}>
@@ -85,6 +97,65 @@ export default function RishtasScreen() {
             </Text>
           </View>
         </Pressable>
+      ) : null}
+      {meetups.length ? (
+        <View style={styles.section} testID="rishtas-upcoming">
+          <Text style={[textStyle('h3', locale), styles.primary]} accessibilityRole="header">
+            {t('rishtas.upcoming')}
+          </Text>
+          {meetups.map(({ meetup, match }) => {
+            const when = t('meetup.when', {
+              date: formatDate(meetup.startsAt, locale),
+              time: formatTime(meetup.startsAt, locale),
+            });
+            const place = meetup.isFlatVisit ? t('meetup.theFlat') : meetup.placeName;
+            const status = t(`meetup.status.${meetup.status}`);
+            return (
+              <Pressable
+                key={meetup.id}
+                onPress={() => open(match)}
+                style={styles.row}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  t('rishtas.upcomingWith', { name: match.other.displayName }),
+                  when,
+                  place,
+                  status,
+                ].join(', ')}
+                testID={`rishtas-upcoming-${meetup.id}`}
+              >
+                <Avatar match={match} size={48} />
+                <View style={styles.rowText}>
+                  <View style={styles.rowTop}>
+                    <Text
+                      style={[textStyle('label', locale), styles.primary, styles.preview]}
+                      numberOfLines={1}
+                    >
+                      {match.other.displayName}
+                    </Text>
+                    <View
+                      style={[
+                        styles.pill,
+                        meetup.status === 'accepted' ? styles.pillOn : styles.pillProposed,
+                      ]}
+                    >
+                      <Text style={[textStyle('caption', locale), styles.primary]}>{status}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.warning}>
+                    <CalendarBlank size={16} color={theme.color.text.secondary} />
+                    <Text
+                      style={[textStyle('caption', locale), styles.secondary, styles.preview]}
+                      numberOfLines={2}
+                    >
+                      {when} · {place}
+                    </Text>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
       ) : null}
       {fresh.length ? (
         <View style={styles.section}>
@@ -342,6 +413,13 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.brand.primarySubtle,
   },
   center: { textAlign: 'center' },
+  pill: {
+    paddingHorizontal: theme.space['2'],
+    paddingVertical: 2,
+    borderRadius: theme.radius.full,
+  },
+  pillOn: { backgroundColor: theme.semantic.status.verified.bg },
+  pillProposed: { backgroundColor: theme.semantic.status.pending.bg },
   primary: { color: theme.color.text.primary },
   secondary: { color: theme.color.text.secondary },
   muted: { color: theme.color.text.secondary },

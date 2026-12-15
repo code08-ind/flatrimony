@@ -292,4 +292,65 @@ describe.skipIf(!url)('meet-ups and "Still interested?" (Postgres)', () => {
     });
     expect((await checkIn(asha)).json().code).toBe('meetup.check_in_closed');
   });
+
+  it('upcoming across Rishtas: soonest first; past, closed, blocked and others left out', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const riya = await member('Riya');
+    const tara = await member('Tara');
+    const neha = await member('Neha');
+    const outsider = await member('Kavya');
+    const withMeera = await match(asha, meera);
+    const withRiya = await match(asha, riya);
+    const withTara = await match(asha, tara);
+    const withNeha = await match(asha, neha);
+    const later = Meetup.parse(
+      (
+        await propose(meera, withMeera, { startsAt: inHours(48), placeName: 'Cafe at Cyber Hub' })
+      ).json(),
+    );
+    const sooner = Meetup.parse(
+      (
+        await propose(asha, withRiya, { startsAt: inHours(5), placeName: 'Select City Walk' })
+      ).json(),
+    );
+    await act(riya, sooner.id, 'respond', { response: 'accept' });
+    // Accepted and started an hour ago: still listed (the check-in window is open).
+    const now = Meetup.parse(
+      (await propose(asha, withTara, { startsAt: inHours(3), placeName: 'Khan Market' })).json(),
+    );
+    await act(tara, now.id, 'respond', { response: 'accept' });
+    // A proposal nobody answered whose time has passed: gone.
+    const stale = Meetup.parse(
+      (await propose(asha, withNeha, { startsAt: inHours(4), placeName: 'DLF Mall' })).json(),
+    );
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`update public.meetups set starts_at = now() - interval '1 hour' where id in (${now.id}, ${stale.id})`.execute(
+        tx,
+      );
+    });
+    const upcoming = async (user: string) => {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/v1/meetups/upcoming',
+        headers: as(user),
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      return MeetupList.parse(res.json()).data.map((x) => x.id);
+    };
+    expect(await upcoming(asha)).toEqual([now.id, sooner.id, later.id]);
+    expect(await upcoming(meera)).toEqual([later.id]);
+    expect(await upcoming(outsider)).toEqual([]);
+    // A block hides it from both; a closed match too.
+    await sql`insert into public.blocks (blocker_id, blocked_id) values (${meera}, ${asha})`.execute(
+      db,
+    );
+    await sql`update public.matches set status = 'closed', closed_at = now(), closed_reason = 'unmatched' where id = ${withRiya}`.execute(
+      db,
+    );
+    expect(await upcoming(asha)).toEqual([now.id]);
+    expect(await upcoming(meera)).toEqual([]);
+    expect((await app.inject({ method: 'GET', url: '/v1/meetups/upcoming' })).statusCode).toBe(401);
+  });
 });

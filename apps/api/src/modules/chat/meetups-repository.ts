@@ -59,6 +59,13 @@ export type DecisionOutcome =
 export interface MeetupsRepository {
   /** The match's meet-ups, newest first; null when the caller is not a member (or a block). */
   list(matchId: string, callerId: string): Promise<MeetupRow[] | null>;
+  /**
+   * The caller's meet-ups still ahead across their Rishtas (the Rishtas tab's "Upcoming Pehli
+   * Mulaqat", docs/06 §8.9): proposals not yet started and accepted ones until the check-in window
+   * closes (3 hours after the start); soonest first. Closed or blocked matches and deleted members
+   * are left out.
+   */
+  upcoming(callerId: string): Promise<MeetupRow[]>;
   propose(
     matchId: string,
     callerId: string,
@@ -229,6 +236,25 @@ export function pgMeetupsRepository(db: Database): MeetupsRepository {
       if (!m || m.blocked) return null;
       const { rows } = await sql<MeetupRecord>`select ${MEETUP_COLUMNS} from public.meetups mu
         where mu.match_id = ${matchId} order by mu.starts_at desc, mu.id desc limit 50`.execute(db);
+      return rows.map(toMeetup);
+    },
+
+    async upcoming(callerId) {
+      const { rows } = await sql<MeetupRecord>`select ${MEETUP_COLUMNS} from public.meetups mu
+        join public.matches m on m.id = mu.match_id
+        join public.profiles o
+          on o.id = case when m.user_a = ${callerId} then m.user_b else m.user_a end
+         and o.deleted_at is null
+       where ${callerId} in (m.user_a, m.user_b)
+         and m.status <> 'closed'
+         and not exists (select 1 from public.blocks b
+                          where (b.blocker_id = m.user_a and b.blocked_id = m.user_b)
+                             or (b.blocker_id = m.user_b and b.blocked_id = m.user_a))
+         and ((mu.status = 'proposed' and mu.starts_at > now())
+           or (mu.status = 'accepted'
+               and mu.starts_at > now() - make_interval(mins => ${MEETUP_LIMITS.checkInAfterMinutes}::int)))
+       order by mu.starts_at, mu.id
+       limit 20`.execute(db);
       return rows.map(toMeetup);
     },
 

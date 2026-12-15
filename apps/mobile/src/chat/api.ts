@@ -116,6 +116,8 @@ export async function share(
 
 /** The match's meet-ups, newest first (FR-MEET-01). */
 export const fetchMeetups = (matchId: string) => get(`/matches/${matchId}/meetups`, MeetupList);
+/** The member's meet-ups still ahead across every Rishta, soonest first (the Rishtas tab). */
+export const fetchUpcomingMeetups = () => get('/meetups/upcoming', MeetupList);
 
 /** "Still interested?": open, and the caller's own answer (FR-MEET-03). */
 export const fetchDecision = (matchId: string) =>
