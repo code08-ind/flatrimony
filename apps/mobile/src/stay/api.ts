@@ -28,6 +28,8 @@ import {
   type PutDepositSharesInput,
   ReplacementRequest,
   Stay,
+  HomeChatPage,
+  HomeMessage,
 } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
 
@@ -250,3 +252,24 @@ export const decideCandidate = (
   );
 export const cancelReplacement = (requestId: string) =>
   call(`/replacements/${requestId}/cancel`, { method: 'POST' }, done);
+
+/** The home chat (FR-CHAT-10): newest first, a page at a time. */
+export const fetchHomeChat = (stayId: string, cursor?: string) =>
+  call(`/stays/${stayId}/chat${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, {}, (b) => {
+    const p = HomeChatPage.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+
+/** One message; a retry with the same ids is answered once. */
+export const sendHomeMessage = (
+  stayId: string,
+  m: { clientId: string; key: string; body: string },
+) =>
+  call(
+    `/stays/${stayId}/chat`,
+    { method: 'POST', body: { clientId: m.clientId, body: m.body }, idempotencyKey: m.key },
+    (b) => {
+      const p = HomeMessage.safeParse(b);
+      return p.success ? p.data : undefined;
+    },
+  );

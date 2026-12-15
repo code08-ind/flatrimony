@@ -1320,6 +1320,7 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | --- | --- | --- |
 | Safety location points | Until session end/expiry | Job `safety.purge` (≤ 5 min after end) |
 | Messages (and photos sent in the chat: `chat-images` bucket, `<match_id>/…`) | 12 months after match closes; 90 days if unmatched | Daily job `chats.purge` (hard delete; photos first, in the same transaction) |
+| Home chat (`stay_messages`) | 12 months after the stay ends | Daily job `home_chat.purge` |
 | Swipes (`pass`) | 90 days | Daily job |
 | Deck cache | 24 hours | Tick job |
 | Card impressions (`private.card_impressions`) | 14 days | Daily job `card_impressions.purge` |
@@ -1803,4 +1804,14 @@ A banned member cannot sign in, so they prove the number is theirs with a one-ti
 - **Limits:** a code lasts 10 minutes and 5 wrong tries; one send a minute and 5 a day (India date) per account. A right code is spent and becomes a 30-minute ticket for this one appeal; it is never a session.
 - **The appeal** is an ordinary `public.appeals` row against the standing ban (admins decide; a lifted ban removes the banned identities, so the number signs in again).
 - **Access:** API-only (RLS on, no grants); goes with the account (cascade). Not in the data export (`NOT_EXPORTED`: hashes; the appeal itself is exported).
+
+### 15.45 Home chat (FR-CHAT-10; migration file 0053)
+
+`public.stay_messages (id, stay_id, sender_id, body, client_id, created_at)`: a group chat for everyone living in a stay (the Ghar tab's "Home chat").
+
+- **Who reads:** members living there now (`left_on is null`); each sees the messages sent since they joined (`confirmed_at`, else `joined_on`), so a new flatmate does not read the old conversation. A member who leaves loses the chat. Writing needs the stay active.
+- **Rules:** text only, 1–2,000 characters with something visible (the same check as 1:1 messages); one message per client id in a stay (a retried send is one message). No contact masking: flatmates already live together.
+- **Accounts and stays:** a deleted account's messages stay without a sender (set null) until the purge; the chat goes with the stay (cascade).
+- **Retention:** the daily job `home_chat.purge` deletes a stay's chat 12 months after it ended (§12).
+- **Access:** API-only (RLS on, no grants). **Data export:** `homeChatSent` (what the member wrote).
 

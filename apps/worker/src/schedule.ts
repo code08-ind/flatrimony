@@ -18,6 +18,7 @@ import {
   PURGE_KIND,
   purgeJob,
   swipeRetention,
+  homeChatRetention,
   cardImpressionRetention,
 } from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
@@ -83,6 +84,8 @@ export function tasksFor(env: WorkerEnv): {
   } else skipped.push('photos.sweep-uploads', 'exports.expire', 'move_in.purge');
   // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
   daily.push(swipeRetention());
+  // Home chats 12 months after their stay ended (FR-CHAT-10).
+  daily.push(homeChatRetention());
   // Card impressions after the new-member boost's 14 days (migration 0051).
   daily.push(cardImpressionRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.

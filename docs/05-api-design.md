@@ -1099,6 +1099,8 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | GET | `/bill-shares/{shareId}/upi-link` | debtor | `{ upiUri: "upi://pay?pa=…&am=…&tn=…" }` (payee VPA from payer's settings) | FR-HOME-02 |
 | POST | `/bill-shares/{shareId}/settle` | debtor or payer | Mark settled | FR-HOME-02 |
 | POST | `/stays/{stayId}/nudges` | member | `{ template }` (max 3/day per member; anonymous) | FR-HOME-03 |
+| GET | `/stays/{stayId}/chat?cursor=&limit=50` | member living there | The home chat (group chat): `{ data: [{ id, senderId, senderName, body, createdAt, clientId }], page }`, newest first, only messages sent since the caller joined (their confirmation, else the day they joined); opening it reads the caller's `stay.message` notice. `404` for past members and anyone else | FR-CHAT-10 |
+| POST | `/stays/{stayId}/chat` | member living there | `{ clientId, body }` (1–2,000 characters with something visible; Idempotency-Key; 30 a minute) → `201` (`200` for a retry; `409 idempotency.key_reused` for the same id with other text; `409 move_in.not_active` once the stay ended). Everyone else living there gets one unread `stay.message` notice (deep link `flatrimony://ghar/chat`). No contact masking: flatmates already live together | FR-CHAT-10 |
 
 - **House agreement (FR-HOME-04), as built:**
   - `GET /stays/{stayId}/agreements` → `{ data: HouseAgreement[] }`, newest first. Any member of the stay, past ones too; anyone else gets `404`.

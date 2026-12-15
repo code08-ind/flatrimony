@@ -21,6 +21,7 @@ import {
   exportJob,
   purgeJob,
   swipeRetention,
+  homeChatRetention,
   cardImpressionRetention,
 } from '../../src/tasks/privacy.js';
 
@@ -367,5 +368,28 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
       target_id: string;
     }>`select target_id from private.card_impressions where viewer_id = ${x}`.execute(db);
     expect(left.rows).toEqual([{ target_id: z }]);
+  });
+
+  it('a home chat goes 12 months after its stay ended (FR-CHAT-10)', async () => {
+    const x = await member('X');
+    const stayAt = async (endedDaysAgo: number) =>
+      (
+        await sql<{
+          id: string;
+        }>`insert into public.stays (status, started_on, ended_on, activated_at)
+          values ('ended', current_date - ${endedDaysAgo + 100}::int, current_date - ${endedDaysAgo}::int,
+                  now() - make_interval(days => ${endedDaysAgo + 100}::int))
+          returning id`.execute(db)
+      ).rows[0]!.id;
+    const old = await stayAt(400);
+    const recent = await stayAt(30);
+    for (const s of [old, recent])
+      await sql`insert into public.stay_messages (stay_id, sender_id, body, client_id)
+        values (${s}, ${x}, 'See you', gen_random_uuid())`.execute(db);
+    await homeChatRetention().run(ctx());
+    const left = await sql<{ stay_id: string }>`select stay_id from public.stay_messages
+      where stay_id in (${old}, ${recent})`.execute(db);
+    expect(left.rows).toEqual([{ stay_id: recent }]);
+    await sql`delete from public.stays where id in (${old}, ${recent})`.execute(db);
   });
 });

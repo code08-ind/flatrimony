@@ -24,7 +24,7 @@ founder reopens iPhone support.
 | FR-VER-04 (P1: v1.0 if budget allows, else v1.1) Selfie liveness check | Not built; needs a liveness vendor | **Blocked** (founder: vendor) |
 | FR-SAFE-05 (P1, v1.1) Suggested public meeting spots, "check in" | Check-in built (the meet-up card's "I'm here", from 30 minutes before to 3 hours after; the other member is told). Suggested spots need a places search near the flat | Check-in done; spots **Blocked** (maps key, T2.8) |
 | FR-BIO-10 (P2) Shareable Flat Biodata card | Not built | Later (P2) |
-| FR-CHAT-10 (P2) Group chat for 3+ | Not built | Later (P2) |
+| FR-CHAT-10 (P2) Group chat for 3+ | Not built | Done (Android app): Ghar → "Home chat" for everyone living in a stay (`/stays/{stayId}/chat`, docs/05 §8.20; migration 0053) |
 | FR-SAFE-06 (P1, v1.1) Live video tour in chat | Not built; needs a video-call vendor | **Blocked** (founder: vendor) |
 | FR-DISC-01 Map view | List and deck exist; the map waits on the maps key (T2.8) | Blocked (vendor key) |
 

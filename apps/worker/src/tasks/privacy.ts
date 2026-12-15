@@ -18,6 +18,7 @@
  *
  * Logs carry ids and counts only.
  */
+import { CHAT_RETENTION_DAYS } from '@flatrimony/shared';
 import { sql, type RawBuilder } from 'kysely';
 import { z } from 'zod';
 import { EXPORT_LIMITS } from '@flatrimony/shared';
@@ -534,6 +535,14 @@ export const SECTIONS: Section[] = [
     where: byUser('user_id'),
   },
   {
+    // What the member wrote in their home's group chat (FR-CHAT-10).
+    name: 'homeChatSent',
+    table: 'public.stay_messages',
+    keep: ['id', 'stay_id', 'body', 'created_at'],
+    omit: ['sender_id', 'client_id'],
+    where: byUser('sender_id'),
+  },
+  {
     // What the member bought (FR-PAY-03); provider references and refund notes stay internal.
     name: 'purchases',
     table: 'public.purchases',
@@ -884,6 +893,24 @@ export function cardImpressionRetention(): Task {
       const r = await sql`delete from private.card_impressions
                            where seen_at < now() - interval '14 days'`.execute(db);
       return { impressions: Number(r.numAffectedRows ?? 0) };
+    },
+  };
+}
+
+/**
+ * The home chat (FR-CHAT-10; docs/04 §12): a stay's group chat is deleted 12 months after the stay
+ * ended, as a 1:1 chat is after its match closes.
+ */
+export function homeChatRetention(): Task {
+  return {
+    name: 'home_chat.purge',
+    async run({ db }: { db: Database }) {
+      const r = await sql`delete from public.stay_messages m using public.stays st
+                           where st.id = m.stay_id and st.status = 'ended'
+                             and st.ended_on < current_date - make_interval(days => ${CHAT_RETENTION_DAYS.otherwise}::int)`.execute(
+        db,
+      );
+      return { messages: Number(r.numAffectedRows ?? 0) };
     },
   };
 }

@@ -1064,7 +1064,8 @@
       "agreementSigned": "Everyone signed the house agreement.",
       "choreTurn": "It's your turn for a chore at home.",
       "billAdded": "A flatmate added a bill. Check your share.",
-      "billSettled": "A bill share was marked as paid."
+      "billSettled": "A bill share was marked as paid.",
+      "message": "New message in your home chat"
     },
     "payment": {
       "movePass": "Your Move Pass is active.",
@@ -2138,5 +2139,20 @@
     "statusUpheld": "Your appeal was looked at, and the ban stays.",
     "noNumber": "Enter your number on the sign-in screen first.",
     "error": "That didn’t work. Try again."
+  },
+  "homeChat": {
+    "tile": "Home chat",
+    "tileSub": "Talk with everyone living here",
+    "title": "Home chat",
+    "only": "Only the people living here now see this chat, from the day they joined.",
+    "empty": "No messages yet. Say hello to your flatmates.",
+    "placeholder": "Write to everyone at home",
+    "send": "Send",
+    "ended": "This stay has ended, so the chat is read-only.",
+    "error": "That didn’t send. Try again.",
+    "loadError": "The chat couldn’t be loaded. Try again.",
+    "you": "You",
+    "someone": "A former member",
+    "older": "Show older messages"
   }
 }
