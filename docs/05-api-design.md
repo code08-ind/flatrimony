@@ -792,10 +792,15 @@ Implementation notes (T5.2):
 | --- | --- | --- | --- | --- |
 | POST | `/matches/{matchId}/meetups` | verified member | Propose `{ startsAt, placeName, placeLocation?, isFlatVisit }` | FR-MEET-01 |
 | GET | `/matches/{matchId}/meetups` | member | List | FR-MEET-01 |
+| GET | `/meetups/upcoming` | user | The caller's meet-ups still ahead across their Rishtas | FR-MEET-01 |
 | POST | `/meetups/{meetupId}/respond` | other member | `{ response: "accept" | "decline" }` | FR-MEET-01 |
 | POST | `/meetups/{meetupId}/cancel` | member | Cancel | FR-MEET-01 |
 | POST | `/meetups/{meetupId}/check-in` | member | v1.1 check-in | FR-SAFE-05 |
 | GET | `/meetups/{meetupId}/suggested-spots` | member | v1.1 public places near the flat | FR-SAFE-05 |
+
+**Built (the Rishtas tab, docs/06 §8.9):** `GET /meetups/upcoming` → `{ data: Meetup[] }`, soonest first, at most 20.
+- **Which:** the caller's proposals whose time has not come, and accepted meet-ups until check-in closes (3 hours after the start; the worker marks them completed 2 hours after). Meet-ups of closed matches, of a pair with a block either way, or with a deleted member are left out.
+- **Who:** any signed-in member; only their own Rishtas. The app shows each with the other member from `GET /matches` and opens the chat on a tap.
 
 **Built (FR-SAFE-05, check-in):** `POST /meetups/{meetupId}/check-in`.
 - **Who and when:** a member of an accepted (or just completed) meet-up, from 30 minutes before it starts until 3 hours after (`MEETUP_LIMITS`). Outside that window, `409 meetup.check_in_closed`. It is checked on the database's clock.
