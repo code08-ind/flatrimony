@@ -1,3 +1,5 @@
+import { banAppealRoutes } from './modules/ban-appeals/routes.js';
+import type { BanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { randomBytes } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
@@ -100,6 +102,14 @@ import type { MoveInRepository } from './modules/stays/move-in-repository.js';
 import { moveInRoutes } from './modules/stays/move-in-routes.js';
 import type { DepositsRepository } from './modules/stays/deposits-repository.js';
 import { depositsRoutes } from './modules/stays/deposits-routes.js';
+import type { AgreementsRepository } from './modules/stays/agreements-repository.js';
+import { agreementsRoutes } from './modules/stays/agreements-routes.js';
+import type { ChoresRepository } from './modules/stays/chores-repository.js';
+import { choresRoutes } from './modules/stays/chores-routes.js';
+import type { BillsRepository } from './modules/stays/bills-repository.js';
+import { billsRoutes } from './modules/stays/bills-routes.js';
+import type { NudgesRepository } from './modules/stays/nudges-repository.js';
+import { nudgesRoutes } from './modules/stays/nudges-routes.js';
 import type { ReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
@@ -120,11 +130,20 @@ export interface BuildOptions {
   jwtVerifier?: JwtVerifier;
   /** Session revocation check (Postgres auth.sessions in server.ts, cached; docs/05 §2). */
   sessionLookup?: SessionLookup;
-  rateLimitStore?: RateLimitStore;
-  idempotencyStore?: IdempotencyStore;
+  /** A store, or one built with the app's bucket hash (Postgres in server.ts, docs/04 §6.9). */
+  rateLimitStore?:
+    | RateLimitStore
+    | ((deps: {
+        hash: (bucket: string) => Buffer;
+        onError: (err: Error) => void;
+      }) => RateLimitStore);
+  /** A store, or one built with the app's field cipher (Postgres in server.ts). */
+  idempotencyStore?: IdempotencyStore | ((deps: { cipher: FieldCipher }) => IdempotencyStore);
   now?: () => number;
   /** OTP SMS provider (defaults to the one named by SMS_PROVIDER; tests inject their own). */
   smsProvider?: SmsProvider;
+  /** Ban appeals from the sign-in screen (Postgres; docs/07 S5). */
+  banAppealsRepo?: BanAppealsRepository;
   /** Banned identities (Postgres in server.ts; in-memory default). */
   bansRepo?: BansRepository;
   /** FR-AUTH-03 phone-number change grants (Postgres in server.ts). */
@@ -165,6 +184,11 @@ export interface BuildOptions {
   reviewsRepo?: ReviewsRepository;
   moveInRepo?: MoveInRepository;
   depositsRepo?: DepositsRepository;
+  agreementsRepo?: AgreementsRepository;
+  choresRepo?: ChoresRepository;
+  /** Bills and UPI IDs (Postgres in server.ts), built with the field cipher (UPI IDs). */
+  billsRepo?: (deps: { cipher: FieldCipher }) => BillsRepository;
+  nudgesRepo?: NudgesRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
@@ -245,6 +269,7 @@ export async function buildApp({
   idempotencyStore,
   now,
   smsProvider,
+  banAppealsRepo,
   bansRepo,
   phoneChangeRepo,
   otpStore,
@@ -261,6 +286,10 @@ export async function buildApp({
   reviewsRepo,
   moveInRepo,
   depositsRepo,
+  agreementsRepo,
+  choresRepo,
+  billsRepo,
+  nudgesRepo,
   replacementsRepo,
   paymentsRepo,
   moveInStorage,
@@ -341,7 +370,26 @@ export async function buildApp({
     ...(verifier ? { verifier } : {}),
     ...(sessionLookup ? { sessions: sessionLookup } : {}),
   });
-  const limiter = rateLimitStore ?? memoryRateLimitStore();
+  // Bucket names and stored responses go to Postgres only hashed and encrypted (migration 0050):
+  // HASH_PEPPER and FIELD_ENCRYPTION_KEY are required outside local (throwaway ones locally).
+  const hasher = createIdentifierHasher(env.HASH_PEPPER ?? ephemeralPepper());
+  const cipher = createFieldCipher(
+    env.FIELD_ENCRYPTION_KEY ? parseFieldKey(env.FIELD_ENCRYPTION_KEY) : ephemeralFieldKey(),
+  );
+  let lastStoreWarning = 0;
+  const limiter =
+    typeof rateLimitStore === 'function'
+      ? rateLimitStore({
+          hash: (bucket) => hasher('rate_bucket', bucket),
+          // At most one warning a minute while the shared counters are out of reach.
+          onError: (err) => {
+            const t = Date.now();
+            if (t - lastStoreWarning < 60_000) return;
+            lastStoreWarning = t;
+            app.log.warn({ err: err.name }, 'rate-limit store unavailable; counting in memory');
+          },
+        })
+      : (rateLimitStore ?? memoryRateLimitStore());
   await app.register(rateLimitPlugin, {
     store: limiter,
     ...(env.WEB_PROXY_SECRET ? { trustedProxySecret: env.WEB_PROXY_SECRET } : {}),
@@ -351,7 +399,10 @@ export async function buildApp({
     ...(now ? { now } : {}),
   });
   await app.register(idempotencyPlugin, {
-    store: idempotencyStore ?? memoryIdempotencyStore(IDEMPOTENCY_TTL_MS),
+    store:
+      typeof idempotencyStore === 'function'
+        ? idempotencyStore({ cipher })
+        : (idempotencyStore ?? memoryIdempotencyStore(IDEMPOTENCY_TTL_MS)),
     ...(now ? { now } : {}),
   });
 
@@ -361,7 +412,6 @@ export async function buildApp({
 
   // OTP guard (T2.3). Identifiers are HMAC'd with HASH_PEPPER (required outside local; a throwaway
   // pepper locally, so local bans by hash do not survive a restart).
-  const hasher = createIdentifierHasher(env.HASH_PEPPER ?? ephemeralPepper());
   const bans = bansRepo ?? memoryBansRepository();
   const otpCounters = otpStore ?? memorySlidingWindowStore();
   const phoneChanges = phoneChangeRepo ?? memoryPhoneChangeRepository();
@@ -374,11 +424,8 @@ export async function buildApp({
   });
 
   // Account and consents (T2.5). Needs Postgres: the rules live in database constraints.
-  // DigiLocker identity verification (T3.1). The verified name is encrypted with
-  // FIELD_ENCRYPTION_KEY (required outside local; a throwaway key in local development).
-  const cipher = createFieldCipher(
-    env.FIELD_ENCRYPTION_KEY ? parseFieldKey(env.FIELD_ENCRYPTION_KEY) : ephemeralFieldKey(),
-  );
+  // DigiLocker identity verification (T3.1). The verified name is encrypted with the field cipher
+  // (FIELD_ENCRYPTION_KEY, built above).
   const dlProvider: DigiLockerProvider =
     digilocker ??
     mockDigiLockerProvider({
@@ -504,6 +551,10 @@ export async function buildApp({
   if (staysRepo && reviewsRepo)
     await app.register(staysRoutes, { prefix: '/v1', repo: staysRepo, reviews: reviewsRepo });
   if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
+  if (agreementsRepo) await app.register(agreementsRoutes, { prefix: '/v1', repo: agreementsRepo });
+  if (choresRepo) await app.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
+  if (billsRepo) await app.register(billsRoutes, { prefix: '/v1', repo: billsRepo({ cipher }) });
+  if (nudgesRepo) await app.register(nudgesRoutes, { prefix: '/v1', repo: nudgesRepo });
   if (replacementsRepo)
     await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
 
@@ -614,6 +665,9 @@ export async function buildApp({
 
   // Supabase Auth Send SMS hook (only when its secret is configured; required outside local).
   const sms = smsProvider ?? createSmsProvider(env.SMS_PROVIDER);
+  // A banned member's appeal from the sign-in screen (docs/07 S5): a code to the banned number.
+  if (banAppealsRepo)
+    await app.register(banAppealRoutes, { prefix: '/v1', repo: banAppealsRepo, hasher, sms });
   if (env.SEND_SMS_HOOK_SECRETS) {
     const keys = parseWebhookSecrets(env.SEND_SMS_HOOK_SECRETS);
     await app.register(sendSmsHookRoutes, {

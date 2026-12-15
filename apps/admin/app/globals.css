@@ -459,6 +459,33 @@ table.queue tr[aria-selected='true'] td {
   background: var(--color-brand-primary-subtle);
 }
 
+table.queue tr:focus-visible {
+  outline-offset: calc(-1 * var(--border-width-focus));
+}
+
+/* The A shortcut's decision dialog (docs/06 §8.15) */
+dialog.decide-dialog {
+  width: min(520px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-6);
+  border: var(--border-width-default) solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--elevation-1);
+}
+
+dialog.decide-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+dialog.decide-dialog h2 {
+  margin: 0 0 var(--space-2);
+}
+
+dialog.decide-dialog > button.secondary {
+  margin-top: var(--space-3);
+}
+
 table.queue tr.overdue td:first-child {
   box-shadow: inset var(--border-width-focus) 0 0 var(--color-danger);
 }

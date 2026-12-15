@@ -35,7 +35,10 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9192${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const newPhone = () => `+9192${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const phone = newPhone();
+/** The appeal test's own member. */
+const appealPhone = newPhone();
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -93,27 +96,34 @@ async function member(name: string, intent = 'need_room') {
 }
 
 test.afterAll(async () => {
+  // Moderation actions are kept for the record: removing this run's needs the purge flag.
+  await query(
+    `begin; set local app.audit_purge = 'on';
+     delete from private.moderation_actions where target_user = any('{${made.join(',')}}'::uuid[])
+       or target_user in (select id from auth.users
+                           where phone in ('${phone.slice(1)}', '${appealPhone.slice(1)}')); commit;`,
+  );
   // Rooms first (their owners' rows go with the users), then every user this run made.
   await query('update public.listings set deleted_at = now() where owner_id = any($1::uuid[])', [
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = $2', [
+  await query('delete from auth.users where id = any($1::uuid[]) or phone = any($2::text[])', [
     made,
-    phone.slice(1),
+    [phone.slice(1), appealPhone.slice(1)],
   ]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
-async function onboardedUser(page: Page): Promise<{ access_token: string }> {
+async function onboardedUser(page: Page, ph = phone): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { phone: ph })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone: ph } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'sms', phone: ph, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -268,5 +278,63 @@ test('notifications: badge, centre, open, mark all read, settings', async ({ pag
       [viewer],
     );
     expect(saved.rows[0]).toEqual({ muted_categories: ['listings'], start: '22:30' });
+  });
+});
+
+test('appeal: a decision on the account is appealed once from its notification (PRD §9.4)', async ({
+  page,
+}) => {
+  const session = await onboardedUser(page, appealPhone);
+  const viewer = (await query('select id from auth.users where phone = $1', [appealPhone.slice(1)]))
+    .rows[0]!.id as string;
+  const action = (
+    await query(
+      `insert into private.moderation_actions (target_user, action, reason, actor_role)
+       values ($1, 'warn', 'Asked for a token payment', 'system') returning id`,
+      [viewer],
+    )
+  ).rows[0]!.id as string;
+  await query(
+    `insert into public.notifications (user_id, type, title_key, params, deep_link)
+     values ($1, 'account.warning', 'notifications.account.warning',
+             jsonb_build_object('actionId', $2::text), 'flatrimony://notifications')`,
+    [viewer, action],
+  );
+  await page.addInitScript((value) => {
+    localStorage.setItem('flatrimony.auth', value);
+  }, JSON.stringify(session));
+  const appeal = messages.en.appeal;
+  const row = page.getByTestId('inbox-list').getByRole('button', {
+    name: new RegExp(messages.en.notifications.account.warning.slice(0, 30)),
+  });
+
+  await test.step('the notice offers an appeal and opens it', async () => {
+    await page.goto('/profile/notifications');
+    await expect(row).toContainText(appeal.action);
+    await shot(page, 'appeal-notice');
+    await row.click();
+    await expect(page.getByRole('heading', { name: appeal.title })).toBeVisible();
+  });
+
+  await test.step('an empty appeal is refused; a written one is sent', async () => {
+    await page.getByTestId('appeal-send').click();
+    await expect(page.getByText(appeal.tooShort)).toBeVisible();
+    await page.getByTestId('appeal-message').fill('I never asked anyone for money.');
+    await shot(page, 'appeal-form');
+    await page.getByTestId('appeal-send').click();
+    await expect(page.getByText(appeal.sent)).toBeVisible();
+    const made = await query(
+      `select count(*)::int as n from public.appeals where user_id = $1 and action_id = $2`,
+      [viewer, action],
+    );
+    expect(made.rows[0]!.n).toBe(1);
+  });
+
+  await test.step('a second appeal of the same decision says it was already made', async () => {
+    await page.goto('/profile/notifications');
+    await row.click();
+    await page.getByTestId('appeal-message').fill('Again');
+    await page.getByTestId('appeal-send').click();
+    await expect(page.getByText(appeal.already)).toBeVisible();
   });
 });

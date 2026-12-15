@@ -45,6 +45,8 @@ export type SwipeOutcome =
   | { status: 'limit_reached'; limit: number }
   /** The room is not live (paused, deleted, expired, in review) or not the target's, now. */
   | { status: 'room_unavailable' }
+  /** Either member's account was deleted since the deck was built. */
+  | { status: 'gone' }
   /** FR-DISC-12: a gendered room the unverified swiper may only pass. */
   | { status: 'locked' };
 
@@ -139,6 +141,14 @@ export function pgSwipeRepository(db: Database): SwipeRepository {
         await sql`select pg_advisory_xact_lock(hashtextextended(${`pair:${a}:${b}`}, 0))`.execute(
           tx,
         );
+        // Both profiles held until commit (in id order): an account deletion, which locks its
+        // profile, either finishes first and is seen here, or waits and then closes any match made
+        // here. Without this a like-back racing a deletion could open a match with a deleted account.
+        const alive = await sql<{ n: number }>`
+          select count(*)::int as n from (
+            select id from public.profiles where id in (${a}, ${b}) and deleted_at is null
+             order by id for share) p`.execute(tx);
+        if (alive.rows[0]!.n !== 2) return { status: 'gone' };
 
         const existing = await tx
           .selectFrom('swipes')

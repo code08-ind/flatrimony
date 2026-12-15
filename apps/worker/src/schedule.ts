@@ -18,10 +18,11 @@ import {
   PURGE_KIND,
   purgeJob,
   swipeRetention,
+  cardImpressionRetention,
 } from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
-import { emailLinkPurge } from './tasks/email-links.js';
+import { emailLinkPurge, studentBadgeExpiry } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
 import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
 import { moveInRetention } from './tasks/move-in-retention.js';
@@ -30,6 +31,7 @@ import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safet
 import { notificationPush } from './tasks/notifications.js';
 import { chatPurge } from './tasks/chat-purge.js';
 import { brokerRisk } from './tasks/broker-risk.js';
+import { apiStorePurge } from './tasks/api-stores.js';
 import { expoPushSender, mockPushSender } from './push.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
@@ -61,7 +63,14 @@ export function tasksFor(env: WorkerEnv): {
   // Ended chats are purged 90 days after an unmatch, 12 months after any other close (T5.8).
   // Broker signals → risk score → pause pending review (T6.4, docs/04 §11; the threshold is the
   // founder's).
-  const daily: Task[] = [commuteRefresh(), emailLinkPurge(), chatPurge(), brokerRisk()];
+  // The student badge ends with the course (FR-VER-05).
+  const daily: Task[] = [
+    commuteRefresh(),
+    emailLinkPurge(),
+    studentBadgeExpiry(),
+    chatPurge(),
+    brokerRisk(),
+  ];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     daily.push(photoUploadSweep(supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)));
     // Move-in logs 2 years after the stay ended (v1.1, T12.4; docs/04 §12).
@@ -69,11 +78,15 @@ export function tasksFor(env: WorkerEnv): {
   } else skipped.push('photos.sweep-uploads', 'exports.expire', 'move_in.purge');
   // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
   daily.push(swipeRetention());
+  // Card impressions after the new-member boost's 14 days (migration 0051).
+  daily.push(cardImpressionRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
   // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
   const tick: Task[] = [
     // Deck caches older than a day (T6.5; docs/04 §12).
     deckCacheRetention(),
+    // The API's spent rate-limit counters and day-old idempotent responses (migration 0050).
+    apiStorePurge(),
     // Exports past their 7 days (T6.5), every tick: a 24-hour download link signed near the end
     // stops working within minutes of the expiry, when its files go.
     ...(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY

@@ -27,3 +27,29 @@ export function emailLinkPurge(batch = EMAIL_LINK_PURGE_BATCH): Task {
     },
   };
 }
+
+/**
+ * The student badge ends with the course (FR-VER-05; T3.3 follow-up): daily, a college-email badge
+ * whose member's course end date (the last day of its month) is before today in India time is
+ * removed, and the member is told; a work email can earn the work badge. The confirmed college
+ * link stays (it still keeps that mailbox on this account).
+ */
+export function studentBadgeExpiry(): Task {
+  return {
+    name: 'verifications.student-badge-expiry',
+    async run({ db }) {
+      const { rows } = await sql<{ id: string }>`
+        with ended as (
+          update public.profiles set has_college_badge = false
+           where has_college_badge and deleted_at is null
+             and course_end_date < (now() at time zone 'Asia/Kolkata')::date
+          returning id)
+        insert into public.notifications (user_id, type, title_key, params, deep_link)
+        select id, 'account.student_badge_ended', 'notifications.account.studentBadgeEnded',
+               '{}'::jsonb, 'flatrimony://profile'
+          from ended
+        returning user_id as id`.execute(db);
+      return { ended: rows.length };
+    },
+  };
+}

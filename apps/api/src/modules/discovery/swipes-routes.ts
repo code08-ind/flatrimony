@@ -129,7 +129,7 @@ export const swipeRoutes: FastifyPluginAsyncZod<SwipeRoutesOptions> = async (app
         breakdown: facts,
         swiperGender: viewer.isIdentityVerified ? viewer.verifiedGender : null,
       });
-      if (outcome.status === 'room_unavailable') throw notFound();
+      if (outcome.status === 'room_unavailable' || outcome.status === 'gone') throw notFound();
       // FR-DISC-12: a gendered room is locked until the viewer verifies; passing is fine.
       if (outcome.status === 'locked')
         throw new ApiError('verification.required', {

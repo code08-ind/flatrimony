@@ -488,6 +488,37 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       ).hints;
       expect(unverifiedHints.some((h) => h.code === 'verify_identity')).toBe(true);
     });
+
+    it('with fewer than 3 areas, the hint counts what the nearest areas would bring', async () => {
+      // The area nearest the rooms' area: adding areas reaches those rooms.
+      const near = (
+        await sql<{ id: number }>`select b.id from ref.areas a, ref.areas b
+          where a.id = ${area} and b.id <> a.id and b.is_active
+          order by extensions.st_distance(a.centroid, b.centroid) limit 1`.execute(db)
+      ).rows[0]!.id;
+      const faraway = await member({ name: 'Esha', gender: 'female', areaId: near });
+      const hints = EmptyHints.parse(
+        (await get(faraway, '/discover/empty-hints?mode=rooms')).json(),
+      ).hints;
+      const add = hints.find((h) => h.code === 'add_areas') as
+        { code: 'add_areas'; estimatedMore: number } | undefined;
+      expect(add?.estimatedMore).toBeGreaterThan(0);
+      // Counting leaves the member's areas as they were.
+      const areas = await sql<{ id: number }>`select area_id as id from public.preference_areas
+        where user_id = ${faraway}`.execute(db);
+      expect(areas.rows).toEqual([{ id: near }]);
+
+      // With 3 areas already there is nothing to add.
+      const full = await member({ name: 'Gita', gender: 'female', areaId: near });
+      await sql`insert into public.preference_areas (user_id, area_id)
+        select ${full}, id from ref.areas where id not in (${near}) and is_active order by id limit 2`.execute(
+        db,
+      );
+      const fullHints = EmptyHints.parse(
+        (await get(full, '/discover/empty-hints?mode=rooms')).json(),
+      ).hints;
+      expect(fullHints.some((h) => h.code === 'add_areas')).toBe(false);
+    });
   });
 
   describe('flatmate preferences by link (founder decision 2026-11-30)', () => {
@@ -521,6 +552,60 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
         db,
       );
       expect((await deck(viewerMan, 'people')).data.map((c) => c.person.id)).not.toContain(changer);
+    });
+  });
+
+  describe('card impressions (new-member boost)', () => {
+    it('counts each viewer once for new members only; 50 viewers end the boost', async () => {
+      const viewer = await member({ name: 'Ira', gender: 'female', areaId: otherArea });
+      const fresh = await member({ name: 'Tara', gender: 'female', areaId: otherArea });
+      const seen = await member({ name: 'Uma', gender: 'female', areaId: otherArea });
+      const old = await member({ name: 'Veda', gender: 'female', areaId: otherArea });
+      await sql`update public.profiles set created_at = now() - interval '30 days' where id = ${old}`.execute(
+        db,
+      );
+      // Uma's card has already been shown to 50 other members.
+      const others = Array.from({ length: 50 }, () => randomUUID());
+      users.push(...others);
+      await db.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        for (const o of others) {
+          await sql`insert into auth.users (id, aud, role) values (${o}, 'authenticated', 'authenticated')`.execute(
+            tx,
+          );
+          await sql`insert into public.profiles (id, display_name, intent) values (${o}, 'Seen', 'need_room')`.execute(
+            tx,
+          );
+        }
+      });
+      for (const o of others)
+        await sql`insert into private.card_impressions (target_id, viewer_id) values (${seen}, ${o})`.execute(
+          db,
+        );
+
+      const all: string[] = [];
+      let cursor = '';
+      for (;;) {
+        const page = await deck(viewer, 'people', cursor ? `&cursor=${cursor}` : '');
+        all.push(...page.data.map((c) => c.person.id));
+        if (!page.page.nextCursor) break;
+        cursor = encodeURIComponent(page.page.nextCursor);
+      }
+      expect(all).toEqual(expect.arrayContaining([fresh, seen, old]));
+      // Same score; only Tara still has the boost.
+      expect(all.indexOf(fresh)).toBeLessThan(all.indexOf(seen));
+
+      const rows = async () =>
+        (
+          await sql<{ target_id: string }>`select target_id from private.card_impressions
+            where viewer_id = ${viewer} order by target_id`.execute(db)
+        ).rows.map((r) => r.target_id);
+      const recorded = await rows();
+      expect(recorded).toEqual(expect.arrayContaining([fresh, seen]));
+      expect(recorded).not.toContain(old); // joined 30 days ago: not new, not counted
+      // Seeing the deck again counts nobody twice.
+      await deck(viewer, 'people');
+      expect(await rows()).toEqual(recorded);
     });
   });
 

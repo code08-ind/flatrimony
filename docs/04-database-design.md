@@ -1322,6 +1322,9 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Messages | 12 months after match closes; 90 days if unmatched | Daily job (hard delete) |
 | Swipes (`pass`) | 90 days | Daily job |
 | Deck cache | 24 hours | Tick job |
+| Card impressions (`private.card_impressions`) | 14 days | Daily job `card_impressions.purge` |
+| API rate-limit counters (`private.rate_limits`) | 1 day after their window ends | Tick job `api.purge-stores` |
+| Idempotent responses (`private.idempotency_keys`) | 24 hours | Tick job `api.purge-stores`; with the account (cascade) |
 | Expired email verification tokens | 7 days | Daily job |
 | Move-in logs and photos | 2 years after stay ends | Daily job |
 | Deleted accounts | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job |
@@ -1334,8 +1337,8 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 
 | Field | Method | Key |
 | --- | --- | --- |
-| `identity_records.verified_name_enc`, `listings.address_enc`, `trusted_contacts.phone_enc` | AES-256-GCM in the API; stored as `version(1 byte) ‖ iv(12) ‖ ciphertext ‖ tag(16)` | `FIELD_ENCRYPTION_KEY` (Secret Manager), versioned for rotation |
-| `user_contact.phone_hash`, `identity_records.digilocker_id_hash`, `devices.device_hash`, `banned_identities.*_hash` | HMAC-SHA-256 | `HASH_PEPPER` |
+| `identity_records.verified_name_enc`, `listings.address_enc`, `trusted_contacts.phone_enc`, `idempotency_keys.body_enc` | AES-256-GCM in the API; stored as `version(1 byte) ‖ iv(12) ‖ ciphertext ‖ tag(16)` | `FIELD_ENCRYPTION_KEY` (Secret Manager), versioned for rotation |
+| `user_contact.phone_hash`, `identity_records.digilocker_id_hash`, `devices.device_hash`, `banned_identities.*_hash`, `rate_limits.bucket` | HMAC-SHA-256 | `HASH_PEPPER` |
 | `safety_sessions.share_token_hash`, `email_verifications.token_hash` | SHA-256 of a 32-byte random token | — |
 | Move-in log `content_hash` | SHA-256 over ordered item hashes | — |
 
@@ -1373,7 +1376,7 @@ Encryption at rest for the whole database and storage is provided by Supabase/AW
 | 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
 | 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
 | 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40; nudges as 0049, §15.41) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
@@ -1473,6 +1476,8 @@ The worker's 5-minute tick (`apps/worker/src/tasks/listing-expiry.ts`) reminds o
 - Deferred constraint triggers (checked at commit, like the identity record in §15.1): `profiles.has_work_badge` / `has_college_badge` need a confirmed link of that type for the member, so no code path can hand out a badge without one, and a confirmed link backing a badge cannot be deleted.
 - The worker's daily task `verifications.purge-email-links` deletes unconfirmed links 7 days after they expired (§12); attempts stay (status only), and confirmed links stay because they back the badge and the one-mailbox rule.
 
+**Student badge end (T3.3 follow-up).** The college-email badge lasts while the member studies: the daily worker job `verifications.student-badge-expiry` sets `has_college_badge = false` once `course_end_date` (the last day of the course's month) is before today in India time, and notifies the member (`account.student_badge_ended`). The confirmed college link stays, so that mailbox still cannot badge another account; members without a course end date keep the badge.
+
 ### 15.11 Discovery, swipes and matches (T4.2, migration file 0016)
 
 0016 creates the §6.5 tables (the plan's "0007") with these additions:
@@ -1559,7 +1564,7 @@ PRD §9.3: a risk score above a threshold pauses the account pending review. `pu
 
 ### 15.25 Data exports and account deletion (T6.5, migration file 0031)
 
-`private.data_exports` (API and worker only; RLS on, no client grants): one row per export request, `status` `pending` → `ready` (or `failed`) → `expired`, `files` as `[{ path, kind: data | photo }]` in the private `data-exports` bucket, `ready_at` and `expires_at` (7 days later) set together when ready. At most one pending request per member (a partial unique index) and 3 requests in 7 days (checked by the API under a lock on the profile). The worker's `export.build` job writes `data.json` (the member's phone number and their own rows, section by section, from an allow-list of columns per table: never encrypted numbers and addresses, exact locations, token, device and photo hashes, push tokens, the Rishta breakdown, moderators' notes and risk scores, or anyone else's messages; a test fails when a migration adds a column nobody has classified) and copies of their profile and listing photos, then notifies them. A request that runs out of attempts becomes `failed` (its files removed), so the member can ask again; nothing is built for a deleted account. `exports.expire` (every tick) deletes the files once their 7 days are over, and fails a request still pending after a day (its job lost or never run).
+`private.data_exports` (API and worker only; RLS on, no client grants): one row per export request, `status` `pending` → `ready` (or `failed`) → `expired`, `files` as `[{ path, kind: data | photo }]` in the private `data-exports` bucket, `ready_at` and `expires_at` (7 days later) set together when ready. At most one pending request per member (a partial unique index) and 3 requests in 7 days (checked by the API under a lock on the profile). The worker's `export.build` job writes `data.json` (the member's phone number and their own rows, section by section, from an allow-list of columns per table: never encrypted numbers and addresses, exact locations, token, device and photo hashes, push tokens, the Rishta breakdown, moderators' notes and risk scores, or anyone else's messages; a test fails when a migration adds a column nobody has classified, and another when a migration adds a table pointing at a member that is neither exported nor listed with a reason in `NOT_EXPORTED`, apps/worker `privacy.ts`) and copies of their profile and listing photos, then notifies them. A request that runs out of attempts becomes `failed` (its files removed), so the member can ask again; nothing is built for a deleted account. `exports.expire` (every tick) deletes the files once their 7 days are over, and fails a request still pending after a day (its job lost or never run).
 
 Deletion (FR-PRIV-02): in one transaction the API sets `profiles.deleted_at`, closes open matches with `closed_reason = 'account_deleted'` (the other member gets a plain "Rishta ended" notification), removes their listings, clears their push tokens, ends live safety sessions (their points and alert tokens go), deletes their `auth.sessions`, writes `account.deletion_requested` to the audit log and queues the `account.purge` job for 29 days later (within the 30 days, whatever the worker's delay) (dedupe key per member, so asking again keeps the first date). The purge removes their storage objects (profile and listing photos, exports), writes `account.purged` and deletes the auth user, so everything of theirs cascades; walkthrough videos in Cloudflare R2 are counted on the audit line (`metadata.videosLeft`) for removal there until the worker has R2 access; ban records and the audit log stay (§12). A member whose `deleted_at` is cleared by support before then is left alone (checked again under a lock just before the delete).
 
@@ -1716,3 +1721,86 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - It is valid for the product's days, starting now or when the same running entitlement ends (they stack).
   - A boost raises `listings.boost_until`; a refunded boost lowers it to the boosts still paid.
 - **Data export:** `purchases` (provider references and refund notes stay internal).
+
+### 15.38 House agreements (FR-HOME-04; migration file 0046)
+
+`public.house_agreements` and `public.agreement_signatures` follow §6.8, with these changes:
+
+- **`created_by`:** nullable, set null when that account is purged, so deleting a member never fails on a version they wrote.
+- **`terms`:** must be a JSON object. The API checks its shape: quiet hours, guests, cleaning, bills and groceries (the house-rules quiz choices, FR-CHAT-09), `noticeDays` (0–90), `notes` (up to 500 characters, contact details hidden). The API also copies in the stay's deposit shares at that moment (`deposits: [{ userId, amountInr }]`), so everyone signs the same amounts.
+- **`version`:** 1, 2, 3… per stay (unique). A change is a new version; only the latest can be signed.
+- **Signatures:** a trigger lets only a member of the agreement's stay sign. Index on `user_id`.
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `houseAgreementsWritten` (the versions the member wrote, with their terms) and `houseAgreementSignatures`.
+
+### 15.39 Chore rota (FR-HOME-01; migration file 0047)
+
+`public.chores` and `public.chore_completions` follow §6.8, with these changes:
+
+- **`chores`:**
+  - `title` is 1–60 visible characters (contact details hidden by the API).
+  - `rotation` holds 1–12 members, and `current_index` must point inside it (checks).
+  - New `created_by` (set null when that account is purged). Partial index on active chores per stay.
+- **`chore_completions`:** `completed_at` is required (a skip is a row too, `skipped = true`). Unique per chore, due day and member, so a skip and the next member's done on the same day both fit. Index on `user_id`.
+- **Turns (API):**
+  - Done moves `current_index` on and `next_due_on` by the recurrence, never into the past.
+  - A skip rewrites the rotation in turn order from the next member, with the skipper last, and starts it at index 0.
+  - A member who moves out leaves every rotation of the stay; a chore left with nobody stops (`is_active = false`).
+- **Access:** API-only. The rows go with the stay.
+- **Data export:** `choreTurns` (what the member did or skipped).
+
+### 15.40 Bills and UPI IDs (FR-HOME-02; migration file 0048)
+
+`public.bills`, `public.bill_shares` and `public.payment_handles` follow §6.8–6.9, with these changes:
+
+- **`bills`:**
+  - `title` is 1–60 visible characters (contact details hidden by the API); `amount_paise` is 1 to ₹10,00,000.
+  - `paid_by` and `created_by` are set null when that account is purged, so the bill stays for the others.
+  - Index on `(stay_id, created_at desc)`.
+- **`bill_shares`:** `amount_paise` is 0 to ₹10,00,000. New `settled_by` (who marked it). A share is settled exactly when `settled_at` is set (check). Index on `(user_id, status)`.
+- **Recording (API):**
+  - An equal split divides among everyone living there; the payer takes any odd paise.
+  - A custom split must add up to the amount.
+  - The payer's own share, and any zero share, is settled at once.
+  - The debtor or the payer marks a share settled.
+- **`payment_handles`:** `upi_vpa_enc` is the UPI ID encrypted with the field key, the user id as context. It is decrypted only to build a debtor's UPI link and to show the member their own ID.
+- **Access:** API-only. Bills and shares go with the stay; a UPI ID goes with its member.
+- **Data export:** `billsPaid`, `billShares` (the member's own) and `paymentHandle` (only `updated_at`: the ID stays encrypted, as trusted contacts' numbers do).
+
+### 15.41 Nudges (FR-HOME-03; migration file 0049)
+
+`public.nudges` follows §6.8: the template (one of five) and the time, **never the sender**. pgTAP checks that the table has no other columns. Index on `(stay_id, created_at desc)`.
+
+- **Daily limit:** §6.8 counted it in `private.rate_limits`, which did not exist yet (it came with 0050, §15.42, for fixed windows only). Instead, `private.nudge_quota (user_id, day, sent)` holds how many nudges a member sent on a day in India time (1–3), never which ones.
+  - The API increments it in the same transaction as the nudge; it returns nothing once the day's 3 are used.
+  - Each send deletes that member's earlier days, so only today's count is ever kept.
+- **Access:** API-only (RLS on both). Nudges go with the stay; the quota goes with the member.
+- **Data export:** none. A nudge has no sender to export, and the quota is a same-day operational count, like the rate limits.
+
+### 15.42 Shared API stores (T1.7; migration file 0050)
+
+§6.9 planned `private.idempotency_keys` and `private.rate_limits` for 0012; until now the API kept both in each instance's memory, so with more than one Cloud Run instance a limit counted per instance and a retried request that reached another instance ran twice. 0050 builds them, with these changes from §6.9:
+
+- **`private.rate_limits (bucket, window_start, window_end, count)`:** the bucket is the HMAC-SHA-256 of its name under `HASH_PEPPER` (32 bytes, checked), because names hold IP addresses and user ids. One upsert per bucket per request (`count + 1 … returning count`), fixed windows as before. `window_end` is stored for the purge. If Postgres cannot be reached the API counts in memory for that request and warns at most once a minute: an outage must not turn every request into an error.
+- **`private.idempotency_keys (user_id, key, request_hash, status_code, content_type, body_enc, created_at)`:** a claim is an insert; a key past its 24 hours can be claimed again before the purge runs. `body_enc` is the response encrypted with the field cipher, bound to the user and key (§13). A row is either in flight (no status, body or type) or done (status 100–499 and a body): a server error releases the key instead, so it is never replayed. A body that no longer decrypts (a key rotation) is dropped and the request runs as new. `user_id` references `auth.users` on delete cascade.
+- **Access:** API-only (RLS on both, no grants). Not in the data export: operational records that last a day at most.
+- **Purge:** worker tick job `api.purge-stores` (§12), up to 10,000 rows of each per tick.
+
+### 15.43 Card impressions (T4.5 follow-up; migration file 0051)
+
+The ranking's new-member boost (packages/matching `rank.ts`: joined in the last 14 days and shown to fewer than 50 members) had no impressions to read, so every new member kept it for 14 days whatever their exposure. `private.card_impressions (target_id, viewer_id, seen_at)` records that a member was shown another's card in a deck or list page:
+
+- **Once per viewer** (primary key): a count is how many different members saw the card, so one member paging back and forth cannot use up someone's boost.
+- **New members only:** the API records only cards whose owner joined in the last 14 days, and the daily job `card_impressions.purge` deletes rows older than 14 days (§12). The table holds two weeks of new members at most.
+- **Use:** a deck build reads the counts for its candidates; recording never fails a page.
+- **Access:** API-only (RLS on, no grants). Rows go with either member's account (cascade). Not in the data export: a short-lived ranking count, like the deck cache.
+
+### 15.44 Ban appeal codes (docs/07 S5; migration file 0052)
+
+A banned member cannot sign in, so they prove the number is theirs with a one-time code to it from the sign-in screen (docs/05 §8.13). `private.ban_appeal_codes (user_id, code_hash, code_expires_at, attempts, sends, sends_day, last_sent_at, ticket_hash, ticket_expires_at)`, one row per account:
+
+- **Hashes only:** the code as an HMAC under `HASH_PEPPER` (bound to the account), the ticket as a SHA-256; never the number, the code or the ticket.
+- **Limits:** a code lasts 10 minutes and 5 wrong tries; one send a minute and 5 a day (India date) per account. A right code is spent and becomes a 30-minute ticket for this one appeal; it is never a session.
+- **The appeal** is an ordinary `public.appeals` row against the standing ban (admins decide; a lifted ban removes the banned identities, so the number signs in again).
+- **Access:** API-only (RLS on, no grants); goes with the account (cascade). Not in the data export (`NOT_EXPORTED`: hashes; the appeal itself is exported).
+

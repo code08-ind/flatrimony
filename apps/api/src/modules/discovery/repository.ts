@@ -124,6 +124,16 @@ export interface DiscoveryRepository {
   references?(userId: string): Promise<{ id: string; body: string; writtenOn: string }[]>;
   cachedDeck(viewerId: string, mode: DiscoveryMode): Promise<CachedDeck | null>;
   saveDeck(viewerId: string, mode: DiscoveryMode, deck: CachedDeck): Promise<void>;
+  /**
+   * How many different members have been shown each of these members' cards (migration 0051).
+   * Members missing from the map have none recorded.
+   */
+  impressions(ids: readonly string[]): Promise<Map<string, number>>;
+  /**
+   * The viewer was shown these members' cards: recorded once per viewer, and only for members who
+   * joined in the last `newDays` days (the new-member boost's window).
+   */
+  recordImpressions(viewerId: string, ids: readonly string[], newDays: number): Promise<void>;
   /** A cheap fingerprint of what the deck depends on (preferences, habits, verification). */
   deckParams(viewerId: string): Promise<string | null>;
   /**
@@ -133,9 +143,12 @@ export interface DiscoveryRepository {
   countIf(
     viewerId: string,
     mode: DiscoveryMode,
-    change: { budgetMaxInr?: number; moveInTo?: string },
+    change: { budgetMaxInr?: number; moveInTo?: string; nearestAreas?: true },
   ): Promise<number>;
 }
+
+/** How many areas a member may choose (trigger preference_areas_max, migration 0004). */
+export const MAX_PREFERENCE_AREAS = 3;
 
 class Rollback extends Error {
   constructor(readonly count: number) {
@@ -591,17 +604,59 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         .execute();
     },
 
+    async impressions(ids) {
+      const out = new Map<string, number>();
+      if (ids.length === 0) return out;
+      const { rows } = await sql<{ target_id: string; n: number }>`
+        select target_id, count(*)::int as n from private.card_impressions
+         where target_id = any(${[...ids]}::uuid[])
+         group by target_id`.execute(db);
+      for (const r of rows) out.set(r.target_id, r.n);
+      return out;
+    },
+
+    async recordImpressions(viewerId, ids, newDays) {
+      if (ids.length === 0) return;
+      await sql`
+        insert into private.card_impressions (target_id, viewer_id)
+        select p.id, ${viewerId}::uuid from public.profiles p
+         where p.id = any(${[...new Set(ids)]}::uuid[])
+           and p.id <> ${viewerId}::uuid
+           and p.created_at > now() - make_interval(days => ${newDays}::int)
+        on conflict (target_id, viewer_id) do nothing`.execute(db);
+    },
+
     async countIf(viewerId, mode, change) {
       try {
         await db.transaction().execute(async (tx) => {
-          await tx
-            .updateTable('preferences')
-            .set({
-              ...(change.budgetMaxInr !== undefined ? { budget_max_inr: change.budgetMaxInr } : {}),
-              ...(change.moveInTo !== undefined ? { move_in_to: change.moveInTo } : {}),
-            })
-            .where('user_id', '=', viewerId)
-            .execute();
+          if (change.budgetMaxInr !== undefined || change.moveInTo !== undefined)
+            await tx
+              .updateTable('preferences')
+              .set({
+                ...(change.budgetMaxInr !== undefined
+                  ? { budget_max_inr: change.budgetMaxInr }
+                  : {}),
+                ...(change.moveInTo !== undefined ? { move_in_to: change.moveInTo } : {}),
+              })
+              .where('user_id', '=', viewerId)
+              .execute();
+          if (change.nearestAreas)
+            // The nearest active areas the member has not chosen, by centroid, up to the 3 allowed
+            // (the trigger preference_areas_max): what "add more areas" could bring at most nearby.
+            await sql`
+              insert into public.preference_areas (user_id, area_id)
+              select ${viewerId}::uuid, a.id
+                from ref.areas a
+               where a.is_active
+                 and not exists (select 1 from public.preference_areas pa
+                                  where pa.user_id = ${viewerId}::uuid and pa.area_id = a.id)
+               order by (select min(extensions.st_distance(a.centroid, c.centroid))
+                           from public.preference_areas pa
+                           join ref.areas c on c.id = pa.area_id
+                          where pa.user_id = ${viewerId}::uuid) nulls last, a.id
+               limit greatest(0, ${MAX_PREFERENCE_AREAS}::int - (select count(*)::int
+                                   from public.preference_areas pa
+                                  where pa.user_id = ${viewerId}::uuid))`.execute(tx);
           const fn =
             mode === 'rooms' ? sql`private.discovery_rooms` : sql`private.discovery_people`;
           const { rows } = await sql<{

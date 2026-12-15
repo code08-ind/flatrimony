@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
+import { pgIdempotencyStore, pgRateLimitStore } from './lib/pg-stores.js';
 import { pgSystemRepository } from './modules/system/pg-repository.js';
 import { pgBansRepository } from './modules/auth/bans.js';
 import { pgPhoneChangeRepository } from './modules/auth/phone-change.js';
@@ -17,6 +18,11 @@ import { pgStaysRepository } from './modules/stays/repository.js';
 import { pgReviewsRepository } from './modules/stays/reviews-repository.js';
 import { pgMoveInRepository } from './modules/stays/move-in-repository.js';
 import { pgDepositsRepository } from './modules/stays/deposits-repository.js';
+import { pgAgreementsRepository } from './modules/stays/agreements-repository.js';
+import { pgChoresRepository } from './modules/stays/chores-repository.js';
+import { pgBillsRepository } from './modules/stays/bills-repository.js';
+import { pgNudgesRepository } from './modules/stays/nudges-repository.js';
+import { pgBanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { pgReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { pgPaymentsRepository } from './modules/payments/repository.js';
 import { pgSafetyRepository } from './modules/safety/repository.js';
@@ -28,6 +34,7 @@ import { pgWaitlistRepository } from './modules/waitlist/repository.js';
 import { pgListingRepository } from './modules/listings/repository.js';
 import { supabasePhotoStorage } from './lib/photo-storage.js';
 import { restrictImageDecoders } from './lib/image.js';
+import { IDEMPOTENCY_TTL_MS } from '@flatrimony/shared';
 
 const env = loadEnv();
 // Only JPEG and WebP decoders may read uploaded bytes (review T2.10).
@@ -44,6 +51,10 @@ const app = await buildApp({
         phoneChangeRepo: pgPhoneChangeRepository(db),
         // A signed-out or revoked session's token stops working (docs/05 §2).
         sessionLookup: cachedSessionLookup(pgSessionLookup(db)),
+        // Shared by every instance (docs/04 §6.9): limits hold and retries replay across them.
+        rateLimitStore: (deps) => pgRateLimitStore(db, deps),
+        idempotencyStore: ({ cipher }) =>
+          pgIdempotencyStore(db, { cipher, ttlMs: IDEMPOTENCY_TTL_MS }),
         meRepo: pgMeRepository(db),
         verificationRepo: (deps) => pgVerificationRepository(db, deps),
         emailVerificationRepo: pgEmailVerificationRepository(db),
@@ -56,6 +67,11 @@ const app = await buildApp({
         reviewsRepo: pgReviewsRepository(db),
         moveInRepo: pgMoveInRepository(db),
         depositsRepo: pgDepositsRepository(db),
+        agreementsRepo: pgAgreementsRepository(db),
+        choresRepo: pgChoresRepository(db),
+        billsRepo: (deps) => pgBillsRepository(db, deps),
+        nudgesRepo: pgNudgesRepository(db),
+        banAppealsRepo: pgBanAppealsRepository(db),
         replacementsRepo: pgReplacementsRepository(db),
         paymentsRepo: pgPaymentsRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),

@@ -178,13 +178,15 @@ The full list of `code` values is in section 13. Messages are localised by `Acce
 
 ### 6.1 Idempotency
 
-`Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /reports`, and accepted (never required) on `POST /safety/sos`, so an SOS from a client that forgot it still goes through. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`.
+`Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /reports`, and accepted (never required) on `POST /safety/sos`, so an SOS from a client that forgot it still goes through. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`. Keys and responses live in Postgres (`private.idempotency_keys`, docs/04 §15.42; the body encrypted), so a retry that reaches another API instance is replayed too.
 
 ### 6.2 Optimistic concurrency
 
 Mutable singletons (`/me`, `/me/preferences`, `/listings/{id}`) return an `ETag`. Clients send `If-Match` on `PATCH`/`PUT`; mismatch returns `412`.
 
 ### 6.3 Rate limits (initial values; remote-configurable)
+
+Fixed windows, counted in Postgres (`private.rate_limits`, docs/04 §15.42; bucket names stored only as HMACs) so every API instance shares them. While Postgres is out of reach an instance counts in memory. Cloudflare adds an edge limit (docs/03 §14).
 
 | Scope | Limit |
 | --- | --- |
@@ -680,13 +682,13 @@ Behaviour:
 
 Implementation notes (T4.4):
 
-- **Pipeline:** the candidate functions of migration 0017 (hard filters, women-only, blocks, swipes) → deal-breakers, the second women-only check and scores (`packages/matching`, self-ratings for deal-breakers) → ranking (score + small boosts) → a cached, ordered list in `deck_cache`, one per member and mode (10 minutes; a change to the member's preferences, habits, importance, scenario answers, areas, commute zone or verification rebuilds it) → pages of cards. Every read of a cached deck (cards, list and map pins alike) checks each card again: swiped since, blocked either way, paused, suspended or deleted since, and the women-only rule on both members' current state; a new room or member joins a cached deck within 10 minutes. Card impressions are not counted yet, so every member who joined in the last 14 days gets the new-member boost.
+- **Pipeline:** the candidate functions of migration 0017 (hard filters, women-only, blocks, swipes) → deal-breakers, the second women-only check and scores (`packages/matching`, self-ratings for deal-breakers) → ranking (score + small boosts) → a cached, ordered list in `deck_cache`, one per member and mode (10 minutes; a change to the member's preferences, habits, importance, scenario answers, areas, commute zone or verification rebuilds it) → pages of cards. Every read of a cached deck (cards, list and map pins alike) checks each card again: swiped since, blocked either way, paused, suspended or deleted since, and the women-only rule on both members' current state; a new room or member joins a cached deck within 10 minutes. A member who joined in the last 14 days gets the new-member boost until 50 different members have been shown their card: each served deck or list page records one impression per viewer and card (`private.card_impressions`, docs/04 §15.43), and the next deck build reads the counts.
 - **Who:** a finished Flat Biodata is required (`409 profile.incomplete`); suspended members get `403 account.suspended`; `mode=rooms` is for members looking for a room (`422`, `query.mode`, `mode_not_available` for owners); `mode=people` for everyone.
 - **Cards:** `PublicProfile` (first name, age, category, intent, bio, languages, badges, photos as 1-hour signed URLs (rejected photos never; every photo waits for human moderation until a vendor exists), habits, budget, move-in date, a Passport summary whose v1.1 parts are empty), the room's `ListingSummary` (the ~500 m point, never the pin or address; `trueMonthlyPerPersonInr` = rent + recurring costs), the Rishta report in the caller's language (`Accept-Language`), up to 3 `sharedHabits` (the agreements' labels) and `locked` for gendered rooms shown to unverified viewers. `commuteSummary` is left out until commute minutes per card exist.
 - **Pages:** `limit` 1–50 (default 20); `cursor` is opaque and belongs to one deck build (and, for the list, one set of filters); a cursor from a rebuilt deck starts from the top.
 - **List:** the same deck; `areaId` and `maxRentInr` (the rent, not the true monthly cost) only narrow, rooms only (`422 rooms_only` in people mode); `maxCommuteMin` comes with commute minutes per card.
 - **Map:** rooms in the deck whose ~500 m point lies in `bbox`, at most 200, with rent and score; an inverted box is `422 invalid_bbox`.
-- **Empty hints:** `widen_budget` (a quarter more, rounded to ₹500, at most ₹2,00,000) and `widen_move_in` (the same day a calendar month later), each only when it would bring more candidates, counted by running the same candidate function with the changed preference inside a transaction that is rolled back (`estimatedMore` is an upper bound: deal-breakers can still remove some of them, and counts stop at 300, so the app says "up to"); `verify_identity` for unverified members; otherwise `check_back_later` (`complete_profile` without a Flat Biodata).
+- **Empty hints:** `widen_budget` (a quarter more, rounded to ₹500, at most ₹2,00,000), `widen_move_in` (the same day a calendar month later) and `add_areas` (for a member with fewer than 3 areas: counted with the nearest active areas they have not chosen, by centroid distance, up to 3 in all; the app opens the area picker and the member chooses), each only when it would bring more candidates, counted by running the same candidate function with the changed preference inside a transaction that is rolled back (`estimatedMore` is an upper bound: deal-breakers can still remove some of them, and counts stop at 300, so the app says "up to"); `verify_identity` for unverified members; otherwise `check_back_later` (`complete_profile` without a Flat Biodata).
 - **Profile detail:** `404` for the caller themselves (use `/me`), unknown or deleted members, anyone the women-only rule hides, a block either way, paused or suspended members, and anyone a flatmate-gender preference hides either way (the deck's rule: someone who wants female or male flatmates sees, and is seen by, only members DigiLocker verified as such; founder decision 2026-11-30, so a link is no way around it), unless the two share an open match. The deck's live re-check applies the same preferences, so a preference changed while a deck is cached takes effect at once. Empty hints answer whenever they are asked; the app asks when the deck is empty.
 
 ### 8.8 Swipes and likes
@@ -1096,6 +1098,52 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | POST | `/bill-shares/{shareId}/settle` | debtor or payer | Mark settled | FR-HOME-02 |
 | POST | `/stays/{stayId}/nudges` | member | `{ template }` (max 3/day per member; anonymous) | FR-HOME-03 |
 
+- **House agreement (FR-HOME-04), as built:**
+  - `GET /stays/{stayId}/agreements` → `{ data: HouseAgreement[] }`, newest first. Any member of the stay, past ones too; anyone else gets `404`.
+  - `POST /stays/{stayId}/agreements { terms }` → `201 HouseAgreement`. Only a member living in an active stay (`404` otherwise; `409 move_in.not_active` once the stay is not active).
+    - `terms`: `quiet`, `guests`, `cleaning`, `bills` and `groceries` take the house-rules quiz choices (§8.10); `noticeDays` is 0–90; `notes` is up to 500 characters, with contact details hidden as in chat.
+    - The writer signs the new version at once. The stay's deposit shares at that moment are copied in (`deposits`). The others living there are notified (`stay.agreement_proposed`).
+  - `POST /agreements/{agreementId}/sign` → `HouseAgreement`. Only a member living there; signing again changes nothing. An older version answers `409 agreement.superseded`. When the last member signs, the others are notified (`stay.agreement_signed`).
+  - `HouseAgreement`: `id`, `version`, `terms`, `deposits` (with names), `createdBy`, `createdAt`, `signatures`, `waitingFor` (members living there who have not signed; empty for older versions), `latest`, `allSigned`.
+  - Writes share a rate limit of 30 an hour.
+- **Chore rota (FR-HOME-01), as built:**
+  - `GET /stays/{stayId}/chores` → `{ data: Chore[] }`: the active chores, soonest due first. Any member of the stay; anyone else gets `404`.
+  - `POST /stays/{stayId}/chores { title, recurrence, rotation[], nextDueOn }` → `201 Chore`.
+    - Only a member living in an active stay (`404` otherwise; `409 move_in.not_active` once it is not active).
+    - Everyone in `rotation` must live there (`422`, `not_member` at `body.rotation.{i}`); each member once.
+    - `nextDueOn` is from yesterday to 60 days ahead (India time; `422 stay.invalid_date`).
+    - At most 30 active chores a stay (`409 chore.too_many`).
+  - `PATCH /chores/{choreId}` takes any of the same fields → `Chore`. A new rotation starts with its first member. `DELETE /chores/{choreId}` → `204` stops the chore.
+  - `POST /chores/{choreId}/complete` and `/skip` take `{ dueOn }`, the due day the caller saw, and return `Chore`.
+    - Only whoever's turn it is (`409 chore.not_your_turn`). A stale `dueOn` gets `409 chore.not_due`, so a double tap never counts twice.
+    - Done: the next member is up and the day moves on by the recurrence (an overdue chore is next due today).
+    - Skip: the caller goes to the end of the line and the next member takes the same day (`409 chore.no_one_else` when alone in the rotation).
+    - The member now up is notified (`stay.chore_turn`).
+  - `Chore`: `id`, `title`, `recurrence`, `nextDueOn`, `assignee`, `rotation` (in turn order, the assignee first), `last` (who did or skipped it last, for which day).
+  - Moving out takes the member out of every rotation; the turn passes to whoever was after them.
+  - Writes share a rate limit of 120 an hour.
+- **Bills and UPI IDs (FR-HOME-02), as built:**
+  - `GET /stays/{stayId}/bills` → `{ data: Bill[], youOwePaise, owedToYouPaise }`: the latest 100, newest first, and the caller's pending balance. Any member of the stay; anyone else gets `404`.
+  - `POST /stays/{stayId}/bills { title, amountPaise, paidBy, dueOn?, split: "equal" | [{ userId, amountPaise }] }` → `201 Bill`.
+    - Only a member living in an active stay. `paidBy` and every share are members living there (`422`, `not_member` at the path).
+    - A custom split adds up to the amount (`422`); `"equal"` divides among everyone living there, the payer taking any odd paise.
+    - The payer's share (and any zero share) is settled at once. The others with a share are notified (`stay.bill_added`).
+  - `GET /bill-shares/{shareId}/upi-link` → `{ upiUri }`, for the debtor only (`404` for anyone else): `upi://pay?pa=<payer's UPI ID>&pn=<payer's name>&am=<rupees.paise>&cu=INR&tn=<title>`.
+    - `409 bill.no_upi` when the payer has no UPI ID yet; `409 bill.settled` once the share is settled.
+    - The link travels in the response body, never in a URL the API logs.
+  - `POST /bill-shares/{shareId}/settle` → `Bill`, by the debtor or the payer (`404` for anyone else); idempotent. The other side is notified (`stay.bill_settled`).
+  - `GET /me/payment-handle` → `{ upiVpa | null }`, the caller's own UPI ID; `PUT { upiVpa }` saves it (`name@bank`, encrypted at rest); `DELETE` → `204` removes it.
+  - `Bill`: `id`, `title`, `amountPaise`, `paidBy` (null once that account is gone), `dueOn`, `createdAt`, `payerHasUpi`, `shares` (`id`, `userId`, `displayName`, `amountPaise`, `status`, `settledAt`), `settled`.
+  - Logs carry ids and counts, never amounts, titles or UPI IDs. Writes share a rate limit of 120 an hour.
+- **Nudges (FR-HOME-03), as built:**
+  - `POST /stays/{stayId}/nudges { template }` → `201 { leftToday }`.
+    - `template` is one of `dishes_pending`, `trash_out`, `bill_due`, `quiet_hours`, `cleaning_turn`.
+    - Only a member living in an active stay (`404` otherwise; `409 move_in.not_active` once it is not active).
+    - Everyone else living there is notified (`stay.nudge`, title `notifications.nudge.<template>`). The sender is never stored, returned or logged with the nudge.
+    - 3 a day per member, India time (`429 nudge.daily_limit`).
+  - `GET /stays/{stayId}/nudges` → `{ data: [{ template, createdAt }], leftToday }`: the latest 20 to the home. Any member of the stay; anyone else gets `404`.
+  - The app says nudges are anonymous, and says when there are only two members that the other will likely guess.
+
 ### 8.21 Admin (served under `/v1/admin`, requires moderator/admin role + Cloudflare Access)
 
 | Method | Path | Role | Description | FR |
@@ -1121,7 +1169,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | GET | `/admin/metrics/daily?days=14` | moderator | Per India-time day (1–90 days, oldest first): sign-ups, verifications completed, matches, reports, listings published; and now: active listings, open and overdue reports, accounts on hold, open appeals | FR-ADM-06 |
 | POST | `/admin/purchases/{purchaseId}/refund` | admin | Razorpay refund | FR-PAY-04 |
 
-**T6.2 notes.** Staff are read from `private.staff_roles` on every request (not the token), so a removed role stops working at once; anyone else gets `404` on every admin path. Every write names the acting staff member (`set local app.actor_id`) so the database checks their role and audits the action (T6.1). Responses are `Cache-Control: no-store`. A member appeals with `POST /v1/me/appeals` `{ actionId, message }` → `201 { appealId }` (an action on their own account, not a restore; once). Refunds (payments are v1.1) come later. Reasons and notes are 3–500 characters. Moderators see only appeals they can decide (ban appeals go to admins). Paged cursors are opaque; a forged one is `422`. A role removed while a request is in flight stops its write (re-read `FOR SHARE` in the transaction, `404`). A banned member's existing token works until the API's 60-second session cache expires. A banned member cannot sign in, so cannot appeal from the app: how they appeal is the founder's decision (docs/07). Cloudflare Access in front of these routes is T6.3.
+**T6.2 notes.** Staff are read from `private.staff_roles` on every request (not the token), so a removed role stops working at once; anyone else gets `404` on every admin path. Every write names the acting staff member (`set local app.actor_id`) so the database checks their role and audits the action (T6.1). Responses are `Cache-Control: no-store`. A member appeals with `POST /v1/me/appeals` `{ actionId, message }` → `201 { appealId }` (an action on their own account, not a restore; once: again is `409 appeal.already_made`). The action's id reaches the member in its notification (`account.warning`, `account.suspended`, `account.content_removed`, and `account.paused` from the broker-risk job), whose `params.actionId` the Android app opens as the Appeal screen. Refunds (payments are v1.1) come later. Reasons and notes are 3–500 characters. Moderators see only appeals they can decide (ban appeals go to admins). Paged cursors are opaque; a forged one is `422`. A role removed while a request is in flight stops its write (re-read `FOR SHARE` in the transaction, `404`). A banned member's existing token works until the API's 60-second session cache expires. A banned member cannot sign in, so they appeal from the sign-in screen (docs/07 S5, decided 2026-12-14, as Tinder's Appeal Center and Instagram's "Disagree with decision" do): `POST /v1/ban-appeals/code { phone }` → `202 {}` either way, and when a ban stands on that number's account a 6-digit code is texted to it (HMAC-stored, 10 minutes, 5 tries; one a minute and 5 a day per account, else `429`); `POST /v1/ban-appeals/verify { phone, code }` → `200 { ticket, appeal }` (`appeal` is the earlier appeal's status, or null) or `422 ban_appeal.code_invalid` (also for numbers without a ban); `POST /v1/ban-appeals { ticket, message }` → `201 { appealId }`, `409 appeal.already_made`, or `401 ban_appeal.ticket_expired` (tickets last 30 minutes, stored as a SHA-256). No session is ever issued; per-IP limits 10/30/10 an hour. The appeal joins the admins' queue like any ban appeal. Cloudflare Access in front of these routes is T6.3.
 
 **Scenario questions (FR-ADM-07).** `GET /admin/scenario-questions` (admin): every question, on or off, with how many members answered it. `POST /admin/scenario-questions` (admin) `{ id, attribute, promptEn, promptHi, options: [{ id, labelEn, labelHi, value 0..1 }] (2–5, unique ids), sortOrder, isActive, reason }` → `201`; `409` if the id exists. `PUT /admin/scenario-questions/{id}` (admin), the same without `id` → `204`; `409` when it would remove an option members chose (turn the question off instead); `404` for an unknown id. Each change is audited (`admin.scenario.create` / `admin.scenario.update`, target `scenario_question`, with the reason). Members get active questions from `GET /v1/reference` (cached for 5 minutes).
 
@@ -1132,7 +1180,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | Method | Path | Source | Verification | Behaviour |
 | --- | --- | --- | --- | --- |
 | POST | `/webhooks/digilocker` | DigiLocker provider | HMAC signature header with `DIGILOCKER_WEBHOOK_SECRET`; timestamp tolerance 5 min | Fetch result server-to-server; complete verification |
-| POST | `/webhooks/auth/send-sms` | Supabase Auth (Send SMS hook) | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (HMAC-SHA256 of `id.timestamp.raw body`) with `SEND_SMS_HOOK_SECRETS`; timestamp tolerance 5 min; replayed `webhook-id`s are no-ops per instance (cross-instance dedupe with migration 0012) | Synchronous (Auth waits ≤ 5 s): Indian mobiles only (a Postgres `before_user_created` hook also refuses other numbers before Auth creates a user), send the OTP via the SMS provider (DLT; mock until T0.6) with a 2 s abortable timeout, reply `200 {}` or `{ "error": { "http_code", "message" } }`; provider failure or in-flight duplicate → `503` + `retry-after: 1`. Never logs phone or OTP. Exempt from the per-IP request limit (all calls come from Auth); failed signature checks are capped per IP. T2.2 |
+| POST | `/webhooks/auth/send-sms` | Supabase Auth (Send SMS hook) | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (HMAC-SHA256 of `id.timestamp.raw body`) with `SEND_SMS_HOOK_SECRETS`; timestamp tolerance 5 min; replayed `webhook-id`s are no-ops per instance (cross-instance dedupe: later) | Synchronous (Auth waits ≤ 5 s): Indian mobiles only (a Postgres `before_user_created` hook also refuses other numbers before Auth creates a user), send the OTP via the SMS provider (DLT; mock until T0.6) with a 2 s abortable timeout, reply `200 {}` or `{ "error": { "http_code", "message" } }`; provider failure or in-flight duplicate → `503` + `retry-after: 1`. Never logs phone or OTP. Exempt from the per-IP request limit (all calls come from Auth); failed signature checks are capped per IP. T2.2 |
 | POST | `/webhooks/razorpay` | Razorpay | `X-Razorpay-Signature` HMAC-SHA256 of raw body with webhook secret | Store in `private.payment_events` (unique `event_id`), process idempotently, grant entitlement |
 | POST | `/internal/jobs/run` | Cloud Scheduler / worker | Google OIDC token, audience = service URL, service account allow-list | Optional HTTP trigger for maintenance tasks |
 
@@ -1254,6 +1302,17 @@ Every endpoint implementation must satisfy:
 | `move_in.empty` | 409 | Nothing to sign: add a photo first |
 | `replacement.exists` | 409 | A replacement is already being looked for |
 | `replacement.alone` | 409 | Nobody else lives in the stay |
+| `agreement.superseded` | 409 | A newer version of the house agreement exists; only the latest can be signed |
+| `chore.not_your_turn` | 409 | Someone else's turn for this chore |
+| `chore.not_due` | 409 | The turn moved on since the caller loaded it |
+| `chore.no_one_else` | 409 | A skip with nobody else in the rotation |
+| `chore.too_many` | 409 | The stay already shares 30 active chores |
+| `bill.no_upi` | 409 | The payer has not saved a UPI ID yet |
+| `bill.settled` | 409 | The share is already settled (no UPI link) |
+| `nudge.daily_limit` | 429 | The member has sent 3 nudges today (India time) |
+| `appeal.already_made` | 409 | The member has already appealed this moderation action (once per action) |
+| `ban_appeal.code_invalid` | 422 | The ban-appeal code is wrong, used up or expired, or no ban stands on the number |
+| `ban_appeal.ticket_expired` | 401 | The ban-appeal ticket is unknown or older than 30 minutes: ask for a new code |
 | `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
 | `replacement.closed` | 409 | The request was filled or cancelled |
 | `safety.contacts_required` | 409 | Add a trusted contact first |

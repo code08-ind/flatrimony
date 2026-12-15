@@ -3,6 +3,20 @@
  */
 import {
   type AddMoveInItemInput,
+  type AgreementTermsInput,
+  Bill,
+  Bills,
+  type CreateBillInput,
+  Nudges,
+  type NudgeTemplate,
+  PaymentHandle,
+  UpiLink,
+  Chore,
+  Chores,
+  type CreateChoreInput,
+  type UpdateChoreInput,
+  HouseAgreement,
+  HouseAgreements,
   CurrentMoveInLog,
   CurrentReplacement,
   CurrentReviewRound,
@@ -136,6 +150,80 @@ export const putDeposits = (stayId: string, shares: PutDepositSharesInput['share
   call(`/stays/${stayId}/deposit-shares`, { method: 'PUT', body: { shares } }, deposits);
 export const acknowledgeDeposit = (stayId: string) =>
   call(`/stays/${stayId}/deposit-shares/acknowledge`, { method: 'POST' }, deposits);
+
+/** The house agreement of a stay (FR-HOME-04): every version, newest first. */
+export const fetchAgreements = (stayId: string) =>
+  call(`/stays/${stayId}/agreements`, {}, (b) => {
+    const p = HouseAgreements.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+const agreement = (b: unknown) => {
+  const p = HouseAgreement.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+export const writeAgreement = (stayId: string, terms: AgreementTermsInput) =>
+  call(`/stays/${stayId}/agreements`, { method: 'POST', body: { terms } }, agreement);
+export const signAgreement = (agreementId: string) =>
+  call(`/agreements/${agreementId}/sign`, { method: 'POST' }, agreement);
+
+/** The chore rota of a stay (FR-HOME-01). */
+export const fetchChores = (stayId: string) =>
+  call(`/stays/${stayId}/chores`, {}, (b) => {
+    const p = Chores.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+const chore = (b: unknown) => {
+  const p = Chore.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+export const addChore = (stayId: string, body: CreateChoreInput) =>
+  call(`/stays/${stayId}/chores`, { method: 'POST', body }, chore);
+export const updateChore = (choreId: string, body: UpdateChoreInput) =>
+  call(`/chores/${choreId}`, { method: 'PATCH', body }, chore);
+export const removeChore = (choreId: string) =>
+  call(`/chores/${choreId}`, { method: 'DELETE' }, () => true as const);
+export const choreTurn = (choreId: string, action: 'complete' | 'skip', dueOn: string) =>
+  call(`/chores/${choreId}/${action}`, { method: 'POST', body: { dueOn } }, chore);
+
+/** Bills of a stay and UPI IDs (FR-HOME-02). */
+export const fetchBills = (stayId: string) =>
+  call(`/stays/${stayId}/bills`, {}, (b) => {
+    const p = Bills.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+const bill = (b: unknown) => {
+  const p = Bill.safeParse(b);
+  return p.success ? p.data : undefined;
+};
+export const addBill = (stayId: string, body: CreateBillInput) =>
+  call(`/stays/${stayId}/bills`, { method: 'POST', body }, bill);
+export const settleShare = (shareId: string) =>
+  call(`/bill-shares/${shareId}/settle`, { method: 'POST' }, bill);
+export const fetchUpiLink = (shareId: string) =>
+  call(`/bill-shares/${shareId}/upi-link`, {}, (b) => {
+    const p = UpiLink.safeParse(b);
+    return p.success ? p.data.upiUri : undefined;
+  });
+const handle = (b: unknown) => {
+  const p = PaymentHandle.safeParse(b);
+  return p.success ? p.data.upiVpa : undefined;
+};
+export const fetchUpiId = () => call('/me/payment-handle', {}, handle);
+export const saveUpiId = (upiVpa: string) =>
+  call('/me/payment-handle', { method: 'PUT', body: { upiVpa } }, handle);
+export const removeUpiId = () => call('/me/payment-handle', { method: 'DELETE' }, () => null);
+
+/** Anonymous nudges to the home (FR-HOME-03). */
+export const fetchNudges = (stayId: string) =>
+  call(`/stays/${stayId}/nudges`, {}, (b) => {
+    const p = Nudges.safeParse(b);
+    return p.success ? p.data : undefined;
+  });
+export const sendNudge = (stayId: string, template: NudgeTemplate) =>
+  call(`/stays/${stayId}/nudges`, { method: 'POST', body: { template } }, (b) => {
+    const left = (b as { leftToday?: unknown } | null)?.leftToday;
+    return typeof left === 'number' ? left : undefined;
+  });
 
 const replacement = (b: unknown) => {
   const p = CurrentReplacement.safeParse(b);

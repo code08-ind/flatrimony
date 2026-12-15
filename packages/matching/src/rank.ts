@@ -28,7 +28,7 @@ export interface RankInput {
   isVerified: boolean;
   lastActiveAt: Date;
   createdAt: Date;
-  /** How often the card was shown in decks so far. */
+  /** How many different members have been shown the card (counted for new members only). */
   impressions: number;
   isBoosted?: boolean;
 }

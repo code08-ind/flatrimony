@@ -8,6 +8,7 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
+import pg from 'pg';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SwipeResponse } from '@flatrimony/shared';
@@ -477,6 +478,30 @@ describe.skipIf(!url)('swipes and matches (Postgres)', () => {
       db,
     );
     expect(Number(n.rows[0]!.n)).toBe(1);
+  });
+
+  it('a like-back racing an account deletion never opens a match with the deleted account', async () => {
+    const a = await member({ name: 'Yamini', gender: 'female' });
+    const b = await member({ name: 'Zoya', gender: 'female' });
+    await ok(b, { targetUserId: a, action: 'like' });
+    // Zoya's deletion is under way (it holds her profile, as the deletion does) when Yamini likes back.
+    const deleting = new pg.Client({ connectionString: url });
+    await deleting.connect();
+    try {
+      await deleting.query('begin');
+      await deleting.query('select id from public.profiles where id = $1 for update', [b]);
+      await deleting.query('update public.profiles set deleted_at = now() where id = $1', [b]);
+      const likeBack = swipe(a, { targetUserId: b, action: 'like' });
+      await new Promise((r) => setTimeout(r, 300));
+      await deleting.query('commit');
+      const res = await likeBack;
+      expect(res.statusCode, res.body).toBe(404);
+    } finally {
+      await deleting.end();
+    }
+    const n = await sql<{ n: number }>`select count(*)::int as n from public.matches
+      where ${a}::uuid in (user_a, user_b) and ${b}::uuid in (user_a, user_b)`.execute(db);
+    expect(n.rows[0]!.n).toBe(0);
   });
 
   it('counts likes waiting for an answer', async () => {
