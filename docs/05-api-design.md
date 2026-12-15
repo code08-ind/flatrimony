@@ -397,6 +397,7 @@ Clients compare `minSupportedAppVersion` and show a forced-update screen if need
 | --- | --- | --- | --- | --- |
 | POST | `/me/bootstrap` | user | Create profile on first login (idempotent) | FR-AUTH-06, FR-AUTH-09 |
 | GET | `/me` | user | Full `Me` object | FR-BIO-01 |
+| GET | `/me/biodata-card.png?locale=en\|hi` | user | The shareable Flat Biodata card: a 1080 × 1350 PNG of what other members already see (first name, age unless hidden, badges, looking for, category, budget, move-in date, up to 3 preferred localities, four habits by name, the main photo unless rejected); never the phone number, a surname, the date of birth or an exact location. `409 profile.incomplete` before preferences and habits; `Cache-Control: private, no-store`; 20 an hour. Drawn by the API with sharp from raw pixels and the fonts in `apps/api/assets/fonts` (SIL Open Font License), so only the photo is decoded (JPEG/WebP, as everywhere) | FR-BIO-10 |
 | PATCH | `/me` | user | Update display name, bio, languages, locale, intent, category, college fields, `isPaused`, `hideAge` (Discover cards and profile detail then show `age: null`) | FR-BIO-01, FR-BIO-08, FR-PRIV-04 |
 | PUT | `/me/preferences` | user | Replace preferences (incl. `areaIds`) | FR-BIO-02 |
 | PUT | `/me/anchor` | user | Set office/college anchor; enqueues `commute.compute` | FR-BIO-03 |

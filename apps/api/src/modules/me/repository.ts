@@ -142,6 +142,8 @@ export interface MeRepository {
   updateProfile(userId: string, update: ProfileUpdate, ifVersion?: string): Promise<boolean>;
   /** The given area ids that exist and are active (ref.areas). */
   activeAreaIds(ids: number[]): Promise<number[]>;
+  /** Area names in the member's language, in the order given (the Flat Biodata card). */
+  areaNames(ids: number[], locale: 'en' | 'hi'): Promise<string[]>;
   /** The given scenario question ids that exist and are active. */
   activeScenarioQuestionIds(ids: string[]): Promise<string[]>;
   /**
@@ -664,6 +666,17 @@ export function pgMeRepository(db: Database): MeRepository {
         .where('is_active', '=', true)
         .execute();
       return rows.map((r) => r.id);
+    },
+
+    async areaNames(ids, locale) {
+      if (ids.length === 0) return [];
+      const rows = await db
+        .selectFrom('ref.areas')
+        .select(['id', 'name_en', 'name_hi'])
+        .where('id', 'in', ids)
+        .execute();
+      const byId = new Map(rows.map((r) => [r.id, locale === 'hi' ? r.name_hi : r.name_en]));
+      return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
     },
 
     async activeScenarioQuestionIds(ids) {
