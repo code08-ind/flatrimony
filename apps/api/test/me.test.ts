@@ -155,6 +155,9 @@ function fakeRepo(state: FakeState): MeRepository {
     async withdrawConsent() {
       return true;
     },
+    async areaNames(ids) {
+      return ids.map((id) => `Area ${id}`);
+    },
     async activeAreaIds(ids) {
       return ids.filter((id) => id <= 10);
     },

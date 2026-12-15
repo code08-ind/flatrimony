@@ -1,3 +1,5 @@
+import { homeChatRoutes } from './modules/stays/home-chat-routes.js';
+import type { HomeChatRepository } from './modules/stays/home-chat-repository.js';
 import { banAppealRoutes } from './modules/ban-appeals/routes.js';
 import type { BanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { randomBytes } from 'node:crypto';
@@ -189,10 +191,14 @@ export interface BuildOptions {
   /** Bills and UPI IDs (Postgres in server.ts), built with the field cipher (UPI IDs). */
   billsRepo?: (deps: { cipher: FieldCipher }) => BillsRepository;
   nudgesRepo?: NudgesRepository;
+  /** The home chat (FR-CHAT-10). */
+  homeChatRepo?: HomeChatRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
   /** Move-in log photos (bucket `move-in-logs`). */
   moveInStorage?: PhotoStorage;
+  /** Photos sent in chats (FR-CHAT-02; the chat-images bucket). */
+  chatImageStorage?: PhotoStorage;
   /** Trusted contacts, safety sessions and SOS (Postgres in server.ts), built with the field cipher. */
   safetyRepo?: (deps: { cipher: FieldCipher }) => SafetyRepository;
   /** Data export and account deletion (Postgres in server.ts). */
@@ -290,9 +296,11 @@ export async function buildApp({
   choresRepo,
   billsRepo,
   nudgesRepo,
+  homeChatRepo,
   replacementsRepo,
   paymentsRepo,
   moveInStorage,
+  chatImageStorage,
   safetyRepo,
   safetyTexter,
   notificationsRepo,
@@ -533,6 +541,8 @@ export async function buildApp({
       prefix: '/v1',
       repo: chatRepo,
       ...(photoStorage ? { photos: photoStorage } : {}),
+      ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
+      ...(now ? { now } : {}),
     });
 
   // Sharing a number or the flat's address in a chat (T5.4).
@@ -555,6 +565,8 @@ export async function buildApp({
   if (choresRepo) await app.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
   if (billsRepo) await app.register(billsRoutes, { prefix: '/v1', repo: billsRepo({ cipher }) });
   if (nudgesRepo) await app.register(nudgesRoutes, { prefix: '/v1', repo: nudgesRepo });
+  // The home chat (FR-CHAT-10): a group chat for the people living in a stay.
+  if (homeChatRepo) await app.register(homeChatRoutes, { prefix: '/v1', repo: homeChatRepo });
   if (replacementsRepo)
     await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
 
@@ -615,6 +627,7 @@ export async function buildApp({
       prefix: '/v1',
       repo: adminRepo({ hasher, cipher }),
       payments: mockPaymentProvider(),
+      ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
       ...(now ? { now } : {}),
     });
 

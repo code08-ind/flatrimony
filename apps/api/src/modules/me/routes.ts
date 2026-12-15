@@ -16,6 +16,7 @@
  *
  * Every route needs an OTP session. Phone numbers and device ids are HMAC'd here and never logged.
  */
+import { biodataCardContent, renderBiodataCard } from '../../lib/biodata-card.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -574,6 +575,48 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
     return opts.photos;
   }
   const UPLOAD_KEY = /^([0-9a-f-]{36})\/uploads\/([0-9a-f-]{36})$/;
+
+  // The shareable Flat Biodata card (FR-BIO-10): a PNG of what other members already see.
+  app.get(
+    '/me/biodata-card.png',
+    {
+      onRequest: app.requireUser,
+      config: { rateLimit: { bucket: 'biodata_card', limit: 20, windowMs: 60 * 60_000 } },
+      schema: { querystring: z.object({ locale: z.enum(['en', 'hi']).optional() }).strict() },
+    },
+    async (req, reply) => {
+      const userId = req.user!.id;
+      const state = await liveProfile(userId);
+      assertNotSuspended(state);
+      const current = await repo.loadMe(userId, istToday(now()));
+      if (!current) throw new ApiError('not_found', { title: 'Not found' });
+      if (!current.preferences || !current.lifestyle)
+        throw new ApiError('profile.incomplete', {
+          title: 'Finish your Flat Biodata first',
+          detail: 'The card shows your budget, move-in date and habits.',
+        });
+      const locale = req.query.locale ?? current.locale;
+      const areas = await repo.areaNames(current.preferences.areaIds, locale);
+      // The main photo, as other members see it (never one moderators rejected).
+      let photo: Buffer | null = null;
+      const main = (await repo.listPhotos(userId))
+        .filter((p) => p.moderationStatus !== 'rejected')
+        .sort((a, b) => a.position - b.position)[0];
+      if (main && opts.photos)
+        photo = await opts.photos.download(main.storagePath).catch(() => null);
+      const png = await renderBiodataCard(
+        biodataCardContent(current, areas, locale),
+        locale,
+        photo,
+      );
+      req.log.info({ withPhoto: photo !== null }, 'biodata card made');
+      return reply
+        .header('cache-control', 'private, no-store')
+        .header('content-disposition', 'inline; filename="flat-biodata.png"')
+        .type('image/png')
+        .send(png);
+    },
+  );
 
   app.post(
     '/me/photos/upload-url',

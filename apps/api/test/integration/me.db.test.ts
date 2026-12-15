@@ -353,6 +353,16 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
   it('biodata PUTs (T2.7): onboarding through the API alone reaches 40 %', async () => {
     const user = await newUser();
     await call(user, 'POST', '/v1/me/bootstrap', body(`install-${randomUUID()}`));
+    const card = (locale = 'en') =>
+      app.inject({
+        method: 'GET',
+        url: `/v1/me/biodata-card.png?locale=${locale}`,
+        headers: { authorization: `Bearer ${user.token}` },
+      });
+    // FR-BIO-10: nothing to show before the budget and habits.
+    const early = await card();
+    expect(early.statusCode).toBe(409);
+    expect(early.json().code).toBe('profile.incomplete');
     const areas = await db
       .selectFrom('ref.areas')
       .select('id')
@@ -403,6 +413,16 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
       food: 'eggetarian',
     });
     expect(res.json().lifestyle.drinking).toBeUndefined();
+
+    // FR-BIO-10: now the card is made, in either language, and never cached.
+    for (const locale of ['en', 'hi']) {
+      const png = await card(locale);
+      expect(png.statusCode, png.body.slice(0, 200)).toBe(200);
+      expect(png.headers['content-type']).toBe('image/png');
+      expect(png.headers['cache-control']).toBe('private, no-store');
+      const meta = await sharp(png.rawPayload).metadata();
+      expect(meta).toMatchObject({ format: 'png', width: 1080, height: 1350 });
+    }
   });
 
   it('commute zone (T2.9): a new anchor enqueues commute.compute once; status follows the zone', async () => {
@@ -540,6 +560,7 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
     res = await call(user, 'PUT', '/v1/me/scenario-answers', [
       { questionId: q.id, optionId: options[1]!.id },
     ]);
+    expect(res.statusCode, res.body).toBe(200);
     const stored = await db
       .selectFrom('scenario_answers')
       .select('option_id')

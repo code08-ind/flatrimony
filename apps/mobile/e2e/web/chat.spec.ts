@@ -16,6 +16,9 @@ import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import { messages } from '@flatrimony/i18n';
 
+/** A small camera-like JPEG for the photo step (FR-CHAT-02). */
+const PHOTO_JPEG =
+  '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAkADADASIAAhEBAxEB/8QAGQAAAwEBAQAAAAAAAAAAAAAAAAMFBAEC/8QAJxAAAAQEBgIDAQAAAAAAAAAAAAIEBQZjk+MDVWak0eKU0lRWo5H/xAAZAQEAAwEBAAAAAAAAAAAAAAADAQIEBQb/xAAoEQACAQIEBQQDAAAAAAAAAAABAgADMRGBkbETUqHB0QQScXLC4uP/2gAMAwEAAhEDEQA/APJGdly1xpE9xiI26d3HQVCKZsRVLgeRTNiKpcHG4ri5xzPme7FaotyTmexElEbdO7joHEbdO7joOkZ2XLXGkT3GIjbp3cdAnvDWO4/OIKgexOpG7ymRt07uOgcRt07uOgmEbdO7joHEbdO7joDb56/vCb7df6RZFM2IqlwOIomxFUuDpEqT7A4/1RwMRFM2IqlwXwDW2IiAB7Y6EbykRTNiKpcDyKZsRVLgmEUzYiqXA4iibEVS4DZITU5wjOy5a40ie4xEbdO7joKhFM2IqlwPIpmxFUuCeK4uccz5lhWqLck5nsRMRHNf8r8ML1DiOa/5X4YXqAA0tQp8o0mpvTUeQaCYiJsXMHHyj8hxE2LmDj5R+QAENIaPImxcwcfKPyHETYuYOPlH5AAA0ztP/9k=';
 const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
@@ -286,6 +289,46 @@ test('chat: the Rishtas tab, a warning, sending with masking, receipts and a liv
   await test.step('a reply arrives without a refresh', async () => {
     await say(withMeera, meera, 'Great, see you at the cafe');
     await expect(page.getByText('Great, see you at the cafe')).toBeVisible({ timeout: 15_000 });
+  });
+
+  await test.step('a photo: picked, sent without its metadata, shown and opened (FR-CHAT-02)', async () => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByTestId('chat-photo').click(),
+    ]);
+    await chooser.setFiles({
+      name: 'room.jpg',
+      mimeType: 'image/jpeg',
+      buffer: Buffer.from(PHOTO_JPEG, 'base64'),
+    });
+    // Sent: the stored message is an image with only its storage key and size; no text.
+    await expect
+      .poll(
+        async () =>
+          (
+            await query(
+              `select count(*)::int as n from public.messages
+                where match_id = $1 and sender_id = $2 and kind = 'image' and body is null`,
+              [withMeera, viewer],
+            )
+          ).rows[0].n,
+        { timeout: 30_000 },
+      )
+      .toBe(1);
+    const sent = (
+      await query(
+        `select id, metadata from public.messages where match_id = $1 and kind = 'image'`,
+        [withMeera],
+      )
+    ).rows[0]!;
+    expect(Object.keys(sent.metadata.image).sort()).toEqual(['height', 'key', 'width']);
+    const photo = page.getByTestId(`photo-${sent.id}`);
+    await expect(photo).toBeVisible({ timeout: 15_000 });
+    await shot(page, 'photo');
+    await photo.click();
+    await expect(page.getByTestId('photo-viewer-close')).toBeVisible();
+    await page.getByTestId('photo-viewer-close').click();
+    await expect(page.getByTestId('photo-viewer-close')).toHaveCount(0);
   });
 
   await test.step('the other member losing verification mid-chat: the banner, not a crash', async () => {

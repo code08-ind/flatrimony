@@ -11,6 +11,11 @@ export interface PendingMessage {
   /** The Idempotency-Key of the first attempt: a retry is answered once (docs/05 §6.1). */
   key: string;
   body: string;
+  /**
+   * A photo (FR-CHAT-02): the picked file on the device, and once uploaded the key the API gave
+   * (a retry sends that key again rather than uploading twice).
+   */
+  image?: { uri: string; storageKey?: string };
   createdAt: string;
   status: 'sending' | 'failed';
 }
@@ -117,6 +122,7 @@ export function previewOf(
   const last = m.lastMessage;
   if (!last) return { key: 'rishtas.sayHi', params: { name: m.other.displayName } };
   if (last.deleted) return { key: 'chat.deleted' };
+  if (last.kind === 'image') return { key: 'chat.photo.preview' };
   if (last.kind !== 'text' || last.body === null) return { key: 'rishtas.update' };
   return { text: last.body, mine: last.senderId === me };
 }

@@ -1012,6 +1012,15 @@ export interface StayMembers {
   user_id: string;
 }
 
+export interface StayMessages {
+  body: string;
+  client_id: string;
+  created_at: Generated<Timestamp>;
+  id: Generated<string>;
+  sender_id: string | null;
+  stay_id: string;
+}
+
 export interface Stays {
   activated_at: Timestamp | null;
   created_at: Generated<Timestamp>;
@@ -1150,6 +1159,7 @@ export interface DB {
   safety_sessions: SafetySessions;
   scenario_answers: ScenarioAnswers;
   stay_members: StayMembers;
+  stay_messages: StayMessages;
   stays: Stays;
   'supabase_migrations.schema_migrations': SupabaseMigrationsSchemaMigrations;
   'supabase_migrations.seed_files': SupabaseMigrationsSeedFiles;

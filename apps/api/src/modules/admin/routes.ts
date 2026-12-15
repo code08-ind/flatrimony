@@ -25,6 +25,7 @@
  * so a removed role stops working at once. Anyone else gets 404: nothing confirms these exist.
  * Responses are never cached. Logs carry ids and outcomes only.
  */
+import type { PhotoStorage } from '../../lib/photo-storage.js';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -84,6 +85,8 @@ export interface AdminRoutesOptions {
   now?: () => number;
   /** Refunds go through the payment provider first (FR-PAY-04). */
   payments?: PaymentProvider;
+  /** Photos sent in chats, for reports about them (FR-CHAT-02). */
+  chatImages?: PhotoStorage;
 }
 
 declare module 'fastify' {
@@ -170,7 +173,18 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
           resolvedAt: iso(d.report.resolvedAt),
           action: d.report.action as z.infer<typeof AdminReportDetail>['report']['action'],
         },
-        messages: d.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })),
+        messages: await (async () => {
+          const keys = d.messages.map((m) => m.imageKey).filter((k): k is string => !!k);
+          const urls =
+            keys.length && opts.chatImages
+              ? await opts.chatImages.signedUrls(keys).catch(() => new Map<string, string>())
+              : new Map<string, string>();
+          return d.messages.map(({ imageKey, ...m }) => ({
+            ...m,
+            createdAt: m.createdAt.toISOString(),
+            imageUrl: imageKey ? (urls.get(imageKey) ?? null) : null,
+          }));
+        })(),
         listing: d.listing as z.infer<typeof AdminReportDetail>['listing'],
         passportItem: d.passportItem,
         otherReports: d.otherReports,

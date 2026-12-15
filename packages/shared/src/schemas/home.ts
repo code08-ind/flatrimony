@@ -247,3 +247,34 @@ export type Nudges = z.infer<typeof Nudges>;
 
 /** `POST /stays/{stayId}/nudges`. */
 export const SendNudgeRequest = z.object({ template: NudgeTemplate }).strict();
+
+/**
+ * The home chat (FR-CHAT-10): a group chat for everyone living in a stay. Each member sees the
+ * messages sent since they joined; senders are named (they are flatmates).
+ */
+export const HomeMessage = z
+  .object({
+    id: Uuid,
+    /** Null once the sender's account is deleted. */
+    senderId: Uuid.nullable(),
+    senderName: z.string().nullable(),
+    body: z.string(),
+    createdAt: IsoDateTime,
+    /** To the sender only: the app's id for the message, to settle its pending copy. */
+    clientId: Uuid.nullable(),
+  })
+  .strict();
+export type HomeMessage = z.infer<typeof HomeMessage>;
+
+export const HomeChatPage = z
+  .object({
+    data: z.array(HomeMessage),
+    page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }).strict(),
+  })
+  .strict();
+export type HomeChatPage = z.infer<typeof HomeChatPage>;
+
+export const SendHomeMessageRequest = z
+  .object({ clientId: Uuid, body: z.string().trim().min(1).max(2000) })
+  .strict();
+export type SendHomeMessageRequest = z.infer<typeof SendHomeMessageRequest>;

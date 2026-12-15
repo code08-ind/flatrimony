@@ -45,7 +45,15 @@ import { useMe } from '../../src/me';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
-import { CalendarBlank, House, PaperPlaneRight, SealCheck, ShieldCheck } from '../../src/ui/icons';
+import {
+  CalendarBlank,
+  House,
+  ImageSquare,
+  PaperPlaneRight,
+  SealCheck,
+  ShieldCheck,
+} from '../../src/ui/icons';
+import { pickChatPhoto } from '../../src/chat/pickPhoto';
 import { Notice } from '../../src/ui/Notice';
 import { useSecureScreen } from '../../src/ui/useSecureScreen';
 
@@ -264,6 +272,18 @@ export default function ChatScreen() {
     setNotice(null);
     setDraft('');
     chat.send(body);
+  };
+  /** FR-CHAT-02: pick a photo; it shows at once and sends in the background. */
+  const sendPhoto = async () => {
+    let uri: string | null;
+    try {
+      uri = await pickChatPhoto();
+    } catch {
+      return setNotice('chat.photo.errors.failed');
+    }
+    if (!uri) return;
+    setNotice(null);
+    chat.sendPhoto(uri);
   };
 
   return (
@@ -532,6 +552,16 @@ export default function ChatScreen() {
                 />
               ) : null}
               <View style={styles.composer}>
+                <Pressable
+                  onPress={() => void sendPhoto()}
+                  disabled={!match}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('chat.photo.send')}
+                  style={[styles.photoButton, !match && styles.sendOff]}
+                  testID="chat-photo"
+                >
+                  <ImageSquare size={24} color={theme.color.brand.primary} />
+                </Pressable>
                 <TextInput
                   style={[textStyle('bodyLg', locale), styles.input]}
                   value={draft}
@@ -691,6 +721,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sendOff: { opacity: 0.4 },
+  photoButton: {
+    width: 48,
+    height: 48,
+    borderRadius: theme.radius.full,
+    backgroundColor: theme.color.brand.primarySubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   blocker: { gap: theme.space['2'], paddingVertical: theme.space['2'] },
   planChip: {
     flexDirection: 'row',

@@ -18,6 +18,7 @@ import {
   PURGE_KIND,
   purgeJob,
   swipeRetention,
+  homeChatRetention,
   cardImpressionRetention,
 } from './tasks/privacy.js';
 import { photoUploadSweep } from './tasks/photo-uploads.js';
@@ -63,12 +64,17 @@ export function tasksFor(env: WorkerEnv): {
   // Ended chats are purged 90 days after an unmatch, 12 months after any other close (T5.8).
   // Broker signals → risk score → pause pending review (T6.4, docs/04 §11; the threshold is the
   // founder's).
+  // Chat photos go with the purged chat when Storage is configured (FR-CHAT-02).
+  const chatImages =
+    env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+      ? supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
+      : undefined;
   // The student badge ends with the course (FR-VER-05).
   const daily: Task[] = [
     commuteRefresh(),
     emailLinkPurge(),
     studentBadgeExpiry(),
-    chatPurge(),
+    chatPurge(undefined, chatImages),
     brokerRisk(),
   ];
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -78,6 +84,8 @@ export function tasksFor(env: WorkerEnv): {
   } else skipped.push('photos.sweep-uploads', 'exports.expire', 'move_in.purge');
   // Retention (T6.5; docs/04 §12): passed swipes after 90 days.
   daily.push(swipeRetention());
+  // Home chats 12 months after their stay ended (FR-CHAT-10).
+  daily.push(homeChatRetention());
   // Card impressions after the new-member boost's 14 days (migration 0051).
   daily.push(cardImpressionRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.

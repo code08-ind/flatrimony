@@ -1,6 +1,7 @@
 /**
  * Pehli Mulaqat (T5.5; FR-MEET-01..03; docs/05 §8.9, §8.11):
  *   GET  /v1/matches/{matchId}/meetups      the match's meet-ups, newest first
+ *   GET  /v1/meetups/upcoming               the caller's meet-ups still ahead, soonest first
  *   POST /v1/matches/{matchId}/meetups      propose { startsAt, placeName, placeLocation?, isFlatVisit }
  *   POST /v1/meetups/{meetupId}/respond     { response: accept | decline } (the other member)
  *   POST /v1/meetups/{meetupId}/cancel      either member, before it starts
@@ -86,6 +87,13 @@ export const meetupsRoutes: FastifyPluginAsyncZod<MeetupsRoutesOptions> = async 
       if (!rows) throw notFound();
       return { data: rows.map(shown) };
     },
+  );
+
+  // The Rishtas tab's "Upcoming Pehli Mulaqat" (docs/06 §8.9): every Rishta's at once.
+  app.get(
+    '/meetups/upcoming',
+    { onRequest: app.requireUser, schema: { response: { 200: MeetupList } } },
+    async (req) => ({ data: (await repo.upcoming(req.user!.id)).map(shown) }),
   );
 
   app.post(

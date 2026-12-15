@@ -22,6 +22,7 @@ import { pgAgreementsRepository } from './modules/stays/agreements-repository.js
 import { pgChoresRepository } from './modules/stays/chores-repository.js';
 import { pgBillsRepository } from './modules/stays/bills-repository.js';
 import { pgNudgesRepository } from './modules/stays/nudges-repository.js';
+import { pgHomeChatRepository } from './modules/stays/home-chat-repository.js';
 import { pgBanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { pgReplacementsRepository } from './modules/stays/replacements-repository.js';
 import { pgPaymentsRepository } from './modules/payments/repository.js';
@@ -71,6 +72,7 @@ const app = await buildApp({
         choresRepo: pgChoresRepository(db),
         billsRepo: (deps) => pgBillsRepository(db, deps),
         nudgesRepo: pgNudgesRepository(db),
+        homeChatRepo: pgHomeChatRepository(db),
         banAppealsRepo: pgBanAppealsRepository(db),
         replacementsRepo: pgReplacementsRepository(db),
         paymentsRepo: pgPaymentsRepository(db),
@@ -95,6 +97,12 @@ const app = await buildApp({
           env.SUPABASE_URL,
           env.SUPABASE_SERVICE_ROLE_KEY,
           'move-in-logs',
+        ),
+        // Photos sent in chats (FR-CHAT-02): private, 1-hour signed links for the two members.
+        chatImageStorage: supabasePhotoStorage(
+          env.SUPABASE_URL,
+          env.SUPABASE_SERVICE_ROLE_KEY,
+          'chat-images',
         ),
         // Data exports (T6.5): download links work for 24 hours.
         exportStorage: supabasePhotoStorage(

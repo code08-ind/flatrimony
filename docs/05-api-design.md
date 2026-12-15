@@ -397,6 +397,7 @@ Clients compare `minSupportedAppVersion` and show a forced-update screen if need
 | --- | --- | --- | --- | --- |
 | POST | `/me/bootstrap` | user | Create profile on first login (idempotent) | FR-AUTH-06, FR-AUTH-09 |
 | GET | `/me` | user | Full `Me` object | FR-BIO-01 |
+| GET | `/me/biodata-card.png?locale=en\|hi` | user | The shareable Flat Biodata card: a 1080 × 1350 PNG of what other members already see (first name, age unless hidden, badges, looking for, category, budget, move-in date, up to 3 preferred localities, four habits by name, the main photo unless rejected); never the phone number, a surname, the date of birth or an exact location. `409 profile.incomplete` before preferences and habits; `Cache-Control: private, no-store`; 20 an hour. Drawn by the API with sharp from raw pixels and the fonts in `apps/api/assets/fonts` (SIL Open Font License), so only the photo is decoded (JPEG/WebP, as everywhere) | FR-BIO-10 |
 | PATCH | `/me` | user | Update display name, bio, languages, locale, intent, category, college fields, `isPaused`, `hideAge` (Discover cards and profile detail then show `age: null`) | FR-BIO-01, FR-BIO-08, FR-PRIV-04 |
 | PUT | `/me/preferences` | user | Replace preferences (incl. `areaIds`) | FR-BIO-02 |
 | PUT | `/me/anchor` | user | Set office/college anchor; enqueues `commute.compute` | FR-BIO-03 |
@@ -758,7 +759,7 @@ Sharing (T5.4; FR-CHAT-03, FR-LST-06):
 | POST | `/matches/{matchId}/read` | member | `{ upToMessageId }` marks read | FR-CHAT-02 |
 | GET | `/matches/{matchId}/house-rules` | member | The house-rules quiz: `{ mine, theirsAnswered, theirs }`; `theirs` stays `null` until the caller has answered (nobody copies). `404` for a closed match, like its chat | FR-CHAT-09 |
 | PUT | `/matches/{matchId}/house-rules` | member | All five answers `{ guests, cleaning, bills, quiet, groceries }` (options in `HOUSE_RULES`, packages/shared) → the same view. An open match with both members verified (the chat's rule: `403 verification.required` / `verification.other_party_pending`) | FR-CHAT-09 |
-| POST | `/matches/{matchId}/messages/image-upload-url` | verified member | P1 image messages | FR-CHAT-02 |
+| POST | `/matches/{matchId}/messages/image-upload-url` | verified member (both verified) | `{ contentType, sizeBytes }` (JPEG or WebP, ≤ 8 MB) → `{ uploadUrl, storageKey, expiresAt }`: a staging key `<matchId>/uploads/<senderId>/<uuid>` in the private `chat-images` bucket; 30 an hour | FR-CHAT-02 |
 
 `POST /matches/{matchId}/messages` (header `Idempotency-Key`):
 
@@ -767,6 +768,8 @@ Sharing (T5.4; FR-CHAT-03, FR-LST-06):
 ```
 
 Response `201` → `Message`. Server pipeline: authorise → both verified (`403 verification.required` / `verification.other_party_pending`) → match not closed → rate limits (new-conversation cap) → content checks (length, phone numbers/UPI IDs/URLs in first 5 messages are masked and flagged, scam keywords) → insert (unique `match_id, client_id`) → push notification to recipient. Realtime delivers the row to both clients.
+
+**Photos (FR-CHAT-02, P1).** After uploading to the signed URL, the app sends `{ "clientId", "kind": "image", "storageKey" }`. Same gates as text (open match, both verified, not suspended, not blocked, the new-conversation cap). The key must be the caller's staging key in this match (`422 invalid_key`); `422 upload_missing` without an upload, or `unsupported_format` / `not_an_image` / `animated` / `too_large` for one that is not a still JPEG or WebP. The original is deleted at once; the photo is re-encoded as `<matchId>/<uuid>.webp` with no metadata (no EXIF or GPS). No text checks run (there is no text); photos are reported like any message. A retry with the same `clientId` after the upload was used answers the message already sent (`200`). In every message the API returns, an image's `metadata` is `{ url, width, height }`: a 1-hour signed URL (null if Storage is out of reach), never the storage key. The Rishtas list says "Photo". Moderators see the photo in the report view (`imageUrl`, also after it is removed). The chat purge (docs/04 §12) deletes a chat's photos with its messages.
 
 Implementation notes (T5.2):
 
@@ -789,10 +792,15 @@ Implementation notes (T5.2):
 | --- | --- | --- | --- | --- |
 | POST | `/matches/{matchId}/meetups` | verified member | Propose `{ startsAt, placeName, placeLocation?, isFlatVisit }` | FR-MEET-01 |
 | GET | `/matches/{matchId}/meetups` | member | List | FR-MEET-01 |
+| GET | `/meetups/upcoming` | user | The caller's meet-ups still ahead across their Rishtas | FR-MEET-01 |
 | POST | `/meetups/{meetupId}/respond` | other member | `{ response: "accept" | "decline" }` | FR-MEET-01 |
 | POST | `/meetups/{meetupId}/cancel` | member | Cancel | FR-MEET-01 |
 | POST | `/meetups/{meetupId}/check-in` | member | v1.1 check-in | FR-SAFE-05 |
 | GET | `/meetups/{meetupId}/suggested-spots` | member | v1.1 public places near the flat | FR-SAFE-05 |
+
+**Built (the Rishtas tab, docs/06 §8.9):** `GET /meetups/upcoming` → `{ data: Meetup[] }`, soonest first, at most 20.
+- **Which:** the caller's proposals whose time has not come, and accepted meet-ups until check-in closes (3 hours after the start; the worker marks them completed 2 hours after). Meet-ups of closed matches, of a pair with a block either way, or with a deleted member are left out.
+- **Who:** any signed-in member; only their own Rishtas. The app shows each with the other member from `GET /matches` and opens the chat on a tap.
 
 **Built (FR-SAFE-05, check-in):** `POST /meetups/{meetupId}/check-in`.
 - **Who and when:** a member of an accepted (or just completed) meet-up, from 30 minutes before it starts until 3 hours after (`MEETUP_LIMITS`). Outside that window, `409 meetup.check_in_closed`. It is checked on the database's clock.
@@ -1097,6 +1105,8 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 | GET | `/bill-shares/{shareId}/upi-link` | debtor | `{ upiUri: "upi://pay?pa=…&am=…&tn=…" }` (payee VPA from payer's settings) | FR-HOME-02 |
 | POST | `/bill-shares/{shareId}/settle` | debtor or payer | Mark settled | FR-HOME-02 |
 | POST | `/stays/{stayId}/nudges` | member | `{ template }` (max 3/day per member; anonymous) | FR-HOME-03 |
+| GET | `/stays/{stayId}/chat?cursor=&limit=50` | member living there | The home chat (group chat): `{ data: [{ id, senderId, senderName, body, createdAt, clientId }], page }`, newest first, only messages sent since the caller joined (their confirmation, else the day they joined); opening it reads the caller's `stay.message` notice. `404` for past members and anyone else | FR-CHAT-10 |
+| POST | `/stays/{stayId}/chat` | member living there | `{ clientId, body }` (1–2,000 characters with something visible; Idempotency-Key; 30 a minute) → `201` (`200` for a retry; `409 idempotency.key_reused` for the same id with other text; `409 move_in.not_active` once the stay ended). Everyone else living there gets one unread `stay.message` notice (deep link `flatrimony://ghar/chat`). No contact masking: flatmates already live together | FR-CHAT-10 |
 
 - **House agreement (FR-HOME-04), as built:**
   - `GET /stays/{stayId}/agreements` → `{ data: HouseAgreement[] }`, newest first. Any member of the stay, past ones too; anyone else gets `404`.

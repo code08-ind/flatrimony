@@ -5,6 +5,10 @@
   "type": "module",
   "description": "Flatrimony REST API (Fastify on Cloud Run)",
   "main": "./dist/server.js",
+  "files": [
+    "dist",
+    "assets"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch --env-file-if-exists=.env.local src/server.ts",
