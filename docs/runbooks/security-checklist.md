@@ -67,7 +67,7 @@ Every other table in `public` has no client grants (API only). The readable ones
 | Web: strict CSP, secure cookies, CSRF | Done | Nonce-based CSP (`apps/web/proxy.ts`, `lib/server/csp.ts`; `style-src 'unsafe-inline'` accepted: styles cannot run code); session cookie `HttpOnly`, `Secure`, `SameSite=Lax`; writes through the web app's API proxy must come from its own origin (`lib/server/proxy.ts`); COOP and CORP `same-origin` |
 | Android: no screenshots of profiles and chats | Done | `FLAG_SECURE` via `useSecureScreen` (T5.3) |
 | Android: rooted and tampered devices (Play Integrity) | Blocked | Verified on listing video uploads (`apps/api/src/lib/integrity.ts`); needs the Play Console project (founder) |
-| Android: obfuscated release build | Partial | Hermes bytecode; R8 minification of the native code to be switched on with the first release build (T7.1) |
+| Android: obfuscated release build | Done in code | Hermes bytecode; R8 shrinks and obfuscates the Java/Kotlin code and removes unused resources in every release build (`expo-build-properties` in `apps/mobile/app.config.ts`); the Android E2E run tests that release build. Keep the R8 mapping file of each Play upload (EAS keeps it) to read crash stack traces |
 | No secrets in the app | Done | Only the public Supabase URL and anon key and the API URL; gitleaks in CI |
 | Secrets in a managed store, rotated | Partial | Secret Manager through Terraform; a rotation schedule is part of T6.8 (production) |
 | Dependency and secret scanning in CI | Done | Above |
@@ -132,6 +132,6 @@ with an OpenAPI description) is a follow-up.
 | AUTH | Done | Phone OTP; the server checks every request; short tokens with rotating refresh |
 | NETWORK | Partial | HTTPS only in release builds: plain HTTP is allowed only in the local E2E build and in debug builds (for Metro) (`app.config.ts`); certificate pinning later (above) |
 | PLATFORM | Done | Deep links only to known routes; notification data carries ids and keys, no personal data |
-| CODE | Partial | Dependencies scanned; R8 for release (above) |
+| CODE | Done in code | Dependencies scanned; R8 for release builds (above) |
 | RESILIENCE | Blocked | Play Integrity needs the Play Console project |
 | PRIVACY | Done | Data export and deletion in the app (T6.5); optional consents can be withdrawn |
