@@ -1,10 +1,11 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatTime, type MessageKey } from '@flatrimony/i18n';
 import { receiptOf, type PendingMessage, type Receipt } from '@flatrimony/client';
 import type { Message } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
-import { Check, Checks, Clock, LockSimple, WarningCircle } from '../ui/icons';
+import { Check, Checks, Clock, ImageSquare, LockSimple, WarningCircle, X } from '../ui/icons';
 
 /**
  * One message (docs/06 §8.9; FR-CHAT-02, 05): the caller's on the right in the brand tint, the
@@ -87,6 +88,24 @@ export function MessageBubble({
       </Text>
     );
   const mine = message.senderId === me;
+  if (message.kind === 'image' && !message.deleted)
+    return (
+      <View
+        style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}
+        testID={`message-${message.id}`}
+      >
+        <View style={[styles.bubble, styles.photoBubble, mine ? styles.mine : styles.theirs]}>
+          <ChatPhoto
+            url={typeof message.metadata.url === 'string' ? message.metadata.url : null}
+            width={Number(message.metadata.width) || 1}
+            height={Number(message.metadata.height) || 1}
+            label={mine ? t('chat.photo.mine') : t('chat.photo.label', { name: otherName })}
+            testID={`photo-${message.id}`}
+          />
+          <Meta time={message.createdAt} receipt={mine ? receiptOf(message) : null} />
+        </View>
+      </View>
+    );
   return (
     <View
       style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}
@@ -119,6 +138,75 @@ export function MessageBubble({
   );
 }
 
+const PHOTO_MAX = 220;
+
+/**
+ * A photo in the chat (FR-CHAT-02): scaled to fit, tap to see it full screen. Its link lasts an
+ * hour (the chat reloads it); without one it says the photo cannot be shown.
+ */
+function ChatPhoto({
+  url,
+  width,
+  height,
+  label,
+  testID,
+}: {
+  url: string | null;
+  width: number;
+  height: number;
+  label: string;
+  testID: string;
+}) {
+  const { t, locale } = useT();
+  const [open, setOpen] = useState(false);
+  const scale = Math.min(PHOTO_MAX / width, PHOTO_MAX / height, 1);
+  const size = { width: Math.round(width * scale), height: Math.round(height * scale) };
+  if (!url)
+    return (
+      <View style={[styles.photoMissing, size]} testID={testID}>
+        <ImageSquare size={28} color={theme.color.text.secondary} />
+        <Text style={[textStyle('caption', locale), styles.muted]}>
+          {t('chat.photo.unavailable')}
+        </Text>
+      </View>
+    );
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={label}
+        testID={testID}
+      >
+        <Image
+          source={{ uri: url }}
+          style={[styles.photo, size]}
+          accessibilityIgnoresInvertColors
+        />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={styles.viewer}>
+          <Image
+            source={{ uri: url }}
+            style={styles.viewerImage}
+            resizeMode="contain"
+            accessibilityLabel={label}
+          />
+          <Pressable
+            onPress={() => setOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.photo.close')}
+            style={styles.viewerClose}
+            testID="photo-viewer-close"
+          >
+            <X size={24} color={theme.color.white} />
+          </Pressable>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
 /** A message the app is still sending, or failed to (tap to retry). */
 export function PendingBubble({
   pending,
@@ -135,10 +223,25 @@ export function PendingBubble({
         disabled={!failed}
         onPress={onRetry}
         accessibilityRole={failed ? 'button' : undefined}
-        accessibilityLabel={`${pending.body}. ${failed ? t('chat.failed') : t('chat.sending')}`}
-        style={[styles.bubble, styles.mine, failed && styles.failedBubble]}
+        accessibilityLabel={`${pending.image ? t('chat.photo.mine') : pending.body}. ${
+          failed ? t('chat.failed') : pending.image ? t('chat.photo.sending') : t('chat.sending')
+        }`}
+        style={[
+          styles.bubble,
+          styles.mine,
+          pending.image && styles.photoBubble,
+          failed && styles.failedBubble,
+        ]}
       >
-        <Text style={[textStyle('bodyLg', locale), styles.text]}>{pending.body}</Text>
+        {pending.image ? (
+          <Image
+            source={{ uri: pending.image.uri }}
+            style={[styles.photo, styles.pendingPhoto]}
+            accessibilityIgnoresInvertColors
+          />
+        ) : (
+          <Text style={[textStyle('bodyLg', locale), styles.text]}>{pending.body}</Text>
+        )}
         <Meta time={pending.createdAt} receipt={failed ? 'failed' : 'sending'} />
       </Pressable>
       {failed ? (
@@ -223,4 +326,33 @@ const styles = StyleSheet.create({
   warningText: { color: theme.semantic.status.pending.fg, flexShrink: 1 },
   note: { flexDirection: 'row', gap: theme.space['1'], alignItems: 'center' },
   failed: { color: theme.semantic.status.error.fg },
+  photoBubble: { paddingHorizontal: theme.space['1'], paddingTop: theme.space['1'] },
+  photo: { borderRadius: theme.radius.md, backgroundColor: theme.color.bg.app },
+  pendingPhoto: { width: 160, height: 160, opacity: 0.6 },
+  photoMissing: {
+    minWidth: 160,
+    minHeight: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.space['2'],
+    padding: theme.space['3'],
+  },
+  viewer: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerImage: { width: '100%', height: '80%' },
+  viewerClose: {
+    position: 'absolute',
+    top: theme.space['8'],
+    right: theme.space['4'],
+    width: 48,
+    height: 48,
+    borderRadius: theme.radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
 });

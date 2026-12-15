@@ -2,7 +2,7 @@
  * The admin app's Content Security Policy (spec §7.4; docs/03 §14), nonce-based as the web app's:
  * every page gets a fresh nonce, and only scripts carrying it (Next.js's own) or loaded by them run.
  * The browser talks to this site and to Supabase Auth (the sign-in code); nothing else, and it
- * shows no images from elsewhere.
+ * shows images only from Supabase Storage (signed links to photos in reported chats).
  */
 import type { WebConfig } from './config';
 
@@ -37,9 +37,9 @@ export function contentSecurityPolicy(
     ],
     // Next.js and React set inline style attributes; styles cannot run code.
     ['style-src', ["'self'", "'unsafe-inline'"]],
-    // Signed photo URLs from Storage; blob: and data: for previews of photos being added.
-    // No images from anywhere else: the admin app shows none.
-    ['img-src', ["'self'", 'data:']],
+    // Photos sent in a reported chat (FR-CHAT-02): 1-hour signed URLs from Supabase Storage.
+    // No images from anywhere else.
+    ['img-src', ["'self'", 'data:', ...(supabase && supabase !== 'null' ? [supabase] : [])]],
     ['font-src', ["'self'"]],
     // Supabase Auth for the sign-in code; everything else goes through this site.
     ['connect-src', ["'self'", ...(supabase && supabase !== 'null' ? [supabase] : [])]],

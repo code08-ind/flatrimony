@@ -347,7 +347,17 @@ export function ReportView({ id }: { id: string }) {
                         {m.deleted ? ' · deleted' : ''}
                         {m.reported ? ' · reported' : ''}
                       </span>
-                      <p>{m.body ?? <em className="muted">({m.kind})</em>}</p>
+                      {m.imageUrl ? (
+                        // A photo sent in the chat (FR-CHAT-02), through a 1-hour signed link.
+                        <img
+                          src={m.imageUrl}
+                          alt={m.deleted ? 'Removed photo' : 'Photo sent in the chat'}
+                          className="chat-photo"
+                          data-testid="report-chat-photo"
+                        />
+                      ) : (
+                        <p>{m.body ?? <em className="muted">({m.kind})</em>}</p>
+                      )}
                     </li>
                   ))}
                 </ol>

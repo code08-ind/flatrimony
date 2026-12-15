@@ -118,4 +118,39 @@ describe.skipIf(!URL)('purging ended chats (Postgres)', () => {
     await chatPurge().run(ctx());
     expect((await left(reported.matchId)).purged).toBe(true);
   });
+
+  it('photos sent in a chat go with it; a Storage failure leaves the chat for the next run', async () => {
+    const due = await closedChat('unmatched', 95);
+    const recent = await closedChat('unmatched', 10);
+    const objects = new Map<string, string[]>([
+      [due.matchId, [`${due.matchId}/a.webp`, `${due.matchId}/uploads/x/y`]],
+      [recent.matchId, [`${recent.matchId}/b.webp`]],
+    ]);
+    const removed: string[] = [];
+    const images = {
+      async list(bucket: string, prefix: string) {
+        expect(bucket).toBe('chat-images');
+        return objects.get(prefix) ?? [];
+      },
+      async remove(_bucket: string, keys: string[]) {
+        removed.push(...keys);
+      },
+    };
+
+    // Storage down: nothing is purged, so the photos are not left behind without their chat.
+    const down = {
+      list: images.list,
+      async remove() {
+        throw new Error('storage down');
+      },
+    };
+    await expect(chatPurge(200, down).run(ctx())).rejects.toThrow('storage down');
+    expect((await left(due.matchId)).purged).toBe(false);
+
+    const out = await chatPurge(200, images).run(ctx());
+    expect(out).toMatchObject({ photos: expect.any(Number) });
+    expect((await left(due.matchId)).purged).toBe(true);
+    expect(removed).toEqual(expect.arrayContaining(objects.get(due.matchId)!));
+    expect(removed).not.toContain(`${recent.matchId}/b.webp`);
+  });
 });

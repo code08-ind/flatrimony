@@ -19,7 +19,14 @@ import {
 } from '@flatrimony/client';
 import type { MatchDetail, Message } from '@flatrimony/shared';
 import { supabase } from '../supabase';
-import { fetchMatch, fetchMessages, markRead, newClientIds, sendMessage } from './api';
+import {
+  fetchMatch,
+  fetchMessages,
+  markRead,
+  newClientIds,
+  sendMessage,
+  uploadChatPhoto,
+} from './api';
 
 type Locale = 'en' | 'hi';
 
@@ -190,13 +197,37 @@ export function useChat(
   }, [state.messages, me, matchId, refresh, active]);
 
   const deliver = useCallback(
-    async (p: PendingMessage) => {
+    async (sending: PendingMessage) => {
+      let p = sending;
       setState((s) => ({
         ...s,
         pending: s.pending.map((q) =>
           q.clientId === p.clientId ? { ...q, status: 'sending' } : q,
         ),
       }));
+      // A photo is uploaded once; a retry after that sends the same key again.
+      if (p.image && !p.image.storageKey) {
+        const up = await uploadChatPhoto(matchId, p.image.uri);
+        if (!up.ok) {
+          setState((s) => ({
+            ...s,
+            pending: s.pending.map((q) =>
+              q.clientId === p.clientId ? { ...q, status: 'failed' } : q,
+            ),
+          }));
+          if (up.problem.kind === 'reload') void loadMatch();
+          on.problem(up.problem);
+          return;
+        }
+        p = { ...p, image: { ...p.image, storageKey: up.storageKey } };
+        const uploaded = p.image;
+        setState((s) => ({
+          ...s,
+          pending: s.pending.map((q) =>
+            q.clientId === p.clientId ? { ...q, image: uploaded } : q,
+          ),
+        }));
+      }
       const res = await sendMessage(matchId, p);
       if (res.ok) {
         setState((s) => ({
@@ -211,9 +242,30 @@ export function useChat(
         pending: s.pending.map((q) => (q.clientId === p.clientId ? { ...q, status: 'failed' } : q)),
       }));
       if (res.problem.kind === 'reload') void loadMatch();
-      on.problem(res.problem);
+      // A photo the API could not read says so, rather than "check your message".
+      on.problem(
+        p.image && res.problem.kind === 'failed' && res.problem.message === 'chat.errors.invalid'
+          ? { kind: 'failed', message: 'chat.photo.errors.notPhoto' }
+          : res.problem,
+      );
     },
     [matchId, loadMatch, on],
+  );
+
+  /** FR-CHAT-02: a photo picked and saved on the device, shown at once and sent in the background. */
+  const sendPhoto = useCallback(
+    (uri: string) => {
+      const p: PendingMessage = {
+        ...newClientIds(),
+        body: '',
+        image: { uri },
+        createdAt: new Date().toISOString(),
+        status: 'sending',
+      };
+      setState((s) => ({ ...s, pending: [p, ...s.pending] }));
+      void deliver(p);
+    },
+    [deliver],
   );
 
   const send = useCallback(
@@ -248,5 +300,5 @@ export function useChat(
     [refresh],
   );
 
-  return { ...state, send, retry, loadOlder, setFocused, reload: loadMatch };
+  return { ...state, send, sendPhoto, retry, loadOlder, setFocused, reload: loadMatch };
 }

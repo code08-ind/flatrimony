@@ -147,5 +147,9 @@ describe('the Rishtas list', () => {
     ).toEqual({
       key: 'rishtas.update',
     });
+    // A photo (FR-CHAT-02) says so; its link is never in the list.
+    expect(previewOf(summary('e', last({ kind: 'image', body: null })), ME)).toEqual({
+      key: 'chat.photo.preview',
+    });
   });
 });

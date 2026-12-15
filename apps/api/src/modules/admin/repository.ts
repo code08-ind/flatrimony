@@ -245,6 +245,8 @@ export interface ReportDetailRow {
     createdAt: Date;
     deleted: boolean;
     reported: boolean;
+    /** A photo's storage key (chat-images), kept for moderators even once removed. */
+    imageKey: string | null;
   }[];
   listing: { id: string; title: string; status: string } | null;
   passportItem: { kind: 'confirmation' | 'reference'; text: string; removed: boolean } | null;
@@ -663,15 +665,18 @@ export function pgAdminRepository(
           kind: string;
           created_at: Date;
           deleted: boolean;
+          image_key: string | null;
         }>`
           (select m.id, m.sender_id, coalesce(m.body, t.body) as body, m.kind::text as kind, m.created_at,
-                  m.deleted_at is not null as deleted
+                  m.deleted_at is not null as deleted,
+                  coalesce(m.metadata -> 'image' ->> 'key', t.metadata -> 'image' ->> 'key') as image_key
              from public.messages m left join private.message_tombstones t on t.message_id = m.id
             where m.match_id = ${matchId} and m.created_at <= coalesce(${at}, now())
             order by m.created_at desc limit 11)
           union all
           (select m.id, m.sender_id, coalesce(m.body, t.body), m.kind::text, m.created_at,
-                  m.deleted_at is not null
+                  m.deleted_at is not null,
+                  coalesce(m.metadata -> 'image' ->> 'key', t.metadata -> 'image' ->> 'key')
              from public.messages m left join private.message_tombstones t on t.message_id = m.id
             where m.match_id = ${matchId} and m.created_at > coalesce(${at}, now())
             order by m.created_at limit 10)`.execute(db);
@@ -685,6 +690,7 @@ export function pgAdminRepository(
             createdAt: m.created_at,
             deleted: m.deleted,
             reported: r.target_type === 'message' && m.id === r.target_id,
+            imageKey: m.image_key,
           }));
       }
       const listing =

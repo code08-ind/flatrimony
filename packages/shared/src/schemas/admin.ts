@@ -106,6 +106,8 @@ export const AdminContextMessage = z
     createdAt: IsoDateTime,
     deleted: z.boolean(),
     reported: z.boolean(),
+    /** A photo message (FR-CHAT-02): a 1-hour signed link, also once removed; null otherwise. */
+    imageUrl: z.string().nullable(),
   })
   .strict();
 
