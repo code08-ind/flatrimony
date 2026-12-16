@@ -1,0 +1,38 @@
+/* Settings-style pages on the website (privacy, blocked members). Design tokens only. */
+
+.switches {
+  margin: 0;
+  border: 0;
+}
+
+.switches legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+  font-weight: var(--font-weight-bold);
+}
+
+.switches .switch-row {
+  clear: both;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.switches .switch-row > span {
+  flex: 1;
+}
+
+.switches input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+
+.links {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.links a {
+  color: var(--color-brand-primary);
+  font-weight: var(--font-weight-semibold);
+}

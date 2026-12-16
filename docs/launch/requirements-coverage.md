@@ -49,8 +49,8 @@ an area is on the website, the page says to use the Android app for that step.
 | DigiLocker verification | FR-VER-01, 03, 07, 08 | Done (`/verify`): the gate and consent line, DigiLocker in a new tab, the result checked every 2 s and on returning to the tab, every outcome (name mismatch with the name fixed in place, under 18, identity in use, cancelled, expired), the attempt picked up again on reopening; linked from Profile, locked rooms, "It's a Rishta!" and the chat. The email badge page already existed |
 | Profile: edit basics, habits, importance, scenarios, photos, areas, office | FR-BIO-01–06, 08 | Done (`/profile/biodata`, `/profile/edit/{part}`): the Flat Biodata editor with completion; basics (name, bio, languages, college and course end), budget and dates, office or college with the commute zone, areas, habits with the optional ones, importance, scenarios, photos (add, make main, remove) and pause; every save with If-Match |
 | Notifications centre and settings | FR-NOTIF-02, 03 | Missing |
-| Privacy: data export, consents | FR-PRIV-01, 03 | Missing (deletion only) |
-| Blocked members | FR-CHAT-06 | Missing |
+| Privacy: data export, consents | FR-PRIV-01, 03 | Done (`/profile/privacy`): request a copy of your data and download it when ready, the optional permissions (marketing, analytics), and the link to the deletion page. Changing the phone number stays in the Android app for now |
+| Blocked members | FR-CHAT-06 | Done (`/profile/blocked`): who and since when, unblock after asking |
 
 Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), profile editing (done), then DigiLocker
 verification, profile editing, notifications, privacy and blocked members, safety, then Ghar

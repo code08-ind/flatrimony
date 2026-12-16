@@ -72,6 +72,23 @@ function Account({ me }: { me: Me }) {
           {t('listing.myFlat.overline')}
         </Link>
       ) : null}
+      <ul className="rows" aria-label={t('tabs.profile')}>
+        <li>
+          <Link className="row" href={`/${locale}/profile/privacy`} data-testid="account-privacy">
+            <span className="row-text">
+              <strong>{t('privacy.row')}</strong>
+              <span className="muted small">{t('privacy.rowSub')}</span>
+            </span>
+          </Link>
+        </li>
+        <li>
+          <Link className="row" href={`/${locale}/profile/blocked`} data-testid="account-blocked">
+            <span className="row-text">
+              <strong>{t('moderation.blocked.title')}</strong>
+            </span>
+          </Link>
+        </li>
+      </ul>
       <div className="stack">
         {leaveFailed ? <Notice tone="error">{t('signOut.error')}</Notice> : null}
         <Button
