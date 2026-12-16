@@ -59,7 +59,7 @@ test('rishtas and chat on the web: warning, masking, receipts, photo, sharing, r
 
   await test.step('the chat: messages, the scam warning, read receipts', async () => {
     await page.getByTestId(`rishta-chat-${meera}`).click();
-    await expect(page).toHaveURL(new RegExp(`/en/chat/${withMeera}$`));
+    await expect(page).toHaveURL((url) => url.pathname === `/en/chat/${withMeera}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Meera' })).toBeVisible();
     await expect(page.getByText('Is your move-in still December?', { exact: false })).toBeVisible();
     await expect(page.getByTestId(`warning-${scam}`)).toContainText(c.warning);

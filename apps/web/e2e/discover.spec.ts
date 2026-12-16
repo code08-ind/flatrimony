@@ -108,7 +108,7 @@ test('discover on the web: deck, list, a locked room, hints, a profile and a mat
     await page.getByRole('radio', { name: d.views.people }).check();
     await page.getByRole('radio', { name: d.views.list }).check();
     await page.getByTestId(`deck-card-${asha}`).getByRole('link').click();
-    await expect(page).toHaveURL(new RegExp(`/en/profiles/${asha}$`));
+    await expect(page).toHaveURL((url) => url.pathname === `/en/profiles/${asha}`);
     await expect(page.getByTestId('detail-name')).toContainText('Asha');
     await expect(page.getByTestId('detail-rishta')).toContainText(d.detail.agreements);
     await expect(page.getByTestId('detail-languages')).toContainText('Hindi · English');
