@@ -334,4 +334,56 @@ describe.skipIf(!url)('pgVerificationRepository', () => {
     });
     expect((await profileOf(u)).is_identity_verified).toBe(false);
   });
+
+  it('the member is told how DigiLocker went; not when they cancelled or the attempt expired', async () => {
+    const notes = async (u: string) =>
+      (
+        await sql<{
+          type: string;
+          title_key: string;
+          params: unknown;
+          deep_link: string;
+        }>`select type, title_key, params, deep_link from public.notifications
+            where user_id = ${u} order by created_at`.execute(db)
+      ).rows;
+    const ok = await user();
+    await repo.complete(await started(ok), identity(), { today: TODAY });
+    expect(await notes(ok)).toEqual([
+      {
+        type: 'verification.completed',
+        title_key: 'notifications.verification.completed',
+        params: {},
+        deep_link: 'flatrimony://verify',
+      },
+    ]);
+    // Refused by the checks (name mismatch) or by the provider: told, never why.
+    const mismatch = await user({ name: 'Meera' });
+    await repo.complete(await started(mismatch), identity(), { today: TODAY });
+    const providerFailed = await user();
+    await repo.fail(await started(providerFailed), 'provider_error');
+    for (const u of [mismatch, providerFailed])
+      expect(await notes(u)).toEqual([
+        {
+          type: 'verification.failed',
+          title_key: 'notifications.verification.failed',
+          params: {},
+          deep_link: 'flatrimony://verify',
+        },
+      ]);
+    // Cancelled in DigiLocker, or a result after expiry: nothing.
+    const cancelled = await user();
+    await repo.fail(await started(cancelled), 'user_cancelled');
+    const late = await user();
+    const lateId = randomUUID();
+    await repo.start(late, {
+      id: lateId,
+      provider: 'mock_digilocker',
+      providerRef: mockRef(),
+      expiresAt: new Date(Date.now() - 1_000),
+      consentVersion: 'dev-draft',
+    });
+    await repo.complete(lateId, identity(), { today: TODAY });
+    expect(await notes(cancelled)).toEqual([]);
+    expect(await notes(late)).toEqual([]);
+  });
 });

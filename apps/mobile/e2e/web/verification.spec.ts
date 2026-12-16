@@ -175,4 +175,15 @@ test('verify with DigiLocker: name mismatch → fix the name → verified', asyn
     await page.getByTestId('verify-done').click();
     await expect(page.getByTestId('verification-tile')).toContainText(en.profile.tiles.verified);
   });
+
+  await test.step('the notification centre has both outcomes; the newest opens verification', async () => {
+    await page.goto('/profile/notifications');
+    await expect(page.getByText(en.notifications.verification.completed)).toBeVisible({
+      timeout: 15_000,
+    });
+    // The first attempt (name mismatch) was announced too, without saying why.
+    await expect(page.getByText(en.notifications.verification.failed)).toBeVisible();
+    await page.getByText(en.notifications.verification.completed).click();
+    await expect(page).toHaveURL(/\/verify/);
+  });
 });
