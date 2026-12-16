@@ -2,12 +2,14 @@
 /**
  * Load test (T6.7; NFR-PERF-01, 02; docs/03 §8, "Deck, swipes, messages at 5× expected peak").
  *
- *   PEAK_RPS=<n> pnpm --filter @flatrimony/api perf:load        prepare, then run k6 at 5 × PEAK_RPS
+ *   pnpm --filter @flatrimony/api perf:load                     prepare, then run k6 at 5 × the peak
+ *   PEAK_RPS=<n> pnpm --filter @flatrimony/api perf:load        the same with another peak
  *   LOAD_SMOKE=1 pnpm --filter @flatrimony/api perf:load        a short run at 5 requests a second
  *   pnpm --filter @flatrimony/api perf:discovery --cleanup      remove the synthetic data afterwards
  *
- * The expected peak (requests a second at the busiest hour) is the founder's number (docs/07 T6.7);
- * nothing here assumes one. LOAD_MULTIPLIER (default 5) and LOAD_DURATION (default 5m, at most 10m:
+ * The expected peak (requests a second at the busiest hour) is PLANNED_PEAK_RPS, a planning
+ * assumption the founder delegated (16 Dec 2026; docs/07 T6.7): revisit it with real traffic.
+ * LOAD_MULTIPLIER (default 5) and LOAD_DURATION (default 5m, at most 10m:
  * access tokens last 15 minutes) tune the run.
  *
  * It seeds the discovery data if needed (perf/discovery-seed.sql: 50,000 members), signs in a pool
@@ -61,13 +63,20 @@ function proxySecret(): string {
   throw new Error('Set WEB_PROXY_SECRET (pnpm dev:secrets writes it for the API).');
 }
 
+/**
+ * The planned peak, in requests a second at the busiest hour (docs/07 T6.7, S6): the 10,000 daily
+ * active members of NFR-SCALE-01, 15 % of them in the busiest hour (1,500), each active about 10
+ * minutes of it (250 at once), each making about one request every 5 seconds (deck pages, swipes,
+ * chat polling): 50 a second. The load test runs at 5 × this (250). A planning assumption from the
+ * PRD's scale target, not a measured number: revisit it with real traffic.
+ */
+export const PLANNED_PEAK_RPS = 50;
+
 export function plan(env: NodeJS.ProcessEnv) {
   const smoke = env.LOAD_SMOKE === '1';
-  const peak = Number(env.PEAK_RPS);
+  const peak = env.PEAK_RPS === undefined ? PLANNED_PEAK_RPS : Number(env.PEAK_RPS);
   if (!smoke && !(peak > 0))
-    throw new Error(
-      "Set PEAK_RPS to the expected peak (requests a second; the founder's number), or LOAD_SMOKE=1 for a short local run.",
-    );
+    throw new Error('PEAK_RPS is the peak in requests a second (above 0), or leave it unset.');
   const multiplier = smoke ? 1 : Number(env.LOAD_MULTIPLIER ?? 5);
   if (!Number.isFinite(multiplier) || multiplier <= 0)
     throw new Error('LOAD_MULTIPLIER is a number above 0 (5 by default).');
