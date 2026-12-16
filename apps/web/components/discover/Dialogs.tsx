@@ -1,48 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { formatDate, formatINR } from '@flatrimony/i18n';
 import type { SwipeTarget } from '@flatrimony/client';
 import type { EmptyHint, SwipeResponse } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
+import { Modal } from '../member/Modal';
 import { Button } from '../ui';
-
-/** A modal dialog (focus stays inside; Escape closes) open while `open` is true. */
-function Modal({
-  open,
-  onClose,
-  labelledBy,
-  testId,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  labelledBy: string;
-  testId: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  return (
-    <dialog
-      ref={ref}
-      className="dialog dialog-center"
-      aria-labelledby={labelledBy}
-      data-testid={open ? testId : undefined}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      {open ? children : null}
-    </dialog>
-  );
-}
 
 /**
  * "It's a Rishta!" (FR-DISC-06): who, the score and what they share. A member who is not verified

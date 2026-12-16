@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { isComplete } from '@flatrimony/client';
 import { useT } from '../../lib/client/app-context';
 import { useMe } from '../../lib/client/me';
@@ -76,6 +76,7 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -86,17 +87,17 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       className="dialog"
-      aria-labelledby="confirm-title"
-      aria-describedby="confirm-body"
+      aria-labelledby={`${id}-title`}
+      aria-describedby={`${id}-body`}
       onCancel={(e) => {
         e.preventDefault();
         onCancel();
       }}
     >
-      <h2 id="confirm-title" className="h3">
+      <h2 id={`${id}-title`} className="h3">
         {title}
       </h2>
-      <p id="confirm-body" className="muted">
+      <p id={`${id}-body`} className="muted">
         {body}
       </p>
       <div className="dialog-actions">

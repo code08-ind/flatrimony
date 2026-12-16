@@ -32,6 +32,12 @@ export const ALLOWED_ROOTS = new Set([
   // Likes and passes on the web's Discover (T4.6 on the web), undo and who liked you (Move Pass).
   'swipes',
   'likes',
+  // Rishtas and chat on the website (T5.3): matches and their messages, sharing, meet-ups,
+  // reports and blocks (T5.8).
+  'matches',
+  'meetups',
+  'reports',
+  'blocks',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
   // The landing page's waitlist form (T0.4): only POST waitlist.
@@ -79,9 +85,15 @@ export const API_TIMEOUT_MS = 30_000;
 export const MEDIA_FORWARD_TIMEOUT_MS = 40_000;
 export const MEDIA_API_TIMEOUT_MS = 90_000;
 
-/** POST /listings/{id}/media: the one call that gets the longer budget. */
+/**
+ * The calls with the longer budget: POST /listings/{id}/media, and POST /matches/{id}/messages
+ * (a chat photo is re-encoded before the answer; text answers at once anyway).
+ */
 export const isMediaConfirm = (method: string, path: string[]) =>
-  method === 'POST' && path.length === 3 && path[0] === 'listings' && path[2] === 'media';
+  method === 'POST' &&
+  path.length === 3 &&
+  ((path[0] === 'listings' && path[2] === 'media') ||
+    (path[0] === 'matches' && path[2] === 'messages'));
 
 export interface ProxyRequest {
   method: string;

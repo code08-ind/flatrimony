@@ -266,6 +266,9 @@ describe('the listing editor (T3.9b)', () => {
     expect(isMediaConfirm('POST', ['listings', 'x', 'media', 'upload-url'])).toBe(false);
     expect(isMediaConfirm('DELETE', ['listings', 'x', 'media'])).toBe(false);
     expect(isMediaConfirm('POST', ['me', 'x', 'media'])).toBe(false);
+    // A chat photo is re-encoded before the answer.
+    expect(isMediaConfirm('POST', ['matches', 'x', 'messages'])).toBe(true);
+    expect(isMediaConfirm('GET', ['matches', 'x', 'messages'])).toBe(false);
     expect(2 * REFRESH_TIMEOUT_MS + 2 * FORWARD_TIMEOUT_MS).toBeLessThan(API_TIMEOUT_MS);
     expect(2 * REFRESH_TIMEOUT_MS + 2 * MEDIA_FORWARD_TIMEOUT_MS).toBeLessThan(
       MEDIA_API_TIMEOUT_MS,

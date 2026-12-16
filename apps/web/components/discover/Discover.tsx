@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   defaultMode,
@@ -48,6 +49,7 @@ export function DiscoverScreen() {
 export function Discover({ me }: { me: Me }) {
   const { t, locale } = useT();
   const { set } = useMe();
+  const router = useRouter();
   const modes = modesFor(me.intent);
   const [mode, setMode] = useState<DiscoveryMode>(defaultMode(me.intent));
   const [view, setView] = useState<ViewKind>('deck');
@@ -305,8 +307,9 @@ export function Discover({ me }: { me: Me }) {
           appOnly();
         }}
         onSayHi={() => {
+          const id = matched?.answer.match?.id;
           setMatched(null);
-          appOnly();
+          router.push(id ? `/${locale}/chat/${id}` : `/${locale}/rishtas`);
         }}
       />
       <SuperLikeDialog

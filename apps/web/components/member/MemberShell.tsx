@@ -70,6 +70,7 @@ function MemberNav({
   const path = usePathname();
   const links: { href: string; label: MessageKey; testId: string }[] = [
     { href: `/${locale}/discover`, label: 'tabs.discover', testId: 'nav-discover' },
+    { href: `/${locale}/rishtas`, label: 'tabs.rishtas', testId: 'nav-rishtas' },
     ...(haveRoom
       ? [{ href: `/${locale}/my-flat`, label: 'tabs.myFlat' as MessageKey, testId: 'nav-my-flat' }]
       : []),
@@ -83,7 +84,10 @@ function MemberNav({
       <nav aria-label={t('web.member.navLabel')}>
         <ul>
           {links.map((l) => {
-            const current = path === l.href || path.startsWith(`${l.href}/`);
+            const current =
+              path === l.href ||
+              path.startsWith(`${l.href}/`) ||
+              (l.testId === 'nav-rishtas' && path.startsWith(`/${locale}/chat/`));
             return (
               <li key={l.href}>
                 <Link
