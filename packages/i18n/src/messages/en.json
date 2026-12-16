@@ -542,7 +542,9 @@
         "terms": "Terms of Service",
         "privacy": "Privacy Policy",
         "community-standards": "Community Standards",
-        "tenancy-guidelines": "Tenancy Guidelines"
+        "tenancy-guidelines": "Tenancy Guidelines",
+        "refund-policy": "Refund Policy",
+        "grievance": "Grievance Redressal"
       }
     },
     "verifyEmail": {
