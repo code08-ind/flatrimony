@@ -87,7 +87,9 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
       bansRepo: pgBansRepository(db),
       photoStorage: storage,
       mediaUploadsRepo: pgMediaUploads(db),
-      mediaRunner: (deps) => (runner = createMediaRunner({ db, ...deps })),
+      // Only this suite's members: other suites share the database (and the queue).
+      mediaRunner: (deps) =>
+        (runner = createMediaRunner({ db, ...deps, onlyUsers: () => users.map((u) => u.id) })),
     });
   });
   afterAll(async () => {

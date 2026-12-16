@@ -180,6 +180,19 @@ test('list a room: six steps, saved as a draft, continued from My Flat', async (
       await expect(page.getByText(`${i + 1}/12`)).toBeVisible({ timeout: 30_000 });
     }
     await expect(page.getByText(ed.photos.cover, { exact: true })).toBeVisible();
+    // Each was processed in the background (T1.14) and put on the listing by the API's runner.
+    const client = new pg.Client({ connectionString: DATABASE_URL });
+    await client.connect();
+    try {
+      const uploads = await client.query(
+        `select u.status, u.kind from private.media_uploads u join auth.users a on a.id = u.user_id
+          where a.phone = $1`,
+        [phone.slice(1)],
+      );
+      expect(uploads.rows).toEqual(PHOTOS.map(() => ({ status: 'done', kind: 'listing_photo' })));
+    } finally {
+      await client.end();
+    }
     await page.getByTestId('listing-next').click();
   });
 

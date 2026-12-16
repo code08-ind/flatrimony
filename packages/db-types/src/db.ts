@@ -709,6 +709,10 @@ export interface PrivateMediaUploads {
   finished_at: Timestamp | null;
   id: Generated<string>;
   kind: string;
+  /**
+   * The listing a listing photo belongs to (kind listing_photo); null for profile photos.
+   */
+  listing_id: string | null;
   locked_at: Timestamp | null;
   position: number;
   run_after: Generated<Timestamp>;

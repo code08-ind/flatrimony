@@ -586,7 +586,8 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
     id: u.id,
     status: u.status,
     position: u.position,
-    error: u.errorCode,
+    // Only listing photos can lose their listing; a profile photo never reports it.
+    error: u.errorCode === 'listing_unavailable' ? ('processing_failed' as const) : u.errorCode,
   });
 
   // The shareable Flat Biodata card (FR-BIO-10): a PNG of what other members already see.
