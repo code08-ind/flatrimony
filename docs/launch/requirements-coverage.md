@@ -48,7 +48,7 @@ an area is on the website, the page says to use the Android app for that step.
 | Safety: trusted contacts, live location, SOS | FR-SAFE-01–03 | Missing (only the page trusted contacts open) |
 | DigiLocker verification | FR-VER-01, 03, 07, 08 | Done (`/verify`): the gate and consent line, DigiLocker in a new tab, the result checked every 2 s and on returning to the tab, every outcome (name mismatch with the name fixed in place, under 18, identity in use, cancelled, expired), the attempt picked up again on reopening; linked from Profile, locked rooms, "It's a Rishta!" and the chat. The email badge page already existed |
 | Profile: edit basics, habits, importance, scenarios, photos, areas, office | FR-BIO-01–06, 08 | Onboarding only; no editing afterwards |
-| Notifications centre and settings | FR-NOTIF-02, 03 | Missing |
+| Notifications centre and settings | FR-NOTIF-02, 03 | Done (`/notifications`, `/notifications/settings`, `/notifications/appeal`): the unread count in the top bar (checked every minute), the centre (open one to mark it read and go to its page, mark all, older ones), the settings (categories, safety always on, quiet hours) and appealing a decision on the account once. The website sends no alerts of its own; the settings decide what reaches the phone |
 | Privacy: data export, consents | FR-PRIV-01, 03 | Missing (deletion only) |
 | Blocked members | FR-CHAT-06 | Missing |
 
