@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MIX, plan } from '../perf/load.js';
+import { MIX, PLANNED_PEAK_RPS, plan } from '../perf/load.js';
 
 describe('load test plan (T6.7)', () => {
-  it('needs the expected peak: no number is assumed', () => {
-    expect(() => plan({})).toThrow(/PEAK_RPS/);
+  it('the planned peak by default; a given peak must be above 0', () => {
+    // Unset: the planned peak (docs/07 T6.7), run at 5 ×.
+    expect(plan({}).total).toBe(PLANNED_PEAK_RPS * 5);
+    expect(PLANNED_PEAK_RPS).toBe(50);
+    expect(() => plan({ PEAK_RPS: '0' })).toThrow(/PEAK_RPS/);
   });
 
   it('runs at 5 × the peak by default, with a pool no member of which exceeds the API limits', () => {
