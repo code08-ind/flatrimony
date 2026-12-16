@@ -115,14 +115,38 @@ export function pgVerificationRepository(
       .where('id', '=', id)
       .execute();
 
+  /**
+   * Tells the member how DigiLocker went (T3.1 follow-up), in the transaction that records it: they
+   * often leave the app while DigiLocker finishes. Never the reason or anything from the identity
+   * (the app shows the reason once opened); an attempt that only expires, or that the member
+   * cancelled in DigiLocker, is not announced.
+   */
+  const notifyOutcome = (tx: Database, userId: string, outcome: 'completed' | 'failed') =>
+    tx
+      .insertInto('notifications')
+      .values({
+        user_id: userId,
+        type: `verification.${outcome}`,
+        title_key: `notifications.verification.${outcome}`,
+        params: JSON.stringify({}),
+        deep_link: 'flatrimony://verify',
+      })
+      .execute();
+
   async function markFailed(id: string, code: VerificationFailureCode): Promise<boolean> {
-    const res = await db
-      .updateTable('verifications')
-      .set({ status: 'failed', failure_code: code, completed_at: sql`now()` })
-      .where('id', '=', id)
-      .where('status', '=', 'pending')
-      .executeTakeFirst();
-    return Number(res.numUpdatedRows) > 0;
+    return db.transaction().execute(async (tx) => {
+      const row = await tx
+        .updateTable('verifications')
+        .set({ status: 'failed', failure_code: code, completed_at: sql`now()` })
+        .where('id', '=', id)
+        .where('status', '=', 'pending')
+        .returning('user_id')
+        .executeTakeFirst();
+      if (!row) return false;
+      // The member cancelled in DigiLocker themselves: nothing to announce.
+      if (code !== 'user_cancelled') await notifyOutcome(tx, row.user_id, 'failed');
+      return true;
+    });
   }
 
   const startTx = (userId: string, write: StartWrite) =>
@@ -283,6 +307,7 @@ export function pgVerificationRepository(
               .set({ status: 'failed', failure_code: failure, completed_at: sql`now()` })
               .where('id', '=', id)
               .execute();
+            await notifyOutcome(tx, userId, 'failed');
             return { status: 'failed', failureCode: failure };
           }
 
@@ -324,6 +349,7 @@ export function pgVerificationRepository(
             .where('id', '=', id)
             .execute();
           await recomputeCompletion(tx, userId);
+          await notifyOutcome(tx, userId, 'completed');
           return { status: 'verified', categoryChanged };
         });
       } catch (err) {

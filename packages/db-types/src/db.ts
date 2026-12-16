@@ -362,6 +362,10 @@ export interface ListingMedia {
   listing_id: string;
   moderation_status: Generated<ModerationStatus>;
   phash: string | null;
+  phash_b0: Generated<number | null>;
+  phash_b1: Generated<number | null>;
+  phash_b2: Generated<number | null>;
+  phash_b3: Generated<number | null>;
   position: Generated<number>;
   recorded_in_app: Generated<boolean>;
   sha256: Buffer;

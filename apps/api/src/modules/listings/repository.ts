@@ -153,6 +153,9 @@ const toFile = (r: {
 
 /** Photos whose perceptual hashes differ in at most this many of 64 bits are the same picture. */
 export const DUPLICATE_PHOTO_BITS = 6;
+// The indexed search (four 16-bit bands, one-bit variants) is exact below 8 bits: floor(7 / 4) = 1.
+if (DUPLICATE_PHOTO_BITS >= 8)
+  throw new Error('DUPLICATE_PHOTO_BITS of 8 or more needs two-bit band variants (migration 0056)');
 
 /** Findings for the moderator (private.listing_flags): kinds, fields, ids; never matched text. */
 async function recordFlags(tx: Transaction<DB>, id: string, all: Flag[]) {
@@ -196,13 +199,18 @@ async function inspect(tx: Transaction<DB>, id: string): Promise<Flag[]> {
     .select('one_time_costs')
     .where('listing_id', '=', id)
     .executeTakeFirst();
-  // TODO(scale): an indexed near-duplicate search (hash bands) before the photo table grows large.
+  // Indexed near-duplicate search (migration 0056, docs/04 §15.47): within 6 bits, one of the four
+  // 16-bit bands is within 1 bit, so the band indexes give every candidate; bit_count decides.
   const others = await sql<{ listing_id: string }>`
     select distinct o.listing_id
       from public.listing_media m
       join public.listings ml on ml.id = m.listing_id
-      join public.listing_media o on o.kind = 'photo' and o.listing_id <> m.listing_id
-           and o.phash is not null and o.created_at < m.created_at
+      join public.listing_media o on o.kind = 'photo' and o.phash is not null
+           and (o.phash_b0 = any(private.phash_band_near(m.phash_b0))
+             or o.phash_b1 = any(private.phash_band_near(m.phash_b1))
+             or o.phash_b2 = any(private.phash_band_near(m.phash_b2))
+             or o.phash_b3 = any(private.phash_band_near(m.phash_b3)))
+           and o.listing_id <> m.listing_id and o.created_at < m.created_at
            and bit_count(m.phash # o.phash) <= ${DUPLICATE_PHOTO_BITS}
       join public.listings ol on ol.id = o.listing_id and ol.owner_id <> ml.owner_id
      where m.listing_id = ${id} and m.kind = 'photo' and m.phash is not null
