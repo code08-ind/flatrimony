@@ -5,6 +5,7 @@ import { MeProvider } from '../../../../lib/client/me';
 import { titled } from '../../../../lib/metadata';
 import { REFRESH_COOKIE } from '../../../../lib/server/session';
 import '../../../discover.css';
+import '../../../chat.css';
 
 export const generateMetadata = titled('tabs.profile');
 
