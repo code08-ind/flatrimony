@@ -46,3 +46,27 @@ describe('app.config: Android permissions', () => {
     expect(pluginOptions(config, 'expo-camera').microphonePermission).toBe(false);
   });
 });
+
+describe('app.config: the icon and launch screen are our own artwork (T0.13)', () => {
+  it('every icon file exists, and the mark references nothing outside itself', async () => {
+    const { existsSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const config = await configFor('production');
+    const root = join(__dirname, '..');
+    const splash = (config.plugins ?? []).find(
+      (p) => Array.isArray(p) && p[0] === 'expo-splash-screen',
+    ) as [string, { image: string }] | undefined;
+    const files = [
+      config.icon,
+      config.android?.adaptiveIcon?.foregroundImage,
+      config.android?.adaptiveIcon?.monochromeImage,
+      splash?.[1].image,
+    ];
+    for (const f of files) {
+      expect(f).toBeTruthy();
+      expect(existsSync(join(root, f!)), f).toBe(true);
+    }
+    const mark = readFileSync(join(root, 'assets/brand/mark.svg'), 'utf8');
+    expect(mark).not.toMatch(/href|<image|url\(/);
+  });
+});

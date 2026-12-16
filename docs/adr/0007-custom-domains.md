@@ -9,7 +9,7 @@
 
 ## Context
 
-Cloud Run domain mapping options differ by region (docs/03 §4.3). The `flatrimony.in` domain is pending name clearance (T0.3).
+Cloud Run domain mapping options differ by region (docs/03 §4.3). The domain is `flatrimony.in`: the founder decided on 16 Dec 2026 to register the domain and social handles under the app's name (T0.3). How it reaches Cloud Run is still open below.
 
 ## Decision
 
