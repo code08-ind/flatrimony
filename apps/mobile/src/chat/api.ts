@@ -114,6 +114,28 @@ export async function share(
   }
 }
 
+/** Show one of the caller's live rooms in a person match (T5.4 follow-up). */
+export async function shareRoom(
+  matchId: string,
+  listingId: string,
+): Promise<{ ok: true; state: SharingState } | { ok: false; problem: SendProblem }> {
+  try {
+    const res = await api(`/matches/${matchId}/room-share`, {
+      method: 'POST',
+      body: { listingId },
+    });
+    const parsed = SharingState.safeParse(res.body);
+    if ((res.status === 200 || res.status === 201) && parsed.success)
+      return { ok: true, state: parsed.data };
+    if (res.status === 409)
+      return { ok: false, problem: { kind: 'failed', message: 'chat.share.room.failed' } };
+    return { ok: false, problem: sendProblem(res.status, res.body) };
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, problem: sendProblem('network') };
+    throw err;
+  }
+}
+
 /** The match's meet-ups, newest first (FR-MEET-01). */
 export const fetchMeetups = (matchId: string) => get(`/matches/${matchId}/meetups`, MeetupList);
 /** The member's meet-ups still ahead across every Rishta, soonest first (the Rishtas tab). */

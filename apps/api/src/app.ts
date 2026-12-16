@@ -590,7 +590,12 @@ export async function buildApp({
 
   // Sharing a number or the flat's address in a chat (T5.4).
   if (sharingRepo)
-    await app.register(sharingRoutes, { prefix: '/v1', repo: sharingRepo({ cipher }) });
+    await app.register(sharingRoutes, {
+      prefix: '/v1',
+      repo: sharingRepo({ cipher }),
+      // The cover photo of a room shown in a person match (T5.4 follow-up).
+      ...(listingPhotoStorage ? { photos: listingPhotoStorage } : {}),
+    });
 
   // Pehli Mulaqat: meet-ups and "Still interested?" (T5.5).
   if (meetupsRepo)

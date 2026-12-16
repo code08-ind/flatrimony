@@ -34,6 +34,37 @@ export const SharingState = z
         place: z.object({ address: z.string().nullable(), location: LatLng }).strict().nullable(),
       })
       .strict(),
+    /**
+     * The room its owner showed in this person match (T5.4 follow-up), as a card: what Discover
+     * shows of a room, never its address (that follows `address`). Null in a room match (its room
+     * is the match's own) and until a room is shown.
+     */
+    room: z
+      .object({
+        listingId: z.uuid(),
+        /** The caller showed it (it is their room). */
+        mine: z.boolean(),
+        title: z.string(),
+        areaName: z.string().nullable(),
+        bhk: z.number().int(),
+        rentPerPersonInr: z.number().int(),
+        availableFrom: z.string(),
+        /** A 1-hour link to the cover photo, when there is one. */
+        coverUrl: z.url().nullable(),
+        /** Still live; a paused, expired or removed room shows as no longer available. */
+        live: z.boolean(),
+      })
+      .strict()
+      .nullable(),
+    /**
+     * The caller's live rooms they could show in this person match: none in a room match, once a
+     * room is shown, or for a room whose gender rule the other member does not meet.
+     */
+    roomOptions: z.array(z.object({ listingId: z.uuid(), title: z.string() }).strict()),
   })
   .strict();
+
+/** `POST /matches/{matchId}/room-share`: show one of the caller's live rooms in a person match. */
+export const ShareRoomRequest = z.object({ listingId: z.uuid() }).strict();
+export type ShareRoomRequest = z.infer<typeof ShareRoomRequest>;
 export type SharingState = z.infer<typeof SharingState>;

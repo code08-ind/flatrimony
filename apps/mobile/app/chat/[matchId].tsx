@@ -32,6 +32,7 @@ import {
   respondMeetup,
   sendDecision,
   share,
+  shareRoom,
 } from '../../src/chat/api';
 import { DecisionCard, MeetupCard, MeetupPlanner } from '../../src/chat/Meetups';
 import { ChatActions } from '../../src/moderation/ChatActions';
@@ -207,6 +208,29 @@ export default function ChatScreen() {
     setNotice(null);
     const seq = ++sharingSeq.current;
     const res = await share(matchId, what);
+    setSharingBusy(false);
+    if (res.ok) {
+      if (seq === sharingSeq.current) setSharing(res.state);
+      return;
+    }
+    handlers.problem(res.problem);
+    void chat.reload();
+  };
+
+  // T5.4 follow-up: an owner shows one of their live rooms in a person match.
+  const doShowRoom = async (room: { listingId: string; title: string }) => {
+    const name = chat.match?.other.displayName ?? '';
+    const ok = await confirmAction({
+      title: t('chat.share.room.confirmTitle', { title: room.title, name }),
+      message: t('chat.share.room.confirmBody', { name }),
+      confirmLabel: t('chat.share.room.confirm'),
+      cancelLabel: t('chat.share.cancel'),
+    });
+    if (!ok) return;
+    setSharingBusy(true);
+    setNotice(null);
+    const seq = ++sharingSeq.current;
+    const res = await shareRoom(matchId, room.listingId);
     setSharingBusy(false);
     if (res.ok) {
       if (seq === sharingSeq.current) setSharing(res.state);
@@ -549,6 +573,7 @@ export default function ChatScreen() {
                   onShareNumber={() => void doShare('contact')}
                   onShareAddress={() => void doShare('address')}
                   onRequestAddress={() => void doShare('request')}
+                  onShowRoom={(room) => void doShowRoom(room)}
                 />
               ) : null}
               <View style={styles.composer}>

@@ -13,6 +13,7 @@ describe('notifications', () => {
     expect(categoryOf('message.received')).toBe('messages');
     expect(categoryOf('contact.shared')).toBe('messages');
     expect(categoryOf('address.requested')).toBe('messages');
+    expect(categoryOf('room.shared')).toBe('messages');
     expect(categoryOf('meetup.reminder_hour')).toBe('meetups');
     expect(categoryOf('listing.expiring')).toBe('listings');
     expect(categoryOf('verification.completed')).toBe('account');

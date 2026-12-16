@@ -1836,3 +1836,11 @@ The automatic listing checks (§15.8) look for another owner's photo within 6 bi
 - **Cost:** the planner ORs the four band indexes (a bitmap scan). In a local test with 20,000 photos the check read about 25 rows instead of all 20,000 and took 0.8 ms instead of 7 ms per photo; the full comparison grows with every photo, the band search with the few that collide.
 - **Tests:** pgTAP 0056 compares the band search with the full comparison on 2,300 random hashes and near copies (0 to 8 bits): no pair within 6 bits is missed.
 
+### 15.48 A room shown in a person match (T5.4 follow-up; migration file 0057)
+
+Two members can match as people (`kind = 'person'`), not through a room; an owner had no way to show their room in that chat. `public.match_rooms (match_id, listing_id, shared_by, shared_at)`: the room its owner showed in a person match.
+
+- **Rules (trigger):** an open person match; shown by one of its members, who owns the room; the room live (`active`, not deleted) when shown; and allowed for the other member: a `female_only` room only to a DigiLocker-verified woman, a `male_only` room only to a verified man (founder rule: women-only spaces are visible only to verified women). One room per person match (the primary key); it cannot be swapped or taken back, like a shared number. It goes with the match or the listing (cascade).
+- **The address (FR-LST-06):** `address_requests` and `address_shares` now also accept the room shown in a person match (0024's checks replaced): the other member asks, the owner shares, both are needed, as in a room match.
+- **Access:** API-only (RLS on, no grants). **Data export:** `roomsShown` (match, room, time) for the member who showed it.
+
