@@ -125,7 +125,7 @@
   "auth": {
     "phone": {
       "title": "What's your phone number?",
-      "subtitle": "We'll send a 6-digit verification code. Your direct number remains hidden and is never shared publicly.",
+      "subtitle": "We'll send a 6-digit verification code. Your number stays private: another member sees it only if you both choose to share.",
       "label": "Mobile number",
       "clear": "Clear number",
       "digilockerNote": "DigiLocker verified flatmates only",
@@ -1544,7 +1544,7 @@
     "consents": {
       "title": "Optional permissions",
       "marketing": "News and offers from Flatrimony",
-      "analytics": "Help improve the app with anonymous usage data",
+      "analytics": "Help improve the app with usage data (an ID, never your name or number)",
       "error": "We couldn't save that. Try again."
     },
     "delete": {
