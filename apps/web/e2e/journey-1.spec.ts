@@ -141,7 +141,9 @@ test('journey 1 on the web: sign up with OTP → onboarding → saved', async ({
     await choose(page, h.food, h.veg);
     await accessible(page);
     await page.getByTestId('finish').click();
-    await expect(page.getByRole('heading', { name: en.web.savedTitle })).toBeVisible();
+    // A finished profile lands on Discover.
+    await expect(page).toHaveURL(/\/en\/discover$/);
+    await expect(page.getByRole('heading', { name: en.tabs.discover, level: 1 })).toBeVisible();
     const [row] = await db<{ display_name: string; anchors: number; lifestyle: number }>(
       `select p.display_name,
               (select count(*)::int from public.anchors a where a.user_id = p.id) as anchors,
@@ -165,7 +167,7 @@ test('journey 1 on the web: sign up with OTP → onboarding → saved', async ({
       },
     ]);
     await page.reload();
-    await expect(page.getByRole('heading', { name: en.web.savedTitle })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en.tabs.discover, level: 1 })).toBeVisible();
     const renewed = (await context.cookies()).find((c) => c.name === 'fl_at')?.value;
     expect(renewed).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+$/);
     expect(renewed).not.toBe('expired.or.broken');
@@ -180,6 +182,8 @@ test('journey 1 on the web: sign up with OTP → onboarding → saved', async ({
   });
 
   await test.step('sign out of all devices asks first; cancelling keeps you signed in', async () => {
+    await page.getByTestId('nav-profile').click();
+    await expect(page.getByRole('heading', { name: 'Asha', level: 1 })).toBeVisible();
     await page.getByTestId('sign-out-all').click();
     const dialog = page.getByRole('dialog', { name: en.signOut.allConfirmTitle });
     await expect(dialog).toBeVisible();

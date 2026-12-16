@@ -107,6 +107,8 @@ describe('what may pass the proxy at all', () => {
       ['discover', 'list'],
       ['discover', 'map'],
       ['profiles', '7d4f3a2e-5b6c-4d7e-8f90-1a2b3c4d5e6f'],
+      ['discover', 'deck'],
+      ['likes', 'received', 'count'],
     ])
       expect(precheck('GET', ok, headers({}))).toBeNull();
     for (const bad of [
@@ -130,6 +132,16 @@ describe('what may pass the proxy at all', () => {
     ])
       expect(precheck('GET', bad, headers({}))?.status).toBe(404);
   });
+  it('swipes (Discover on the website) pass from this site only', () => {
+    const site = headers({ origin: 'https://flatrimony.in', host: 'flatrimony.in' });
+    expect(precheck('POST', ['swipes'], site)).toBeNull();
+    expect(precheck('POST', ['swipes', 'rewind'], site)).toBeNull();
+    expect(
+      precheck('POST', ['swipes'], headers({ origin: 'https://evil.test', host: 'flatrimony.in' }))
+        ?.status,
+    ).toBe(403);
+  });
+
   it('writes only from this site; bodies over the API limit are refused unread', () => {
     expect(precheck('POST', ['me'], headers({}))?.status).toBe(403);
     expect(precheck('PUT', ['me'], headers({ origin: 'https://evil.test' }))?.status).toBe(403);

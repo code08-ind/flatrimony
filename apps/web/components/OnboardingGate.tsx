@@ -23,7 +23,7 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   const current = path.split('/')[3]; // /<locale>/onboarding/<step>
   let target: string | null = null;
   if (status === 'ready') {
-    if (isComplete(me)) target = `/${locale}/home`;
+    if (isComplete(me)) target = `/${locale}/discover`;
     else {
       const first = resumeStep(me, draft) ?? 'habits';
       if (!current || stepAhead(current, first)) target = `/${locale}/onboarding/${first}`;

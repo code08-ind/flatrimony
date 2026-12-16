@@ -29,6 +29,9 @@ export const ALLOWED_ROOTS = new Set([
   // Discovery (T4.4): the web's list and map views (FR-DISC-01) and profile detail.
   'discover',
   'profiles',
+  // Likes and passes on the web's Discover (T4.6 on the web), undo and who liked you (Move Pass).
+  'swipes',
+  'likes',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
   // The landing page's waitlist form (T0.4): only POST waitlist.

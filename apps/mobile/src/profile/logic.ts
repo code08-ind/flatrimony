@@ -12,21 +12,7 @@ import {
 import type { MessageKey } from '@flatrimony/i18n';
 import { saveErrorKey, BEDTIMES, WAKE_TIMES } from '@flatrimony/client';
 
-/** Languages offered in the editor (ISO 639-1); the API accepts any valid code. */
-export const LANGUAGE_CODES = [
-  'hi',
-  'en',
-  'pa',
-  'bn',
-  'ta',
-  'te',
-  'mr',
-  'gu',
-  'kn',
-  'ml',
-  'ur',
-  'or',
-] as const;
+export { LANGUAGE_CODES } from '@flatrimony/client';
 
 /** The habits whose importance the editor sets (the six core answers, FR-BIO-05). */
 export const IMPORTANCE_ATTRIBUTES = [
@@ -183,11 +169,7 @@ export function photoErrorKey(
 }
 
 /** A language's name in the app language, or its code when the editor does not list it. */
-export function languageName(t: (key: MessageKey) => string, code: string): string {
-  return (LANGUAGE_CODES as readonly string[]).includes(code)
-    ? t(`profile.languages.${code as (typeof LANGUAGE_CODES)[number]}`)
-    : code.toUpperCase();
-}
+export { languageName } from '@flatrimony/client';
 
 /**
  * Message for a failed profile edit. Like onboarding, except that a 412 means the profile changed

@@ -4,10 +4,11 @@ import { Home } from '../../../../components/Home';
 import { MeProvider } from '../../../../lib/client/me';
 import { titled } from '../../../../lib/metadata';
 import { REFRESH_COOKIE } from '../../../../lib/server/session';
+import '../../../discover.css';
 
-export const generateMetadata = titled('web.savedTitle');
+export const generateMetadata = titled('tabs.profile');
 
-/** Where a finished onboarding lands until web Discover (W02) is built. */
+/** The member's account page (sign-out, My Flat). */
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!(await cookies()).has(REFRESH_COOKIE)) redirect(`/${locale}/sign-in`);
