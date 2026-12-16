@@ -474,6 +474,11 @@
     "hideAge": {
       "title": "Hide my age",
       "sub": "Other members will not see your age. You still see it here."
+    },
+    "appLock": {
+      "title": "App lock",
+      "sub": "Ask for your fingerprint, face or phone lock when Flatrimony opens, and after a minute away.",
+      "failed": "App lock wasn't turned on. Unlock with your phone's lock to turn it on."
     }
   },
   "anchor": {
@@ -2186,5 +2191,13 @@
     "saveButton": "Download",
     "error": "The card couldn’t be made. Try again.",
     "incomplete": "Finish your Flat Biodata first."
+  },
+  "appLock": {
+    "prompt": "Unlock Flatrimony",
+    "cancel": "Cancel",
+    "title": "Flatrimony is locked",
+    "body": "Use your fingerprint, face or phone lock to open it.",
+    "unlock": "Unlock",
+    "call112": "Emergency? Call 112"
   }
 }

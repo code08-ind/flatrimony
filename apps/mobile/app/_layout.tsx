@@ -19,6 +19,7 @@ import {
   NotoSansDevanagari_700Bold,
 } from '@expo-google-fonts/noto-sans-devanagari';
 import { initI18n, restoreAppLocale } from '../src/i18n';
+import { AppLockProvider } from '../src/appLock/AppLock';
 import { SessionProvider } from '../src/auth/session';
 import { MeProvider } from '../src/me';
 import { NotificationsProvider } from '../src/notifications/NotificationsProvider';
@@ -59,22 +60,24 @@ export default function RootLayout() {
 
   return (
     <SessionProvider>
-      <MeProvider>
-        <NotificationsProvider>
-          <SafetyProvider>
-            <StatusBar style="dark" />
-            {/* Safety sharing's banner and SOS button around every screen (T5.6). */}
-            <SafetyFrame>
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: theme.color.bg.app },
-                }}
-              />
-            </SafetyFrame>
-          </SafetyProvider>
-        </NotificationsProvider>
-      </MeProvider>
+      <AppLockProvider>
+        <MeProvider>
+          <NotificationsProvider>
+            <SafetyProvider>
+              <StatusBar style="dark" />
+              {/* Safety sharing's banner and SOS button around every screen (T5.6). */}
+              <SafetyFrame>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: theme.color.bg.app },
+                  }}
+                />
+              </SafetyFrame>
+            </SafetyProvider>
+          </NotificationsProvider>
+        </MeProvider>
+      </AppLockProvider>
     </SessionProvider>
   );
 }

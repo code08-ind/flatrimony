@@ -7,6 +7,7 @@ import { api } from '../../../src/api';
 import { useMe } from '../../../src/me';
 import { useNotifications } from '../../../src/notifications/NotificationsProvider';
 import { Avatar } from '../../../src/profile/Avatar';
+import { AppLockRow } from '../../../src/profile/AppLockRow';
 import { HideAgeRow } from '../../../src/profile/HideAgeRow';
 import { LanguageRow } from '../../../src/profile/LanguageRow';
 import { PauseRow } from '../../../src/profile/PauseRow';
@@ -211,6 +212,7 @@ export default function ProfileTab() {
 
       <PauseRow />
       <HideAgeRow />
+      <AppLockRow />
       <LanguageRow />
       <SignOutCard />
     </Screen>
