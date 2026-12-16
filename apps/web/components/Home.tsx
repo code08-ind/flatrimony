@@ -40,8 +40,14 @@ function Account({ me }: { me: Me }) {
       <header className="step-header">
         <p className="overline">{t('tabs.profile')}</p>
         <h1>{me.displayName}</h1>
-        <p className="subtitle">{t('web.member.accountBody')}</p>
       </header>
+      <Link
+        className="btn btn-primary"
+        href={`/${locale}/profile/biodata`}
+        data-testid="account-biodata"
+      >
+        {t('profile.editor.title')}
+      </Link>
       <section className="panel" aria-labelledby="verify-row">
         <h2 id="verify-row" className="h3">
           {t('verification.gate.overline')}

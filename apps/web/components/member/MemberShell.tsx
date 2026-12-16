@@ -87,7 +87,9 @@ function MemberNav({
             const current =
               path === l.href ||
               path.startsWith(`${l.href}/`) ||
-              (l.testId === 'nav-rishtas' && path.startsWith(`/${locale}/chat/`));
+              (l.testId === 'nav-rishtas' && path.startsWith(`/${locale}/chat/`)) ||
+              (l.testId === 'nav-profile' &&
+                (path.startsWith(`/${locale}/profile/`) || path === `/${locale}/verify`));
             return (
               <li key={l.href}>
                 <Link

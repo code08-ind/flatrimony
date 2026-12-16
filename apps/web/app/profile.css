@@ -1,0 +1,147 @@
+/* The Flat Biodata editor on the website (docs/06 §8.13). Design tokens only. */
+
+.biodata h1,
+.editor h1,
+.biodata h2,
+.editor h2 {
+  margin: 0;
+}
+
+.edit-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-touch-min-web);
+  color: var(--color-brand-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.segmented-wide {
+  display: flex;
+  width: 100%;
+}
+
+.segmented-wide span {
+  white-space: normal;
+  text-align: center;
+  font-size: 14px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.thumbs,
+.photo-grid {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumbs {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.thumbs img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+.photo-grid {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+}
+
+.photo-grid li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.photo-grid img {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+
+.photo-badges {
+  position: absolute;
+  top: var(--space-2);
+  inset-inline-start: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.switch-row {
+  justify-content: space-between;
+}
+
+.switch-row input {
+  width: 22px;
+  height: 22px;
+}
+
+.block {
+  display: block;
+}
+
+.end {
+  text-align: end;
+  margin: 0;
+}
+
+.error-text {
+  color: var(--color-danger);
+}
+
+.date-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.editor .field input,
+.editor .field textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  font: inherit;
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.editor .field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.biodata .progress {
+  flex: none;
+}
+
+.switch-row {
+  align-items: center;
+}
+
+.switch-row > span {
+  flex: 1;
+}
+
+.photo-badges .pill {
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.photo-badges {
+  inset-inline-end: var(--space-2);
+  flex-wrap: wrap;
+}

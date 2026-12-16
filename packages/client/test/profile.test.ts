@@ -12,8 +12,6 @@ import {
   importanceOf,
   importanceToSave,
   initials,
-  languageName,
-  LANGUAGE_CODES,
   moveInWindowOver,
   photoErrorKey,
   preferencesWith,
@@ -24,7 +22,8 @@ import {
   sameSet,
   toggleLanguage,
   withMainFirst,
-} from '../src/profile/logic';
+} from '../src/profile.js';
+import { languageName, LANGUAGE_CODES } from '../src/passport.js';
 
 const lookup = (key: string) =>
   key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)?.[k], messages.en);
