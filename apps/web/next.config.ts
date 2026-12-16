@@ -15,6 +15,8 @@ const securityHeaders = [
 
 const config: NextConfig = {
   output: 'standalone',
+  // The legal pages read their reviewed text from content/legal/policies (lib/legal.ts).
+  outputFileTracingIncludes: { '/[locale]/**': ['./content/legal/policies/**'] },
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {

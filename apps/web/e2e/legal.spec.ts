@@ -1,5 +1,6 @@
 /**
- * The legal pages (W07–W10) while their text is in legal review: each loads in both languages
+ * The legal pages (W07–W10, the refund policy and grievance redressal) while the company details
+ * in their reviewed text are still to be filled in (lib/legal.ts): each loads in both languages
  * with its title, the "being prepared" note and the 112 note, none of the unreviewed draft text,
  * a working language switch, nothing serious for axe — and the sign-in consent links open them
  * (they were 404s before).
@@ -8,7 +9,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixtures';
 import { messages } from '@flatrimony/i18n';
 
-const PAGES = ['terms', 'privacy', 'community-standards', 'tenancy-guidelines'] as const;
+const PAGES = [
+  'terms',
+  'privacy',
+  'community-standards',
+  'tenancy-guidelines',
+  'refund-policy',
+  'grievance',
+] as const;
 
 for (const locale of ['en', 'hi'] as const) {
   const m = messages[locale].web.legalPage;
