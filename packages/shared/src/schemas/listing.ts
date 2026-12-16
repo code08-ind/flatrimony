@@ -362,3 +362,32 @@ export const ListingMediaConfirmRequest = z.discriminatedUnion('kind', [
     .strict(),
 ]);
 export type ListingMediaConfirmRequest = z.infer<typeof ListingMediaConfirmRequest>;
+
+/**
+ * `POST /listings/{id}/media` (kind photo) → 202, and `GET /listings/{id}/photo-uploads/{uploadId}`
+ * (T1.14): the photo is processed in the background; `done` means it is on the listing (reload it),
+ * `failed` says why (`listing_unavailable`: the listing was deleted or locked meanwhile).
+ */
+export const ListingPhotoUploadStatus = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(['processing', 'done', 'failed']),
+    position: z
+      .number()
+      .int()
+      .min(0)
+      .max(LISTING_LIMITS.photosMax - 1),
+    error: z
+      .enum([
+        'unsupported_format',
+        'not_an_image',
+        'animated',
+        'too_large',
+        'upload_missing',
+        'processing_failed',
+        'listing_unavailable',
+      ])
+      .nullable(),
+  })
+  .strict();
+export type ListingPhotoUploadStatus = z.infer<typeof ListingPhotoUploadStatus>;

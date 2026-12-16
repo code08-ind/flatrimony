@@ -31,6 +31,7 @@ import {
   CreateListingRequest,
   ListingCosts,
   ListingMediaConfirmRequest,
+  ListingPhotoUploadStatus,
   ListingMediaUploadUrlRequest,
   ListingMediaUploadUrlResponse,
   VIDEO_MAX_BYTES,
@@ -43,13 +44,13 @@ import {
   type FieldError,
   type ListingMissing,
 } from '@flatrimony/shared';
-import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
 import {
   IntegrityUnavailable,
   walkthroughRequestHash,
   type IntegrityVerifier,
 } from '../../lib/integrity.js';
 import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
+import type { MediaUploadStatus, MediaUploadsRepository } from '../me/media-uploads.js';
 import {
   mp4Header,
   sha256,
@@ -76,15 +77,19 @@ export interface ListingRoutesOptions {
   /** Walkthrough videos (R2). Without it video uploads answer 503. */
   videos?: VideoStorage;
   integrity: IntegrityVerifier;
+  /** Queued photo uploads (T1.14); without it confirming a photo answers 503. */
+  uploads?: MediaUploadsRepository;
+  /** The API's media runner: told to look for work after each confirm. */
+  media?: { kick(): void };
   now?: () => number;
 }
 
-const IMAGE_ERROR_MESSAGE: Record<ImageError['reason'], string> = {
-  unsupported_format: 'Use a JPEG or WebP photo',
-  not_an_image: 'This file is not a photo we can read',
-  animated: 'Use a still photo, not an animation',
-  too_large: 'Use a photo up to 8 MB and 50 megapixels',
-};
+const uploadStatus = (u: MediaUploadStatus) => ({
+  id: u.id,
+  status: u.status,
+  position: u.position,
+  error: u.errorCode,
+});
 
 // Upload keys: fixed patterns, then the listing id compared as a string (no regex built from input).
 const PHOTO_UPLOAD_KEY = /^([0-9a-f-]{36})[/]uploads[/]([0-9a-f-]{36})$/;
@@ -555,7 +560,11 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRoutesOptions> = async 
     {
       onRequest: app.requireUser,
       config: mediaLimit('listing_media_confirms'),
-      schema: { params: Params, body: ListingMediaConfirmRequest, response: { 201: OwnerListing } },
+      schema: {
+        params: Params,
+        body: ListingMediaConfirmRequest,
+        response: { 201: OwnerListing, 202: ListingPhotoUploadStatus },
+      },
     },
     async (req, reply) => {
       const userId = req.user!.id;
@@ -577,53 +586,25 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRoutesOptions> = async 
               message: 'Use the key from upload-url',
             },
           ]);
-        const original = await store.download(body.storageKey);
-        if (!original)
+        // Cheap: is the upload there? Downloading and decoding it is the background job's work
+        // (photo-job.ts, T1.14), which also runs the listing checks as the photo is added.
+        const uploaded = (await store.list(`${id}/uploads`)).some((o) => o.key === body.storageKey);
+        if (!uploaded)
           throw invalid([
             { path: 'body.storageKey', code: 'upload_missing', message: 'Upload the file first' },
           ]);
-        // The original (EXIF, GPS of the flat) is gone whatever happens next.
-        await store
-          .remove([body.storageKey])
-          .catch((err: unknown) =>
-            req.log.warn({ err: (err as Error).name }, 'photo cleanup failed'),
-          );
-        let processed;
-        try {
-          processed = await withImageSlot(() => processPhoto(original));
-        } catch (err) {
-          if (err instanceof ImageError)
-            throw invalid([
-              {
-                path: 'body.storageKey',
-                code: err.reason,
-                message: IMAGE_ERROR_MESSAGE[err.reason],
-              },
-            ]);
-          throw err;
-        }
-        const key = `${id}/${randomUUID()}.webp`;
-        await store.upload(key, processed.webp, 'image/webp');
-        try {
-          const saved = await repo.putPhoto(
-            userId,
-            id,
-            {
-              key,
-              position: body.position,
-              sha256: sha256(processed.webp),
-              phash: processed.phash,
-              width: processed.width,
-              height: processed.height,
-            },
-            v,
-          );
-          if (saved.result !== 'ok') settle(saved.result, 'be changed');
-          replaced = saved.result === 'ok' ? saved.replaced : null;
-        } catch (err) {
-          await store.remove([key]).catch(() => {});
-          throw err;
-        }
+        if (!opts.uploads) throw storageDown();
+        const uploadId = await opts.uploads.queue(userId, {
+          listingId: id,
+          uploadKey: body.storageKey,
+          finalKey: `${id}/${randomUUID()}.webp`,
+          position: body.position,
+        });
+        opts.media?.kick();
+        const queued = (await opts.uploads.status(userId, uploadId, id))!;
+        req.log.info({ listingId: id, uploadId }, 'listing photo queued');
+        reply.code(202).header('location', `/v1/listings/${id}/photo-uploads/${uploadId}`);
+        return uploadStatus(queued);
       } else {
         const store = opts.videos;
         if (!store) throw storageDown();
@@ -762,6 +743,27 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRoutesOptions> = async 
       if (replaced) await removeFiles([replaced], req.log);
       reply.code(201).header('location', `/v1/listings/${id}`);
       return current(userId, id, reply);
+    },
+  );
+
+  // A queued listing photo (T1.14): the owner polls it until it is on the listing or refused.
+  app.get(
+    '/listings/:listingId/photo-uploads/:uploadId',
+    {
+      onRequest: app.requireUser,
+      schema: {
+        params: z.object({ listingId: z.uuid(), uploadId: z.uuid() }).strict(),
+        response: { 200: ListingPhotoUploadStatus },
+      },
+    },
+    async (req) => {
+      const userId = req.user!.id;
+      await owner(userId, { write: false });
+      const found = opts.uploads
+        ? await opts.uploads.status(userId, req.params.uploadId, req.params.listingId)
+        : null;
+      if (!found) throw notFound();
+      return uploadStatus(found);
     },
   );
 

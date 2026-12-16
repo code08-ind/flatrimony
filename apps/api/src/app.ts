@@ -60,6 +60,7 @@ import { memorySlidingWindowStore, type SlidingWindowStore } from './lib/sliding
 import { inMemorySystemRepository, type SystemRepository } from './modules/system/repository.js';
 import { meRoutes } from './modules/me/routes.js';
 import { profilePhotoJob, type MediaUploadsRepository } from './modules/me/media-uploads.js';
+import { listingPhotoJob } from './modules/listings/photo-job.js';
 import type { MediaJob, MediaKind, MediaRunner } from './lib/media-runner.js';
 import {
   createFieldCipher,
@@ -230,7 +231,7 @@ export interface BuildOptions {
    * app is ready and stopped when it closes. Tests build one they can run by hand.
    */
   mediaRunner?: (deps: {
-    jobs: Record<MediaKind, MediaJob>;
+    jobs: Partial<Record<MediaKind, MediaJob>>;
     log: FastifyBaseLogger;
   }) => MediaRunner;
   /** Place search (default: from PLACES_PROVIDER; tests inject their own). */
@@ -460,15 +461,26 @@ export async function buildApp({
     : [randomBytes(32)];
   const verifications = meRepo && verificationRepo ? verificationRepo({ hasher, cipher }) : null;
 
-  // Photos processed in the background (T1.14): the runner lives as long as the app.
+  // Photos processed in the background (T1.14): the runner lives as long as the app. Each kind
+  // runs where its storage is configured (profile photos, listing photos).
+  const listings = listingRepo ? listingRepo({ cipher }) : undefined;
+  const mediaJobs: Partial<Record<MediaKind, MediaJob>> = {
+    ...(meRepo && photoStorage
+      ? { profile_photo: profilePhotoJob({ repo: meRepo, photos: photoStorage, log: app.log }) }
+      : {}),
+    ...(listings && listingPhotoStorage
+      ? {
+          listing_photo: listingPhotoJob({
+            repo: listings,
+            photos: listingPhotoStorage,
+            log: app.log,
+          }),
+        }
+      : {}),
+  };
   const media =
-    meRepo && photoStorage && mediaUploadsRepo && mediaRunner
-      ? mediaRunner({
-          jobs: {
-            profile_photo: profilePhotoJob({ repo: meRepo, photos: photoStorage, log: app.log }),
-          },
-          log: app.log,
-        })
+    mediaUploadsRepo && mediaRunner && Object.keys(mediaJobs).length > 0
+      ? mediaRunner({ jobs: mediaJobs, log: app.log })
       : undefined;
   if (media) {
     app.addHook('onReady', async () => media.start());
@@ -678,7 +690,7 @@ export async function buildApp({
     await app.register(notificationRoutes, { prefix: '/v1', repo: notificationsRepo, hasher });
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
-  if (listingRepo) {
+  if (listings) {
     const videos =
       videoStorage ??
       (env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY
@@ -692,8 +704,10 @@ export async function buildApp({
         : undefined);
     await app.register(listingRoutes, {
       prefix: '/v1',
-      repo: listingRepo({ cipher }),
+      repo: listings,
       ...(listingPhotoStorage ? { photos: listingPhotoStorage } : {}),
+      ...(mediaUploadsRepo ? { uploads: mediaUploadsRepo } : {}),
+      ...(media ? { media } : {}),
       ...(videos ? { videos } : {}),
       // Only the mock exists until the Play Console project (env.ts refuses it in production).
       integrity: integrity ?? mockIntegrityVerifier(now),

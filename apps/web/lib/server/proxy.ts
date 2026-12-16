@@ -68,9 +68,10 @@ export const REFRESH_TIMEOUT_MS = 4_000;
 export const FORWARD_TIMEOUT_MS = 10_000;
 export const API_TIMEOUT_MS = 30_000;
 /**
- * Confirming a listing photo (POST /listings/{id}/media) re-encodes it on the API, which takes
- * longer than an ordinary call on a busy server: its own budget, and the browser waits
- * MEDIA_API_TIMEOUT_MS (two refreshes and two forwards still fit).
+ * Confirming listing media (POST /listings/{id}/media) can take longer than an ordinary call: a
+ * walkthrough video is still checked in the request (photos are queued and answered at once,
+ * T1.14). Its own budget, and the browser waits MEDIA_API_TIMEOUT_MS (two refreshes and two
+ * forwards still fit).
  */
 export const MEDIA_FORWARD_TIMEOUT_MS = 40_000;
 export const MEDIA_API_TIMEOUT_MS = 90_000;
