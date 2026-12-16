@@ -6,7 +6,7 @@ functionality in mobile app, website and admin to be missed." This file lists wh
 what happens to each gap; docs/07 tracks the work.
 
 The PRD says (§2): "The web app covers iPhone users at launch." The founder changed this on
-9 Dec 2026: "We are not focusing on Iphone users for now". So v1.0 launches on Android; the
+9 Dec 2026: "We are not focusing on Iphone users for now". On 16 Dec 2026 the founder confirmed no iPhone app is planned. So v1.0 launches on Android; the
 website keeps what it has (below) and the member app's other features stay Android-only until the
 founder reopens iPhone support.
 

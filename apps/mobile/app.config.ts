@@ -5,8 +5,8 @@ import { withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
  * Env-driven Expo config (docs/03 §3). Only public values reach the bundle (docs/03 §5.1):
  * API base URL, Supabase anon key, Sentry DSN, PostHog key. Never put secrets here.
  *
- * Founder decisions still open:
- *  - Android package id depends on name clearance (T0.3); `in.flatrimony.app` is a placeholder.
+ * The Android package id `in.flatrimony.app` follows the app's name, Flatrimony (T0.3, decided
+ * 16 Dec 2026). It cannot change once the app is on Play.
  */
 const APP_ENV = process.env.APP_ENV ?? 'local';
 
