@@ -23,6 +23,8 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
   const users: string[] = [];
   const noop = () => {};
   const log = { info: noop, warn: noop, error: noop } as unknown as FastifyBaseLogger;
+  /** Only this suite's members: other suites share the database (and the queue). */
+  const onlyUsers = () => users;
 
   async function member(): Promise<string> {
     const id = randomUUID();
@@ -55,11 +57,6 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
         db,
       )
     ).rows[0]!;
-  /** Only this test's rows are ready: others are pushed out of reach while it runs. */
-  const ready = (ids: string[]) =>
-    sql`update private.media_uploads set run_after = now() + interval '1 day'
-         where status = 'processing' and not (id = any(${ids}::uuid[]))`.execute(db);
-
   beforeAll(() => {
     db = createDatabase(url!);
   });
@@ -72,15 +69,14 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
   it('two runners never take the same upload; done is recorded', async () => {
     const user = await member();
     const ids = [await queue(user), await queue(user), await queue(user)];
-    await ready(ids);
     const seen: string[] = [];
     const job: MediaJob = async (r: MediaUploadRow) => {
       seen.push(r.id);
       await new Promise((resolve) => setTimeout(resolve, 20));
       return { status: 'done' };
     };
-    const a = createMediaRunner({ db, jobs: { profile_photo: job }, log });
-    const b = createMediaRunner({ db, jobs: { profile_photo: job }, log });
+    const a = createMediaRunner({ db, jobs: { profile_photo: job }, log, onlyUsers });
+    const b = createMediaRunner({ db, jobs: { profile_photo: job }, log, onlyUsers });
     await Promise.all([a.runOnce(), b.runOnce()]);
     expect([...seen].sort()).toEqual([...ids].sort());
     for (const id of ids) expect((await row(id)).status).toBe('done');
@@ -92,7 +88,6 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
   it('a passing failure is retried with backoff, then gives up as processing_failed', async () => {
     const user = await member();
     const id = await queue(user);
-    await ready([id]);
     const runner = createMediaRunner({
       db,
       jobs: {
@@ -101,6 +96,7 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
         },
       },
       log,
+      onlyUsers,
     });
     await runner.runOnce();
     let r = await row(id);
@@ -121,15 +117,17 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
   it('a refused image fails at once; a stale lock is released; finished rows go after a day', async () => {
     const user = await member();
     const refused = await queue(user);
-    const stuck = await queue(user);
-    await ready([refused]);
     const runner = createMediaRunner({
       db,
       jobs: { profile_photo: async () => ({ status: 'failed', code: 'not_an_image' }) },
       log,
+      onlyUsers,
     });
     await runner.runOnce();
     expect(await row(refused)).toMatchObject({ status: 'failed', error_code: 'not_an_image' });
+
+    // An instance stopped mid-photo 6 minutes ago: its lock is released.
+    const stuck = await queue(user);
 
     await sql`update private.media_uploads set locked_at = now() - interval '6 minutes', run_after = now()
                where id = ${stuck}`.execute(db);
@@ -142,5 +140,18 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
     expect(
       (await sql`select 1 from private.media_uploads where id = ${refused}`.execute(db)).rows,
     ).toHaveLength(0);
+  });
+
+  it('a runner leaves kinds it cannot process for one that can', async () => {
+    const user = await member();
+    const id = await queue(user); // a profile photo
+    const listingsOnly = createMediaRunner({
+      db,
+      jobs: { listing_photo: async () => ({ status: 'done' }) },
+      log,
+      onlyUsers,
+    });
+    expect(await listingsOnly.runOnce()).toBe(0);
+    expect(await row(id)).toMatchObject({ status: 'processing', attempts: 0, locked_at: null });
   });
 });

@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { MessageKey } from '@flatrimony/i18n';
 import { PhotoUploadStatus, PhotoUploadUrlResponse } from '@flatrimony/shared';
 import { api } from '../api';
+import { pollUpload } from '../pollUpload';
 import { fetchWithTimeout } from '@flatrimony/client';
 import { photoErrorKey, resizeFor } from './logic';
 
@@ -11,33 +12,23 @@ export type PhotoResult =
 
 /** Uploading takes longer than an ordinary request on slow 4G. */
 const UPLOAD_TIMEOUT_MS = 60_000;
-/** The API processes the photo in the background (T1.14): ask how it went this often, this long. */
-const POLL_EVERY_MS = 1_000;
-const POLL_FOR_MS = 45_000;
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Waits for the background processing of a confirmed upload: ok once it is on the profile, the
- * reason when the photo was refused, "still processing" if it takes longer than POLL_FOR_MS (it
- * shows up on the profile when it is done).
+ * Waits for the background processing of a confirmed upload (T1.14): ok once it is on the profile,
+ * the reason when the photo was refused, "still processing" after 45 seconds (it shows up on the
+ * profile when it is done).
  */
-export async function waitForPhoto(
-  uploadId: string,
-  opts: { everyMs?: number; forMs?: number } = {},
-): Promise<PhotoResult> {
-  const deadline = Date.now() + (opts.forMs ?? POLL_FOR_MS);
-  for (;;) {
+export async function waitForPhoto(uploadId: string): Promise<PhotoResult> {
+  const upload = await pollUpload(async () => {
     const res = await api(`/me/photo-uploads/${uploadId}`);
-    if (res.status === 200) {
-      const upload = PhotoUploadStatus.parse(res.body);
-      if (upload.status === 'done') return { ok: true };
-      if (upload.status === 'failed')
-        return { ok: false, error: photoErrorKey(422, { errors: [{ code: upload.error }] }) };
-    }
-    if (Date.now() >= deadline)
-      return { ok: false, error: 'profile.photos.errors.stillProcessing' };
-    await pause(opts.everyMs ?? POLL_EVERY_MS);
-  }
+    return res.status === 200 ? PhotoUploadStatus.parse(res.body) : null;
+  });
+  if (upload === 'timeout') return { ok: false, error: 'profile.photos.errors.stillProcessing' };
+  if (upload.status === 'done') return { ok: true };
+  return {
+    ok: false,
+    error: photoErrorKey(422, { errors: [{ code: upload.error ?? undefined }] }),
+  };
 }
 
 /**

@@ -17,11 +17,13 @@ import { sql } from 'kysely';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Database } from './db.js';
 
-export type MediaKind = 'profile_photo';
+export type MediaKind = 'profile_photo' | 'listing_photo';
 
 export interface MediaUploadRow {
   id: string;
   userId: string;
+  /** The listing of a listing photo; null for a profile photo. */
+  listingId: string | null;
   kind: MediaKind;
   uploadKey: string;
   finalKey: string;
@@ -35,7 +37,8 @@ export type MediaErrorCode =
   | 'animated'
   | 'too_large'
   | 'upload_missing'
-  | 'processing_failed';
+  | 'processing_failed'
+  | 'listing_unavailable';
 
 export type MediaOutcome = { status: 'done' } | { status: 'failed'; code: MediaErrorCode };
 export type MediaJob = (row: MediaUploadRow) => Promise<MediaOutcome>;
@@ -62,20 +65,30 @@ export interface MediaRunner {
 
 export function createMediaRunner(opts: {
   db: Database;
-  jobs: Record<MediaKind, MediaJob>;
+  jobs: Partial<Record<MediaKind, MediaJob>>;
   log: FastifyBaseLogger;
   sweepMs?: number;
+  /**
+   * Tests only: claim only these members' uploads (several suites share one database). Production
+   * leaves it unset.
+   */
+  onlyUsers?: () => string[];
 }): MediaRunner {
   const { db, jobs, log } = opts;
+  // Only kinds this instance can process: another kind waits for an instance that can.
+  const kinds = Object.keys(jobs) as MediaKind[];
   let timer: ReturnType<typeof setInterval> | null = null;
   let running: Promise<number> | null = null;
   let again = false;
   let stopped = false;
 
   async function claim(): Promise<MediaUploadRow[]> {
+    if (kinds.length === 0) return [];
+    const users = opts.onlyUsers?.();
     const { rows } = await sql<{
       id: string;
       user_id: string;
+      listing_id: string | null;
       kind: MediaKind;
       upload_key: string;
       final_key: string;
@@ -87,15 +100,18 @@ export function createMediaRunner(opts: {
        where u.id in (
          select id from private.media_uploads
           where status = 'processing' and locked_at is null and run_after <= now()
+            and kind = any(${kinds}::text[])
+            ${users ? sql`and user_id = any(${users}::uuid[])` : sql``}
           order by run_after
           for update skip locked
           limit ${MEDIA_LIMITS.batch})
-      returning u.id, u.user_id, u.kind, u.upload_key, u.final_key, u.position, u.attempts`.execute(
+      returning u.id, u.user_id, u.listing_id, u.kind, u.upload_key, u.final_key, u.position, u.attempts`.execute(
       db,
     );
     return rows.map((r) => ({
       id: r.id,
       userId: r.user_id,
+      listingId: r.listing_id,
       kind: r.kind,
       uploadKey: r.upload_key,
       finalKey: r.final_key,
@@ -115,7 +131,8 @@ export function createMediaRunner(opts: {
     const job = jobs[row.kind];
     let outcome: MediaOutcome;
     try {
-      outcome = await job(row);
+      // A kind this instance cannot process (its storage is not configured) is no passing failure.
+      outcome = job ? await job(row) : { status: 'failed', code: 'processing_failed' };
     } catch (err) {
       if (row.attempts < MEDIA_LIMITS.maxAttempts) {
         const delay = MEDIA_LIMITS.retryBaseMs * 2 ** (row.attempts - 1);

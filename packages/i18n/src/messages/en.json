@@ -899,7 +899,8 @@
           "tooLarge": "Use a photo up to 8 MB.",
           "unsupported": "Use a JPEG or WebP photo.",
           "liveMinimum": "A live listing keeps at least 3 photos. Add another first, or pause the listing.",
-          "unreadable": "This file could not be opened as a photo. Use a JPEG, PNG or WebP photo."
+          "unreadable": "This file could not be opened as a photo. Use a JPEG, PNG or WebP photo.",
+          "stillProcessing": "Your photo is still being processed. It will show up on your listing shortly."
         },
         "removeNumbered": "Remove photo {number}"
       },

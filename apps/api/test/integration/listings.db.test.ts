@@ -8,10 +8,12 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'kysely';
-import { OwnerListing } from '@flatrimony/shared';
+import { ListingPhotoUploadStatus, OwnerListing } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
+import { createMediaRunner, type MediaRunner } from '../../src/lib/media-runner.js';
+import { pgMediaUploads } from '../../src/modules/me/media-uploads.js';
 import { pgListingRepository } from '../../src/modules/listings/repository.js';
 import { memoryPhotoStorage } from '../../src/lib/photo-storage.js';
 import { mockIntegrityToken, walkthroughRequestHash } from '../../src/lib/integrity.js';
@@ -25,6 +27,7 @@ const KEY = randomBytes(32);
 describe.skipIf(!url)('/v1/listings on Postgres', () => {
   let db: Database;
   let app: FastifyInstance;
+  let runner: MediaRunner;
   let areaId: number;
   const users: { id: string; token: string }[] = [];
   const photoStore = memoryPhotoStorage();
@@ -131,7 +134,12 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
       )
     ).rows[0]!.id;
     app = await buildApp({
-      env: loadEnv({ NODE_ENV: 'test', FIELD_ENCRYPTION_KEY: `v1:${KEY.toString('base64')}` }),
+      env: loadEnv({
+        NODE_ENV: 'test',
+        FIELD_ENCRYPTION_KEY: `v1:${KEY.toString('base64')}`,
+        // Every request of this suite comes from one address; each photo now reads its status too.
+        LOCAL_IP_RATE_LIMIT_PER_MINUTE: '2000',
+      }),
       jwtVerifier: async (token) => {
         const user = users.find((u) => u.token === token);
         if (!user) throw new Error('unknown');
@@ -140,6 +148,10 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
       listingRepo: (deps) => pgListingRepository(db, deps),
       listingPhotoStorage: photoStore,
       videoStorage: videoStore,
+      mediaUploadsRepo: pgMediaUploads(db),
+      // Only this suite's members: other suites share the database (and the queue).
+      mediaRunner: (deps) =>
+        (runner = createMediaRunner({ db, ...deps, onlyUsers: () => users.map((u) => u.id) })),
     });
   });
   afterAll(async () => {
@@ -508,11 +520,20 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     expect(url.statusCode, url.body).toBe(200);
     const { storageKey } = url.json() as { storageKey: string };
     photoStore.objects.set(storageKey, await jpeg(pattern));
-    return call(owner, 'POST', `/listings/${listingId}/media`, {
+    const confirm = await call(owner, 'POST', `/listings/${listingId}/media`, {
       kind: 'photo',
       storageKey,
       position,
     });
+    expect(confirm.statusCode, confirm.body).toBe(202);
+    // Processed in the background (T1.14): run it now, as the runner would within a second.
+    await runner.runOnce();
+    const upload = ListingPhotoUploadStatus.parse(
+      (
+        await call(owner, 'GET', `/listings/${listingId}/photo-uploads/${confirm.json().id}`)
+      ).json(),
+    );
+    return { confirm, upload, listing: () => call(owner, 'GET', `/listings/${listingId}`) };
   }
 
   async function uploadVideo(
@@ -565,8 +586,11 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     const owner = await newUser();
     const l = await created(owner);
     const first = await uploadPhoto(owner, l.id, 0);
-    expect(first.statusCode, first.body).toBe(201);
-    const listing = OwnerListing.parse(first.json());
+    expect(first.upload).toMatchObject({ status: 'done', position: 0, error: null });
+    expect(first.confirm.headers.location).toBe(
+      `/v1/listings/${l.id}/photo-uploads/${first.upload.id}`,
+    );
+    const listing = OwnerListing.parse((await first.listing()).json());
     expect(listing.media).toHaveLength(1);
     const photo = listing.media[0]!;
     expect(photo).toMatchObject({ kind: 'photo', position: 0, moderationStatus: 'pending' });
@@ -581,7 +605,7 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
 
     // The same position again replaces the photo and deletes the old file.
     const again = await uploadPhoto(owner, l.id, 0);
-    expect(again.json().media).toHaveLength(1);
+    expect((await again.listing()).json().media).toHaveLength(1);
     expect(photoStore.objects.has(keys[0]!)).toBe(false);
   });
 
@@ -618,8 +642,18 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
       storageKey: url.json().storageKey,
       position: 0,
     });
-    expect(junk.statusCode).toBe(422);
+    expect(junk.statusCode).toBe(202);
+    await runner.runOnce();
+    const refused = await call(owner, 'GET', `/listings/${l.id}/photo-uploads/${junk.json().id}`);
+    expect(refused.json()).toMatchObject({ status: 'failed', error: 'unsupported_format' });
     expect(photoStore.objects.has(url.json().storageKey)).toBe(false);
+    // Only the owner, and only under its listing, can see an upload.
+    expect(
+      (await call(other, 'GET', `/listings/${l.id}/photo-uploads/${junk.json().id}`)).statusCode,
+    ).toBe(404);
+    expect(
+      (await call(owner, 'GET', `/listings/${mine.id}/photo-uploads/${junk.json().id}`)).statusCode,
+    ).toBe(404);
     // Others cannot even ask for an upload URL.
     const nope = await call(other, 'POST', `/listings/${l.id}/media/upload-url`, {
       kind: 'photo',
@@ -710,7 +744,8 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     const l = await created(owner);
     await call(owner, 'PUT', `/listings/${l.id}/rules`, rules);
     await call(owner, 'PUT', `/listings/${l.id}/costs`, costs);
-    for (const p of [0, 1, 2]) expect((await uploadPhoto(owner, l.id, p)).statusCode).toBe(201);
+    for (const p of [0, 1, 2])
+      expect((await uploadPhoto(owner, l.id, p)).upload.status).toBe('done');
     expect((await uploadVideo(owner, l.id)).res.statusCode).toBe(201);
     const live = await call(owner, 'POST', `/listings/${l.id}/submit`);
     expect(live.statusCode, live.body).toBe(200);
@@ -721,7 +756,7 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     const firstPhoto = media.find((m) => m.kind === 'photo')!;
     const blocked = await call(owner, 'DELETE', `/listings/${l.id}/media/${firstPhoto.id}`);
     expect(blocked.statusCode).toBe(409);
-    expect((await uploadPhoto(owner, l.id, 3)).statusCode).toBe(201);
+    expect((await uploadPhoto(owner, l.id, 3)).upload.status).toBe('done');
     const removed = await call(owner, 'DELETE', `/listings/${l.id}/media/${firstPhoto.id}`);
     expect(removed.statusCode).toBe(204);
     expect(removed.headers.etag).toMatch(/^W/);
@@ -760,7 +795,7 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     const owner = await newUser();
     const l = await created(owner);
     const etag = (await call(owner, 'GET', `/listings/${l.id}`)).headers.etag as string;
-    expect((await uploadPhoto(owner, l.id, 0)).statusCode).toBe(201); // changes the ETag
+    expect((await uploadPhoto(owner, l.id, 0)).upload).toMatchObject({ status: 'done' }); // changes the ETag
     const url = await call(owner, 'POST', `/listings/${l.id}/media/upload-url`, {
       kind: 'photo',
       contentType: 'image/jpeg',
@@ -809,8 +844,8 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     await call(owner, 'PUT', `/listings/${l.id}/rules`, rules);
     await call(owner, 'PUT', `/listings/${l.id}/costs`, costs);
     for (const p of [0, 1, 2])
-      expect((await uploadPhoto(owner, l.id, p, p === 0 ? pattern : undefined)).statusCode).toBe(
-        201,
+      expect((await uploadPhoto(owner, l.id, p, p === 0 ? pattern : undefined)).upload.status).toBe(
+        'done',
       );
     expect((await uploadVideo(owner, l.id)).res.statusCode).toBe(201);
     return { owner, l };
@@ -871,9 +906,10 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     );
     const shared = randomBytes(16 * 12 * 3);
     await uploadPhoto(owner, l.id, 5, shared);
+    // The photo is checked as the background job adds it: the live listing goes to review.
     const res = await uploadPhoto(other.owner, other.l.id, 5, shared);
-    expect(res.statusCode).toBe(201);
-    expect(res.json().status).toBe('pending_review');
+    expect(res.upload.status).toBe('done');
+    expect((await res.listing()).json().status).toBe('pending_review');
   });
 
   it('honest text goes live: "no brokerage", prices and dates are not findings', async () => {
@@ -899,7 +935,7 @@ describe.skipIf(!url)('/v1/listings on Postgres', () => {
     ).toBe('pending_review');
     // The honest listing's next new photo, or a confirm, does not hold it: its photo is the older one.
     const more = await uploadPhoto(honest.owner, honest.l.id, 4);
-    expect(more.json().status).toBe('active');
+    expect((await more.listing()).json().status).toBe('active');
 
     // The copier edits the held listing: a phone number is recorded too, for the moderator.
     await call(copier.owner, 'PATCH', `/listings/${copier.l.id}`, {

@@ -9,6 +9,7 @@ import { fetchWithTimeout, listingErrorKey } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import {
   ListingMediaUploadUrlResponse,
+  ListingPhotoUploadStatus,
   OwnerListing,
   OwnerListingList,
   type CreateListingRequest,
@@ -17,6 +18,7 @@ import {
   type ListingRules,
 } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
+import { pollUpload } from '../pollUpload';
 import { resizeFor } from '../profile/logic';
 
 export type ListingResult =
@@ -102,7 +104,8 @@ export type PhotoAdd =
 /**
  * Pick a photo (the system photo picker: no storage permission), scale it down and save it as
  * JPEG on the phone, upload it with the signed URL and confirm it at `position` (docs/05 §8.6). The
- * API re-encodes it and removes all metadata, GPS included.
+ * API re-encodes it in the background, removing all metadata, GPS included, and runs the listing
+ * checks as it adds it; the app waits until it is on the listing.
  */
 export async function pickAndAddPhoto(listingId: string, position: number): Promise<PhotoAdd> {
   const picked = await ImagePicker.launchImageLibraryAsync({
@@ -143,11 +146,23 @@ export async function pickAndAddPhoto(listingId: string, position: number): Prom
     const confirm = await api(`/listings/${listingId}/media`, {
       method: 'POST',
       body: { kind: 'photo', storageKey, position },
-      timeoutMs: PHOTO_TIMEOUT_MS,
     });
-    if (confirm.status !== 201)
+    if (confirm.status !== 202)
       return { ok: false, error: photoError(confirm.status, confirm.body) };
-    return { ok: true, listing: OwnerListing.parse(confirm.body) };
+    // Processed in the background (T1.14): wait until it is on the listing, then reload it.
+    const uploadId = ListingPhotoUploadStatus.parse(confirm.body).id;
+    const upload = await pollUpload(async () => {
+      const res = await api(`/listings/${listingId}/photo-uploads/${uploadId}`);
+      return res.status === 200 ? ListingPhotoUploadStatus.parse(res.body) : null;
+    });
+    if (upload === 'timeout')
+      return { ok: false, error: 'listing.editor.photos.errors.stillProcessing' };
+    if (upload.status === 'failed')
+      return { ok: false, error: photoError(422, { errors: [{ code: upload.error }] }) };
+    const listing = await getListing(listingId);
+    return listing.ok
+      ? { ok: true, listing: listing.listing }
+      : { ok: false, error: listing.error };
   } catch {
     return { ok: false, error: 'listing.editor.photos.errors.failed' };
   }
