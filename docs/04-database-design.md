@@ -1826,3 +1826,11 @@ A banned member cannot sign in, so they prove the number is theirs with a one-ti
 - **Access:** API-only (RLS on, no grants). **Data export:** not exported (`NOT_EXPORTED`: seconds-long processing state; the photos themselves are exported).
 - **Scope:** profile photos. Listing photos, chat photos and move-in log photos are still processed in the request (listing photos are checked for duplicates as they are saved, T3.8, which background processing must keep).
 
+### 15.47 Indexed near-duplicate photo search (T3.8 follow-up; migration file 0056)
+
+The automatic listing checks (§15.8) look for another owner's photo within 6 bits (of 64) of each photo of the listing being written; that compared every photo hash with every other one. `listing_media` gains `phash_b0`..`phash_b3`: the hash's four 16-bit parts, generated from `phash` and stored, each with a partial index (photos with a hash).
+
+- **Why it is exact:** if two hashes differ in at most 6 bits, at least one band differs in at most 1 bit (6 differences cannot put 2 or more in each of four bands). So a photo's candidates are the photos sharing a band value with one of its bands' 17 neighbours (`private.phash_band_near`: the band and its 16 one-bit variants); `bit_count` still decides. Thresholds up to 7 bits keep this property; the API refuses 8 or more at start-up (it would need two-bit variants).
+- **Cost:** the planner ORs the four band indexes (a bitmap scan). In a local test with 20,000 photos the check read about 25 rows instead of all 20,000 and took 0.8 ms instead of 7 ms per photo; the full comparison grows with every photo, the band search with the few that collide.
+- **Tests:** pgTAP 0056 compares the band search with the full comparison on 2,300 random hashes and near copies (0 to 8 bits): no pair within 6 bits is missed.
+
