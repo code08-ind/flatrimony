@@ -3,8 +3,8 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { MessageKey } from '@flatrimony/i18n';
 import { PhotoUploadStatus, PhotoUploadUrlResponse } from '@flatrimony/shared';
 import { api } from '../api';
-import { pollUpload } from '../pollUpload';
-import { fetchWithTimeout } from '@flatrimony/client';
+
+import { fetchWithTimeout, pollUpload } from '@flatrimony/client';
 import { photoErrorKey, resizeFor } from './logic';
 
 export type PhotoResult =

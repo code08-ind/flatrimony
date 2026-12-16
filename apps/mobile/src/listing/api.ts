@@ -5,7 +5,7 @@
 import { useCallback, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { fetchWithTimeout, listingErrorKey } from '@flatrimony/client';
+import { fetchWithTimeout, listingErrorKey, pollUpload } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import {
   ListingMediaUploadUrlResponse,
@@ -18,7 +18,7 @@ import {
   type ListingRules,
 } from '@flatrimony/shared';
 import { api, NetworkError } from '../api';
-import { pollUpload } from '../pollUpload';
+
 import { resizeFor } from '../profile/logic';
 
 export type ListingResult =

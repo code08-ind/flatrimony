@@ -6,10 +6,11 @@
  * a refusal. The same calls as the Android app (apps/mobile/src/listing/api.ts).
  */
 import { useCallback, useState } from 'react';
-import { fetchWithTimeout, listingErrorKey } from '@flatrimony/client';
+import { fetchWithTimeout, listingErrorKey, pollUpload } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import {
   ListingMediaUploadUrlResponse,
+  ListingPhotoUploadStatus,
   OwnerListing,
   OwnerListingList,
   type CreateListingRequest,
@@ -106,7 +107,7 @@ export type PhotoAdd =
  * A photo the owner picked becomes a JPEG of at most 1600 px drawn on a canvas (upright, and
  * without its metadata, GPS included); it is PUT to storage with the signed upload URL the API
  * hands out through this site, then confirmed at `position` (docs/05 §8.6). The API re-encodes it
- * again and checks it.
+ * again and checks it in the background; this waits until it is on the listing.
  */
 export async function addPhoto(listingId: string, file: File, position: number): Promise<PhotoAdd> {
   let blob: Blob;
@@ -140,14 +141,25 @@ export async function addPhoto(listingId: string, file: File, position: number):
     const confirm = await api(`/listings/${listingId}/media`, {
       method: 'POST',
       body: { kind: 'photo', storageKey, position },
-      timeoutMs: PHOTO_CONFIRM_TIMEOUT_MS,
     });
-    if (confirm.status !== 201)
+    if (confirm.status !== 202)
       return { ok: false, error: photoError(confirm.status, confirm.body) };
-    const listing = OwnerListing.safeParse(confirm.body);
-    return listing.success
-      ? { ok: true, listing: listing.data, ...(confirm.etag ? { etag: confirm.etag } : {}) }
-      : { ok: false, error: 'listing.editor.photos.errors.failed' };
+    const queued = ListingPhotoUploadStatus.safeParse(confirm.body);
+    if (!queued.success) return { ok: false, error: 'listing.editor.photos.errors.failed' };
+    // Processed in the background (T1.14): wait until it is on the listing, then reload it.
+    const upload = await pollUpload(async () => {
+      const res = await api(`/listings/${listingId}/photo-uploads/${queued.data.id}`);
+      const parsed = ListingPhotoUploadStatus.safeParse(res.body);
+      return res.status === 200 && parsed.success ? parsed.data : null;
+    });
+    if (upload === 'timeout')
+      return { ok: false, error: 'listing.editor.photos.errors.stillProcessing' };
+    if (upload.status === 'failed')
+      return { ok: false, error: photoError(422, { errors: [{ code: upload.error }] }) };
+    const listing = await getListing(listingId);
+    return listing.ok
+      ? { ok: true, listing: listing.listing, ...(listing.etag ? { etag: listing.etag } : {}) }
+      : { ok: false, error: listing.error };
   } catch (err) {
     return {
       ok: false,

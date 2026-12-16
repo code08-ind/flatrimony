@@ -18,3 +18,4 @@ export * from './chat.js';
 export * from './meetups.js';
 export * from './safety.js';
 export * from './notifications.js';
+export * from './poll-upload.js';
