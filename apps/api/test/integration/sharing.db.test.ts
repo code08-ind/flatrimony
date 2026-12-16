@@ -25,7 +25,11 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
   const users: string[] = [];
   const cipher = createFieldCipher(KEY);
 
-  async function member(name: string, verified = true): Promise<{ id: string; phone: string }> {
+  async function member(
+    name: string,
+    verified = true,
+    gender: 'female' | 'male' = 'female',
+  ): Promise<{ id: string; phone: string }> {
     const id = randomUUID();
     users.push(id);
     const phone = `9195${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
@@ -35,7 +39,7 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
         tx,
       );
       await sql`insert into public.profiles (id, display_name, intent, is_identity_verified, verified_gender)
-        values (${id}, ${name}, 'need_room', ${verified}, ${verified ? 'female' : null}::public.verified_gender)`.execute(
+        values (${id}, ${name}, 'need_room', ${verified}, ${verified ? gender : null}::public.verified_gender)`.execute(
         tx,
       );
     });
@@ -283,5 +287,120 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
     const m = await match(owner.id, other.id, bare);
     expect(SharingState.parse((await get(owner.id, m)).json()).address.canShare).toBe(false);
     expect((await share(owner.id, m, 'address')).json().code).toBe('listing.incomplete');
+  });
+
+  /** The room's flatmate rule (a room without rules counts as any). */
+  const ruleOf = (listingId: string, gender: 'female_only' | 'male_only' | 'any') =>
+    sql`insert into public.listing_rules (listing_id, bachelors_allowed, food_rule, guests_rule,
+          pets_allowed, smoking_allowed, gender_rule)
+        values (${listingId}, true, 'any', 'allowed', false, false, ${gender}::public.gender_preference)`.execute(
+      db,
+    );
+  const showRoom = (user: string, m: string, listingId: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/v1/matches/${m}/room-share`,
+      headers: as(user),
+      payload: { listingId },
+    });
+
+  it('a person match: the owner shows a live room, then its address takes both steps', async () => {
+    const ravi = await member('Ravi', true, 'male');
+    const asha = await member('Asha');
+    const sunny = await room(ravi.id, 'Tower B, Flat 1203, DLF Phase 2');
+    const womenOnly = await room(ravi.id, 'House 4, Sector 62');
+    await ruleOf(womenOnly, 'female_only');
+    const m = await match(ravi.id, asha.id);
+
+    // Before: Ravi may show either room (Asha is a verified woman); Asha has none to show.
+    const before = SharingState.parse((await get(ravi.id, m)).json());
+    expect(before.room).toBeNull();
+    expect(before.roomOptions.map((o) => o.listingId).sort()).toEqual([sunny, womenOnly].sort());
+    expect(SharingState.parse((await get(asha.id, m)).json()).roomOptions).toEqual([]);
+    // Nobody can show someone else's room; no address before a room is shown.
+    expect((await showRoom(asha.id, m, sunny)).statusCode).toBe(409);
+    expect((await share(asha.id, m, 'address-request')).statusCode).toBe(409);
+
+    const shown = await showRoom(ravi.id, m, womenOnly);
+    expect(shown.statusCode, shown.body).toBe(201);
+    const mine = SharingState.parse(shown.json());
+    expect(mine.room).toMatchObject({ listingId: womenOnly, mine: true, bhk: 3, live: true });
+    expect(mine.roomOptions).toEqual([]);
+    expect(mine.address).toMatchObject({ role: 'owner', canShare: true, place: null });
+    const theirs = SharingState.parse((await get(asha.id, m)).json());
+    expect(theirs.room).toMatchObject({
+      listingId: womenOnly,
+      mine: false,
+      title: 'Sunny room near Cyber Hub',
+      rentPerPersonInr: 18000,
+    });
+    expect(theirs.room!.areaName).toEqual(expect.any(String));
+    expect(theirs.address).toMatchObject({ role: 'seeker', canRequest: true });
+    // Again: the same room is fine (200); another one is not (one room per person match).
+    expect((await showRoom(ravi.id, m, womenOnly)).statusCode).toBe(200);
+    expect((await showRoom(ravi.id, m, sunny)).statusCode).toBe(409);
+
+    // FR-LST-06 as in a room match: Asha asks, Ravi shares, then both see the place.
+    expect((await share(asha.id, m, 'address-request')).statusCode).toBe(201);
+    const agreed = SharingState.parse((await share(ravi.id, m, 'address')).json());
+    expect(agreed.address.place?.address).toBe('House 4, Sector 62');
+    expect(SharingState.parse((await get(asha.id, m)).json()).address.place?.address).toBe(
+      'House 4, Sector 62',
+    );
+
+    // A note in the chat, Asha notified, the audit log (ids only).
+    const notes = await sql<{ event: string }>`select metadata->>'event' as event
+      from public.messages where match_id = ${m} and kind = 'contact_share' order by created_at`.execute(
+      db,
+    );
+    expect(notes.rows.map((r) => r.event)).toEqual([
+      'room_shared',
+      'address_requested',
+      'address_shared',
+    ]);
+    const told = await sql<{ type: string }>`select type from public.notifications
+      where user_id = ${asha.id} and type = 'room.shared'`.execute(db);
+    expect(told.rows).toHaveLength(1);
+    const audit = await sql<{ n: string }>`select count(*) as n from private.audit_log
+      where action = 'match.room_shown' and target_id = ${m}`.execute(db);
+    expect(Number(audit.rows[0]!.n)).toBe(1);
+
+    // Paused later: the card stays, as no longer available, without a cover link.
+    await sql`update public.listings set status = 'paused' where id = ${womenOnly}`.execute(db);
+    expect(SharingState.parse((await get(asha.id, m)).json()).room).toMatchObject({
+      live: false,
+      coverUrl: null,
+    });
+  });
+
+  it('a women-only room is never shown to a man; only live rooms, only person matches', async () => {
+    const ravi = await member('Ravi', true, 'male');
+    const karan = await member('Karan', true, 'male');
+    const womenOnly = await room(ravi.id, 'House 4, Sector 62');
+    await ruleOf(womenOnly, 'female_only');
+    const open = await room(ravi.id, 'Tower B, Flat 1203');
+    const m = await match(ravi.id, karan.id);
+    expect(
+      SharingState.parse((await get(ravi.id, m)).json()).roomOptions.map((o) => o.listingId),
+    ).toEqual([open]);
+    const refused = await showRoom(ravi.id, m, womenOnly);
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().title).toBe('This room is not for them');
+    // A paused room, or a room match (its room is its own), cannot take one.
+    const setStatus = (status: 'paused' | 'active') =>
+      db.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        await sql`update public.listings set status = ${status}::public.listing_status
+                   where id = ${open}`.execute(tx);
+      });
+    await setStatus('paused');
+    expect((await showRoom(ravi.id, m, open)).statusCode).toBe(409);
+    await setStatus('active');
+    const roomMatch = await match(ravi.id, karan.id, open);
+    expect((await showRoom(ravi.id, roomMatch, open)).statusCode).toBe(409);
+    expect(SharingState.parse((await get(ravi.id, roomMatch)).json()).roomOptions).toEqual([]);
+    // Outsiders: 404.
+    const outsider = await member('Neha');
+    expect((await showRoom(outsider.id, m, open)).statusCode).toBe(404);
   });
 });

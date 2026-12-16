@@ -452,6 +452,13 @@ export interface Matches {
   user_b: string;
 }
 
+export interface MatchRooms {
+  listing_id: string;
+  match_id: string;
+  shared_at: Generated<Timestamp>;
+  shared_by: string;
+}
+
 export interface Meetups {
   checked_in_by: Generated<string[]>;
   completed_at: Timestamp | null;
@@ -1130,6 +1137,7 @@ export interface DB {
   listing_rules: ListingRules;
   listings: Listings;
   match_decisions: MatchDecisions;
+  match_rooms: MatchRooms;
   matches: Matches;
   meetups: Meetups;
   messages: Messages;
