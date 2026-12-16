@@ -152,7 +152,7 @@ When you delete your account, your profile is hidden immediately, your chats clo
 
 Under the DPDP Act you can:
 
-- **Access** a summary of your personal data and how we use it: in the app, **Profile → Your data and account → Download my data** gives you a copy.
+- **Access** a summary of your personal data and how we use it: in the app, **Profile → Your data and account → Download your data** gives you a copy.
 - **Correct, complete or update** it: edit your Flat Biodata at any time. For verified details (name, date of birth, gender from DigiLocker), contact us.
 - **Erase** it: **Profile → Your data and account → Delete my account**, or write to us.
 - **Withdraw consent**, as easily as you gave it: for analytics and marketing in the app's privacy settings; for everything else, by deleting your account or writing to us.
