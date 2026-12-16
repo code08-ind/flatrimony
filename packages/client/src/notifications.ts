@@ -17,10 +17,12 @@ export function routeFor(
   | '/profile/review'
   | '/ghar'
   | '/ghar/chat'
-  | '/profile/move-pass' {
+  | '/profile/move-pass'
+  | '/verify' {
   const m = /^flatrimony:\/\/matches\/([0-9a-f-]{36})$/i.exec(deepLink ?? '');
   if (m) return { pathname: '/chat/[matchId]', params: { matchId: m[1]!.toLowerCase() } };
   if (deepLink === 'flatrimony://safety') return '/profile/safety';
+  if (deepLink === 'flatrimony://verify') return '/verify';
   if (deepLink === 'flatrimony://my-flat') return '/my-flat';
   if (deepLink === 'flatrimony://rishtas') return '/rishtas';
   if (deepLink === 'flatrimony://privacy') return '/profile/privacy';

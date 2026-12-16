@@ -1039,6 +1039,10 @@
     "safety": {
       "sessionStarted": "Safety sharing is on"
     },
+    "verification": {
+      "completed": "You're verified with DigiLocker. Your profile now shows the badge.",
+      "failed": "We couldn't verify you with DigiLocker. Open the app to see why and what to do next."
+    },
     "account": {
       "exportReady": "Your data is ready to download.",
       "warning": "A moderator has warned you about something on your account. Please follow the Community Standards.",
