@@ -3,16 +3,33 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { blockerNotice, MESSAGE_MAX_CHARS, type SendProblem } from '@flatrimony/client';
+import {
+  activeMeetup,
+  blockerNotice,
+  MESSAGE_MAX_CHARS,
+  type SendProblem,
+} from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
-import type { Me, SharingState } from '@flatrimony/shared';
+import type { DecisionState, Me, Meetup, SharingState } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
-import { fetchSharing, share, shareRoom } from '../../lib/client/chat';
+import {
+  cancelMeetup,
+  checkInMeetup,
+  fetchDecision,
+  fetchMeetups,
+  fetchSharing,
+  proposeMeetup,
+  respondMeetup,
+  sendDecision,
+  share,
+  shareRoom,
+} from '../../lib/client/chat';
 import { useChat } from '../../lib/client/useChat';
 import { ConfirmDialog } from '../listing/pieces';
 import { MemberShell } from '../member/MemberShell';
 import { Notice } from '../ui';
 import { ChatActions } from './ChatActions';
+import { DecisionCard, MeetupCard, MeetupPlanner } from './Meetups';
 import { MessageItem, PendingItem } from './Message';
 import { Avatar } from './Rishtas';
 import { ShareBar } from './ShareBar';
@@ -71,6 +88,70 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
       if (seq === sharingSeq.current && res.ok) setSharing(res.data);
     });
   }, [matchId, shareNotes, match?.status, match?.other.verified]);
+
+  // Pehli Mulaqat (FR-MEET-01..03): the match's meet-ups and "Still interested?", on open and
+  // again whenever a meet-up or system note arrives or the match changes.
+  const [meetups, setMeetups] = useState<Meetup[]>([]);
+  const [decision, setDecision] = useState<DecisionState | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [planKey, setPlanKey] = useState(0);
+  const [planProblem, setPlanProblem] = useState<MessageKey | null>(null);
+  const [meetupBusy, setMeetupBusy] = useState(false);
+  // "Suggest another time": the proposal to decline once the new plan is sent (not before).
+  const [suggestFor, setSuggestFor] = useState<string | null>(null);
+  const openPlanner = (declineFirst: string | null = null) => {
+    setPlanProblem(null);
+    setSuggestFor(declineFirst);
+    setPlanKey((k) => k + 1);
+    setPlanning(true);
+  };
+  const meetupNotes = chat.messages.filter(
+    (m) => m.kind === 'meetup' || m.kind === 'system',
+  ).length;
+  const meetupSeq = useRef(0);
+  const loadMeetups = useMemo(
+    () => async () => {
+      const seq = ++meetupSeq.current;
+      const [list, dec] = await Promise.all([fetchMeetups(matchId), fetchDecision(matchId)]);
+      if (seq !== meetupSeq.current) return;
+      if (list.ok) setMeetups(list.data.data);
+      if (dec.ok) setDecision(dec.data);
+    },
+    [matchId],
+  );
+  useEffect(() => {
+    void loadMeetups();
+  }, [loadMeetups, meetupNotes, match?.status]);
+  const withBusy = async (work: () => Promise<{ ok: boolean; problem?: MessageKey }>) => {
+    setMeetupBusy(true);
+    try {
+      const res = await work();
+      void loadMeetups();
+      void chat.reload();
+      if (!res.ok && res.problem) setNotice(res.problem);
+    } catch {
+      setNotice('chat.errors.generic');
+    } finally {
+      setMeetupBusy(false);
+    }
+  };
+  const propose = async (plan: { startsAt: string; placeName: string; isFlatVisit: boolean }) => {
+    setMeetupBusy(true);
+    try {
+      if (suggestFor) {
+        const declined = await respondMeetup(suggestFor, false);
+        if (!declined.ok) return setPlanProblem(declined.problem);
+        setSuggestFor(null);
+      }
+      const res = await proposeMeetup(matchId, plan);
+      if (!res.ok) return setPlanProblem(res.problem);
+      setPlanning(false);
+      void loadMeetups();
+      void chat.reload();
+    } finally {
+      setMeetupBusy(false);
+    }
+  };
 
   const doShare = async (p: Pending) => {
     setAsking(null);
@@ -201,6 +282,8 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
       <ol
         className="messages"
         ref={list}
+        // Scrolls with the keyboard too (WCAG 2.1.1).
+        tabIndex={0}
         aria-label={t('tabs.rishtas')}
         aria-live="polite"
         onScroll={(e) => {
@@ -235,9 +318,27 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
             </div>
           </li>
         ) : null}
-        {ordered.map((m) => (
-          <MessageItem key={m.id} message={m} me={me.id} otherName={name} />
-        ))}
+        {ordered.map((m) => {
+          const proposal =
+            m.kind === 'meetup' && m.metadata.event === 'proposed'
+              ? meetups.find((mu) => mu.id === m.metadata.meetupId)
+              : undefined;
+          return proposal ? (
+            <MeetupCard
+              key={m.id}
+              meetup={proposal}
+              me={me.id}
+              name={name}
+              busy={meetupBusy}
+              onAnswer={(accept) => void withBusy(() => respondMeetup(proposal.id, accept))}
+              onSuggest={() => openPlanner(proposal.id)}
+              onCancel={() => void withBusy(() => cancelMeetup(proposal.id))}
+              onCheckIn={() => void withBusy(() => checkInMeetup(proposal.id))}
+            />
+          ) : (
+            <MessageItem key={m.id} message={m} me={me.id} otherName={name} />
+          );
+        })}
         {pending.map((p) => (
           <PendingItem
             key={p.clientId}
@@ -261,6 +362,38 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
           </div>
         ) : (
           <>
+            {match && decision && (decision.open || match.status === 'moving_in') ? (
+              <DecisionCard
+                name={name}
+                mine={decision.mine}
+                pakka={match.status === 'moving_in'}
+                busy={meetupBusy}
+                onAnswer={(yes) => void withBusy(() => sendDecision(matchId, yes))}
+              />
+            ) : null}
+            {match ? (
+              <div className="share-bar">
+                {!activeMeetup(meetups, new Date()) &&
+                match.status !== 'moving_in' &&
+                !(decision?.open && decision.mine === null) ? (
+                  <button
+                    type="button"
+                    className="share-chip"
+                    onClick={() => openPlanner()}
+                    data-testid="meetup-plan"
+                  >
+                    {t('meetup.plan')}
+                  </button>
+                ) : null}
+                <Link
+                  className="share-chip"
+                  href={`/${locale}/chat/${matchId}/house-rules`}
+                  data-testid="house-rules-open"
+                >
+                  {t('houseRules.chip')}
+                </Link>
+              </div>
+            ) : null}
             {sharing && match ? (
               <ShareBar
                 state={sharing}
@@ -334,6 +467,15 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
           </>
         )}
       </div>
+      <MeetupPlanner
+        key={planKey}
+        open={planning}
+        roomMatch={match?.kind === 'room'}
+        busy={meetupBusy}
+        problem={planProblem}
+        onClose={() => setPlanning(false)}
+        onPropose={(plan) => void propose(plan)}
+      />
       {asking ? (
         <ConfirmDialog
           open

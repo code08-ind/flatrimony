@@ -44,7 +44,7 @@ an area is on the website, the page says to use the Android app for that step.
 | Discover: deck, list, profile detail, Rishta report, like/pass, match | FR-DISC-01, 04–06, 08, 11, 12 | Done (`/discover`, `/profiles/{id}`): the deck with Pass and Like buttons and ← → keys, the list, rooms or people, locked women-only rooms, the empty deck with one-click fixes, the like limit, the Rishta report and Passport, "It's a Rishta!", and Move Pass undo and super like. Verifying, editing the profile and chat say to use the Android app until those areas arrive |
 | Rishtas: chat, receipts, warnings, report/block/unmatch | FR-CHAT-01–03, 06, 07 | Done (`/rishtas`, `/chat/{matchId}`): new Rishtas, chats with the last message, unread count and warning, upcoming meet-ups; messages with receipts, scam warnings, hidden contact details, photos, icebreakers; report (112 on safety reasons), block and unmatch. The website asks for new messages every 5 seconds (no Realtime: the browser holds no token) |
 | Sharing numbers and the flat's address | FR-CHAT-03, FR-LST-06 | Done: share my number, the flat's address (asked and shared), showing a room in a person match, call and map links, copy buttons |
-| Meet-ups and "Still interested?" | FR-MEET-01, 03 | Missing |
+| Meet-ups and "Still interested?" | FR-MEET-01, 03 | Done (in the chat): plan a Pehli Mulaqat (day, time, public place or the flat), accept, decline or suggest another time, cancel, "I'm here" check-in, "Still interested?" (private) and Rishta pakka; the house-rules quiz at `/chat/{matchId}/house-rules`. Sharing live location from a meet-up waits for the safety area |
 | Safety: trusted contacts, live location, SOS | FR-SAFE-01–03 | Missing (only the page trusted contacts open) |
 | DigiLocker verification | FR-VER-01, 03, 07, 08 | Missing (email badge only) |
 | Profile: edit basics, habits, importance, scenarios, photos, areas, office | FR-BIO-01–06, 08 | Onboarding only; no editing afterwards |
@@ -52,7 +52,7 @@ an area is on the website, the page says to use the Android app for that step.
 | Privacy: data export, consents | FR-PRIV-01, 03 | Missing (deletion only) |
 | Blocked members | FR-CHAT-06 | Missing |
 
-Order of work: Discover (done), Rishtas and chat with sharing (done), then meet-ups, DigiLocker
+Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), then DigiLocker
 verification, profile editing, notifications, privacy and blocked members, safety, then Ghar
 (stays), Move Pass payments and "Who liked you". Features that need the phone itself stay
 Android-only: the app lock (biometric or PIN), screenshot blocking, and live location while the
