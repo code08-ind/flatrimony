@@ -177,7 +177,9 @@ test('verify with DigiLocker: name mismatch → fix the name → verified', asyn
   });
 
   await test.step('the notification centre has both outcomes; the newest opens verification', async () => {
-    await page.goto('/profile/notifications');
+    // From Profile, as a member would (a direct load right after the verification screen can race
+    // its own navigation back to Profile).
+    await page.getByTestId('notifications-row').click();
     await expect(page.getByText(en.notifications.verification.completed)).toBeVisible({
       timeout: 15_000,
     });
