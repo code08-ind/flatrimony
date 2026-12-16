@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Flatrimony's mark: a home with two flatmates. Original artwork (16 Dec 2026), no third-party assets. -->
+  <g fill="none" stroke="currentColor" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M212 486 L512 236 L812 486"/>
+    <path d="M292 430 V748 a40 40 0 0 0 40 40 H692 a40 40 0 0 0 40 -40 V430"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="438" cy="560" r="50"/>
+    <circle cx="586" cy="560" r="50"/>
+    <path d="M354 724 a84 84 0 0 1 168 0 v20 h-168 z"/>
+    <path d="M502 724 a84 84 0 0 1 168 0 v20 h-168 z"/>
+  </g>
+</svg>
