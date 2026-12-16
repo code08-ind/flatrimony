@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUSE_RULES, HOUSE_RULE_QUESTIONS, type HouseRulesAnswers } from '@flatrimony/shared';
 import { messages } from '@flatrimony/i18n';
-import { compareHouseRules } from '../src/chat/houseRulesLogic';
+import { compareHouseRules } from '../src/house-rules.js';
 
 const mine: HouseRulesAnswers = {
   guests: 'with_notice',
