@@ -7,6 +7,8 @@
  *   * Address: in a room match, the seeker asks for it (public.address_requests) and the room's
  *     owner shares it (public.address_shares), in either order; the exact address and pin are
  *     decrypted for the two members only once both have (FR-LST-06: both sides agree).
+ *   * A room in a person match (T5.4 follow-up; public.match_rooms): an owner shows one of their
+ *     live rooms (for the other member's gender), once; its address then follows the same rule.
  *
  * Each share is one transaction: the match row is locked, the gates are checked again (open,
  * no block, both verified, not suspended), the share is recorded once, a note is added to the
@@ -29,6 +31,19 @@ export interface SharingRow {
     shared: boolean;
     place: { address: string | null; location: { lat: number; lng: number } } | null;
   };
+  /** The room shown in a person match; `coverKey` is signed by the route. */
+  room: {
+    listingId: string;
+    mine: boolean;
+    title: string;
+    areaName: string | null;
+    bhk: number;
+    rentPerPersonInr: number;
+    availableFrom: string;
+    coverKey: string | null;
+    live: boolean;
+  } | null;
+  roomOptions: { listingId: string; title: string }[];
 }
 
 export type ShareOutcome =
@@ -43,14 +58,22 @@ export type ShareOutcome =
   /** The owner asked for their own room's address, or not a room match. */
   | { status: 'not_seeker' }
   /** The room has no address yet (or was deleted). */
-  | { status: 'no_address' };
+  | { status: 'no_address' }
+  /** A room match (its room is its own), or a person match that already shows a room. */
+  | { status: 'room_taken' }
+  /** Not the caller's own live room. */
+  | { status: 'room_unavailable' }
+  /** The room's gender rule does not include the other member (women-only, men-only). */
+  | { status: 'room_not_allowed' };
 
 export interface SharingRepository {
   /** What the caller may see; null when they are not a member (or a block stands either way). */
-  state(matchId: string, callerId: string): Promise<SharingRow | null>;
+  state(matchId: string, callerId: string, locale?: 'en' | 'hi'): Promise<SharingRow | null>;
   shareNumber(matchId: string, callerId: string): Promise<ShareOutcome>;
   shareAddress(matchId: string, callerId: string): Promise<ShareOutcome>;
   requestAddress(matchId: string, callerId: string): Promise<ShareOutcome>;
+  /** Shows one of the caller's live rooms in a person match. */
+  shareRoom(matchId: string, callerId: string, listingId: string): Promise<ShareOutcome>;
 }
 
 /** "919876543210" (auth.users) → "+91 98765 43210". */
@@ -78,8 +101,12 @@ export function pgSharingRepository(
       caller_suspended: boolean;
       other_verified: boolean;
       other_usable: boolean;
+      other_gender: 'female' | 'male' | null;
+      shown_listing_id: string | null;
     }>`
       select m.id, m.kind, m.status, m.listing_id,
+             o.verified_gender as other_gender,
+             (select mr.listing_id from public.match_rooms mr where mr.match_id = m.id) as shown_listing_id,
              case when m.user_a = ${callerId} then m.user_b else m.user_a end as other_id,
              exists (select 1 from public.blocks b
                       where (b.blocker_id = m.user_a and b.blocked_id = m.user_b)
@@ -150,7 +177,7 @@ export function pgSharingRepository(
   }
 
   return {
-    async state(matchId, callerId) {
+    async state(matchId, callerId, locale = 'en') {
       const m = await load(db, matchId, callerId, false);
       if (!m || m.blocked) return null;
       const shares = await db
@@ -185,7 +212,9 @@ export function pgSharingRepository(
         shared: false,
         place: null,
       };
-      if (m.kind === 'room' && m.listing_id) {
+      // The room whose address this chat is about: a room match's own, or the one shown in it.
+      const roomListingId = m.kind === 'room' ? m.listing_id : m.shown_listing_id;
+      if (roomListingId) {
         const { rows } = await sql<{
           owner_id: string;
           address_enc: Buffer | null;
@@ -202,7 +231,7 @@ export function pgSharingRepository(
                  exists (select 1 from public.address_requests q
                           where q.match_id = ${matchId} and q.listing_id = l.id) as requested
             from public.listings l
-           where l.id = ${m.listing_id} and l.deleted_at is null`.execute(db);
+           where l.id = ${roomListingId} and l.deleted_at is null`.execute(db);
         const l = rows[0];
         if (l) {
           const open = usable;
@@ -217,14 +246,65 @@ export function pgSharingRepository(
             // FR-LST-06: the exact place only once both agreed (asked and shared), while open.
             place: agreed
               ? {
-                  address: l.address_enc ? deps.cipher.decrypt(l.address_enc, m.listing_id) : null,
+                  address: l.address_enc ? deps.cipher.decrypt(l.address_enc, roomListingId) : null,
                   location: { lat: Number(l.lat), lng: Number(l.lng) },
                 }
               : null,
           };
         }
       }
-      return { contact: { mine, theirs, numbers }, address };
+      // The room card, and the rooms the caller could still show (person matches only).
+      let room: SharingRow['room'] = null;
+      let roomOptions: SharingRow['roomOptions'] = [];
+      if (m.kind === 'person' && m.shown_listing_id) {
+        const { rows } = await sql<{
+          owner_id: string;
+          title: string;
+          area_name: string | null;
+          bhk: number;
+          rent_per_person_inr: number;
+          available_from: string;
+          live: boolean;
+          cover_key: string | null;
+        }>`
+          select l.owner_id, l.title,
+                 case when ${locale} = 'hi' then a.name_hi else a.name_en end as area_name,
+                 l.bhk, l.rent_per_person_inr, l.available_from::text as available_from,
+                 (l.status = 'active' and l.deleted_at is null) as live,
+                 (select lm.storage_key from public.listing_media lm
+                   where lm.listing_id = l.id and lm.kind = 'photo'
+                     and lm.moderation_status <> 'rejected'
+                   order by lm.position limit 1) as cover_key
+            from public.listings l
+            left join ref.areas a on a.id = l.area_id
+           where l.id = ${m.shown_listing_id}`.execute(db);
+        const r = rows[0];
+        if (r && usable)
+          room = {
+            listingId: m.shown_listing_id,
+            mine: r.owner_id === callerId,
+            title: r.title,
+            areaName: r.area_name,
+            bhk: r.bhk,
+            rentPerPersonInr: r.rent_per_person_inr,
+            availableFrom: r.available_from,
+            coverKey: r.live ? r.cover_key : null,
+            live: r.live,
+          };
+      } else if (m.kind === 'person' && usable) {
+        const { rows } = await sql<{ id: string; title: string }>`
+          select l.id, l.title
+            from public.listings l
+            left join public.listing_rules r on r.listing_id = l.id
+           where l.owner_id = ${callerId} and l.status = 'active' and l.deleted_at is null
+             and (r.gender_rule is null or r.gender_rule = 'any'
+                  or (r.gender_rule = 'female_only' and ${m.other_gender} = 'female')
+                  or (r.gender_rule = 'male_only' and ${m.other_gender} = 'male'))
+           order by l.created_at
+           limit 20`.execute(db);
+        roomOptions = rows.map((r) => ({ listingId: r.id, title: r.title }));
+      }
+      return { contact: { mine, theirs, numbers }, address, room, roomOptions };
     },
 
     async shareNumber(matchId, callerId) {
@@ -251,20 +331,22 @@ export function pgSharingRepository(
         const m = await load(tx, matchId, callerId, true);
         const stop = gate(m);
         if (stop) return stop;
-        if (m!.kind !== 'room') return { status: 'not_owner' as const };
+        // A room match's own room, or the room shown in a person match.
+        const roomId = m!.kind === 'room' ? m!.listing_id : m!.shown_listing_id;
+        if (m!.kind === 'person' && !roomId) return { status: 'not_owner' as const };
         // A room match whose room was deleted (listing_id set null, or soft-deleted) has no address.
-        if (!m!.listing_id) return { status: 'no_address' as const };
+        if (!roomId) return { status: 'no_address' as const };
         const listing = await tx
           .selectFrom('listings')
           .select(['owner_id', 'address_enc', 'deleted_at'])
-          .where('id', '=', m!.listing_id)
+          .where('id', '=', roomId)
           .executeTakeFirst();
         if (!listing || listing.owner_id !== callerId) return { status: 'not_owner' as const };
         if (listing.deleted_at !== null) return { status: 'no_address' as const };
         if (!listing.address_enc) return { status: 'no_address' as const };
         const inserted = await tx
           .insertInto('address_shares')
-          .values({ match_id: matchId, listing_id: m!.listing_id, shared_by: callerId })
+          .values({ match_id: matchId, listing_id: roomId, shared_by: callerId })
           .onConflict((oc) => oc.doNothing())
           .returning('match_id')
           .executeTakeFirst();
@@ -281,24 +363,71 @@ export function pgSharingRepository(
         const m = await load(tx, matchId, callerId, true);
         const stop = gate(m);
         if (stop) return stop;
-        if (m!.kind !== 'room' || !m!.listing_id) return { status: 'not_seeker' as const };
+        const roomId = m!.kind === 'room' ? m!.listing_id : m!.shown_listing_id;
+        if (!roomId) return { status: 'not_seeker' as const };
         const listing = await tx
           .selectFrom('listings')
           .select('owner_id')
-          .where('id', '=', m!.listing_id)
+          .where('id', '=', roomId)
           .where('deleted_at', 'is', null)
           .executeTakeFirst();
         if (!listing) return { status: 'not_found' as const };
         if (listing.owner_id === callerId) return { status: 'not_seeker' as const };
         const inserted = await tx
           .insertInto('address_requests')
-          .values({ match_id: matchId, listing_id: m!.listing_id, requested_by: callerId })
+          .values({ match_id: matchId, listing_id: roomId, requested_by: callerId })
           .onConflict((oc) => oc.doNothing())
           .returning('match_id')
           .executeTakeFirst();
         if (!inserted) return { status: 'ok' as const, created: false };
         await note(tx, matchId, callerId, 'address_requested');
         await notify(tx, m!.other_id, matchId, 'address.requested');
+        return { status: 'ok' as const, created: true };
+      });
+    },
+
+    async shareRoom(matchId, callerId, listingId) {
+      return db.transaction().execute(async (tx) => {
+        const m = await load(tx, matchId, callerId, true);
+        const stop = gate(m);
+        if (stop) return stop;
+        if (m!.kind !== 'person') return { status: 'room_taken' as const };
+        if (m!.shown_listing_id)
+          return m!.shown_listing_id === listingId
+            ? { status: 'ok' as const, created: false }
+            : { status: 'room_taken' as const };
+        const listing = await tx
+          .selectFrom('listings')
+          .leftJoin('listing_rules', 'listing_rules.listing_id', 'listings.id')
+          .select([
+            'listings.owner_id',
+            'listings.status',
+            'listings.deleted_at',
+            'listing_rules.gender_rule',
+          ])
+          .where('listings.id', '=', listingId)
+          .forUpdate('listings')
+          .executeTakeFirst();
+        if (
+          !listing ||
+          listing.owner_id !== callerId ||
+          listing.status !== 'active' ||
+          listing.deleted_at !== null
+        )
+          return { status: 'room_unavailable' as const };
+        // Founder rule: a women-only room only for a DigiLocker-verified woman (and men-only alike).
+        if (
+          (listing.gender_rule === 'female_only' && m!.other_gender !== 'female') ||
+          (listing.gender_rule === 'male_only' && m!.other_gender !== 'male')
+        )
+          return { status: 'room_not_allowed' as const };
+        await tx
+          .insertInto('match_rooms')
+          .values({ match_id: matchId, listing_id: listingId, shared_by: callerId })
+          .execute();
+        await note(tx, matchId, callerId, 'room_shared');
+        await notify(tx, m!.other_id, matchId, 'room.shared');
+        await audit(tx, callerId, 'match.room_shown', matchId);
         return { status: 'ok' as const, created: true };
       });
     },

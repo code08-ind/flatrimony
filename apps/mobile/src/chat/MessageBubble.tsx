@@ -65,7 +65,11 @@ export function MessageBubble({
             ? mine
               ? 'chat.share.note.youNumber'
               : 'chat.share.note.theirNumber'
-            : null;
+            : event === 'room_shared'
+              ? mine
+                ? 'chat.share.note.youRoom'
+                : 'chat.share.note.theirRoom'
+              : null;
     if (key === null)
       return (
         <Text

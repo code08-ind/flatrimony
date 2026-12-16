@@ -1828,3 +1828,11 @@ A banned member cannot sign in, so they prove the number is theirs with a one-ti
 - **Kinds per instance:** a runner claims only the kinds it has a job for (the storage for them is configured), so another kind waits for an instance that can process it.
 - **Scope:** profile and listing photos. Chat photos and move-in log photos are still processed in the request (small, and the member is waiting on screen for them).
 
+### 15.48 A room shown in a person match (T5.4 follow-up; migration file 0057)
+
+Two members can match as people (`kind = 'person'`), not through a room; an owner had no way to show their room in that chat. `public.match_rooms (match_id, listing_id, shared_by, shared_at)`: the room its owner showed in a person match.
+
+- **Rules (trigger):** an open person match; shown by one of its members, who owns the room; the room live (`active`, not deleted) when shown; and allowed for the other member: a `female_only` room only to a DigiLocker-verified woman, a `male_only` room only to a verified man (founder rule: women-only spaces are visible only to verified women). One room per person match (the primary key); it cannot be swapped or taken back, like a shared number. It goes with the match or the listing (cascade).
+- **The address (FR-LST-06):** `address_requests` and `address_shares` now also accept the room shown in a person match (0024's checks replaced): the other member asks, the owner shares, both are needed, as in a room match.
+- **Access:** API-only (RLS on, no grants). **Data export:** `roomsShown` (match, room, time) for the member who showed it.
+

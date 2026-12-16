@@ -287,4 +287,39 @@ test("sharing: the flat's address, and numbers once both shared", async ({ page 
     );
     await shot(page, 'numbers');
   });
+
+  await test.step('a person match: the owner shows the room, which then has its card', async () => {
+    // The room goes live (as submitting would), and Meera matched the owner as a person.
+    await seed([
+      [
+        `update public.listings set status = 'active', published_at = now(),
+           last_confirmed_at = now(), expires_at = now() + interval '7 days' where id = $1`,
+        [listingId],
+      ],
+    ]);
+    const meera = await member('Meera');
+    const [x, y] = viewer < meera ? [viewer, meera] : [meera, viewer];
+    const pm = (
+      await query(
+        `insert into public.matches (user_a, user_b, kind, score, breakdown)
+         values ($1, $2, 'person', 80, '{"score": 80, "agreements": [], "perAttribute": {}}'::jsonb) returning id`,
+        [x, y],
+      )
+    ).rows[0]!.id as string;
+    await page.goto(`/chat/${pm}`);
+    await page.getByTestId('share-room').click(); // one live room: a confirmation, accepted
+    const card = page.getByTestId('share-room-card');
+    await expect(card).toContainText('Sunny room near Cyber Hub', { timeout: 15_000 });
+    await expect(card).toContainText(s.room.yours);
+    await expect(card).toContainText('3 BHK');
+    await expect(page.getByText(s.note.youRoom)).toBeVisible();
+    await expect(page.getByTestId('share-room')).toHaveCount(0);
+    // As in a room match, the address still needs Meera to ask: the owner can offer it.
+    await expect(page.getByTestId('share-address')).toBeVisible();
+    await shot(page, 'room-shown');
+    const shown = await query('select listing_id from public.match_rooms where match_id = $1', [
+      pm,
+    ]);
+    expect(shown.rows).toEqual([{ listing_id: listingId }]);
+  });
 });

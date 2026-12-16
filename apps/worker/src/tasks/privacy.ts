@@ -522,6 +522,14 @@ export const SECTIONS: Section[] = [
     where: byUser('shared_by'),
   },
   {
+    // Rooms the member showed in a person match (T5.4 follow-up).
+    name: 'roomsShown',
+    table: 'public.match_rooms',
+    keep: ['match_id', 'listing_id', 'shared_at'],
+    omit: ['shared_by'],
+    where: byUser('shared_by'),
+  },
+  {
     name: 'addressRequests',
     table: 'public.address_requests',
     keep: ['match_id', 'listing_id', 'requested_at'],

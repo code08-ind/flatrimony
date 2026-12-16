@@ -1079,6 +1079,9 @@
       "billDue": "A bill is due soon",
       "quietHours": "Please keep it down, it's quiet hours",
       "cleaningTurn": "It's cleaning day"
+    },
+    "room": {
+      "shared": "Your Rishta showed you their room."
     }
   },
   "discover": {
@@ -1309,7 +1312,9 @@
         "youAddress": "You shared the flat's address",
         "theirAddress": "{name} shared the flat's address",
         "youRequest": "You asked for the flat's address",
-        "theirRequest": "{name} asked for the flat's address"
+        "theirRequest": "{name} asked for the flat's address",
+        "youRoom": "You showed your room",
+        "theirRoom": "{name} showed their room"
       },
       "requestAddress": "Ask for the address",
       "requested": "You asked · waiting for {name}",
@@ -1319,7 +1324,21 @@
       "confirmRequestTitle": "Ask {name} for the flat's address?",
       "confirmRequestBody": "{name} will see that you asked. The exact address shows once they share it.",
       "confirmShowTitle": "See the flat's exact address?",
-      "confirmShowBody": "{name} will know you looked."
+      "confirmShowBody": "{name} will know you looked.",
+      "room": {
+        "show": "Show my room",
+        "showThis": "Show {title}",
+        "confirmTitle": "Show {title} to {name}?",
+        "confirmBody": "{name} sees its photo, rent and area. The exact address still needs both of you. Once shown, it stays in this chat.",
+        "confirm": "Show it",
+        "yours": "Your room",
+        "theirs": "{name}'s room",
+        "bhk": "{n} BHK",
+        "rent": "{amount} a month",
+        "from": "Available from {date}",
+        "gone": "No longer available",
+        "failed": "This room can't be shown here. Only your own live room, for their gender rule, once per chat."
+      }
     },
     "icebreakers": {
       "title": "Not sure how to start? Tap one to write it.",
