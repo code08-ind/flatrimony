@@ -46,13 +46,13 @@ an area is on the website, the page says to use the Android app for that step.
 | Sharing numbers and the flat's address | FR-CHAT-03, FR-LST-06 | Done: share my number, the flat's address (asked and shared), showing a room in a person match, call and map links, copy buttons |
 | Meet-ups and "Still interested?" | FR-MEET-01, 03 | Done (in the chat): plan a Pehli Mulaqat (day, time, public place or the flat), accept, decline or suggest another time, cancel, "I'm here" check-in, "Still interested?" (private) and Rishta pakka; the house-rules quiz at `/chat/{matchId}/house-rules`. Sharing live location from a meet-up waits for the safety area |
 | Safety: trusted contacts, live location, SOS | FR-SAFE-01–03 | Missing (only the page trusted contacts open) |
-| DigiLocker verification | FR-VER-01, 03, 07, 08 | Missing (email badge only) |
+| DigiLocker verification | FR-VER-01, 03, 07, 08 | Done (`/verify`): the gate and consent line, DigiLocker in a new tab, the result checked every 2 s and on returning to the tab, every outcome (name mismatch with the name fixed in place, under 18, identity in use, cancelled, expired), the attempt picked up again on reopening; linked from Profile, locked rooms, "It's a Rishta!" and the chat. The email badge page already existed |
 | Profile: edit basics, habits, importance, scenarios, photos, areas, office | FR-BIO-01–06, 08 | Onboarding only; no editing afterwards |
 | Notifications centre and settings | FR-NOTIF-02, 03 | Missing |
 | Privacy: data export, consents | FR-PRIV-01, 03 | Missing (deletion only) |
 | Blocked members | FR-CHAT-06 | Missing |
 
-Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), then DigiLocker
+Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), then DigiLocker
 verification, profile editing, notifications, privacy and blocked members, safety, then Ghar
 (stays), Move Pass payments and "Who liked you". Features that need the phone itself stay
 Android-only: the app lock (biometric or PIN), screenshot blocking, and live location while the

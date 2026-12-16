@@ -43,9 +43,15 @@ export async function saveMe(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body: unknown,
   locale?: 'en' | 'hi',
+  ifMatch?: string,
 ): Promise<SaveResult> {
   try {
-    const res = await api(path, { method, body, ...(locale ? { locale } : {}) });
+    const res = await api(path, {
+      method,
+      body,
+      ...(locale ? { locale } : {}),
+      ...(ifMatch ? { ifMatch } : {}),
+    });
     if (res.status === 200 || res.status === 201) {
       const parsed = Me.safeParse(res.body);
       return parsed.success

@@ -61,19 +61,21 @@ export function Discover({ me }: { me: Me }) {
   const [superLiking, setSuperLiking] = useState(false);
   const movePass = me.entitlements.movePass.active;
 
-  // Steps that are only in the Android app for now (verification, editing the profile, chat).
+  // Editing the profile is only in the Android app for now.
   const appOnly = () => setNotice({ tone: 'info', key: 'web.member.appOnly' });
+  const verify = () => router.push(`/${locale}/verify`);
 
   const handlers = useMemo(
     () => ({
       matched: (_card: Card, answer: SwipeResponse) => setMatched({ card: _card, answer }),
       problem: (_card: Card, problem: SwipeProblem) => {
         if (problem.kind === 'limit') void dailyLikeLimit().then(setLikeLimit);
-        else if (problem.kind === 'verify' || problem.kind === 'profile') appOnly();
+        else if (problem.kind === 'verify') router.push(`/${locale}/verify`);
+        else if (problem.kind === 'profile') setNotice({ tone: 'info', key: 'web.member.appOnly' });
         else if (problem.kind === 'retry') setNotice({ tone: 'error', key: problem.message });
       },
     }),
-    [],
+    [router, locale],
   );
   const deck = useDeck(mode, locale, handlers);
 
@@ -133,7 +135,7 @@ export function Discover({ me }: { me: Me }) {
   const answer = (action: 'like' | 'pass') => {
     if (!top) return;
     setNotice(null);
-    if (action === 'like' && top.locked) return appOnly();
+    if (action === 'like' && top.locked) return verify();
     void deck.swipe(top, action);
   };
 
@@ -158,8 +160,8 @@ export function Discover({ me }: { me: Me }) {
 
   const applyHint = async (hint: EmptyHint) => {
     const action = hintAction(hint, me.preferences);
-    if (action.kind === 'verify' || action.kind === 'profile' || action.kind === 'areas')
-      return appOnly();
+    if (action.kind === 'verify') return verify();
+    if (action.kind === 'profile' || action.kind === 'areas') return appOnly();
     if (action.kind !== 'preferences') return;
     setApplying(true);
     const saved = await saveMe('/me/preferences', 'PUT', action.preferences, locale);
@@ -202,7 +204,7 @@ export function Discover({ me }: { me: Me }) {
         <ul className="deck-list" data-testid="discover-list">
           {deck.cards.map((c) => (
             <li key={`${c.person.id}|${c.listing?.id ?? ''}`}>
-              <DeckCard card={c} compact onVerify={c.locked ? appOnly : undefined} />
+              <DeckCard card={c} compact onVerify={c.locked ? verify : undefined} />
             </li>
           ))}
         </ul>
@@ -216,7 +218,7 @@ export function Discover({ me }: { me: Me }) {
   else if (top)
     body = (
       <div className="deck">
-        <DeckCard card={top} onVerify={top.locked ? appOnly : undefined} />
+        <DeckCard card={top} onVerify={top.locked ? verify : undefined} />
         <div className="deck-actions">
           {movePass ? (
             <button
@@ -304,7 +306,7 @@ export function Discover({ me }: { me: Me }) {
         onClose={() => setMatched(null)}
         onVerify={() => {
           setMatched(null);
-          appOnly();
+          verify();
         }}
         onSayHi={() => {
           const id = matched?.answer.match?.id;

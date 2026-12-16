@@ -80,9 +80,13 @@ test('discover on the web: deck, list, a locked room, hints, a profile and a mat
       await page.getByTestId('deck-pass').click();
     await expect(page.getByText(d.locked.title)).toBeVisible();
     await shot(page, 'discover-locked');
-    // Liking it needs DigiLocker, which is in the Android app for now.
+    // Liking it opens DigiLocker verification instead.
     await page.getByTestId('deck-like').click();
-    await expect(page.getByText(en.web.member.appOnly)).toBeVisible();
+    await expect(page).toHaveURL(/\/en\/verify$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: en.verification.gate.title }),
+    ).toBeVisible();
+    await page.goBack();
     await expect(page.getByTestId('deck-card-locked')).toBeVisible();
   });
 

@@ -72,7 +72,7 @@ export function ProfileView({ userId }: { userId: string }) {
 
   const answer = async (action: 'like' | 'pass') => {
     if (!target) return;
-    if (action === 'like' && target.locked) return setError('web.member.appOnly');
+    if (action === 'like' && target.locked) return router.push(`/${locale}/verify`);
     setBusy(true);
     setError(null);
     const res = await sendSwipe(target, action, locale);
@@ -82,8 +82,8 @@ export function ProfileView({ userId }: { userId: string }) {
       if (res.ok && res.answer.matched) setPendingMatch(target, res.answer);
       return router.push(back);
     }
-    if (res.problem.kind === 'verify' || res.problem.kind === 'profile')
-      return setError('web.member.appOnly');
+    if (res.problem.kind === 'verify') return router.push(`/${locale}/verify`);
+    if (res.problem.kind === 'profile') return setError('web.member.appOnly');
     if (res.problem.kind === 'limit') {
       setPendingLimit();
       return router.push(back);

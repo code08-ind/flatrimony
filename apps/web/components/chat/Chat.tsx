@@ -65,12 +65,12 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
   const handlers = useMemo(
     () => ({
       problem: (p: SendProblem) => {
-        if (p.kind === 'verify') return setNotice('web.member.appOnly');
+        if (p.kind === 'verify') return router.push(`/${locale}/verify`);
         if (p.kind === 'reload' && p.message !== 'chat.errors.gone') return;
         setNotice(p.message);
       },
     }),
-    [],
+    [router, locale],
   );
   const chat = useChat(matchId, me.id, locale, handlers);
   const match = chat.match;
@@ -357,7 +357,13 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
           <div className="locked" data-testid="chat-blocker">
             <p>{t(blocker, { name })}</p>
             {match.chatBlocker === 'verification.required' ? (
-              <p className="muted small">{t('web.member.appOnly')}</p>
+              <Link
+                className="btn btn-primary"
+                href={`/${locale}/verify`}
+                data-testid="chat-verify"
+              >
+                {t('chat.blocker.verifyButton')}
+              </Link>
             ) : null}
           </div>
         ) : (
