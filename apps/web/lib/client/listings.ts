@@ -171,7 +171,7 @@ export async function addPhoto(listingId: string, file: File, position: number):
   }
 }
 
-async function toJpeg(file: File): Promise<Blob> {
+export async function toJpeg(file: File): Promise<Blob> {
   // EXIF orientation is applied while decoding, so the photo is drawn the right way up.
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {

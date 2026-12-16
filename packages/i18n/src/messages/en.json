@@ -579,7 +579,9 @@
       "appOnly": "For now, do this in the Flatrimony Android app.",
       "accountBody": "To edit your profile, use the Flatrimony Android app for now.",
       "keys": "On a keyboard: ← to pass, → to like.",
-      "showMore": "Show more"
+      "showMore": "Show more",
+      "olderMessages": "Show earlier messages",
+      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment."
     }
   },
   "verification": {

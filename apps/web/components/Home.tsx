@@ -42,6 +42,25 @@ function Account({ me }: { me: Me }) {
         <h1>{me.displayName}</h1>
         <p className="subtitle">{t('web.member.accountBody')}</p>
       </header>
+      <section className="panel" aria-labelledby="verify-row">
+        <h2 id="verify-row" className="h3">
+          {t('verification.gate.overline')}
+        </h2>
+        {me.isIdentityVerified ? (
+          <p data-testid="account-verified">{t('verification.verified.tag')}</p>
+        ) : (
+          <>
+            <p className="muted">{t('verification.gate.body')}</p>
+            <Link
+              className="btn btn-primary"
+              href={`/${locale}/verify`}
+              data-testid="account-verify"
+            >
+              {t('verification.start')}
+            </Link>
+          </>
+        )}
+      </section>
       {me.intent === 'have_room' ? (
         <Link className="btn btn-primary" href={`/${locale}/my-flat`} data-testid="home-my-flat">
           {t('listing.myFlat.overline')}

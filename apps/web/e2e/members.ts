@@ -227,3 +227,45 @@ export async function signedInMember(
     .id as string;
   return { id, headers };
 }
+
+/** A person match between the viewer and another member (score 86), as the API would make it. */
+export async function matchWith(viewer: string, other: string): Promise<string> {
+  const [a, b] = viewer < other ? [viewer, other] : [other, viewer];
+  const res = await query(
+    `insert into public.matches (user_a, user_b, kind, score, breakdown)
+     values ($1, $2, 'person', 86, $3::jsonb) returning id`,
+    [
+      a,
+      b,
+      JSON.stringify({
+        score: 86,
+        agreements: [{ attribute: 'bedtime', similarity: 1 }],
+        perAttribute: { bedtime: 1 },
+        youId: viewer,
+      }),
+    ],
+  );
+  return res.rows[0].id as string;
+}
+
+/** A message in a match, written as `sender` (flagged: the scam warning for its recipient). */
+export async function say(matchId: string, sender: string, body: string, flagged = false) {
+  const res = await query(
+    `insert into public.messages (match_id, sender_id, body, client_id, is_flagged)
+     values ($1, $2, $3, $4, $5) returning id`,
+    [matchId, sender, body, randomUUID(), flagged],
+  );
+  return res.rows[0].id as string;
+}
+
+/** Marks a member DigiLocker-verified (a woman), or not. */
+export async function setVerified(userId: string, verified: boolean) {
+  await seed([
+    [
+      verified
+        ? `update public.profiles set is_identity_verified = true, verified_gender = 'female' where id = $1`
+        : `update public.profiles set is_identity_verified = false, verified_gender = null where id = $1`,
+      [userId],
+    ],
+  ]);
+}

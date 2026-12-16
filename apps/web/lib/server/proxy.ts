@@ -32,6 +32,12 @@ export const ALLOWED_ROOTS = new Set([
   // Likes and passes on the web's Discover (T4.6 on the web), undo and who liked you (Move Pass).
   'swipes',
   'likes',
+  // Rishtas and chat on the website (T5.3): matches and their messages, sharing, meet-ups,
+  // reports and blocks (T5.8).
+  'matches',
+  'meetups',
+  'reports',
+  'blocks',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
   // The landing page's waitlist form (T0.4): only POST waitlist.
@@ -41,6 +47,15 @@ export const ALLOWED_ROOTS = new Set([
 /** The one verifications call the web app makes: the page an email link opens (T3.3). */
 const EMAIL_CONFIRM = 'verifications/email/confirm';
 const SAFETY_VIEW = 'public/safety';
+
+/** The verification calls the website makes (email links and DigiLocker). */
+export function verificationAllowed(method: string, path: string[]): boolean {
+  const joined = path.join('/');
+  if (method === 'POST') return joined === EMAIL_CONFIRM || joined === 'verifications/digilocker';
+  if (method === 'GET')
+    return path.length === 1 || (path.length === 2 && /^[0-9a-f-]{36}$/i.test(path[1]!));
+  return false;
+}
 
 const SEGMENT = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/;
 const PASS_REQUEST = [
@@ -79,9 +94,15 @@ export const API_TIMEOUT_MS = 30_000;
 export const MEDIA_FORWARD_TIMEOUT_MS = 40_000;
 export const MEDIA_API_TIMEOUT_MS = 90_000;
 
-/** POST /listings/{id}/media: the one call that gets the longer budget. */
+/**
+ * The calls with the longer budget: POST /listings/{id}/media, and POST /matches/{id}/messages
+ * (a chat photo is re-encoded before the answer; text answers at once anyway).
+ */
 export const isMediaConfirm = (method: string, path: string[]) =>
-  method === 'POST' && path.length === 3 && path[0] === 'listings' && path[2] === 'media';
+  method === 'POST' &&
+  path.length === 3 &&
+  ((path[0] === 'listings' && path[2] === 'media') ||
+    (path[0] === 'matches' && path[2] === 'messages'));
 
 export interface ProxyRequest {
   method: string;
@@ -113,8 +134,9 @@ export function precheck(method: string, path: string[], headers: Headers): Prox
   // Plain path segments under an allowed root: no "..", no encoded slashes, nothing else.
   if (!path.length || !ALLOWED_ROOTS.has(path[0]!) || !path.every((s) => SEGMENT.test(s)))
     return problem(404, 'not_found', 'Not found');
-  // Of verifications, the web app only confirms email links (T3.3); DigiLocker stays app-only.
-  if (path[0] === 'verifications' && !(method === 'POST' && path.join('/') === EMAIL_CONFIRM))
+  // Of verifications: the email link confirm (T3.3), and DigiLocker (FR-VER-01 on the website):
+  // the member's attempts, one attempt's status, and starting one.
+  if (path[0] === 'verifications' && !verificationAllowed(method, path))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'public' && !(method === 'POST' && path.join('/') === SAFETY_VIEW))
     return problem(404, 'not_found', 'Not found');

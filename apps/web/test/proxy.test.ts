@@ -84,12 +84,19 @@ describe('what may pass the proxy at all', () => {
     expect(precheck('GET', ['waitlist'], headers({}))?.status).toBe(404);
   });
 
-  it('of verifications, only the email link confirm (POST, same origin)', () => {
+  it('of verifications: the email link confirm, and DigiLocker (start, list, one status)', () => {
     const post = (path: string[]) =>
       precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));
     expect(post(['verifications', 'email', 'confirm'])).toBeNull();
+    expect(post(['verifications', 'digilocker'])).toBeNull();
     expect(post(['verifications', 'email'])?.status).toBe(404);
-    expect(post(['verifications', 'digilocker'])?.status).toBe(404);
+    expect(precheck('GET', ['verifications'], headers({}))).toBeNull();
+    expect(
+      precheck('GET', ['verifications', '7d4f3a2e-5b6c-4d7e-8f90-1a2b3c4d5e6f'], headers({})),
+    ).toBeNull();
+    expect(
+      precheck('DELETE', ['verifications'], headers({ origin: 'https://flatrimony.in' }))?.status,
+    ).toBe(404);
   });
 
   it('only the API roots the web app uses, as plain segments', () => {
@@ -117,8 +124,7 @@ describe('what may pass the proxy at all', () => {
       ['admin', 'reports'],
       ['dev', 'sms-outbox'],
       ['dev', 'email-outbox', 'latest'],
-      ['verifications'],
-      ['verifications', 'digilocker'],
+      ['verifications', 'digilocker'], // GET: only the POST passes
       ['verifications', 'email', 'confirm'], // GET: only the POST passes
       ['webhooks', 'digilocker'],
       ['internal', 'jobs'],
@@ -266,6 +272,9 @@ describe('the listing editor (T3.9b)', () => {
     expect(isMediaConfirm('POST', ['listings', 'x', 'media', 'upload-url'])).toBe(false);
     expect(isMediaConfirm('DELETE', ['listings', 'x', 'media'])).toBe(false);
     expect(isMediaConfirm('POST', ['me', 'x', 'media'])).toBe(false);
+    // A chat photo is re-encoded before the answer.
+    expect(isMediaConfirm('POST', ['matches', 'x', 'messages'])).toBe(true);
+    expect(isMediaConfirm('GET', ['matches', 'x', 'messages'])).toBe(false);
     expect(2 * REFRESH_TIMEOUT_MS + 2 * FORWARD_TIMEOUT_MS).toBeLessThan(API_TIMEOUT_MS);
     expect(2 * REFRESH_TIMEOUT_MS + 2 * MEDIA_FORWARD_TIMEOUT_MS).toBeLessThan(
       MEDIA_API_TIMEOUT_MS,
