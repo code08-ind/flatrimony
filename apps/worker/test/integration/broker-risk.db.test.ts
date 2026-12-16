@@ -2,7 +2,7 @@
  * The broker risk pipeline on Postgres (T6.4; PRD §9.3): duplicate-photo findings become signals
  * once; a member's score is the sum of their signals since staff last decided; at the threshold the
  * account is paused pending review (a system action, never a ban), once; a moderator's restore lifts
- * the hold and restarts the score. The threshold is the founder's: null by default (nobody paused).
+ * the hold and restarts the score. The threshold is 60 (migration 0058; null meant nobody paused).
  * Skipped without DATABASE_URL.
  */
 import { randomUUID } from 'node:crypto';
@@ -96,8 +96,8 @@ describe.skipIf(!URL)('broker risk and the automatic pause (Postgres)', () => {
     await db?.destroy();
   });
 
-  it('nobody is paused until the founder sets a threshold', async () => {
-    expect(await pauseThreshold(db)).toBeNull();
+  it('the configured threshold is 60 (migration 0058)', async () => {
+    expect(await pauseThreshold(db)).toBe(60);
   });
 
   it('scores signals, pauses once at the threshold, and a restore lifts the hold', async () => {

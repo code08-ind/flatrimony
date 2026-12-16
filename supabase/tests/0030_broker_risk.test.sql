@@ -10,8 +10,8 @@ insert into public.profiles (id, display_name, intent) values
   ('00000000-0000-4000-8000-0000000030a1', 'Asha', 'have_room');
 insert into private.staff_roles (user_id, role) values ('00000000-0000-4000-8000-0000000030b2', 'moderator');
 
-select is((select value from ref.app_config where key = 'broker_risk.pause_threshold'), 'null'::jsonb,
-  '1. no threshold until the founder sets one');
+select is((select value from ref.app_config where key = 'broker_risk.pause_threshold'), '60'::jsonb,
+  '1. the threshold is 60 (migration 0058; it was null until the founder chose)');
 select ok((select not is_public from ref.app_config where key = 'broker_risk.pause_threshold'),
   '2. the threshold is not shown to clients');
 
