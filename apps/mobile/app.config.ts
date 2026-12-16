@@ -38,7 +38,15 @@ const config: ExpoConfig = {
   // 'web' is ONLY the local design-preview target for QA in a browser (there is no Android SDK on
   // the dev machine yet); the product web app is apps/web (Next.js).
   platforms: ['android', 'web'],
+  // Flatrimony's own mark (assets/brand/mark.svg, original artwork): a home with two flatmates.
+  icon: './assets/brand/icon.png',
   android: {
+    adaptiveIcon: {
+      foregroundImage: './assets/brand/adaptive-icon.png',
+      // Android 13+ themed icons tint this one-colour version.
+      monochromeImage: './assets/brand/monochrome-icon.png',
+      backgroundColor: '#4A2FBD',
+    },
     package: APP_ENV === 'production' ? 'in.flatrimony.app' : `in.flatrimony.app.${APP_ENV}`,
     // Firebase's client config for push (FCM, T5.7). It holds a Google API key, so it never goes
     // in the repo: EAS builds get it from the GOOGLE_SERVICES_JSON file variable (`eas env`).
@@ -49,6 +57,11 @@ const config: ExpoConfig = {
   runtimeVersion: { policy: 'fingerprint' },
   plugins: [
     'expo-router',
+    // The launch screen: the mark on the app's background (Matcha milk), as the first screen.
+    [
+      'expo-splash-screen',
+      { image: './assets/brand/splash-icon.png', imageWidth: 160, backgroundColor: '#F5F2EA' },
+    ],
     'expo-font',
     'expo-localization',
     'expo-secure-store',

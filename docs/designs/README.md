@@ -76,6 +76,6 @@ Final screens exported from Google Stitch on 15 Nov 2026 after the full review i
 ## Still needs a person (not design work)
 
 - A fluent Hindi speaker must review all Hindi copy (task T0.12).
-- Photo licences: the web Home hero and the generated portraits/room photos are placeholders (T0.13).
+- Photo licences: the web Home hero and the generated portraits/room photos are design references only and are never shipped in the apps (T0.13, decided 16 Dec 2026). The app icon and launch screen use Flatrimony's own mark (`apps/mobile/assets/brand/mark.svg`).
 - Founder decision: show the 1091 helpline next to 112 on SOS or not (T0.14).
 - Legal review of Terms, Privacy, Community Standards and Tenancy Guidelines, plus the `[Grievance Officer name]`, `[grievance email]`, `[DD Month YYYY]` and `[YYYY]` placeholders (T0.15).
