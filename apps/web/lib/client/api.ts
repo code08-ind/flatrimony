@@ -26,12 +26,15 @@ export async function api<T = unknown>(
     body,
     locale,
     ifMatch,
+    idempotencyKey,
     timeoutMs = 30_000,
   }: {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
     locale?: 'en' | 'hi';
     ifMatch?: string;
+    /** The same key for a retried write, so the API answers it once (docs/05 §4). */
+    idempotencyKey?: string;
     /** Only for calls the server gives a longer budget (lib/server/proxy.ts). */
     timeoutMs?: number;
   } = {},
@@ -40,6 +43,7 @@ export async function api<T = unknown>(
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (locale) headers['accept-language'] = locale;
   if (ifMatch) headers['if-match'] = ifMatch;
+  if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
   let res: Response;
   try {
     res = await fetchWithTimeout(

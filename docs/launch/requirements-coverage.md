@@ -6,9 +6,13 @@ functionality in mobile app, website and admin to be missed." This file lists wh
 what happens to each gap; docs/07 tracks the work.
 
 The PRD says (§2): "The web app covers iPhone users at launch." The founder changed this on
-9 Dec 2026: "We are not focusing on Iphone users for now". So v1.0 launches on Android; the
-website keeps what it has (below) and the member app's other features stay Android-only until the
-founder reopens iPhone support.
+9 Dec 2026: "We are not focusing on Iphone users for now", and on 16 Dec 2026 decided there will be
+no iPhone app at all. Asked whether the website should then get the member features, the founder
+answered (16 Dec 2026): "yes build web parity". So v1.0 launches on Android, and **the website
+(`apps/web`, Next.js) gets the member app's features**, so iPhone and desktop members can use
+Flatrimony in a browser. They are rebuilt as Next.js pages on the same API and shared code
+(`@flatrimony/client`), not published from the Android app's web build: that build keeps the
+session in browser storage, while the website keeps it in HttpOnly cookies (docs/05 §2).
 
 ## Missing in every app (P0 unless marked)
 
@@ -28,15 +32,16 @@ founder reopens iPhone support.
 | FR-SAFE-06 (P1, v1.1) Live video tour in chat | Not built; needs a video-call vendor | **Blocked** (founder: vendor) |
 | FR-DISC-01 Map view | List and deck exist; the map waits on the maps key (T2.8) | Blocked (vendor key) |
 
-## The website (iPhone parity deferred)
+## The website (member features, in progress)
 
 The website has: the landing page and waitlist, sign-in, onboarding, the listing editor and My
-Flat, work/college email confirmation, account deletion and the legal pages. **It does not have
-the rest of the member app:**
+Flat, work/college email confirmation, account deletion and the legal pages. The member app's
+other features are being added area by area (founder, 16 Dec 2026: "yes build web parity"). Until
+an area is on the website, the page says to use the Android app for that step.
 
-| Area | Requirements | On the website (deferred) |
+| Area | Requirements | On the website |
 | --- | --- | --- |
-| Discover: deck, list, profile detail, Rishta report, like/pass, match | FR-DISC-01, 04–06, 08, 11, 12 | Missing |
+| Discover: deck, list, profile detail, Rishta report, like/pass, match | FR-DISC-01, 04–06, 08, 11, 12 | Done (`/discover`, `/profiles/{id}`): the deck with Pass and Like buttons and ← → keys, the list, rooms or people, locked women-only rooms, the empty deck with one-click fixes, the like limit, the Rishta report and Passport, "It's a Rishta!", and Move Pass undo and super like. Verifying, editing the profile and chat say to use the Android app until those areas arrive |
 | Rishtas: chat, receipts, warnings, report/block/unmatch | FR-CHAT-01–03, 06, 07 | Missing |
 | Sharing numbers and the flat's address | FR-CHAT-03, FR-LST-06 | Missing |
 | Meet-ups and "Still interested?" | FR-MEET-01, 03 | Missing |
@@ -47,9 +52,11 @@ the rest of the member app:**
 | Privacy: data export, consents | FR-PRIV-01, 03 | Missing (deletion only) |
 | Blocked members | FR-CHAT-06 | Missing |
 
-Deferred by the founder (9 Dec 2026): not focusing on iPhone users for now. When iPhone support
-comes back, the plan put forward was to publish the Android app's web build (Expo) for iPhone
-browsers rather than rebuild each screen in Next.js.
+Order of work: Discover (done), then Rishtas and chat with sharing and meet-ups, DigiLocker
+verification, profile editing, notifications, privacy and blocked members, safety, then Ghar
+(stays), Move Pass payments and "Who liked you". Features that need the phone itself stay
+Android-only: the app lock (biometric or PIN), screenshot blocking, and live location while the
+app is closed.
 
 ## Covered
 
