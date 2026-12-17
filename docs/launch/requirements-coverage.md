@@ -51,6 +51,7 @@ an area is on the website, the page says to use the Android app for that step.
 | Notifications centre and settings | FR-NOTIF-02, 03 | Missing |
 | Privacy: data export, consents | FR-PRIV-01, 03 | Done (`/profile/privacy`): request a copy of your data and download it when ready, the optional permissions (marketing, analytics), and the link to the deletion page. Changing the phone number stays in the Android app for now |
 | Blocked members | FR-CHAT-06 | Done (`/profile/blocked`): who and since when, unblock after asking |
+| Move Pass, who liked you, listing boosts (v1.1) | FR-PAY-01–04 | Done (`/profile/move-pass`, `/likes`): the offer and purchases, the test checkout until Razorpay (**Blocked**, T14.3), how many liked you on Rishtas, who liked you with super-like notes, and a 7-day boost from My Flat |
 
 Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), profile editing (done), then DigiLocker
 verification, profile editing, notifications, privacy and blocked members, safety, then Ghar

@@ -40,6 +40,12 @@ export const ALLOWED_ROOTS = new Set([
   'blocks',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
+  // Move Pass and listing boosts on the website (FR-PAY-01..04): products, orders and purchases;
+  // of dev, only the mock provider's test checkout (the API has it only with PAYMENTS_PROVIDER=mock,
+  // never in production).
+  'products',
+  'payments',
+  'dev',
   // The landing page's waitlist form (T0.4): only POST waitlist.
   'waitlist',
 ]);
@@ -47,6 +53,8 @@ export const ALLOWED_ROOTS = new Set([
 /** The one verifications call the web app makes: the page an email link opens (T3.3). */
 const EMAIL_CONFIRM = 'verifications/email/confirm';
 const SAFETY_VIEW = 'public/safety';
+/** The mock payment provider's test checkout (local development only). */
+const TEST_CHECKOUT = 'dev/payments/pay';
 
 /** The verification calls the website makes (email links and DigiLocker). */
 export function verificationAllowed(method: string, path: string[]): boolean {
@@ -139,6 +147,8 @@ export function precheck(method: string, path: string[], headers: Headers): Prox
   if (path[0] === 'verifications' && !verificationAllowed(method, path))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'public' && !(method === 'POST' && path.join('/') === SAFETY_VIEW))
+    return problem(404, 'not_found', 'Not found');
+  if (path[0] === 'dev' && !(method === 'POST' && path.join('/') === TEST_CHECKOUT))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'waitlist' && !(method === 'POST' && path.length === 1))
     return problem(404, 'not_found', 'Not found');

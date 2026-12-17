@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { formatDate } from '@flatrimony/i18n';
 import type { Me } from '@flatrimony/shared';
 import { useT } from '../lib/client/app-context';
 import { signOut } from '../lib/client/auth';
@@ -73,6 +74,24 @@ function Account({ me }: { me: Me }) {
         </Link>
       ) : null}
       <ul className="rows" aria-label={t('tabs.profile')}>
+        <li>
+          <Link
+            className="row"
+            href={`/${locale}/profile/move-pass`}
+            data-testid="account-move-pass"
+          >
+            <span className="row-text">
+              <strong>{t('movePass.row')}</strong>
+              <span className="muted small">
+                {me.entitlements.movePass.active && me.entitlements.movePass.validUntil
+                  ? t('movePass.activeUntil', {
+                      date: formatDate(me.entitlements.movePass.validUntil, locale),
+                    })
+                  : t('movePass.rowSub')}
+              </span>
+            </span>
+          </Link>
+        </li>
         <li>
           <Link className="row" href={`/${locale}/profile/privacy`} data-testid="account-privacy">
             <span className="row-text">

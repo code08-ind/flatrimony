@@ -7,6 +7,7 @@ import { formatDate, formatTime } from '@flatrimony/i18n';
 import type { MatchSummary, Me, Meetup } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import { fetchMatches, fetchUpcomingMeetups } from '../../lib/client/chat';
+import { fetchLikesCount } from '../../lib/client/payments';
 import { MemberShell } from '../member/MemberShell';
 import { Notice } from '../ui';
 
@@ -24,8 +25,11 @@ export function Rishtas({ me }: { me: Me }) {
   const [matches, setMatches] = useState<MatchSummary[] | null>(null);
   const [error, setError] = useState(false);
   const [upcoming, setUpcoming] = useState<Meetup[]>([]);
+  /** People who liked the member and are not answered yet (Move Pass shows who, FR-PAY-01). */
+  const [likes, setLikes] = useState<number | null>(null);
 
   const load = useCallback(async () => {
+    void fetchLikesCount().then(setLikes);
     void fetchUpcomingMeetups().then((r) => r.ok && setUpcoming(r.data.data));
     const res = await fetchMatches();
     if (res.ok) {
@@ -54,6 +58,25 @@ export function Rishtas({ me }: { me: Me }) {
     <div className="rishtas">
       <h1>{t('tabs.rishtas')}</h1>
       {error ? <Notice tone="error">{t('web.member.rishtasLoadError')}</Notice> : null}
+      {likes ? (
+        <Link
+          className="likes-banner"
+          href={`/${locale}/${me.entitlements.movePass.active ? 'likes' : 'profile/move-pass'}`}
+          data-testid="rishtas-likes"
+        >
+          <span className="likes-heart" aria-hidden="true">
+            ♥
+          </span>
+          <span className="row-text">
+            <strong>{t('rishtas.likes.count', { count: likes })}</strong>
+            <span className="muted small">
+              {me.entitlements.movePass.active
+                ? t('rishtas.likes.see')
+                : t('rishtas.likes.movePass')}
+            </span>
+          </span>
+        </Link>
+      ) : null}
       {matches === null && !error ? (
         <p className="muted" role="status">
           {t('state.loading')}

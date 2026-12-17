@@ -191,6 +191,15 @@ function ListingCard({
           <p className="muted caption center">{t('listing.myFlat.stillAvailableHint')}</p>
         </div>
       ) : null}
+      {listing.status === 'active' ? (
+        <Link
+          className="btn btn-secondary"
+          href={`/${locale}/profile/move-pass?listing=${listing.id}`}
+          data-testid="listing-boost"
+        >
+          {t('movePass.boostBuy')}
+        </Link>
+      ) : null}
       <div className="card-actions">
         {actions.continueDraft ? (
           <Link
