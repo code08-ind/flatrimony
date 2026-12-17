@@ -26,6 +26,10 @@ const ERRORS: Record<string, MessageKey> = {
   'move_in.not_active': 'moveIn.notActive',
   'validation.failed': 'moveIn.errorPhoto',
   upload: 'moveIn.errorPhoto',
+  // A photo processed in the background that was not added (docs/05 §8.17).
+  'photo.explicit_content': 'moveIn.errorRefused',
+  'photo.log_full': 'moveIn.errorFull',
+  'photo.not_allowed': 'moveIn.notActive',
 };
 
 /**
@@ -80,9 +84,9 @@ function MoveIn({ me }: { me: Me }) {
     file.current?.click();
   };
   const add = async (f: File) => {
-    if (!log) return;
+    if (!log || !stay) return;
     const added = await run(() =>
-      addMoveInPhoto(log.id, f, { roomLabel: room.trim(), note: note.trim(), withPlace }),
+      addMoveInPhoto(stay.id, log.id, f, { roomLabel: room.trim(), note: note.trim(), withPlace }),
     );
     if (added) setNote('');
   };

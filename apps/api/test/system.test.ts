@@ -152,6 +152,8 @@ describe('CORS', () => {
       },
     });
     expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:8081');
+    // A photo sent in the background asks for it with Prefer (docs/05 §8.9).
+    expect(String(ok.headers['access-control-allow-headers'])).toContain('prefer');
     const get = await corsApp.inject({
       method: 'GET',
       url: '/v1/config',

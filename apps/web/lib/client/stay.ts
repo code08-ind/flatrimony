@@ -30,6 +30,7 @@ import {
   MoveInLog,
   MyPassport,
   PhotoUploadUrlResponse,
+  QueuedPhotoStatus,
   type PutDepositSharesInput,
   ReplacementRequest,
   Stay,
@@ -37,7 +38,7 @@ import {
   HomeMessage,
 } from '@flatrimony/shared';
 import { useEffect, useState } from 'react';
-import { fetchWithTimeout } from '@flatrimony/client';
+import { fetchWithTimeout, pollUpload } from '@flatrimony/client';
 import { api, NetworkError } from './api';
 import { toJpeg } from './listings';
 
@@ -146,8 +147,46 @@ export const moveInUploadUrl = (logId: string, sizeBytes: number) =>
       return p.success ? p.data : undefined;
     },
   );
-export const addMoveInItem = (logId: string, item: AddMoveInItemInput) =>
-  call(`/move-in-logs/${logId}/items`, { method: 'POST', body: item, timeoutMs: 60_000 }, moveIn);
+/**
+ * Adds the photo to the log. It is processed in the background (`Prefer: respond-async`, 202;
+ * docs/05 §8.17): this waits for it, then reads the stay's log again.
+ */
+export async function addMoveInItem(
+  stayId: string,
+  logId: string,
+  item: AddMoveInItemInput,
+): Promise<StayResult<MoveInLog>> {
+  let res;
+  try {
+    res = await api(`/move-in-logs/${logId}/items`, {
+      method: 'POST',
+      body: item,
+      prefer: 'respond-async',
+    });
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, code: 'network' };
+    throw err;
+  }
+  if (res.status === 201) {
+    const log = moveIn(res.body);
+    return log ? { ok: true, data: log } : { ok: false, code: 'unknown' };
+  }
+  if (res.status !== 202) {
+    const code = (res.body as { code?: unknown } | null)?.code;
+    return { ok: false, code: typeof code === 'string' ? code : 'unknown' };
+  }
+  const queued = QueuedPhotoStatus.safeParse(res.body);
+  if (!queued.success) return { ok: false, code: 'unknown' };
+  const done = await pollUpload(async () => {
+    const r = await api(`/move-in-logs/${logId}/photo-uploads/${queued.data.id}`);
+    const p = QueuedPhotoStatus.safeParse(r.body);
+    return r.status === 200 && p.success ? p.data : null;
+  });
+  if (done === 'timeout') return { ok: false, code: 'upload' };
+  if (done.status === 'failed') return { ok: false, code: `photo.${done.error ?? 'failed'}` };
+  const log = await fetchMoveInLog(stayId);
+  return log.ok && log.data ? { ok: true, data: log.data } : { ok: false, code: 'upload' };
+}
 
 const deposits = (b: unknown) => {
   const p = DepositShares.safeParse(b);
@@ -338,6 +377,7 @@ function place(): Promise<{ lat: number; lng: number } | undefined> {
  * The API re-encodes it again without metadata.
  */
 export async function addMoveInPhoto(
+  stayId: string,
   logId: string,
   file: File,
   details: { roomLabel: string; note?: string; withPlace: boolean },
@@ -362,7 +402,7 @@ export async function addMoveInPhoto(
     return { ok: false, code: 'upload' };
   }
   const location = details.withPlace ? await place() : undefined;
-  return addMoveInItem(logId, {
+  return addMoveInItem(stayId, logId, {
     storageKey: url.data.storageKey,
     roomLabel: details.roomLabel,
     ...(details.note ? { note: details.note } : {}),

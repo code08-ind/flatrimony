@@ -213,11 +213,48 @@ export const PhotoUploadStatus = z
         'too_large',
         'upload_missing',
         'processing_failed',
+        // The automatic photo check refused it (FR-BIO-07).
+        'explicit_content',
       ])
       .nullable(),
   })
   .strict();
 export type PhotoUploadStatus = z.infer<typeof PhotoUploadStatus>;
+
+/**
+ * A chat or move-in photo processed off the request path (docs/05 §8.9, §8.17; asked for with
+ * `Prefer: respond-async`): `202` with this, then `GET …/photo-uploads/{id}` until it is done.
+ * `resultId`: the chat message or the move-in log item it became. `not_allowed`: the chat closed
+ * (or the member can no longer add to the log) before the photo was ready; `log_full`: the move-in
+ * log already holds its photos; `explicit_content`: the automatic photo check refused it.
+ */
+export const QueuedPhotoStatus = z
+  .object({
+    id: z.uuid(),
+    status: z.enum(['processing', 'done', 'failed']),
+    error: z
+      .enum([
+        'unsupported_format',
+        'not_an_image',
+        'animated',
+        'too_large',
+        'upload_missing',
+        'processing_failed',
+        'explicit_content',
+        'not_allowed',
+        'log_full',
+      ])
+      .nullable(),
+    resultId: z.uuid().nullable(),
+  })
+  .strict();
+export type QueuedPhotoStatus = z.infer<typeof QueuedPhotoStatus>;
+
+/** `Prefer: respond-async` on a photo send: process it in the background (202). */
+export const wantsAsync = (prefer: string | string[] | undefined): boolean =>
+  (Array.isArray(prefer) ? prefer.join(',') : (prefer ?? ''))
+    .split(',')
+    .some((p) => p.trim().toLowerCase() === 'respond-async');
 
 export const PhotoOrderRequest = z
   .object({

@@ -5,6 +5,7 @@ import {
   mergeMessages,
   newestUnreadFromOther,
   previewOf,
+  queuedPhotoProblem,
   receiptOf,
   rishtaSections,
   sendProblem,
@@ -151,5 +152,22 @@ describe('the Rishtas list', () => {
     expect(previewOf(summary('e', last({ kind: 'image', body: null })), ME)).toEqual({
       key: 'chat.photo.preview',
     });
+  });
+});
+
+describe('a chat photo processed in the background (docs/05 §8.9)', () => {
+  it('says why it did not become a message', () => {
+    expect(queuedPhotoProblem('explicit_content')).toEqual({
+      kind: 'failed',
+      message: 'chat.photo.refused',
+    });
+    expect(queuedPhotoProblem('not_allowed')).toEqual({
+      kind: 'reload',
+      message: 'chat.blocker.closed',
+    });
+    for (const e of ['unsupported_format', 'not_an_image', 'animated', 'too_large'])
+      expect(queuedPhotoProblem(e)).toEqual({ kind: 'failed', message: 'chat.errors.invalid' });
+    for (const e of ['timeout', 'processing_failed', 'upload_missing', null] as const)
+      expect(queuedPhotoProblem(e)).toEqual({ kind: 'failed', message: 'chat.errors.generic' });
   });
 });

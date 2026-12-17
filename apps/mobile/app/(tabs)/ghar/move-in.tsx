@@ -34,6 +34,10 @@ import { Screen } from '../../../src/ui/Screen';
 const ERRORS: Record<string, MessageKey> = {
   'move_in.locked': 'moveIn.errorLocked',
   'move_in.not_active': 'moveIn.notActive',
+  // A photo processed in the background that was not added (docs/05 §8.17).
+  'photo.explicit_content': 'moveIn.errorRefused',
+  'photo.log_full': 'moveIn.errorFull',
+  'photo.not_allowed': 'moveIn.notActive',
   'validation.failed': 'moveIn.errorPhoto',
   upload: 'moveIn.errorPhoto',
 };
@@ -94,8 +98,9 @@ export default function MoveInScreen() {
   const take = async () => {
     if (!log) return;
     if (!room.trim()) return setError('moveIn.roomNeeded');
+    if (!stayId) return;
     const added = await run(() =>
-      captureMoveInPhoto(log.id, { roomLabel: room.trim(), note: note.trim(), withPlace }),
+      captureMoveInPhoto(stayId, log.id, { roomLabel: room.trim(), note: note.trim(), withPlace }),
     );
     if (added) setNote('');
   };
