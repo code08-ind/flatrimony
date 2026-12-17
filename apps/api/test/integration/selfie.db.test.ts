@@ -24,7 +24,11 @@ describe.skipIf(!url)('the selfie liveness check (Postgres)', () => {
   let app: FastifyInstance;
   const users: string[] = [];
 
-  async function member(opts: { verified: boolean; photo: boolean }): Promise<string> {
+  async function member(opts: {
+    verified: boolean;
+    photo: boolean;
+    approved?: boolean;
+  }): Promise<string> {
     const id = randomUUID();
     users.push(id);
     await db.transaction().execute(async (tx) => {
@@ -35,10 +39,9 @@ describe.skipIf(!url)('the selfie liveness check (Postgres)', () => {
         values (${id}, 'Asha', 'need_room', ${opts.verified},
                 ${opts.verified ? 'female' : null}::public.verified_gender)`.execute(tx);
       if (opts.photo)
-        await sql`insert into public.profile_photos (user_id, storage_path, position, width, height, phash)
-          values (${id}, ${`${id}/${randomUUID()}.webp`}, 0, 800, 600, ${'0'.repeat(64)})`.execute(
-          tx,
-        );
+        await sql`insert into public.profile_photos (user_id, storage_path, position, width, height, phash, moderation_status)
+          values (${id}, ${`${id}/${randomUUID()}.webp`}, 0, 800, 600, ${'0'.repeat(64)},
+                  ${opts.approved === false ? 'pending' : 'approved'})`.execute(tx);
     });
     return id;
   }
@@ -91,6 +94,9 @@ describe.skipIf(!url)('the selfie liveness check (Postgres)', () => {
   it('comes after DigiLocker and a profile photo', async () => {
     const unverified = await member({ verified: false, photo: true });
     expect((await start(unverified)).json().code).toBe('verification.required');
+    // A photo nobody has approved yet does not count.
+    const pending = await member({ verified: true, photo: true, approved: false });
+    expect((await start(pending)).json().code).toBe('selfie.photo_required');
     const noPhoto = await member({ verified: true, photo: false });
     const res = await start(noPhoto);
     expect(res.statusCode).toBe(409);
@@ -136,6 +142,19 @@ describe.skipIf(!url)('the selfie liveness check (Postgres)', () => {
         where id = ${u}`.execute(db);
       expect(badge.rows[0]!.b).toBe(false);
     }
+  });
+
+  it('a pass after the member was suspended does not count', async () => {
+    const u = await member({ verified: true, photo: true });
+    const s = StartDigiLockerResponse.parse((await start(u)).json());
+    await sql`update public.profiles set suspended_until = now() + interval '7 days' where id = ${u}`.execute(
+      db,
+    );
+    await choose(s.redirectUrl, 'pass');
+    expect(await attempt(u, s.verificationId)).toMatchObject({
+      status: 'failed',
+      failureCode: 'provider_error',
+    });
   });
 
   it('refuses a webhook without a valid signature', async () => {

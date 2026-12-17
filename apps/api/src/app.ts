@@ -566,6 +566,10 @@ export async function buildApp({
         ? mockLivenessProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
         : null;
   if (meRepo && selfieRepo && liveness) {
+    // A real provider signs its webhooks with a configured secret: without one every webhook
+    // would be refused, so the API does not start. The mock signs with a throwaway key.
+    if (!env.LIVENESS_WEBHOOK_SECRETS && !isMockLiveness(liveness))
+      throw new Error('LIVENESS_WEBHOOK_SECRETS is required for a real liveness provider');
     const keys = env.LIVENESS_WEBHOOK_SECRETS
       ? parseWebhookSecrets(env.LIVENESS_WEBHOOK_SECRETS)
       : [randomBytes(32)];

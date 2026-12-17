@@ -22,8 +22,8 @@ test('the selfie check after digilocker: not live, then passed', async ({
   const viewer = await signedInMember(page, baseURL!, { name: 'Ritu', intent: 'need_room' });
   await setVerified(viewer.id, true);
   await query(
-    `insert into public.profile_photos (user_id, storage_path, position, width, height, phash)
-     values ($1, $2, 0, 800, 600, $3)`,
+    `insert into public.profile_photos (user_id, storage_path, position, width, height, phash, moderation_status)
+     values ($1, $2, 0, 800, 600, $3, 'approved')`,
     [viewer.id, `${viewer.id}/${randomUUID()}.webp`, '0'.repeat(64)],
   );
 

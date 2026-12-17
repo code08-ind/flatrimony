@@ -114,7 +114,10 @@ export function mockLivenessProvider({
 }
 
 export interface SelfieRepository {
-  /** What the start needs to know about the member. */
+  /**
+   * What the start needs to know about the member: their approved photos (the selfie is compared
+   * with photos a moderator or the photo check accepted, never with ones nobody has looked at).
+   */
   readiness(userId: string): Promise<{ photos: number; selfieBadge: boolean } | null>;
   /** Records the consent, expires a pending selfie attempt and opens a new one. */
   start(userId: string, write: StartWrite): Promise<void>;
@@ -129,7 +132,7 @@ export function pgSelfieRepository(db: Database): SelfieRepository {
     async readiness(userId) {
       const row = await sql<{ photos: number; has_selfie_badge: boolean }>`
         select (select count(*)::int from public.profile_photos ph
-                 where ph.user_id = p.id and ph.moderation_status <> 'rejected') as photos,
+                 where ph.user_id = p.id and ph.moderation_status = 'approved') as photos,
                p.has_selfie_badge
           from public.profiles p where p.id = ${userId}`.execute(db);
       const r = row.rows[0];
@@ -173,9 +176,23 @@ export function pgSelfieRepository(db: Database): SelfieRepository {
           returning user_id`.execute(tx);
         const userId = row.rows[0]?.user_id;
         if (!userId) return false;
-        if (verified)
+        if (verified) {
+          // Checked again now: still DigiLocker-verified, not suspended or deleted, and with an
+          // approved photo. Otherwise the pass does not count (the attempt fails instead).
+          const ok = await sql<{ ok: boolean }>`select (p.is_identity_verified
+               and p.deleted_at is null
+               and coalesce(p.suspended_until <= now(), true)
+               and exists (select 1 from public.profile_photos ph
+                            where ph.user_id = p.id and ph.moderation_status = 'approved')) as ok
+            from public.profiles p where p.id = ${userId}`.execute(tx);
+          if (!ok.rows[0]?.ok) {
+            await sql`update public.verifications set status = 'failed', failure_code = 'provider_error'
+               where id = ${id}`.execute(tx);
+            return true;
+          }
           await sql`update public.profiles set has_selfie_badge = true, updated_at = now()
              where id = ${userId}`.execute(tx);
+        }
         // Tell the member how it went (they may have left the app), never why; a cancel is theirs.
         if (outcome !== 'user_cancelled')
           await sql`insert into public.notifications (user_id, type, title_key, params, deep_link)
