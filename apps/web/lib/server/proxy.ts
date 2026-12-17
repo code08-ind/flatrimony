@@ -40,6 +40,8 @@ export const ALLOWED_ROOTS = new Set([
   'blocks',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
+  // Flagging an item on your Flatmate Passport (FR-PASS-06; the Passport itself is under me).
+  'passport',
   // The landing page's waitlist form (T0.4): only POST waitlist.
   'waitlist',
 ]);
