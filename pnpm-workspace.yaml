@@ -49,5 +49,9 @@ overrides:
   # command and argument injection), reached only through dev tooling (ESLint, the Expo CLI).
   # 7.1.2, published on 2026-11-29, clears the 7-day minimumReleaseAge.
   'cross-spawn@>=7.0.0 <7.1.2': 7.1.2
+  # vite GHSA-p4f5-76q4-ffq7 (critical: a dev server exposed on the network allows remote code
+  # execution), reached only through Vitest. 8.3.8, published on 2026-11-11, clears the 7-day
+  # minimumReleaseAge.
+  'vite@>=8.3.0 <8.3.8': 8.3.8
   react: 19.3.0
   react-dom: 19.3.0
