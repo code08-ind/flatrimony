@@ -1844,3 +1844,8 @@ Two members can match as people (`kind = 'person'`), not through a room; an owne
 - **The address (FR-LST-06):** `address_requests` and `address_shares` now also accept the room shown in a person match (0024's checks replaced): the other member asks, the owner shares, both are needed, as in a room match.
 - **Access:** API-only (RLS on, no grants). **Data export:** `roomsShown` (match, room, time) for the member who showed it.
 
+
+
+### 15.50 Live video tours in chat (FR-SAFE-06; migration file 0061)
+
+`public.video_tours (id, match_id, started_by, provider, room_ref, started_at, expires_at, ended_at, ended_by)`: that a video tour happened in a chat, and when. At most 30 minutes (`video_tours_expiry_chk`); one not yet ended per match (`video_tours_one_open_idx`; an expired one is ended before a new one starts); the provider's room id is opaque (never a 10-digit number). Nothing of the call is stored. Rows go with the match (cascade). **Access:** API-only (RLS on, no grants). **Data export:** the member's chats' tours (id, match, times), without who started or ended them or the room.

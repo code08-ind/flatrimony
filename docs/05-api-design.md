@@ -793,6 +793,8 @@ Implementation notes (T5.2):
 
 `GET /matches` (T5.2): `status=active` (default) or `closed`; newest chat first (`lastMessageAt`, never-written matches last, then `createdAt`); each item has the other member (name, main photo, verified), the room for a room match, the last message (none for closed chats), the unread count and `chatBlocker` (`verification.required`, `verification.other_party_pending`, `match.closed` or null). Matches with a block either way are left out. `GET /matches/{matchId}` adds the Rishta report from match time, read from the caller's side (its biggest gap's "you" is the caller).
 
+**Live video tours** (FR-SAFE-06, P1 v1.1; migration 0061): `GET /matches/{id}/video-tour` → `VideoTourState { allowed, tour }`; `POST /matches/{id}/video-tours` → `201 VideoTour { id, startedBy, startedAt, expiresAt, joinUrl }` (a tour already going on is returned instead; the other member gets a `message.video_tour` notification); `POST /matches/{id}/video-tours/end` → `204`. Offered (`allowed`) in an open chat (not closed, no block, both DigiLocker-verified, the caller not suspended) where one of the two members is relocating (category `relocating`); otherwise `403 video_tour.not_offered` (or `422 match.closed`). One tour per chat at a time, at most 30 minutes. `joinUrl` is the caller's own link into the provider's room. Nothing of the call is stored or logged. The video vendor is **Blocked** on the founder (100ms, Agora, Daily, LiveKit…): `VIDEO_PROVIDER` is `mock` in local development (a test room page at `/dev/video/{ref}`, no camera) and `none` elsewhere, where tours are not offered; production refuses `mock`.
+
 ### 8.11 Meet-ups (Pehli Mulaqat)
 
 | Method | Path | Auth | Description | FR |

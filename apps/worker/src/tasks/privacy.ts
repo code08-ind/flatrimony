@@ -340,6 +340,14 @@ export const SECTIONS: Section[] = [
     where: ownMatch,
   },
   {
+    // FR-SAFE-06: that a tour happened in the member's chats, and when. Nothing of the call.
+    name: 'videoTours',
+    table: 'public.video_tours',
+    keep: ['id', 'match_id', 'started_at', 'expires_at', 'ended_at'],
+    omit: ['started_by', 'ended_by', 'provider', 'room_ref'],
+    where: ownMatch,
+  },
+  {
     name: 'stays',
     table: 'public.stays',
     keep: [

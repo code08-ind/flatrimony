@@ -29,6 +29,7 @@ import { fetchContacts, useSafety } from '../../lib/client/safety';
 import { useChat } from '../../lib/client/useChat';
 import { ConfirmDialog } from '../listing/pieces';
 import { MemberShell } from '../member/MemberShell';
+import { VideoTourBar } from './VideoTour';
 import { Notice } from '../ui';
 import { ChatActions } from './ChatActions';
 import { DecisionCard, MeetupCard, MeetupPlanner } from './Meetups';
@@ -395,6 +396,9 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
                 busy={meetupBusy}
                 onAnswer={(yes) => void withBusy(() => sendDecision(matchId, yes))}
               />
+            ) : null}
+            {match && match.status !== 'closed' && !blocker ? (
+              <VideoTourBar matchId={matchId} meId={me.id} name={name} />
             ) : null}
             {match ? (
               <div className="share-bar">

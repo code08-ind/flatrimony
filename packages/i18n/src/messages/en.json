@@ -1034,7 +1034,8 @@
     },
     "message": {
       "received": "You have a new message.",
-      "from": "New message from {name}"
+      "from": "New message from {name}",
+      "videoTour": "{name} started a video tour of the flat."
     },
     "contact": {
       "shared": "Your Rishta shared their number."
@@ -1381,6 +1382,16 @@
         "notPhoto": "Send a JPEG or WebP photo.",
         "failed": "The photo couldn't be sent. Try again."
       }
+    },
+    "videoTour": {
+      "start": "Video tour",
+      "hint": "See the flat live, without travelling",
+      "live": "A video tour is on",
+      "liveBy": "{name} started a video tour",
+      "join": "Join the video tour",
+      "end": "End the tour",
+      "error": "The video tour couldn't start. Try again.",
+      "notice": "Video tours aren't recorded. Never share bank details or OTPs on a call."
     }
   },
   "meetup": {

@@ -29,7 +29,7 @@ session in browser storage, while the website keeps it in HttpOnly cookies (docs
 | FR-SAFE-05 (P1, v1.1) Suggested public meeting spots, "check in" | Check-in built (the meet-up card's "I'm here", from 30 minutes before to 3 hours after; the other member is told). Suggested spots need a places search near the flat | Check-in done; spots **Blocked** (maps key, T2.8) |
 | FR-BIO-10 (P2) Shareable Flat Biodata card | Not built | Done (Android app): Profile → "Share my Flat Biodata" previews the card and opens the share sheet (`GET /v1/me/biodata-card.png`, docs/05; [#146](https://github.com/code08-ind/flatrimony/pull/146)) |
 | FR-CHAT-10 (P2) Group chat for 3+ | Not built | Done (Android app): Ghar → "Home chat" for everyone living in a stay (`/stays/{stayId}/chat`, docs/05 §8.20; migration 0053) |
-| FR-SAFE-06 (P1, v1.1) Live video tour in chat | Not built; needs a video-call vendor | **Blocked** (founder: vendor) |
+| FR-SAFE-06 (P1, v1.1) Live video tour in chat | Built against a test provider (API, Android and the website: offered when one of the two is relocating); the real vendor is not chosen | **Blocked** (founder: vendor); works with the mock locally |
 | FR-DISC-01 Map view | List and deck exist; the map waits on the maps key (T2.8) | Blocked (vendor key) |
 
 ## The website (member features, in progress)

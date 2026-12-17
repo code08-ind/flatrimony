@@ -77,6 +77,12 @@ export const EnvSchema = z.object({
    * Play Billing decision (OQ-04); refused in production.
    */
   PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  /**
+   * The video provider for live video tours in chat (FR-SAFE-06). Only `mock` exists until the
+   * founder picks a vendor (Blocked); refused in production, where tours are then not offered.
+   * Unset: `mock` in local development, `none` elsewhere.
+   */
+  VIDEO_PROVIDER: z.enum(['none', 'mock']).optional(),
   /** The secret the payment provider signs webhooks with (Razorpay: HMAC-SHA256, hex). */
   RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Standard Webhooks secret(s) the provider signs its webhooks with: `v1,whsec_<base64>`. */
@@ -194,6 +200,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER === 'mock') {
+    throw new Error('VIDEO_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
     throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');

@@ -13,6 +13,7 @@ import { pgVerificationRepository } from './modules/verification/repository.js';
 import { pgEmailVerificationRepository } from './modules/verification/email-repository.js';
 import { pgDiscoveryRepository } from './modules/discovery/repository.js';
 import { pgSwipeRepository } from './modules/discovery/swipes-repository.js';
+import { pgVideoTourRepository } from './modules/video-tours/routes.js';
 import { pgChatRepository } from './modules/chat/repository.js';
 import { pgSharingRepository } from './modules/chat/sharing-repository.js';
 import { pgMeetupsRepository } from './modules/chat/meetups-repository.js';
@@ -67,6 +68,7 @@ const app = await buildApp({
         discoveryRepo: pgDiscoveryRepository(db),
         swipeRepo: pgSwipeRepository(db),
         chatRepo: pgChatRepository(db),
+        videoTourRepo: pgVideoTourRepository(db),
         sharingRepo: (deps) => pgSharingRepository(db, deps),
         meetupsRepo: pgMeetupsRepository(db),
         staysRepo: pgStaysRepository(db),
