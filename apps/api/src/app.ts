@@ -374,6 +374,8 @@ export async function buildApp({
       'content-type',
       'idempotency-key',
       'if-match',
+      // `respond-async`: chat and move-in photos processed in the background (docs/05 §8.9).
+      'prefer',
       'x-app-platform',
       'x-app-version',
       'x-request-id',
