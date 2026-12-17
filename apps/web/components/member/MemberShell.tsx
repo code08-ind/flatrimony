@@ -8,6 +8,7 @@ import type { MessageKey } from '@flatrimony/i18n';
 import type { Me } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import { useMe } from '../../lib/client/me';
+import { useCurrentStay } from '../../lib/client/stay';
 import { SessionEnded } from '../SessionEnded';
 import { Button, Notice } from '../ui';
 
@@ -52,18 +53,34 @@ export function MemberShell({
 
   return (
     <>
-      <MemberNav haveRoom={me?.intent === 'have_room'} locale={locale} t={t} />
+      {me ? (
+        <SignedInNav haveRoom={me.intent === 'have_room'} locale={locale} t={t} />
+      ) : (
+        <MemberNav haveRoom={false} ghar={false} locale={locale} t={t} />
+      )}
       <main className={wide ? 'member member-wide' : 'member'}>{body}</main>
     </>
   );
 }
 
+/** The navigation once the profile is in: Ghar shows while the member lives in an active stay. */
+function SignedInNav(props: {
+  haveRoom: boolean;
+  locale: 'en' | 'hi';
+  t: (key: MessageKey) => string;
+}) {
+  const stay = useCurrentStay();
+  return <MemberNav {...props} ghar={stay?.status === 'active'} />;
+}
+
 function MemberNav({
   haveRoom,
+  ghar,
   locale,
   t,
 }: {
   haveRoom: boolean;
+  ghar: boolean;
   locale: 'en' | 'hi';
   t: (key: MessageKey) => string;
 }) {
@@ -73,6 +90,9 @@ function MemberNav({
     { href: `/${locale}/rishtas`, label: 'tabs.rishtas', testId: 'nav-rishtas' },
     ...(haveRoom
       ? [{ href: `/${locale}/my-flat`, label: 'tabs.myFlat' as MessageKey, testId: 'nav-my-flat' }]
+      : []),
+    ...(ghar
+      ? [{ href: `/${locale}/ghar`, label: 'tabs.ghar' as MessageKey, testId: 'nav-ghar' }]
       : []),
     { href: `/${locale}/home`, label: 'tabs.profile', testId: 'nav-profile' },
   ];

@@ -580,7 +580,11 @@
       "keys": "On a keyboard: ← to pass, → to like.",
       "showMore": "Show more",
       "olderMessages": "Show earlier messages",
-      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment."
+      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment.",
+      "upiScan": "Scan this with any UPI app on your phone to pay {name}.",
+      "upiQr": "UPI payment code",
+      "upiOpen": "Open a UPI app",
+      "close": "Close"
     }
   },
   "verification": {

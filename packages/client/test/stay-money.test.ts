@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRupees, rupeesText } from '../src/stay/money';
+import { parseRupees, rupeesText } from '../src/stay.js';
 
 describe('rupee amounts (FR-HOME-02)', () => {
   it('reads what a member types', () => {

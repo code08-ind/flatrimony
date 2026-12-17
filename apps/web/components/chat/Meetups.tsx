@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
   canCheckIn,
@@ -234,18 +235,26 @@ export function DecisionCard({
   pakka,
   busy,
   onAnswer,
+  stayHref,
 }: {
   name: string;
   mine: boolean | null;
   pakka: boolean;
   busy: boolean;
   onAnswer: (yes: boolean) => void;
+  /** Rishta pakka: start (or see) the stay together (v1.1; FR-PASS-02). */
+  stayHref?: string;
 }) {
   const { t } = useT();
   if (pakka)
     return (
       <div className="panel pakka" data-testid="decision-pakka">
         <p className="h3">{t('meetup.decision.pakka')}</p>
+        {stayHref ? (
+          <Link className="btn btn-primary" href={stayHref} data-testid="stay-open">
+            {t('stay.chatStart')}
+          </Link>
+        ) : null}
       </div>
     );
   if (mine !== null)

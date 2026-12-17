@@ -1,0 +1,234 @@
+/* Ghar and your stay on the website (docs/06 §8.12, §8.14). */
+
+.ghar h1 {
+  margin: 0;
+}
+
+.tiles,
+.cards-list,
+.shares,
+.plain,
+.move-in-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  width: 100%;
+  min-height: var(--size-touch-min-web);
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--elevation-1);
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tile:hover:not(:disabled) {
+  box-shadow: var(--elevation-2);
+}
+
+.tile:disabled {
+  cursor: not-allowed;
+  color: var(--color-text-disabled);
+}
+
+.tile-title {
+  font-weight: var(--font-weight-semibold);
+  grid-column: 1;
+}
+
+.tile-status {
+  grid-column: 1;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.tile-status.mine,
+.label.mine {
+  color: var(--color-brand-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.tile-arrow {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--color-text-secondary);
+}
+
+.ghar .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ghar .done {
+  color: var(--semantic-status-verified-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ghar .warn {
+  color: var(--semantic-status-pending-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+}
+
+.totals dd {
+  margin: 0;
+}
+
+.shares {
+  gap: var(--space-2);
+  border-top: var(--border-width-default) solid var(--color-border-default);
+  padding-top: var(--space-2);
+}
+
+.share-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--size-touch-min-web);
+}
+
+.switch-row input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--color-brand-primary);
+}
+
+.ghar textarea {
+  font: inherit;
+  width: 100%;
+  min-height: 96px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: var(--border-width-default) solid var(--color-border-default);
+  background: var(--color-bg-app);
+  color: var(--color-text-primary);
+  resize: vertical;
+}
+
+.ghar fieldset.panel {
+  border: 0;
+  margin: 0;
+}
+
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.terms dt {
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+
+.terms dd {
+  margin: 0;
+}
+
+.pre {
+  white-space: pre-line;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+}
+
+.move-in-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.move-in-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-app);
+}
+
+.upi-pay {
+  align-items: center;
+  text-align: center;
+}
+
+.upi-pay svg {
+  width: min(260px, 70vw);
+  height: auto;
+}
+
+.home-chat .sender {
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-brand-primary);
+  margin: 0;
+}
+
+.print-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.print-log h1,
+.print-log h2,
+.print-log h3,
+.print-log p {
+  margin: 0;
+}
+
+.print-item {
+  border-top: var(--border-width-default) solid var(--color-border-default);
+  padding-top: var(--space-3);
+  break-inside: avoid;
+}
+
+.print-item img {
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: var(--radius-md);
+}
+
+@media print {
+  .member-bar,
+  .no-print,
+  .safety-banner,
+  .sos-fab {
+    display: none !important;
+  }
+
+  .member {
+    padding: 0;
+    max-width: none;
+  }
+}

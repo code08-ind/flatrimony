@@ -375,6 +375,7 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
                 pakka={match.status === 'moving_in'}
                 busy={meetupBusy}
                 onAnswer={(yes) => void withBusy(() => sendDecision(matchId, yes))}
+                stayHref={`/${locale}/profile/stay?match=${matchId}`}
               />
             ) : null}
             {match ? (

@@ -51,10 +51,12 @@ an area is on the website, the page says to use the Android app for that step.
 | Notifications centre and settings | FR-NOTIF-02, 03 | Missing |
 | Privacy: data export, consents | FR-PRIV-01, 03 | Done (`/profile/privacy`): request a copy of your data and download it when ready, the optional permissions (marketing, analytics), and the link to the deletion page. Changing the phone number stays in the Android app for now |
 | Blocked members | FR-CHAT-06 | Done (`/profile/blocked`): who and since when, unblock after asking |
+| Your stay, reviews and replacement (v1.1) | FR-PASS-02–04, FR-REPL-01–03 | Done (`/profile/stay`, `/profile/review`, `/profile/replacement`): start a stay from the Rishta pakka chat, confirm, call off, move out, review flatmates (double-blind), find a replacement (finish its listing in the website's editor; approve or reject candidates) |
+| Ghar (v1.1, v1.2) | FR-HOME-01–04, FR-MOVE-01–04, FR-CHAT-10 | Done (`/ghar`, in the navigation while living in a stay): chores, bills (pay a share with a UPI QR code or link; mark paid or received; your UPI ID), deposits, the house agreement, anonymous nudges, the home chat, and the move-in log (photos, sign, printable PDF) |
 
-Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), profile editing (done), then DigiLocker
-verification, profile editing, notifications, privacy and blocked members, safety, then Ghar
-(stays), Move Pass payments and "Who liked you". Features that need the phone itself stay
+Order of work: Discover, Rishtas and chat with sharing, meet-ups and the house-rules quiz,
+DigiLocker verification, profile editing, privacy and blocked members, your stay and Ghar (all
+done); then notifications, safety, Move Pass payments and "Who liked you". Features that need the phone itself stay
 Android-only: the app lock (biometric or PIN), screenshot blocking, and live location while the
 app is closed.
 

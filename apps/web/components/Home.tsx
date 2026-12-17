@@ -74,6 +74,14 @@ function Account({ me }: { me: Me }) {
       ) : null}
       <ul className="rows" aria-label={t('tabs.profile')}>
         <li>
+          <Link className="row" href={`/${locale}/profile/stay`} data-testid="account-stay">
+            <span className="row-text">
+              <strong>{t('stay.row')}</strong>
+              <span className="muted small">{t('stay.rowSub')}</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link className="row" href={`/${locale}/profile/privacy`} data-testid="account-privacy">
             <span className="row-text">
               <strong>{t('privacy.row')}</strong>
