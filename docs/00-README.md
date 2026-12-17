@@ -2,19 +2,19 @@
 
 **Flatrimony** ("Rishta pakka, rent split.") is a verified flatmate-matching app for Delhi NCR: Android and web first, iOS later. This folder contains everything needed to start implementation.
 
-| # | File | What it answers | Read it when |
-| --- | --- | --- | --- |
-| 01 | `01-product-spec.md` | *Why* and *what*, at a high level: the reel, the problem, the competitors, the decisions taken with the founder, features, brand and security principles | First, for context |
-| 02 | `02-prd.md` | *What exactly* to build: goals, personas, releases, functional requirements with IDs (`FR-…`), non-functional requirements (`NFR-…`), acceptance criteria, release criteria | Before writing any ticket |
-| 03 | `03-technical-stack.md` | *How* to build and ship it: architecture, stack, monorepo layout, environments, SDLC from idea to production, CI/CD on GitHub Actions + Google Cloud Run + Supabase + EAS, observability, security, costs | Before setting up the repository |
-| 04 | `04-database-design.md` | *Where data lives*: schemas, roles, full DDL, RLS, indexes, discovery query, job queue, retention, encryption, migration order | Before writing migrations |
-| 05 | `05-api-design.md` | *How clients talk to the server*: conventions, auth, errors, every endpoint with FR mapping, realtime, push, webhooks, error codes | Before writing endpoints or client data code |
-| 06 | `06-ui-ux-design-standards.md` | *How it looks and feels*: tokens (with measured contrast), typography (Latin + Devanagari), components, modern interaction patterns, screen specs with wireframes, states, accessibility, localisation | Before building any screen |
-| 07 | `07-project-progress.md` | *Where we are*: milestones, task breakdown, Definition of Ready/Done, risks, decisions, weekly status | Every week; every PR that changes task status |
-| 08 | `08-stitch-prompts.md` | *How to generate the designs*: base style block + one Google Stitch prompt per v1.0 screen | Before designing screens in Stitch |
-| 09 | `09-stitch-design-review.md` | *Where the designs are*: Stitch project links, screen coverage, open design issues | Before reviewing or exporting designs |
-| — | `designs/` | *The final screens*: every Android and web screen in English and Hindi as HTML + PNG, with images | Before building any screen |
-| — | `assets/reel_key_frames.jpg` | Key frames from the original reel (referenced by the spec) | Visual reference |
+| #   | File                           | What it answers                                                                                                                                                                                           | Read it when                                  |
+| --- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 01  | `01-product-spec.md`           | _Why_ and _what_, at a high level: the reel, the problem, the competitors, the decisions taken with the founder, features, brand and security principles                                                  | First, for context                            |
+| 02  | `02-prd.md`                    | _What exactly_ to build: goals, personas, releases, functional requirements with IDs (`FR-…`), non-functional requirements (`NFR-…`), acceptance criteria, release criteria                               | Before writing any ticket                     |
+| 03  | `03-technical-stack.md`        | _How_ to build and ship it: architecture, stack, monorepo layout, environments, SDLC from idea to production, CI/CD on GitHub Actions + Google Cloud Run + Supabase + EAS, observability, security, costs | Before setting up the repository              |
+| 04  | `04-database-design.md`        | _Where data lives_: schemas, roles, full DDL, RLS, indexes, discovery query, job queue, retention, encryption, migration order                                                                            | Before writing migrations                     |
+| 05  | `05-api-design.md`             | _How clients talk to the server_: conventions, auth, errors, every endpoint with FR mapping, realtime, push, webhooks, error codes                                                                        | Before writing endpoints or client data code  |
+| 06  | `06-ui-ux-design-standards.md` | _How it looks and feels_: tokens (with measured contrast), typography (Latin + Devanagari), components, modern interaction patterns, screen specs with wireframes, states, accessibility, localisation    | Before building any screen                    |
+| 07  | `07-project-progress.md`       | _Where we are_: milestones, task breakdown, Definition of Ready/Done, risks, decisions, weekly status                                                                                                     | Every week; every PR that changes task status |
+| 08  | `08-stitch-prompts.md`         | _How to generate the designs_: base style block + one Google Stitch prompt per v1.0 screen                                                                                                                | Before designing screens in Stitch            |
+| 09  | `09-stitch-design-review.md`   | _Where the designs are_: Stitch project links, screen coverage, open design issues                                                                                                                        | Before reviewing or exporting designs         |
+| —   | `designs/`                     | _The final screens_: every Android and web screen in English and Hindi as HTML + PNG, with images                                                                                                         | Before building any screen                    |
+| —   | `assets/reel_key_frames.jpg`   | Key frames from the original reel (referenced by the spec)                                                                                                                                                | Visual reference                              |
 
 ## Precedence when documents disagree
 

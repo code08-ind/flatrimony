@@ -55,7 +55,7 @@ Before the first one, check in the dashboard that the project's daily backups ar
 15.8.1.079 on).
 
 1. **Restore the latest daily backup into a new project.** In the Supabase dashboard: Database →
-   Backups → *Restore to a new project* (the exact menu is unverified until someone has done it on
+   Backups → _Restore to a new project_ (the exact menu is unverified until someone has done it on
    the paid plan). The new project is in the same region as the source. Name it, for example,
    `flatrimony-restore-drill-2027q1`, and note the time you start.
 2. **Verify it.** With both connection strings in your shell (direct connections, not the pooler;
@@ -66,6 +66,7 @@ Before the first one, check in the dashboard that the project's daily backups ar
    ```
 
    Expect PASS, with notes for the rows written since the backup.
+
 3. **Smoke it.** Run the API's database integration tests against the copy (they add and remove
    their own test rows), confirming the host so they cannot run against anything else:
 
@@ -125,6 +126,6 @@ it.
 
 ## Log
 
-| Date | Who | Where | Backup | Time to a usable copy | Result |
-| --- | --- | --- | --- | --- | --- |
+| Date       | Who            | Where                                                                | Backup                                                                   | Time to a usable copy                                 | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------- | -------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-12-08 | Claude (T6.10) | Local stack → a second local stack (dump and restore, `--run-tests`) | A dump taken by the script (synthetic data: the seed and 5 test members) | 10 s (dump 6 s, restore 0.4 s, integration tests 4 s) | First run FAIL: the restored copy gave `anon` and `authenticated` all rights on the tables the migrations revoke them from (see "Found by the first drill"); bracket-only differences in check constraints. After the fix PASS: 93 tables, 234 rows, 32 migrations; 178 integration tests passed on the copy. Also checked: a non-empty target, the source as target and a `--target-psql` that reaches another database are refused; a dropped policy and an added `anon` grant in the copy are reported as problems |

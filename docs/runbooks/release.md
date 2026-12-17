@@ -27,15 +27,16 @@ The GitHub and Terraform steps below that are not done yet are tracked as S7–S
    the lock file (it pins only the Google provider so far; Cloudflare is added by that command).
    Review the plan, then `terraform apply`. Add the secret values in Secret Manager (one version
    each; names in `secret_ids`).
+
 2. In GitHub → Settings → Environments, create `production`:
    - **Required reviewers: the founder** (the approval gate). Untick "allow administrators to
      bypass".
    - Deployment branches and tags: tags matching `v*` only.
    - Secrets and variables as listed at the top of `deploy-production.yml`; `wif_provider` and
      `deployer_service_account` come from `terraform output`.
-   Also create `production-mobile` (tags `v*` only, no reviewer: its job runs only after the
-   approved deploy) with the secret `EXPO_TOKEN`. The mobile job installs packages, so it is kept
-   apart from the Google credentials.
+     Also create `production-mobile` (tags `v*` only, no reviewer: its job runs only after the
+     approved deploy) with the secret `EXPO_TOKEN`. The mobile job installs packages, so it is kept
+     apart from the Google credentials.
 3. Branch protection on `main`: require the `migration-safety` check too. Protect `v*` tags with a
    ruleset so only maintainers can create them.
 4. Set `PRODUCTION_ENABLED` to `true`.
@@ -58,19 +59,20 @@ in the `staging` environment (`deploy-staging.yml`, `routing-build.yml`).
 
    A release that drops or renames something old (a **contract migration**, docs/03 §11) needs
    `contract-migration` in the tag message, and only after the previous release stopped using it.
+
 3. GitHub asks the founder to approve the `production` deployment. Then the job:
 
-   | Step | What happens | If it fails |
-   | --- | --- | --- |
-   | Release on main | The tag is `vX.Y.Z` and on `main` | Nothing changed |
-   | Expand-only | `scripts/check-migration-safety.mjs` since the previous tag | Nothing changed |
-   | Migrate | `supabase db push` | Fix forward: a new migration (no rollback) |
-   | Images | api, web, admin, worker, tagged with the commit and the version | Nothing serves it |
-   | Release candidates | New revisions with no traffic, at their `rc` tag URLs; smoke tests on them | Rolled back (no user saw it) |
-   | Canary | 10% of the API's traffic for 15 minutes; `scripts/canary-check.mjs` probes the revision and reads its 5xx share and p95 latency every minute (the alert thresholds) | Rolled back |
-   | Promote | All traffic to the new api, web and admin; the worker job's new image; smoke tests on the public URLs | Rolled back |
-   | Marker and notes | A `deploy.completed` log entry, the GitHub release with generated notes | — |
-   | Mobile | EAS Update to 10% of the production channel (the `--rollout-percentage` flag is unchecked until the first run with the Expo account) | Republish the previous update |
+   | Step               | What happens                                                                                                                                                        | If it fails                                |
+   | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+   | Release on main    | The tag is `vX.Y.Z` and on `main`                                                                                                                                   | Nothing changed                            |
+   | Expand-only        | `scripts/check-migration-safety.mjs` since the previous tag                                                                                                         | Nothing changed                            |
+   | Migrate            | `supabase db push`                                                                                                                                                  | Fix forward: a new migration (no rollback) |
+   | Images             | api, web, admin, worker, tagged with the commit and the version                                                                                                     | Nothing serves it                          |
+   | Release candidates | New revisions with no traffic, at their `rc` tag URLs; smoke tests on them                                                                                          | Rolled back (no user saw it)               |
+   | Canary             | 10% of the API's traffic for 15 minutes; `scripts/canary-check.mjs` probes the revision and reads its 5xx share and p95 latency every minute (the alert thresholds) | Rolled back                                |
+   | Promote            | All traffic to the new api, web and admin; the worker job's new image; smoke tests on the public URLs                                                               | Rolled back                                |
+   | Marker and notes   | A `deploy.completed` log entry, the GitHub release with generated notes                                                                                             | —                                          |
+   | Mobile             | EAS Update to 10% of the production channel (the `--rollout-percentage` flag is unchecked until the first run with the Expo account)                                | Republish the previous update              |
 
 4. Afterwards: watch the dashboard and alerts for an hour. Widen the mobile update to 50%, then
    100%, over the next days (`eas update:edit` with a new rollout percentage, or the Expo
@@ -90,6 +92,7 @@ in the `staging` environment (`deploy-staging.yml`, `routing-build.yml`).
 
   Revisions are listed in the console or with `gcloud run revisions list --service api`. Do the
   same for `web` and `admin` if they changed.
+
 - **Database:** forward-fix only: a new migration through a new release. Because migrations are
   expand-only, the previous code still works with the new schema, so rolling the code back is
   safe. For data loss, see docs/runbooks/restore-drill.md.

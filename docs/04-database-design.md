@@ -1,12 +1,12 @@
 # Flatrimony — Database Design Document
 
-| Field | Value |
-| --- | --- |
-| Document version | 1.0 |
-| Date | 12 Nov 2026 |
-| Database | PostgreSQL (Supabase-managed, region `ap-south-1` Mumbai) with PostGIS, pgcrypto, pg_trgm |
-| Owner | Aryan Garg |
-| Related | `02-prd.md` (FR-IDs), `05-api-design.md` (endpoints), `03-technical-stack.md` (migrations pipeline) |
+| Field            | Value                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| Document version | 1.0                                                                                                 |
+| Date             | 12 Nov 2026                                                                                         |
+| Database         | PostgreSQL (Supabase-managed, region `ap-south-1` Mumbai) with PostGIS, pgcrypto, pg_trgm           |
+| Owner            | Aryan Garg                                                                                          |
+| Related          | `02-prd.md` (FR-IDs), `05-api-design.md` (endpoints), `03-technical-stack.md` (migrations pipeline) |
 
 > **For the implementing agent.** Translate this document into ordered SQL migrations under `supabase/migrations/`. Keep table, column and enum names exactly as written: the API document and shared Zod schemas use the same names (snake_case in SQL, camelCase in JSON). The DDL below is the target v1.0 schema plus clearly marked v1.1/v1.2 tables; ship v1.1/v1.2 tables in later migrations, not at launch.
 
@@ -46,22 +46,22 @@
 
 ## 2. Schemas, roles and access model
 
-| Schema | Exposed via Supabase Data API? | Contents |
-| --- | --- | --- |
-| `public` | Yes (but writes revoked from client roles) | Core product tables; a subset readable by `authenticated` through RLS for realtime (matches, messages, meetups, notifications, and own profile data) |
-| `private` | **No** | Identity records, contact data, bans, audit log, jobs, rate limits, broker signals, payments raw payloads |
-| `ref` | Yes (read-only for `anon` + `authenticated`) | Reference data: areas, habit tags, scenario questions, products, app config (public flags only) |
-| `auth`, `storage`, `realtime` | Managed by Supabase | Do not modify except through Supabase features |
+| Schema                        | Exposed via Supabase Data API?               | Contents                                                                                                                                             |
+| ----------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `public`                      | Yes (but writes revoked from client roles)   | Core product tables; a subset readable by `authenticated` through RLS for realtime (matches, messages, meetups, notifications, and own profile data) |
+| `private`                     | **No**                                       | Identity records, contact data, bans, audit log, jobs, rate limits, broker signals, payments raw payloads                                            |
+| `ref`                         | Yes (read-only for `anon` + `authenticated`) | Reference data: areas, habit tags, scenario questions, products, app config (public flags only)                                                      |
+| `auth`, `storage`, `realtime` | Managed by Supabase                          | Do not modify except through Supabase features                                                                                                       |
 
 ### 2.1 Database roles
 
-| Role | Used by | Rights |
-| --- | --- | --- |
-| `anon` | Unauthenticated clients | `SELECT` on `ref` tables only |
-| `authenticated` | Logged-in clients (Supabase JWT) | `SELECT` on selected `public` tables, filtered by RLS. **No** `INSERT/UPDATE/DELETE` on any table. |
-| `app_api` | Fastify API | `SELECT/INSERT/UPDATE/DELETE` on `public`, `ref`, selected `private` tables; **subject to RLS** when the API sets user context (see 2.2) |
-| `app_service` | API cross-user operations, worker | Same as `app_api` plus `BYPASSRLS`; used only in audited repository modules (discovery, matching, moderation, jobs) |
-| `postgres` / `supabase_admin` | Migrations only | Owner of objects |
+| Role                          | Used by                           | Rights                                                                                                                                   |
+| ----------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `anon`                        | Unauthenticated clients           | `SELECT` on `ref` tables only                                                                                                            |
+| `authenticated`               | Logged-in clients (Supabase JWT)  | `SELECT` on selected `public` tables, filtered by RLS. **No** `INSERT/UPDATE/DELETE` on any table.                                       |
+| `app_api`                     | Fastify API                       | `SELECT/INSERT/UPDATE/DELETE` on `public`, `ref`, selected `private` tables; **subject to RLS** when the API sets user context (see 2.2) |
+| `app_service`                 | API cross-user operations, worker | Same as `app_api` plus `BYPASSRLS`; used only in audited repository modules (discovery, matching, moderation, jobs)                      |
+| `postgres` / `supabase_admin` | Migrations only                   | Owner of objects                                                                                                                         |
 
 ### 2.2 User context in API transactions
 
@@ -79,17 +79,17 @@ Because `authenticated` has no write grants, user-scoped **writes** run as `app_
 
 ## 3. Conventions
 
-| Item | Convention |
-| --- | --- |
-| Names | `snake_case`; tables plural (`listings`); join tables `<a>_<b>` |
-| Primary keys | `id uuid primary key default gen_random_uuid()`; user-keyed 1:1 tables use `user_id` as PK |
-| Foreign keys | `<entity>_id`; `on delete cascade` for owned children; `on delete set null` for references that must survive |
-| Timestamps | `created_at timestamptz not null default now()`, `updated_at timestamptz not null default now()` (trigger) |
-| Enums | Postgres enums for stable sets; reference tables for sets that change (habit tags, areas) |
-| Booleans | `is_`/`has_` prefix only when it reads better (`is_paused`) |
-| Geography | `geography(Point, 4326)` for points; `geography(MultiPolygon, 4326)` for zones |
-| Check constraints | Named `<table>_<rule>_chk` |
-| Indexes | Named `<table>_<columns>_idx`; unique `<table>_<columns>_key` |
+| Item              | Convention                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Names             | `snake_case`; tables plural (`listings`); join tables `<a>_<b>`                                              |
+| Primary keys      | `id uuid primary key default gen_random_uuid()`; user-keyed 1:1 tables use `user_id` as PK                   |
+| Foreign keys      | `<entity>_id`; `on delete cascade` for owned children; `on delete set null` for references that must survive |
+| Timestamps        | `created_at timestamptz not null default now()`, `updated_at timestamptz not null default now()` (trigger)   |
+| Enums             | Postgres enums for stable sets; reference tables for sets that change (habit tags, areas)                    |
+| Booleans          | `is_`/`has_` prefix only when it reads better (`is_paused`)                                                  |
+| Geography         | `geography(Point, 4326)` for points; `geography(MultiPolygon, 4326)` for zones                               |
+| Check constraints | Named `<table>_<rule>_chk`                                                                                   |
+| Indexes           | Named `<table>_<columns>_idx`; unique `<table>_<columns>_key`                                                |
 
 ## 4. Entity-relationship overview
 
@@ -1099,14 +1099,14 @@ create policy products_read on ref.products for select to anon, authenticated us
 
 ### 7.1 Storage bucket policies
 
-| Bucket | Public? | Read | Write |
-| --- | --- | --- | --- |
-| `profile-photos` | No | Signed URLs issued by API (1 h) | Signed upload URL issued by API (10 min), path `<user_id>/<uuid>.webp` |
-| `listing-photos` | No | Signed URLs issued by API | Signed upload URL, path `<listing_id>/<uuid>.webp` |
-| `move-in-logs` | No | Signed URLs to stay members only | Signed upload URL to stay members |
-| `chat-images` (P1) | No | Signed URLs to match members | Signed upload URL to match members |
-| `exports` | No | Signed URL to the requesting user (24 h) | Worker only |
-| R2 `walkthroughs` | No | Presigned GET (1 h) by API | Presigned PUT (10 min) by API |
+| Bucket             | Public? | Read                                     | Write                                                                  |
+| ------------------ | ------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| `profile-photos`   | No      | Signed URLs issued by API (1 h)          | Signed upload URL issued by API (10 min), path `<user_id>/<uuid>.webp` |
+| `listing-photos`   | No      | Signed URLs issued by API                | Signed upload URL, path `<listing_id>/<uuid>.webp`                     |
+| `move-in-logs`     | No      | Signed URLs to stay members only         | Signed upload URL to stay members                                      |
+| `chat-images` (P1) | No      | Signed URLs to match members             | Signed upload URL to match members                                     |
+| `exports`          | No      | Signed URL to the requesting user (24 h) | Worker only                                                            |
+| R2 `walkthroughs`  | No      | Presigned GET (1 h) by API               | Presigned PUT (10 min) by API                                          |
 
 ## 8. Functions and triggers
 
@@ -1189,21 +1189,21 @@ revoke update, delete, truncate on private.audit_log from public, app_api, app_s
 
 ## 9. Indexes and query patterns
 
-| Query (API) | Index |
-| --- | --- |
-| Deck: active listings within a commute zone | `listings_active_exact_loc_idx` (GiST) + `commute_zones_zone_idx` |
-| Deck: exclude already-swiped | `swipes_target_key (swiper_id, target_id, listing_id)` |
-| Deck: exclude blocks both ways | PK `blocks (blocker_id, blocked_id)` + `blocks_blocked_idx` |
-| Likes received (Move Pass) | `swipes_target_like_idx` |
-| Match list for a user, newest activity first | `matches_user_a_idx`, `matches_user_b_idx` |
-| Chat history pagination | `messages_match_created_idx` (cursor on `created_at, id`) |
-| Upcoming meet-up reminders | `meetups_upcoming_idx` |
-| Listing expiry job | `listings_expires_idx` |
-| Moderation queue | `reports_queue_idx` |
-| Duplicate photo detection | `listing_media_phash_idx` (exact match) + Hamming distance check in worker on candidates from the same area |
-| Ban checks | `banned_*_idx` |
-| Entitlements | `purchases_entitlement_idx` |
-| Passport counts | `habit_confirmations_to_user_idx` |
+| Query (API)                                  | Index                                                                                                       |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Deck: active listings within a commute zone  | `listings_active_exact_loc_idx` (GiST) + `commute_zones_zone_idx`                                           |
+| Deck: exclude already-swiped                 | `swipes_target_key (swiper_id, target_id, listing_id)`                                                      |
+| Deck: exclude blocks both ways               | PK `blocks (blocker_id, blocked_id)` + `blocks_blocked_idx`                                                 |
+| Likes received (Move Pass)                   | `swipes_target_like_idx`                                                                                    |
+| Match list for a user, newest activity first | `matches_user_a_idx`, `matches_user_b_idx`                                                                  |
+| Chat history pagination                      | `messages_match_created_idx` (cursor on `created_at, id`)                                                   |
+| Upcoming meet-up reminders                   | `meetups_upcoming_idx`                                                                                      |
+| Listing expiry job                           | `listings_expires_idx`                                                                                      |
+| Moderation queue                             | `reports_queue_idx`                                                                                         |
+| Duplicate photo detection                    | `listing_media_phash_idx` (exact match) + Hamming distance check in worker on candidates from the same area |
+| Ban checks                                   | `banned_*_idx`                                                                                              |
+| Entitlements                                 | `purchases_entitlement_idx`                                                                                 |
+| Passport counts                              | `habit_confirmations_to_user_idx`                                                                           |
 
 Supporting indexes on preferences for filtering:
 
@@ -1316,85 +1316,85 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 
 ## 12. Data retention and deletion
 
-| Data | Retention | Mechanism |
-| --- | --- | --- |
-| Safety location points | Until session end/expiry | Job `safety.purge` (≤ 5 min after end) |
-| Messages (and photos sent in the chat: `chat-images` bucket, `<match_id>/…`) | 12 months after match closes; 90 days if unmatched | Daily job `chats.purge` (hard delete; photos first, in the same transaction) |
-| Home chat (`stay_messages`) | 12 months after the stay ends | Daily job `home_chat.purge` |
-| Swipes (`pass`) | 90 days | Daily job |
-| Deck cache | 24 hours | Tick job |
-| Card impressions (`private.card_impressions`) | 14 days | Daily job `card_impressions.purge` |
-| API rate-limit counters (`private.rate_limits`) | 1 day after their window ends | Tick job `api.purge-stores` |
-| Idempotent responses (`private.idempotency_keys`) | 24 hours | Tick job `api.purge-stores`; with the account (cascade) |
-| Expired email verification tokens | 7 days | Daily job |
-| Move-in logs and photos | 2 years after stay ends | Daily job |
-| Deleted accounts | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job |
-| Payment events | As required for tax/accounting (confirm with CA) | Manual policy |
-| Audit log | As legally advised (confirm CERT-In and other obligations) | — |
+| Data                                                                         | Retention                                                                                             | Mechanism                                                                    |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Safety location points                                                       | Until session end/expiry                                                                              | Job `safety.purge` (≤ 5 min after end)                                       |
+| Messages (and photos sent in the chat: `chat-images` bucket, `<match_id>/…`) | 12 months after match closes; 90 days if unmatched                                                    | Daily job `chats.purge` (hard delete; photos first, in the same transaction) |
+| Home chat (`stay_messages`)                                                  | 12 months after the stay ends                                                                         | Daily job `home_chat.purge`                                                  |
+| Swipes (`pass`)                                                              | 90 days                                                                                               | Daily job                                                                    |
+| Deck cache                                                                   | 24 hours                                                                                              | Tick job                                                                     |
+| Card impressions (`private.card_impressions`)                                | 14 days                                                                                               | Daily job `card_impressions.purge`                                           |
+| API rate-limit counters (`private.rate_limits`)                              | 1 day after their window ends                                                                         | Tick job `api.purge-stores`                                                  |
+| Idempotent responses (`private.idempotency_keys`)                            | 24 hours                                                                                              | Tick job `api.purge-stores`; with the account (cascade)                      |
+| Expired email verification tokens                                            | 7 days                                                                                                | Daily job                                                                    |
+| Move-in logs and photos                                                      | 2 years after stay ends                                                                               | Daily job                                                                    |
+| Deleted accounts                                                             | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job                                                          |
+| Payment events                                                               | As required for tax/accounting (confirm with CA)                                                      | Manual policy                                                                |
+| Audit log                                                                    | As legally advised (confirm CERT-In and other obligations)                                            | —                                                                            |
 
 **Account deletion flow:** mark `profiles.deleted_at`, hide immediately (all queries filter `deleted_at is null`), close matches with reason `account_deleted`, enqueue `account.purge` with `run_after = now() + 30 days` (grace period for mistaken deletions only if the user asks to restore), then delete the auth user (cascades) and storage objects.
 
 ## 13. Encryption and hashing
 
-| Field | Method | Key |
-| --- | --- | --- |
-| `identity_records.verified_name_enc`, `listings.address_enc`, `trusted_contacts.phone_enc`, `idempotency_keys.body_enc` | AES-256-GCM in the API; stored as `version(1 byte) ‖ iv(12) ‖ ciphertext ‖ tag(16)` | `FIELD_ENCRYPTION_KEY` (Secret Manager), versioned for rotation |
-| `user_contact.phone_hash`, `identity_records.digilocker_id_hash`, `devices.device_hash`, `banned_identities.*_hash`, `rate_limits.bucket` | HMAC-SHA-256 | `HASH_PEPPER` |
-| `safety_sessions.share_token_hash`, `email_verifications.token_hash` | SHA-256 of a 32-byte random token | — |
-| Move-in log `content_hash` | SHA-256 over ordered item hashes | — |
+| Field                                                                                                                                     | Method                                                                              | Key                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `identity_records.verified_name_enc`, `listings.address_enc`, `trusted_contacts.phone_enc`, `idempotency_keys.body_enc`                   | AES-256-GCM in the API; stored as `version(1 byte) ‖ iv(12) ‖ ciphertext ‖ tag(16)` | `FIELD_ENCRYPTION_KEY` (Secret Manager), versioned for rotation |
+| `user_contact.phone_hash`, `identity_records.digilocker_id_hash`, `devices.device_hash`, `banned_identities.*_hash`, `rate_limits.bucket` | HMAC-SHA-256                                                                        | `HASH_PEPPER`                                                   |
+| `safety_sessions.share_token_hash`, `email_verifications.token_hash`                                                                      | SHA-256 of a 32-byte random token                                                   | —                                                               |
+| Move-in log `content_hash`                                                                                                                | SHA-256 over ordered item hashes                                                    | —                                                               |
 
 Encryption at rest for the whole database and storage is provided by Supabase/AWS; the above is an additional layer for the most sensitive fields.
 
 ## 14. Seed data
 
-| Table | Seed |
-| --- | --- |
-| `ref.areas` | NCR localities with centroids and boundaries (from OpenStreetMap; licence attribution in the app's About screen): e.g., Gurugram — Cyber City, Golf Course Road, Sohna Road, Sector 14, DLF Phase 1–5, South City; Noida — Sector 18, Sector 62, Sector 50, Sector 137; Greater Noida — Knowledge Park, Noida Extension; Delhi — Hauz Khas, Saket, Malviya Nagar, Laxmi Nagar, Rajouri Garden, North Campus area, Mukherjee Nagar; Ghaziabad — Indirapuram, Vaishali; Faridabad — Sector 15 |
-| `ref.habit_tags` | `tidy`, `quiet_after_11`, `pays_on_time`, `respects_guest_rule`, `shares_chores`, `easy_to_talk_to`, `respects_food_rule`, `early_riser`, `night_owl` |
-| `ref.scenario_questions` | At least 5 (cleaning, guests, parties, bedtime, food); EN + HI |
-| `ref.products` | `move_pass_30d`, `listing_boost_7d` (prices set by founder) |
-| `ref.app_config` | `daily_like_limit = 50`, `new_account_daily_conversations = 10`, `listing_confirm_days = 7`, feature flags `feature.video_tours=false`, `feature.house_agreement=false` |
-| Dev only | 50 synthetic users across categories and areas, 15 listings, some matches and messages |
+| Table                    | Seed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ref.areas`              | NCR localities with centroids and boundaries (from OpenStreetMap; licence attribution in the app's About screen): e.g., Gurugram — Cyber City, Golf Course Road, Sohna Road, Sector 14, DLF Phase 1–5, South City; Noida — Sector 18, Sector 62, Sector 50, Sector 137; Greater Noida — Knowledge Park, Noida Extension; Delhi — Hauz Khas, Saket, Malviya Nagar, Laxmi Nagar, Rajouri Garden, North Campus area, Mukherjee Nagar; Ghaziabad — Indirapuram, Vaishali; Faridabad — Sector 15 |
+| `ref.habit_tags`         | `tidy`, `quiet_after_11`, `pays_on_time`, `respects_guest_rule`, `shares_chores`, `easy_to_talk_to`, `respects_food_rule`, `early_riser`, `night_owl`                                                                                                                                                                                                                                                                                                                                       |
+| `ref.scenario_questions` | At least 5 (cleaning, guests, parties, bedtime, food); EN + HI                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `ref.products`           | `move_pass_30d`, `listing_boost_7d` (prices set by founder)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `ref.app_config`         | `daily_like_limit = 50`, `new_account_daily_conversations = 10`, `listing_confirm_days = 7`, feature flags `feature.video_tours=false`, `feature.house_agreement=false`                                                                                                                                                                                                                                                                                                                     |
+| Dev only                 | 50 synthetic users across categories and areas, 15 listings, some matches and messages                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 ## 15. Migration plan and ordering
 
-| # | Migration | Release |
-| --- | --- | --- |
-| 0001 | Extensions, schemas | v1.0 |
-| 0002 | Enums | v1.0 |
-| 0003 | `ref` tables + seed | v1.0 |
-| 0004 | Profiles, photos, preferences, areas, anchors, commute zones, lifestyle, importance, scenario answers | v1.0 |
-| 0005 | Verifications, `private.identity_records`, email verifications, user contact | v1.0 |
-| 0006 | Listings, rules, costs, media + triggers | v1.0 |
-| 0007 | Swipes, matches, decisions, contact shares, deck cache, blocks | v1.0 |
-| 0008 | Messages + triggers + realtime publication | v1.0 |
-| 0009 | Meet-ups, trusted contacts, safety sessions, location points | v1.0 |
-| 0010 | Reports, moderation actions, bans, broker signals | v1.0 |
-| 0011 | Devices, notifications, notification settings, consents, data requests, address shares, appeals | v1.0 |
-| 0012 | Audit log, rate limits, idempotency keys, jobs | v1.0 |
-| 0013 | Roles, grants, RLS policies, helper functions | v1.0 |
-| 0014 | Purchases, payment events | v1.1 |
-| 0015 | Stays, members, review rounds, habit confirmations, references | v1.1 |
-| 0016 | Move-in logs, items, signatures, deposit shares | v1.1 |
-| 0017 | Replacement requests, approvals | v1.1 |
-| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40; nudges as 0049, §15.41) |
+| #    | Migration                                                                                             | Release                                                                                                                           |
+| ---- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 0001 | Extensions, schemas                                                                                   | v1.0                                                                                                                              |
+| 0002 | Enums                                                                                                 | v1.0                                                                                                                              |
+| 0003 | `ref` tables + seed                                                                                   | v1.0                                                                                                                              |
+| 0004 | Profiles, photos, preferences, areas, anchors, commute zones, lifestyle, importance, scenario answers | v1.0                                                                                                                              |
+| 0005 | Verifications, `private.identity_records`, email verifications, user contact                          | v1.0                                                                                                                              |
+| 0006 | Listings, rules, costs, media + triggers                                                              | v1.0                                                                                                                              |
+| 0007 | Swipes, matches, decisions, contact shares, deck cache, blocks                                        | v1.0                                                                                                                              |
+| 0008 | Messages + triggers + realtime publication                                                            | v1.0                                                                                                                              |
+| 0009 | Meet-ups, trusted contacts, safety sessions, location points                                          | v1.0                                                                                                                              |
+| 0010 | Reports, moderation actions, bans, broker signals                                                     | v1.0                                                                                                                              |
+| 0011 | Devices, notifications, notification settings, consents, data requests, address shares, appeals       | v1.0                                                                                                                              |
+| 0012 | Audit log, rate limits, idempotency keys, jobs                                                        | v1.0                                                                                                                              |
+| 0013 | Roles, grants, RLS policies, helper functions                                                         | v1.0                                                                                                                              |
+| 0014 | Purchases, payment events                                                                             | v1.1                                                                                                                              |
+| 0015 | Stays, members, review rounds, habit confirmations, references                                        | v1.1                                                                                                                              |
+| 0016 | Move-in logs, items, signatures, deposit shares                                                       | v1.1                                                                                                                              |
+| 0017 | Replacement requests, approvals                                                                       | v1.1                                                                                                                              |
+| 0018 | House agreements, signatures, chores, completions, bills, shares, nudges, payment handles             | v1.2 (house agreements landed as 0046, §15.38; chores as 0047, §15.39; bills and UPI IDs as 0048, §15.40; nudges as 0049, §15.41) |
 
 ### 15.1 Implementation notes (T2.1, migrations 0004–0005)
 
 Deliberate changes made while implementing; keep them when editing the DDL above.
 
-| Area | Change | Why |
-| --- | --- | --- |
-| Grants and RLS | Each migration revokes client privileges and enables RLS on the tables it creates; 0004 also revokes Supabase's **default privileges** in `public` and `ref` for all future tables, sequences and functions. 0013 now only adds the `app_api` / `app_service` roles and their grants. | Supabase grants `anon`/`authenticated` full rights on new `public` objects by default; waiting for 0013 left tables writable by clients. |
-| Women-only | `profiles_women_only_chk` uses `verified_gender is not distinct from 'female'`; new `profiles_verified_gender_chk`: `is_identity_verified = (verified_gender is not null)`. | With `verified_gender = 'female'`, a NULL gender made the check NULL, which Postgres treats as passing. |
-| Identity coupling | Deferred constraint triggers (`profiles_identity_consistent`, `identity_records_profile_consistent`, function `private.check_profile_identity`) require a verified profile to have an `identity_records` row with the same gender and DOB. `identity_records_adult_chk` rejects under-18 verified DOBs. | FR-VER-06 / FR-VER-03 must hold even if the API has a bug. |
-| `public.uid()` | Returns NULL (not an error) for unset, empty, `sub`-less or non-UUID claims. Policies use `(select public.uid())`. | Pooled connections hold `''` after an earlier `SET LOCAL`; the sub-select is evaluated once per statement. |
-| Max rows (§8.4) | `enforce_max_rows(max, key_column)` is `SECURITY DEFINER`, takes a per-(table, user) advisory lock (assumes READ COMMITTED), fires on `INSERT` and `UPDATE OF user_id`, and lets upserts of an existing key through. Photos rely on `position 0..5` + unique instead of the trigger. | Count could be filtered by a writer's RLS, bypassed by moving rows, raced, or block legitimate upserts. |
-| Human text | `public.is_human_text()` on `display_name`, `anchors.label`, `college_name`: trimmed, visible, no control/zero-width/bidi characters (mirrored by `humanText` in `packages/shared`). | Blank, invisible or spoofed names. |
-| Extra checks | Photo `storage_path` = `<user_id>/<uuid>.webp`; ISO 639-1 `languages` (≤ 10); finite dates, DOB ≥ 1900; `bedtime`/`wake_time` < 24:00; `scenario_answers.option_id` must be one of the question's options (trigger); verification status/completion/failure-code consistency, known failure codes, no Aadhaar-like `provider_ref`, one pending verification per user and type; identity name envelope has version byte 1; email `token_hash` unique, `expires_at` index. | Data integrity and data minimisation (FR-VER-02). |
-| Photo order | `(user_id, position)` stays non-deferrable so the API can upsert by position; reordering happens in one API transaction. | Postgres `ON CONFLICT` cannot use deferrable constraints. |
-| Index (§9) | `profiles_discoverable_idx` has no `suspended_until is null` predicate. | The §10 query filters `suspended_until is null or suspended_until < now()`, which that partial index could never serve. |
-| Generated types | `@flatrimony/db-types` uses `--date-parser string`; the API keeps `DATE` as `'YYYY-MM-DD'` strings. | Avoids a one-day shift of dates of birth when the process timezone is not UTC. |
+| Area              | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Why                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Grants and RLS    | Each migration revokes client privileges and enables RLS on the tables it creates; 0004 also revokes Supabase's **default privileges** in `public` and `ref` for all future tables, sequences and functions. 0013 now only adds the `app_api` / `app_service` roles and their grants.                                                                                                                                                                                    | Supabase grants `anon`/`authenticated` full rights on new `public` objects by default; waiting for 0013 left tables writable by clients. |
+| Women-only        | `profiles_women_only_chk` uses `verified_gender is not distinct from 'female'`; new `profiles_verified_gender_chk`: `is_identity_verified = (verified_gender is not null)`.                                                                                                                                                                                                                                                                                              | With `verified_gender = 'female'`, a NULL gender made the check NULL, which Postgres treats as passing.                                  |
+| Identity coupling | Deferred constraint triggers (`profiles_identity_consistent`, `identity_records_profile_consistent`, function `private.check_profile_identity`) require a verified profile to have an `identity_records` row with the same gender and DOB. `identity_records_adult_chk` rejects under-18 verified DOBs.                                                                                                                                                                  | FR-VER-06 / FR-VER-03 must hold even if the API has a bug.                                                                               |
+| `public.uid()`    | Returns NULL (not an error) for unset, empty, `sub`-less or non-UUID claims. Policies use `(select public.uid())`.                                                                                                                                                                                                                                                                                                                                                       | Pooled connections hold `''` after an earlier `SET LOCAL`; the sub-select is evaluated once per statement.                               |
+| Max rows (§8.4)   | `enforce_max_rows(max, key_column)` is `SECURITY DEFINER`, takes a per-(table, user) advisory lock (assumes READ COMMITTED), fires on `INSERT` and `UPDATE OF user_id`, and lets upserts of an existing key through. Photos rely on `position 0..5` + unique instead of the trigger.                                                                                                                                                                                     | Count could be filtered by a writer's RLS, bypassed by moving rows, raced, or block legitimate upserts.                                  |
+| Human text        | `public.is_human_text()` on `display_name`, `anchors.label`, `college_name`: trimmed, visible, no control/zero-width/bidi characters (mirrored by `humanText` in `packages/shared`).                                                                                                                                                                                                                                                                                     | Blank, invisible or spoofed names.                                                                                                       |
+| Extra checks      | Photo `storage_path` = `<user_id>/<uuid>.webp`; ISO 639-1 `languages` (≤ 10); finite dates, DOB ≥ 1900; `bedtime`/`wake_time` < 24:00; `scenario_answers.option_id` must be one of the question's options (trigger); verification status/completion/failure-code consistency, known failure codes, no Aadhaar-like `provider_ref`, one pending verification per user and type; identity name envelope has version byte 1; email `token_hash` unique, `expires_at` index. | Data integrity and data minimisation (FR-VER-02).                                                                                        |
+| Photo order       | `(user_id, position)` stays non-deferrable so the API can upsert by position; reordering happens in one API transaction.                                                                                                                                                                                                                                                                                                                                                 | Postgres `ON CONFLICT` cannot use deferrable constraints.                                                                                |
+| Index (§9)        | `profiles_discoverable_idx` has no `suspended_until is null` predicate.                                                                                                                                                                                                                                                                                                                                                                                                  | The §10 query filters `suspended_until is null or suspended_until < now()`, which that partial index could never serve.                  |
+| Generated types   | `@flatrimony/db-types` uses `--date-parser string`; the API keeps `DATE` as `'YYYY-MM-DD'` strings.                                                                                                                                                                                                                                                                                                                                                                      | Avoids a one-day shift of dates of birth when the process timezone is not UTC.                                                           |
 
 ### 15.2 Auth hooks (T2.2, migration 0006)
 
@@ -1406,7 +1406,7 @@ Migration 0008 pulls `public.consents` and `public.devices` (§6.10) forward fro
 
 ### 15.4 Job queue (T1.14, migration file 0009)
 
-`private.jobs` (§11) is pulled forward from 0012 for the worker skeleton. Additions to the DDL above: `kind` is a lower-case dotted name (`photos.sweep-uploads`), `payload` is a JSON object, `max_attempts` is 1–20, a lock always names its holder (`locked_at` and `locked_by` are both set or both null), and `last_error` is at most 2,000 characters. `jobs_ready_idx` also leaves out jobs out of attempts, and there are partial indexes for locked jobs (releasing stale locks) and for jobs out of attempts (the alert). Behaviour (apps/worker): the claim also requires `attempts < max_attempts`, so a job out of attempts is never claimed again and stays undone for an alert and a human; it claims 5 jobs at a time (not 20) and runs them one by one, giving the unstarted ones back (attempt returned) on SIGTERM or when the 8-minute run budget is used; each job may run 5 minutes (it then fails and its abort signal fires), well under the 15-minute stale-lock age; completing a job clears its `dedupe_key`, so the key prevents duplicate *unfinished* jobs only (a dead job keeps it until handled); an invalid payload uses up the remaining attempts at once, while an unknown kind is retried with backoff (a deploy or rollback may briefly run an image that does not know a kind yet); backoff is capped at one day. Clients have no access (RLS on, no grants). The worker's database role needs `SELECT` on `storage.objects` for the photo upload sweep.
+`private.jobs` (§11) is pulled forward from 0012 for the worker skeleton. Additions to the DDL above: `kind` is a lower-case dotted name (`photos.sweep-uploads`), `payload` is a JSON object, `max_attempts` is 1–20, a lock always names its holder (`locked_at` and `locked_by` are both set or both null), and `last_error` is at most 2,000 characters. `jobs_ready_idx` also leaves out jobs out of attempts, and there are partial indexes for locked jobs (releasing stale locks) and for jobs out of attempts (the alert). Behaviour (apps/worker): the claim also requires `attempts < max_attempts`, so a job out of attempts is never claimed again and stays undone for an alert and a human; it claims 5 jobs at a time (not 20) and runs them one by one, giving the unstarted ones back (attempt returned) on SIGTERM or when the 8-minute run budget is used; each job may run 5 minutes (it then fails and its abort signal fires), well under the 15-minute stale-lock age; completing a job clears its `dedupe_key`, so the key prevents duplicate _unfinished_ jobs only (a dead job keeps it until handled); an invalid payload uses up the remaining attempts at once, while an unknown kind is retried with backoff (a deploy or rollback may briefly run an image that does not know a kind yet); backoff is capped at one day. Clients have no access (RLS on, no grants). The worker's database role needs `SELECT` on `storage.objects` for the photo upload sweep.
 
 ### 15.5 DigiLocker failure codes (T3.1, migration file 0010)
 
@@ -1439,6 +1439,7 @@ Migration 0008 pulls `public.consents` and `public.devices` (§6.10) forward fro
   - a DigiLocker-verified `have_room` owner.
 
   While a listing is in review or live, removing, moving or rejecting a part re-runs the media and parts checks (the owner check is not repeated). Moderation that rejects a needed photo or video must pause the listing in the same transaction. Other updates, such as expiry, risk score or confirming, are not blocked.
+
 - **Access:** all four tables have RLS on and no grants (API only). `location_exact` and `address_enc` are plain columns: the API must select listing columns explicitly, never `selectAll()`, so the pin and address are not leaked (FR-LST-06); ESLint enforces this in the API and worker.
 
 ### 15.7 Joiners in listing text (T3.5, migration file 0012)
@@ -1595,15 +1596,15 @@ Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) 
 
 ## 17. Capacity estimates (first year, NCR)
 
-| Table | Rows (estimate) | Notes |
-| --- | --- | --- |
-| profiles | 50,000 | |
-| listings | 10,000 (≈ 2,000 active) | |
-| listing_media | 100,000 | ~10 per listing |
-| swipes | 5,000,000 | Pass rows purged after 90 days |
-| matches | 300,000 | |
-| messages | 6,000,000 | ~20 per match; retention purges |
-| notifications | 3,000,000 | Purge read notifications after 90 days |
+| Table         | Rows (estimate)         | Notes                                  |
+| ------------- | ----------------------- | -------------------------------------- |
+| profiles      | 50,000                  |                                        |
+| listings      | 10,000 (≈ 2,000 active) |                                        |
+| listing_media | 100,000                 | ~10 per listing                        |
+| swipes        | 5,000,000               | Pass rows purged after 90 days         |
+| matches       | 300,000                 |                                        |
+| messages      | 6,000,000               | ~20 per match; retention purges        |
+| notifications | 3,000,000               | Purge read notifications after 90 days |
 
 These fit comfortably in a small managed Postgres instance with the indexes above; review at 50% of plan storage.
 
@@ -1843,4 +1844,3 @@ Two members can match as people (`kind = 'person'`), not through a room; an owne
 - **Rules (trigger):** an open person match; shown by one of its members, who owns the room; the room live (`active`, not deleted) when shown; and allowed for the other member: a `female_only` room only to a DigiLocker-verified woman, a `male_only` room only to a verified man (founder rule: women-only spaces are visible only to verified women). One room per person match (the primary key); it cannot be swapped or taken back, like a shared number. It goes with the match or the listing (cascade).
 - **The address (FR-LST-06):** `address_requests` and `address_shares` now also accept the room shown in a person match (0024's checks replaced): the other member asks, the owner shares, both are needed, as in a room match.
 - **Access:** API-only (RLS on, no grants). **Data export:** `roomsShown` (match, room, time) for the member who showed it.
-

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
   canCheckIn,
+  canShareFor,
   defaultStart,
   meetupActions,
   onDay,
@@ -156,6 +157,8 @@ export function MeetupCard({
   onSuggest,
   onCancel,
   onCheckIn,
+  onShareLocation,
+  sharing = false,
 }: {
   meetup: Meetup;
   me: string;
@@ -165,6 +168,10 @@ export function MeetupCard({
   onSuggest: () => void;
   onCancel: () => void;
   onCheckIn: () => void;
+  /** Starts safety sharing for this meet-up (T5.6; offered around its time). */
+  onShareLocation?: () => void;
+  /** Safety sharing is live already. */
+  sharing?: boolean;
 }) {
   const { t, locale } = useT();
   const actions = meetupActions(meetup, me, new Date());
@@ -218,6 +225,16 @@ export function MeetupCard({
           </Button>
           <p className="muted small">{t('meetup.checkInHint', { name })}</p>
         </>
+      ) : null}
+      {onShareLocation && !sharing && canShareFor(meetup, Date.now()) ? (
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={onShareLocation}
+          testId="meetup-share-location"
+        >
+          {t('safety.share.start')}
+        </Button>
       ) : null}
       {actions.includes('cancel') ? (
         <Button variant="secondary" disabled={busy} onClick={onCancel} testId="meetup-cancel">

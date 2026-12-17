@@ -82,6 +82,14 @@ function Account({ me }: { me: Me }) {
           </Link>
         </li>
         <li>
+          <Link className="row" href={`/${locale}/profile/safety`} data-testid="account-safety">
+            <span className="row-text">
+              <strong>{t('safety.contacts.title')}</strong>
+              <span className="muted small">{t('safety.contacts.notice')}</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link className="row" href={`/${locale}/profile/privacy`} data-testid="account-privacy">
             <span className="row-text">
               <strong>{t('privacy.row')}</strong>

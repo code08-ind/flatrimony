@@ -198,28 +198,35 @@ The design system adopts a soft, ergonomic pill-forward shape geometry that comm
 ## Components
 
 ### Buttons
+
 - **Primary Button:** Pill-shaped, background `Jamun purple` (`#4A2FBD`), text `#FFFFFF`. Hover state features a slight brighten with `2px` scale transition. Focus ring uses `Matcha lime` (`#D7F26B`) at `3px` offset.
 - **Match / Compatibility Pill:** Pill-shaped, fill `Matcha lime` (`#D7F26B`), text `Primary ink` (`#17141F`) in Bold. Often paired with a subtle sparkle star icon.
 - **Rishta Heart (Like) Button:** Circular pill container (`48px x 48px` or `56px x 56px`), background `#FFFFFF` with soft Level 2 elevation. Icon colored `Rishta pink` (`#C2185B`). When activated, fill turns `#C2185B` with `#FFFFFF` heart icon and quick spring animation.
 - **Ghost / Tertiary Button:** Pill-shaped, clear fill with `1px` border of `rgba(23, 20, 31, 0.12)`, text `#17141F`.
 
 ### Verification Badges
+
 - **DigiLocker Verified Badge:** Pill-shaped container filled with `#E6F5EC`, displaying `#1B7F4B` text and verified check icon. Copy strictly states `"DigiLocker Verified"` or `"Govt ID Verified via DigiLocker"`. Never mention UID or national identity registration labels.
 
 ### Chips & Tags
+
 - **Filter Chips (Default):** Pill-shaped, `#FFFFFF` background, `#17141F` text, `1px` border of `rgba(94, 88, 74, 0.15)`.
 - **Filter Chips (Active/Selected):** Pill-shaped, filled with `Matcha lime` (`#D7F26B`), borderless, text `#17141F` (Font Weight 600).
 - **Lifestyle Preference Chips (Diet, Work Style, Habits):** Pill-shaped, neutral tone `rgba(23, 20, 31, 0.05)`, text `#5E584A`.
 
 ### Cards
+
 - **Discovery Profile Card:** White background `#FFFFFF`, corner radius `24px` (or `32px` when media-dominant), internal padding `1.5rem`. Contains candidate hero imagery, DigiLocker green pill at top right, compatibility score top left, and lifestyle tags along the footer.
 - **Bento Tiles:** Modular property or house-rule widgets. Use solid Lavender (`#B9A4FF`) or crisp white backgrounds with `24px` radius and `#17141F` text.
 
 ### Input Fields
+
 - Fully pill-shaped search bars (`rounded-full`) with `#FFFFFF` background, height `52px`, left-aligned Lucide search outline icon in `#5E584A`, and placeholder text in `#5E584A`. Focus creates a `2px` outer stroke in `Jamun purple` (`#4A2FBD`).
 
 ### Selection Controls
+
 - **Radio Buttons & Checkboxes:** Circular pill-matched radius. Checked state fills with `Jamun purple` (`#4A2FBD`) with white check or dot indicator. Unchecked borders use `rgba(23, 20, 31, 0.2)`.
 
 ### Iconography
+
 - Strict Lucide outline icons (`stroke-width: 1.75px` or `2px`). Rounded line caps and corners that seamlessly echo the pill shape language of the design system.
