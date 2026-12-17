@@ -19,11 +19,16 @@ import {
   LIMITS,
   MOVE_IN_LIMITS,
   MoveInLog,
+  QueuedPhotoStatus,
+  wantsAsync,
   PhotoUploadUrlRequest,
   PhotoUploadUrlResponse,
   RATE_LIMITS,
 } from '@flatrimony/shared';
 import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
+import { judgePhoto, type ImageModerator } from '../../lib/image-moderation.js';
+import type { MediaRunner } from '../../lib/media-runner.js';
+import { queuedStatus, type MediaUploadsRepository } from '../me/media-uploads.js';
 import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MoveInLogRow, MoveInRepository, MoveInStop } from './move-in-repository.js';
@@ -31,6 +36,14 @@ import type { MoveInLogRow, MoveInRepository, MoveInStop } from './move-in-repos
 export interface MoveInRoutesOptions {
   repo: MoveInRepository;
   photos?: PhotoStorage;
+  /**
+   * Photos processed off the request path (`Prefer: respond-async`): the queue and its runner.
+   * Without them a photo is always processed in the request.
+   */
+  uploads?: MediaUploadsRepository;
+  media?: Pick<MediaRunner, 'kick'>;
+  /** The automatic photo check (FR-BIO-07); null: none (the vendor is Blocked). */
+  moderator?: ImageModerator | null;
   now?: () => number;
 }
 
@@ -155,7 +168,11 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
     {
       onRequest: app.requireUser,
       config: { rateLimit: { bucket: 'move_in_confirms', ...RATE_LIMITS.uploadUrls } },
-      schema: { params: LogParams, body: AddMoveInItemRequest, response: { 201: MoveInLog } },
+      schema: {
+        params: LogParams,
+        body: AddMoveInItemRequest,
+        response: { 201: MoveInLog, 202: QueuedPhotoStatus },
+      },
     },
     async (req, reply) => {
       const { logId } = req.params;
@@ -182,6 +199,27 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       const w = await repo.writable(logId, userId);
       if (w.status !== 'ok') stop(w);
 
+      if (opts.uploads && wantsAsync(req.headers.prefer)) {
+        // Processed off the request path: 202, then GET …/photo-uploads/{id} (docs/05 §8.17).
+        storage();
+        const id = await opts.uploads.queueScoped(userId, {
+          uploadKey: storageKey,
+          finalKey: `${logId}/${randomUUID()}.webp`,
+          moveInLogId: logId,
+          details: {
+            roomLabel,
+            note: note ?? null,
+            takenAt: taken.toISOString(),
+            location: location ?? null,
+          },
+        });
+        opts.media?.kick();
+        const queued = (await opts.uploads.scopedStatus(userId, id, { moveInLogId: logId }))!;
+        req.log.info({ logId, uploadId: id }, 'move-in photo queued');
+        reply.header('location', `/v1/move-in-logs/${logId}/photo-uploads/${id}`);
+        return reply.status(202).send(queuedStatus(queued));
+      }
+
       const store = storage();
       const original = await store.download(storageKey);
       if (!original) throw invalid('body.storageKey', 'upload_missing', 'Upload the file first');
@@ -189,14 +227,17 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       await store
         .remove([storageKey])
         .catch((err: unknown) => req.log.warn({ err: (err as Error).name }, 'cleanup failed'));
-      let webp: Buffer;
+      let processed;
       try {
-        webp = (await withImageSlot(() => processPhoto(original))).webp;
+        processed = await withImageSlot(() => processPhoto(original));
       } catch (err) {
         if (err instanceof ImageError)
           throw invalid('body.storageKey', err.reason, 'Use a JPEG or WebP photo');
         throw err;
       }
+      if ((await judgePhoto(opts.moderator ?? null, processed)).refused)
+        throw invalid('body.storageKey', 'explicit_content', 'This photo cannot be added');
+      const webp = processed.webp;
       const finalKey = `${logId}/${randomUUID()}.webp`;
       await store.upload(finalKey, webp, 'image/webp');
       const out = await repo
@@ -223,6 +264,24 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       req.log.info({ logId, items: out.log.items.length }, 'move-in photo added');
       reply.code(201);
       return shown(out.log);
+    },
+  );
+
+  app.get(
+    '/move-in-logs/:logId/photo-uploads/:uploadId',
+    {
+      onRequest: app.requireUser,
+      schema: {
+        params: z.object({ logId: z.uuid(), uploadId: z.uuid() }).strict(),
+        response: { 200: QueuedPhotoStatus },
+      },
+    },
+    async (req) => {
+      const found = await opts.uploads?.scopedStatus(req.user!.id, req.params.uploadId, {
+        moveInLogId: req.params.logId,
+      });
+      if (!found) throw new ApiError('not_found', { title: 'Upload not found' });
+      return queuedStatus(found);
     },
   );
 

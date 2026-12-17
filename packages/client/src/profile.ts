@@ -162,6 +162,7 @@ export function photoErrorKey(
   if (operation === 'reorder') return 'profile.photos.errors.reorderFailed';
   const field = (body as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
   if (field === 'too_large') return 'profile.photos.errors.tooLarge';
+  if (field === 'explicit_content') return 'profile.photos.errors.refused';
   if (field === 'unsupported_format' || field === 'not_an_image' || field === 'animated')
     return 'profile.photos.errors.format';
   return 'profile.photos.errors.failed';

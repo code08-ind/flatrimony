@@ -73,6 +73,8 @@ const PASS_REQUEST = [
   'content-type',
   'if-match',
   'idempotency-key',
+  // `respond-async`: chat and move-in photos processed in the background (202; docs/05 §8.9).
+  'prefer',
   'x-request-id',
 ] as const;
 const PASS_RESPONSE = [
