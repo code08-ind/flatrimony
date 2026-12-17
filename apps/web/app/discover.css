@@ -548,3 +548,18 @@
   border-radius: var(--radius-lg);
   font: inherit;
 }
+
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--semantic-action-primary-bg);
+  color: var(--semantic-action-primary-fg);
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+}

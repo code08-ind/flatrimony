@@ -2,7 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { badgeText } from '@flatrimony/client';
 import { isComplete } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { Me } from '@flatrimony/shared';
@@ -11,6 +20,7 @@ import { useMe } from '../../lib/client/me';
 import { SafetyProvider } from '../../lib/client/safety';
 import { SafetyFrame } from '../safety/Safety';
 import '../../app/safety.css';
+import { fetchUnread } from '../../lib/client/notifications';
 import { SessionEnded } from '../SessionEnded';
 import { Button, Notice } from '../ui';
 
@@ -54,15 +64,42 @@ export function MemberShell({
   else body = children(me);
 
   return (
-    <>
+    <UnreadProvider signedIn={!!me}>
       <SafetyProvider signedIn={!!me}>
         <MemberNav haveRoom={me?.intent === 'have_room'} locale={locale} t={t} />
         <SafetyFrame>
           <main className={wide ? 'member member-wide' : 'member'}>{body}</main>
         </SafetyFrame>
       </SafetyProvider>
-    </>
+    </UnreadProvider>
   );
+}
+
+/** Unread notifications, for the top bar's badge (checked every minute while the tab is visible). */
+const UnreadContext = createContext<{ count: number; set: (n: number) => void }>({
+  count: 0,
+  set: () => undefined,
+});
+export const useUnread = () => useContext(UnreadContext);
+
+const UNREAD_POLL_MS = 60_000;
+
+function UnreadProvider({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+  const [count, setCount] = useState(0);
+  const check = useCallback(async () => {
+    const r = await fetchUnread();
+    if (r.ok) setCount(r.data.count);
+  }, []);
+  useEffect(() => {
+    if (!signedIn) return;
+    void check();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void check();
+    }, UNREAD_POLL_MS);
+    return () => clearInterval(timer);
+  }, [signedIn, check]);
+  const value = useMemo(() => ({ count, set: setCount }), [count]);
+  return <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>;
 }
 
 function MemberNav({
@@ -72,7 +109,7 @@ function MemberNav({
 }: {
   haveRoom: boolean;
   locale: 'en' | 'hi';
-  t: (key: MessageKey) => string;
+  t: (key: MessageKey, values?: Record<string, string | number>) => string;
 }) {
   const path = usePathname();
   const links: { href: string; label: MessageKey; testId: string }[] = [
@@ -81,8 +118,10 @@ function MemberNav({
     ...(haveRoom
       ? [{ href: `/${locale}/my-flat`, label: 'tabs.myFlat' as MessageKey, testId: 'nav-my-flat' }]
       : []),
+    { href: `/${locale}/notifications`, label: 'inbox.title', testId: 'nav-notifications' },
     { href: `/${locale}/home`, label: 'tabs.profile', testId: 'nav-profile' },
   ];
+  const unread = useUnread().count;
   return (
     <header className="member-bar">
       <Link className="member-brand" href={`/${locale}/discover`}>
@@ -105,6 +144,15 @@ function MemberNav({
                   data-testid={l.testId}
                 >
                   {t(l.label)}
+                  {l.testId === 'nav-notifications' && unread > 0 ? (
+                    <span className="nav-badge" data-testid="nav-unread">
+                      <span aria-hidden="true">{badgeText(unread)}</span>
+                      <span className="visually-hidden">
+                        {' '}
+                        ({t('inbox.unread', { count: unread })})
+                      </span>
+                    </span>
+                  ) : null}
                 </Link>
               </li>
             );
