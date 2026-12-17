@@ -581,7 +581,8 @@
       "showMore": "Show more",
       "olderMessages": "Show earlier messages",
       "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment.",
-      "notifyNote": "These settings decide what reaches your phone from the Flatrimony app. The website shows all your notifications on this page."
+      "notifyNote": "These settings decide what reaches your phone from the Flatrimony app. The website shows all your notifications on this page.",
+      "keepOpen": "Keep a Flatrimony page open: the website shares your location only while it is open."
     }
   },
   "verification": {

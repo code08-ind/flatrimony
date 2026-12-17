@@ -40,6 +40,8 @@ export const ALLOWED_ROOTS = new Set([
   'blocks',
   // The notification centre (T5.7 on the website).
   'notifications',
+  // Safety on the website (T5.6): sessions, locations and SOS.
+  'safety',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
   // The landing page's waitlist form (T0.4): only POST waitlist.
