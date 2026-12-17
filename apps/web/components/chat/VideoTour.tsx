@@ -78,7 +78,7 @@ export function VideoTourBar({
     try {
       await api(`/matches/${encodeURIComponent(matchId)}/video-tours/end`, { method: 'POST' });
     } catch {
-      // The tour ends by itself after 30 minutes.
+      setFailed(true);
     } finally {
       setBusy(false);
       void load();
@@ -90,8 +90,8 @@ export function VideoTourBar({
     <div className="video-tour" data-testid="video-tour">
       {failed ? <Notice tone="error">{t('chat.videoTour.error')}</Notice> : null}
       {tour ? (
-        <div className="panel video-tour-live" role="status" data-testid="video-tour-live">
-          <p className="label">
+        <div className="panel video-tour-live" data-testid="video-tour-live">
+          <p className="label" role="status">
             {tour.startedBy && tour.startedBy !== meId
               ? t('chat.videoTour.liveBy', { name })
               : t('chat.videoTour.live')}
@@ -124,10 +124,10 @@ export function VideoTourBar({
           className="share-chip"
           onClick={() => void start()}
           disabled={busy}
-          title={t('chat.videoTour.hint')}
           data-testid="video-tour-start"
         >
           {t('chat.videoTour.start')}
+          <span className="visually-hidden">: {t('chat.videoTour.hint')}</span>
         </button>
       )}
     </div>

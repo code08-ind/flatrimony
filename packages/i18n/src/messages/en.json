@@ -1391,7 +1391,7 @@
       "join": "Join the video tour",
       "end": "End the tour",
       "error": "The video tour couldn't start. Try again.",
-      "notice": "Video tours aren't recorded. Never share bank details or OTPs on a call."
+      "notice": "Flatrimony doesn't record or keep the call. Never share bank details or OTPs on a call."
     }
   },
   "meetup": {

@@ -132,4 +132,57 @@ describe.skipIf(!url)('live video tours (Postgres)', () => {
       ).statusCode,
     ).toBe(404);
   });
+
+  it('two starts at once make one tour and one notification; a stranger cannot end it', async () => {
+    const asha = await member('Asha');
+    const ravi = await member('Ravi', 'relocating');
+    const m = await match(asha, ravi);
+    const [a, b] = await Promise.all([start(asha, m), start(ravi, m)]);
+    expect([a.statusCode, b.statusCode]).toEqual([201, 201]);
+    expect(VideoTour.parse(a.json()).id).toBe(VideoTour.parse(b.json()).id);
+    const rows = await sql<{ n: number }>`select count(*)::int as n from public.video_tours
+      where match_id = ${m}`.execute(db);
+    expect(rows.rows[0]!.n).toBe(1);
+    const stranger = await member('Kabir');
+    await app.inject({
+      method: 'POST',
+      url: `/v1/matches/${m}/video-tours/end`,
+      headers: as(stranger),
+    });
+    expect((await state(asha, m)).tour).not.toBeNull();
+    // Ended and started again at once: still one heads-up for each member.
+    const winner = VideoTour.parse(a.json()).startedBy!;
+    await app.inject({
+      method: 'POST',
+      url: `/v1/matches/${m}/video-tours/end`,
+      headers: as(ravi),
+    });
+    expect((await start(winner, m)).statusCode).toBe(201);
+    const told = await sql<{ n: number }>`select max(n)::int as n from (
+      select count(*) as n from public.notifications
+       where type = 'message.video_tour' and params ->> 'matchId' = ${m} group by user_id) x`.execute(
+      db,
+    );
+    expect(told.rows[0]!.n).toBe(1);
+  });
+
+  it('a block ends the tour going on, room and all', async () => {
+    const asha = await member('Asha');
+    const ravi = await member('Ravi', 'relocating');
+    const m = await match(asha, ravi);
+    const tour = VideoTour.parse((await start(ravi, m)).json());
+    await sql`insert into public.blocks (blocker_id, blocked_id) values (${asha}, ${ravi})`.execute(
+      db,
+    );
+    expect(
+      (await app.inject({ method: 'GET', url: `/v1/matches/${m}/video-tour`, headers: as(ravi) }))
+        .statusCode,
+    ).toBe(404);
+    const open = await sql<{ n: number }>`select count(*)::int as n from public.video_tours
+      where match_id = ${m} and ended_at is null`.execute(db);
+    expect(open.rows[0]!.n).toBe(0);
+    expect(
+      (await app.inject({ method: 'GET', url: new URL(tour.joinUrl).pathname })).statusCode,
+    ).toBe(404);
+  });
 });

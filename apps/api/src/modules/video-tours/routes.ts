@@ -81,9 +81,9 @@ export interface VideoTourRepository {
     matchId: string,
     callerId: string,
     otherId: string,
-    room: { provider: string; roomRef: string; expiresAt: Date; callerName: string },
+    room: { provider: string; roomRef: string; minutes: number; callerName: string },
   ): Promise<TourRow | null>;
-  /** Ends the tour going on; its room, or null when there was none. */
+  /** Ends the tour going on, for a member of the match; its room, or null when there was none. */
   end(matchId: string, callerId: string): Promise<string | null>;
   displayName(userId: string): Promise<string>;
 }
@@ -161,14 +161,21 @@ export function pgVideoTourRepository(db: Database): VideoTourRepository {
           expires_at: Date;
           room_ref: string;
         }>`insert into public.video_tours (match_id, started_by, provider, room_ref, expires_at)
-            values (${matchId}, ${callerId}, ${room.provider}, ${room.roomRef}, ${room.expiresAt})
+            values (${matchId}, ${callerId}, ${room.provider}, ${room.roomRef},
+                    now() + make_interval(mins => ${room.minutes}))
             on conflict do nothing
             returning id, started_by, started_at, expires_at, room_ref`.execute(tx);
         if (!r.rows[0]) return null;
+        // One heads-up per chat in 10 minutes: starting again and again does not spam the other.
         await sql`insert into public.notifications (user_id, type, title_key, params, deep_link)
-          values (${otherId}, 'message.video_tour', 'notifications.message.videoTour',
-                  ${JSON.stringify({ matchId, name: room.callerName })}::jsonb,
-                  ${`flatrimony://matches/${matchId}`})`.execute(tx);
+          select ${otherId}, 'message.video_tour', 'notifications.message.videoTour',
+                 ${JSON.stringify({ matchId, name: room.callerName })}::jsonb,
+                 ${`flatrimony://matches/${matchId}`}
+           where not exists (
+             select 1 from public.notifications n
+              where n.user_id = ${otherId} and n.type = 'message.video_tour'
+                and n.params ->> 'matchId' = ${matchId}
+                and n.created_at > now() - interval '10 minutes')`.execute(tx);
         return toRow(r.rows[0]);
       });
     },
@@ -176,6 +183,9 @@ export function pgVideoTourRepository(db: Database): VideoTourRepository {
       const r = await sql<{ room_ref: string }>`update public.video_tours
            set ended_at = now(), ended_by = ${callerId}
          where match_id = ${matchId} and ended_at is null
+           -- Only a member of the match (a stranger's call changes nothing).
+           and exists (select 1 from public.matches m
+                        where m.id = ${matchId} and ${callerId} in (m.user_a, m.user_b))
         returning room_ref`.execute(db);
       return r.rows[0]?.room_ref ?? null;
     },
@@ -195,8 +205,16 @@ export const videoTourRoutes: FastifyPluginAsyncZod<{
   now?: () => number;
 }> = async (app, opts) => {
   const { repo, provider } = opts;
-  const now = opts.now ?? Date.now;
   const notFound = () => new ApiError('not_found', { title: 'This chat is not available' });
+
+  /**
+   * A chat that closed, or a block, ends the tour going on there (its room too), so nobody can
+   * rejoin with a link they already had. Only for members of the match (`end` checks it).
+   */
+  const endIfOpen = async (matchId: string, callerId: string) => {
+    const room = await repo.end(matchId, callerId);
+    if (room) await provider.closeRoom(room).catch(() => undefined);
+  };
 
   const shown = async (t: TourRow, callerId: string): Promise<VideoTour> => ({
     id: t.id,
@@ -212,7 +230,11 @@ export const videoTourRoutes: FastifyPluginAsyncZod<{
     async (req) => {
       const callerId = req.user!.id;
       const chat = await repo.chat(req.params.matchId, callerId);
-      if (!chat) throw notFound();
+      if (!chat) {
+        await endIfOpen(req.params.matchId, callerId);
+        throw notFound();
+      }
+      if (!chat.open) await endIfOpen(req.params.matchId, callerId);
       const allowed = chat.open && chat.relocating;
       const tour = allowed ? await repo.current(req.params.matchId) : null;
       return { allowed, tour: tour ? await shown(tour, callerId) : null };
@@ -230,8 +252,14 @@ export const videoTourRoutes: FastifyPluginAsyncZod<{
       const callerId = req.user!.id;
       const { matchId } = req.params;
       const chat = await repo.chat(matchId, callerId);
-      if (!chat) throw notFound();
-      if (!chat.open) throw new ApiError('match.closed', { title: 'This chat is not open' });
+      if (!chat) {
+        await endIfOpen(matchId, callerId);
+        throw notFound();
+      }
+      if (!chat.open) {
+        await endIfOpen(matchId, callerId);
+        throw new ApiError('match.closed', { title: 'This chat is not open' });
+      }
       if (!chat.relocating)
         throw new ApiError('video_tour.not_offered', {
           title: 'Video tours are for members relocating',
@@ -242,12 +270,18 @@ export const videoTourRoutes: FastifyPluginAsyncZod<{
         return shown(going, callerId);
       }
       const { roomRef } = await provider.createRoom(VIDEO_TOUR_MAX_MINUTES);
-      const started = await repo.start(matchId, callerId, chat.otherId, {
-        provider: provider.name,
-        roomRef,
-        expiresAt: new Date(now() + VIDEO_TOUR_MAX_MINUTES * 60_000),
-        callerName: await repo.displayName(callerId),
-      });
+      let started;
+      try {
+        started = await repo.start(matchId, callerId, chat.otherId, {
+          provider: provider.name,
+          roomRef,
+          minutes: VIDEO_TOUR_MAX_MINUTES,
+          callerName: await repo.displayName(callerId),
+        });
+      } catch (err) {
+        await provider.closeRoom(roomRef).catch(() => undefined);
+        throw err;
+      }
       // Someone else started one meanwhile: join that one.
       const tour = started ?? (await repo.current(matchId));
       if (!started) await provider.closeRoom(roomRef).catch(() => undefined);
