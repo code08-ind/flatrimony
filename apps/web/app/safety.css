@@ -1,22 +1,95 @@
-/* The trusted contacts' page (T5.6; docs/06 §8.11): plain and calm; 112 always in reach. */
+/* Safety on every member page (T5.6 on the website): the live banner, SOS and its result. */
+.safety-banner {
+  position: sticky;
+  top: 64px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--layout-web-side-padding);
+  background: var(--color-brand-primary);
+  color: var(--color-white);
+}
 
-.safety-page h1 {
-  font-size: clamp(24px, 4vw, 30px);
-  line-height: 1.25;
+.safety-banner p {
+  margin: 0;
+}
+
+.safety-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.safety-row .safe {
+  width: auto;
+}
+
+.safety-sos {
+  position: fixed;
+  inset-inline-end: var(--space-6);
+  bottom: var(--space-6);
+}
+
+.sos {
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-danger);
+  color: var(--color-white);
+  font-size: 22px;
   font-weight: var(--font-weight-extrabold);
-  margin: 0;
+  cursor: pointer;
+  box-shadow: var(--elevation-2);
+  user-select: none;
+  touch-action: none;
 }
 
-.safety-page p {
-  margin: 0;
+.sos:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
 }
 
-.safety-sos h1 {
+.sos-holding {
+  box-shadow: 0 0 0 8px var(--semantic-status-error-bg);
+}
+
+.sos-panel {
+  align-items: center;
+  text-align: center;
+}
+
+.call-112 {
+  background: var(--color-danger);
+  color: var(--color-white);
+}
+
+.danger-text {
   color: var(--color-danger);
 }
 
-.btn-danger {
-  background: var(--color-danger);
-  color: var(--color-white);
-  text-decoration: none;
+.phone-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.phone-row input {
+  flex: 1;
+}
+
+.error-text {
+  color: var(--color-danger);
+  margin: 0;
+}
+
+.field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  font: inherit;
+  background: var(--color-bg-app);
+  color: var(--color-text-primary);
 }

@@ -38,6 +38,10 @@ export const ALLOWED_ROOTS = new Set([
   'meetups',
   'reports',
   'blocks',
+  // The notification centre (T5.7 on the website).
+  'notifications',
+  // Safety on the website (T5.6): sessions, locations and SOS.
+  'safety',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
   // Flagging an item on your Flatmate Passport (FR-PASS-06; the Passport itself is under me).
@@ -65,6 +69,8 @@ const PASS_REQUEST = [
   'content-type',
   'if-match',
   'idempotency-key',
+  // `respond-async`: chat and move-in photos processed in the background (202; docs/05 §8.9).
+  'prefer',
   'x-request-id',
 ] as const;
 const PASS_RESPONSE = [

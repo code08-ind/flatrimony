@@ -99,6 +99,8 @@ export async function POST(req: Request) {
   if (res.status === 429 || code === 'over_sms_send_rate_limit')
     return problem(429, 'auth.rate_limited', 'Too many requests');
   // The Send SMS hook refused the code: no grant from the API (or it expired).
+  // The session ended meanwhile: sign in again (not "not allowed").
+  if (res.status === 401) return problem(401, 'auth.required', 'Sign in');
   if (res.status >= 400 && res.status < 500)
     return problem(403, 'auth.change_not_allowed', 'Not allowed');
   return problem(502, 'auth.unavailable', 'Try again');

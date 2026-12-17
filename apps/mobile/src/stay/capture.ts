@@ -27,6 +27,7 @@ async function place(): Promise<{ lat: number; lng: number } | undefined> {
 }
 
 export async function captureMoveInPhoto(
+  stayId: string,
   logId: string,
   details: { roomLabel: string; note?: string; withPlace: boolean },
 ): Promise<StayResult<MoveInLog> | { ok: false; code: 'cancelled' }> {
@@ -54,7 +55,7 @@ export async function captureMoveInPhoto(
     );
     if (!put.ok) return { ok: false, code: 'upload' };
     const location = details.withPlace ? await place() : undefined;
-    return addMoveInItem(logId, {
+    return addMoveInItem(stayId, logId, {
       storageKey: url.data.storageKey,
       roomLabel: details.roomLabel,
       ...(details.note ? { note: details.note } : {}),

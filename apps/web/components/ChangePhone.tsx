@@ -121,6 +121,11 @@ export function ChangePhone() {
         const c = problemCode(await sent.json().catch(() => null));
         if (c === 'auth.phone_in_use') return fail('phoneChange.errors.inUse');
         if (c === 'auth.rate_limited') return fail('auth.errors.tooManyRequests');
+        // The session ended, or the grant expired: confirm the current number again.
+        if (c === 'auth.required' || c === 'auth.change_not_allowed') {
+          setStep('old');
+          return fail('phoneChange.errors.expired');
+        }
         return fail('phoneChange.errors.failed');
       }
     } catch {
@@ -166,7 +171,8 @@ export function ChangePhone() {
     </label>
   );
   const cancel = (
-    <Button variant="secondary" onClick={reset}>
+    // Not while a step is under way: its answer would land after the reset.
+    <Button variant="secondary" onClick={reset} disabled={busy}>
       {t('phoneChange.cancel')}
     </Button>
   );

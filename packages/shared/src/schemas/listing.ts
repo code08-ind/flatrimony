@@ -386,6 +386,8 @@ export const ListingPhotoUploadStatus = z
         'upload_missing',
         'processing_failed',
         'listing_unavailable',
+        // The automatic photo check refused it (FR-BIO-07).
+        'explicit_content',
       ])
       .nullable(),
   })

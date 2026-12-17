@@ -101,7 +101,9 @@ function Item({ item, onFlagged }: { item: MyPassportItem; onFlagged: () => void
     <li className="panel" data-testid={`passport-item-${item.id}`}>
       <p>
         {item.kind === 'confirmation'
-          ? t('passport.confirmed', { habit: item.label ?? '' })
+          ? item.label
+            ? t('passport.confirmed', { habit: item.label })
+            : null
           : item.body}
       </p>
       <p className="muted small">
@@ -115,7 +117,10 @@ function Item({ item, onFlagged }: { item: MyPassportItem; onFlagged: () => void
         <button
           type="button"
           className="link"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setFailed(false);
+            setOpen(true);
+          }}
           data-testid="passport-flag"
         >
           {t('passport.flag')}

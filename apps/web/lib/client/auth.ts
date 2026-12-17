@@ -145,5 +145,8 @@ export async function verifyPhoneChange(
       refreshToken: session.refresh_token,
     }),
   });
-  return { error: stored.ok ? null : { status: 500 } };
+  // The number has changed at Supabase either way; if the new session could not be stored, the
+  // site asks the member to sign in again (with the new number) on its next call.
+  void stored;
+  return { error: null };
 }

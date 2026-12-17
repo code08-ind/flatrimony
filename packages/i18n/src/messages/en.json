@@ -452,7 +452,8 @@
         "notAvailable": "Photos aren't available right now.",
         "removeFailed": "Couldn't remove the photo. Check your connection and try again.",
         "reorderFailed": "Couldn't change your main photo. Check your connection and try again.",
-        "stillProcessing": "Your photo is still being processed. It will show up on your profile shortly."
+        "stillProcessing": "Your photo is still being processed. It will show up on your profile shortly.",
+        "refused": "This photo can't be used: it breaks the Community Standards."
       },
       "makeMainN": "Make photo {n} your main photo",
       "removeN": "Remove photo {n}"
@@ -580,7 +581,9 @@
       "keys": "On a keyboard: ← to pass, → to like.",
       "showMore": "Show more",
       "olderMessages": "Show earlier messages",
-      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment."
+      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment.",
+      "notifyNote": "These settings decide what reaches your phone from the Flatrimony app. The website shows all your notifications on this page.",
+      "keepOpen": "Keep a Flatrimony page open: the website shares your location only while it is open."
     }
   },
   "verification": {
@@ -913,7 +916,8 @@
           "unsupported": "Use a JPEG or WebP photo.",
           "liveMinimum": "A live listing keeps at least 3 photos. Add another first, or pause the listing.",
           "unreadable": "This file could not be opened as a photo. Use a JPEG, PNG or WebP photo.",
-          "stillProcessing": "Your photo is still being processed. It will show up on your listing shortly."
+          "stillProcessing": "Your photo is still being processed. It will show up on your listing shortly.",
+          "refused": "This photo can't be used: it breaks the Community Standards."
         },
         "removeNumbered": "Remove photo {number}"
       },
@@ -1378,7 +1382,8 @@
         "tooLarge": "That photo is too large. Try another one.",
         "notPhoto": "Send a JPEG or WebP photo.",
         "failed": "The photo couldn't be sent. Try again."
-      }
+      },
+      "refused": "This photo can't be sent: it breaks the Community Standards."
     }
   },
   "meetup": {
@@ -1923,7 +1928,9 @@
       "taken": "Taken {date}",
       "place": "Place {lat}, {lng}",
       "footer": "Made with Flatrimony on {date}. Each photo's SHA-256 and the log's fingerprint show that nothing changed after it was locked."
-    }
+    },
+    "errorRefused": "This photo can't be added: it breaks the Community Standards.",
+    "errorFull": "The move-in log already holds 60 photos."
   },
   "deposits": {
     "title": "Deposits",
