@@ -580,7 +580,8 @@
       "keys": "On a keyboard: ← to pass, → to like.",
       "showMore": "Show more",
       "olderMessages": "Show earlier messages",
-      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment."
+      "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment.",
+      "notifyNote": "These settings decide what reaches your phone from the Flatrimony app. The website shows all your notifications on this page."
     }
   },
   "verification": {
