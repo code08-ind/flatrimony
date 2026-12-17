@@ -5,6 +5,8 @@ import {
   BootstrapRequest,
   ConsentGrant,
   MePatch,
+  QueuedPhotoStatus,
+  wantsAsync,
   REQUIRED_CONSENTS,
   type BiodataParts,
 } from './index.js';
@@ -139,5 +141,33 @@ describe('photo contracts (T2.10)', () => {
     expect(PhotoOrderRequest.safeParse({ photoIds: [id, id2] }).success).toBe(true);
     expect(PhotoOrderRequest.safeParse({ photoIds: [id, id] }).success).toBe(false);
     expect(PhotoOrderRequest.safeParse({ photoIds: [] }).success).toBe(false);
+  });
+});
+
+describe('chat and move-in photos in the background (docs/05 §8.9, §8.17)', () => {
+  it('asks for it with Prefer: respond-async, in any case and among other preferences', () => {
+    expect(wantsAsync('respond-async')).toBe(true);
+    expect(wantsAsync('return=minimal, Respond-Async')).toBe(true);
+    expect(wantsAsync(['wait=5', 'respond-async'])).toBe(true);
+    expect(wantsAsync(undefined)).toBe(false);
+    expect(wantsAsync('respond-asynchronously')).toBe(false);
+  });
+
+  it('a queued photo names what it became, or why not', () => {
+    const id = '7d4f3a2e-5b6c-4d7e-8f90-1a2b3c4d5e6f';
+    expect(
+      QueuedPhotoStatus.safeParse({ id, status: 'done', error: null, resultId: id }).success,
+    ).toBe(true);
+    expect(
+      QueuedPhotoStatus.safeParse({
+        id,
+        status: 'failed',
+        error: 'explicit_content',
+        resultId: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      QueuedPhotoStatus.safeParse({ id, status: 'failed', error: 'nope', resultId: null }).success,
+    ).toBe(false);
   });
 });

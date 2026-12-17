@@ -17,13 +17,21 @@ import { sql } from 'kysely';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Database } from './db.js';
 
-export type MediaKind = 'profile_photo' | 'listing_photo';
+export type MediaKind = 'profile_photo' | 'listing_photo' | 'chat_photo' | 'move_in_photo';
 
 export interface MediaUploadRow {
   id: string;
   userId: string;
-  /** The listing of a listing photo; null for a profile photo. */
+  /** The listing of a listing photo; null otherwise. */
   listingId: string | null;
+  /** The chat of a chat photo; null otherwise. */
+  matchId: string | null;
+  /** The move-in log of a move-in photo; null otherwise. */
+  moveInLogId: string | null;
+  /** A chat photo's message id from the app. */
+  clientId: string | null;
+  /** A move-in photo's room, note, time taken and place. */
+  details: unknown;
   kind: MediaKind;
   uploadKey: string;
   finalKey: string;
@@ -38,9 +46,14 @@ export type MediaErrorCode =
   | 'too_large'
   | 'upload_missing'
   | 'processing_failed'
-  | 'listing_unavailable';
+  | 'listing_unavailable'
+  | 'explicit_content'
+  | 'not_allowed'
+  | 'log_full';
 
-export type MediaOutcome = { status: 'done' } | { status: 'failed'; code: MediaErrorCode };
+/** `resultId`: what the job made (a chat message, a move-in log item), for the app's next read. */
+export type MediaOutcome =
+  { status: 'done'; resultId?: string } | { status: 'failed'; code: MediaErrorCode };
 export type MediaJob = (row: MediaUploadRow) => Promise<MediaOutcome>;
 
 export const MEDIA_LIMITS = {
@@ -89,6 +102,10 @@ export function createMediaRunner(opts: {
       id: string;
       user_id: string;
       listing_id: string | null;
+      match_id: string | null;
+      move_in_log_id: string | null;
+      client_id: string | null;
+      details: unknown;
       kind: MediaKind;
       upload_key: string;
       final_key: string;
@@ -105,13 +122,16 @@ export function createMediaRunner(opts: {
           order by run_after
           for update skip locked
           limit ${MEDIA_LIMITS.batch})
-      returning u.id, u.user_id, u.listing_id, u.kind, u.upload_key, u.final_key, u.position, u.attempts`.execute(
-      db,
-    );
+      returning u.id, u.user_id, u.listing_id, u.match_id, u.move_in_log_id, u.client_id, u.details,
+                u.kind, u.upload_key, u.final_key, u.position, u.attempts`.execute(db);
     return rows.map((r) => ({
       id: r.id,
       userId: r.user_id,
       listingId: r.listing_id,
+      matchId: r.match_id,
+      moveInLogId: r.move_in_log_id,
+      clientId: r.client_id,
+      details: r.details,
       kind: r.kind,
       uploadKey: r.upload_key,
       finalKey: r.final_key,
@@ -124,6 +144,7 @@ export function createMediaRunner(opts: {
     sql`update private.media_uploads
            set status = ${outcome.status},
                error_code = ${outcome.status === 'failed' ? outcome.code : null},
+               result_id = ${outcome.status === 'done' ? (outcome.resultId ?? null) : null},
                finished_at = now(), locked_at = null
          where id = ${id} and status = 'processing'`.execute(db);
 

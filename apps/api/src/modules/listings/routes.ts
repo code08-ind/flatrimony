@@ -88,7 +88,9 @@ const uploadStatus = (u: MediaUploadStatus) => ({
   id: u.id,
   status: u.status,
   position: u.position,
-  error: u.errorCode,
+  // Chat and move-in codes never reach a listing photo.
+  error:
+    u.errorCode === 'not_allowed' || u.errorCode === 'log_full' ? 'processing_failed' : u.errorCode,
 });
 
 // Upload keys: fixed patterns, then the listing id compared as a string (no regex built from input).

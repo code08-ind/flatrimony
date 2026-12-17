@@ -77,6 +77,12 @@ export const EnvSchema = z.object({
    * Play Billing decision (OQ-04); refused in production.
    */
   PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  /**
+   * The automatic photo check (FR-BIO-07: a face, no explicit content). `none` until the founder
+   * picks an image-moderation vendor (Blocked): every first profile photo waits for a moderator.
+   * `mock` is a size-based stand-in for tests (lib/image-moderation.ts), refused in production.
+   */
+  IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock']).default('none'),
   /** The secret the payment provider signs webhooks with (Razorpay: HMAC-SHA256, hex). */
   RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Standard Webhooks secret(s) the provider signs its webhooks with: `v1,whsec_<base64>`. */
@@ -194,6 +200,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV === 'production' && env.IMAGE_MODERATION_PROVIDER === 'mock') {
+    throw new Error('IMAGE_MODERATION_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
     throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');
