@@ -38,6 +38,8 @@ export const ALLOWED_ROOTS = new Set([
   'meetups',
   'reports',
   'blocks',
+  // Safety on the website (T5.6): sessions, locations and SOS.
+  'safety',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
   // The landing page's waitlist form (T0.4): only POST waitlist.

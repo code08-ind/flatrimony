@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   activeMeetup,
+  joinNames,
   blockerNotice,
   MESSAGE_MAX_CHARS,
   type SendProblem,
@@ -24,6 +25,7 @@ import {
   share,
   shareRoom,
 } from '../../lib/client/chat';
+import { fetchContacts, useSafety } from '../../lib/client/safety';
 import { useChat } from '../../lib/client/useChat';
 import { ConfirmDialog } from '../listing/pieces';
 import { MemberShell } from '../member/MemberShell';
@@ -97,6 +99,21 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
   const [planKey, setPlanKey] = useState(0);
   const [planProblem, setPlanProblem] = useState<MessageKey | null>(null);
   const [meetupBusy, setMeetupBusy] = useState(false);
+  // "Share live location" on a meet-up (T5.6; FR-SAFE-02): asks first, naming who gets the link.
+  const safety = useSafety();
+  const [shareAsk, setShareAsk] = useState<{ meetupId: string; names: string } | null>(null);
+  const shareLocation = async (meetupId: string) => {
+    const contacts = await fetchContacts();
+    if (!contacts.ok) return setNotice('safety.share.error');
+    if (contacts.data.data.length === 0) return router.push(`/${locale}/profile/safety`);
+    setShareAsk({
+      meetupId,
+      names: joinNames(
+        contacts.data.data.map((c) => c.name),
+        locale,
+      ),
+    });
+  };
   // "Suggest another time": the proposal to decline once the new plan is sent (not before).
   const [suggestFor, setSuggestFor] = useState<string | null>(null);
   const openPlanner = (declineFirst: string | null = null) => {
@@ -334,6 +351,8 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
               onSuggest={() => openPlanner(proposal.id)}
               onCancel={() => void withBusy(() => cancelMeetup(proposal.id))}
               onCheckIn={() => void withBusy(() => checkInMeetup(proposal.id))}
+              sharing={!!safety.session}
+              onShareLocation={() => void shareLocation(proposal.id)}
             />
           ) : (
             <MessageItem key={m.id} message={m} me={me.id} otherName={name} />
@@ -481,6 +500,22 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
         problem={planProblem}
         onClose={() => setPlanning(false)}
         onPropose={(plan) => void propose(plan)}
+      />
+      <ConfirmDialog
+        open={shareAsk !== null}
+        title={t('safety.share.confirmTitle')}
+        body={t('safety.share.confirmBody', { names: shareAsk?.names ?? '' })}
+        confirmLabel={t('safety.share.confirm')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={() => {
+          const id = shareAsk?.meetupId;
+          setShareAsk(null);
+          if (id)
+            void safety.start(id).then((r) => {
+              if (!r.ok) setNotice(r.problem);
+            });
+        }}
+        onCancel={() => setShareAsk(null)}
       />
       {asking ? (
         <ConfirmDialog

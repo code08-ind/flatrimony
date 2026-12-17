@@ -8,6 +8,9 @@ import type { MessageKey } from '@flatrimony/i18n';
 import type { Me } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import { useMe } from '../../lib/client/me';
+import { SafetyProvider } from '../../lib/client/safety';
+import { SafetyFrame } from '../safety/Safety';
+import '../../app/safety.css';
 import { SessionEnded } from '../SessionEnded';
 import { Button, Notice } from '../ui';
 
@@ -52,8 +55,12 @@ export function MemberShell({
 
   return (
     <>
-      <MemberNav haveRoom={me?.intent === 'have_room'} locale={locale} t={t} />
-      <main className={wide ? 'member member-wide' : 'member'}>{body}</main>
+      <SafetyProvider signedIn={!!me}>
+        <MemberNav haveRoom={me?.intent === 'have_room'} locale={locale} t={t} />
+        <SafetyFrame>
+          <main className={wide ? 'member member-wide' : 'member'}>{body}</main>
+        </SafetyFrame>
+      </SafetyProvider>
     </>
   );
 }
