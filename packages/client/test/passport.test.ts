@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '@flatrimony/i18n';
 import type { PassportSummary } from '@flatrimony/shared';
-import { passportFacts } from '../src/discover/passport';
+import { passportFacts } from '../src/passport.js';
 
 const en = (key: Parameters<typeof t>[1], values?: Record<string, string | number>) =>
   t('en', key, values);

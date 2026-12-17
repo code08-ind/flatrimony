@@ -21,3 +21,4 @@ export * from './notifications.js';
 export * from './poll-upload.js';
 export * from './passport.js';
 export * from './house-rules.js';
+export * from './profile.js';

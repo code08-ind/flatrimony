@@ -40,8 +40,14 @@ function Account({ me }: { me: Me }) {
       <header className="step-header">
         <p className="overline">{t('tabs.profile')}</p>
         <h1>{me.displayName}</h1>
-        <p className="subtitle">{t('web.member.accountBody')}</p>
       </header>
+      <Link
+        className="btn btn-primary"
+        href={`/${locale}/profile/biodata`}
+        data-testid="account-biodata"
+      >
+        {t('profile.editor.title')}
+      </Link>
       <section className="panel" aria-labelledby="verify-row">
         <h2 id="verify-row" className="h3">
           {t('verification.gate.overline')}
@@ -66,6 +72,23 @@ function Account({ me }: { me: Me }) {
           {t('listing.myFlat.overline')}
         </Link>
       ) : null}
+      <ul className="rows" aria-label={t('tabs.profile')}>
+        <li>
+          <Link className="row" href={`/${locale}/profile/privacy`} data-testid="account-privacy">
+            <span className="row-text">
+              <strong>{t('privacy.row')}</strong>
+              <span className="muted small">{t('privacy.rowSub')}</span>
+            </span>
+          </Link>
+        </li>
+        <li>
+          <Link className="row" href={`/${locale}/profile/blocked`} data-testid="account-blocked">
+            <span className="row-text">
+              <strong>{t('moderation.blocked.title')}</strong>
+            </span>
+          </Link>
+        </li>
+      </ul>
       <div className="stack">
         {leaveFailed ? <Notice tone="error">{t('signOut.error')}</Notice> : null}
         <Button

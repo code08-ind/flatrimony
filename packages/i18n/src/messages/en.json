@@ -577,7 +577,6 @@
     "member": {
       "navLabel": "Main",
       "appOnly": "For now, do this in the Flatrimony Android app.",
-      "accountBody": "To edit your profile, use the Flatrimony Android app for now.",
       "keys": "On a keyboard: ← to pass, → to like.",
       "showMore": "Show more",
       "olderMessages": "Show earlier messages",

@@ -47,12 +47,12 @@ an area is on the website, the page says to use the Android app for that step.
 | Meet-ups and "Still interested?" | FR-MEET-01, 03 | Done (in the chat): plan a Pehli Mulaqat (day, time, public place or the flat), accept, decline or suggest another time, cancel, "I'm here" check-in, "Still interested?" (private) and Rishta pakka; the house-rules quiz at `/chat/{matchId}/house-rules`. Sharing live location from a meet-up waits for the safety area |
 | Safety: trusted contacts, live location, SOS | FR-SAFE-01–03 | Missing (only the page trusted contacts open) |
 | DigiLocker verification | FR-VER-01, 03, 07, 08 | Done (`/verify`): the gate and consent line, DigiLocker in a new tab, the result checked every 2 s and on returning to the tab, every outcome (name mismatch with the name fixed in place, under 18, identity in use, cancelled, expired), the attempt picked up again on reopening; linked from Profile, locked rooms, "It's a Rishta!" and the chat. The email badge page already existed |
-| Profile: edit basics, habits, importance, scenarios, photos, areas, office | FR-BIO-01–06, 08 | Onboarding only; no editing afterwards |
+| Profile: edit basics, habits, importance, scenarios, photos, areas, office | FR-BIO-01–06, 08 | Done (`/profile/biodata`, `/profile/edit/{part}`): the Flat Biodata editor with completion; basics (name, bio, languages, college and course end), budget and dates, office or college with the commute zone, areas, habits with the optional ones, importance, scenarios, photos (add, make main, remove) and pause; every save with If-Match |
 | Notifications centre and settings | FR-NOTIF-02, 03 | Done (`/notifications`, `/notifications/settings`, `/notifications/appeal`): the unread count in the top bar (checked every minute), the centre (open one to mark it read and go to its page, mark all, older ones), the settings (categories, safety always on, quiet hours) and appealing a decision on the account once. The website sends no alerts of its own; the settings decide what reaches the phone |
-| Privacy: data export, consents | FR-PRIV-01, 03 | Missing (deletion only) |
-| Blocked members | FR-CHAT-06 | Missing |
+| Privacy: data export, consents | FR-PRIV-01, 03 | Done (`/profile/privacy`): request a copy of your data and download it when ready, the optional permissions (marketing, analytics), and the link to the deletion page. Changing the phone number stays in the Android app for now |
+| Blocked members | FR-CHAT-06 | Done (`/profile/blocked`): who and since when, unblock after asking |
 
-Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), then DigiLocker
+Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), profile editing (done), then DigiLocker
 verification, profile editing, notifications, privacy and blocked members, safety, then Ghar
 (stays), Move Pass payments and "Who liked you". Features that need the phone itself stay
 Android-only: the app lock (biometric or PIN), screenshot blocking, and live location while the
