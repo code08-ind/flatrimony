@@ -100,6 +100,11 @@ export interface NewPhoto {
   height: number;
   /** 64 chars of 0/1 */
   phash: string;
+  /**
+   * The automatic photo check's face verdict (FR-BIO-07); omitted or null without a check (the
+   * photo then waits for a moderator).
+   */
+  hasFace?: boolean | null;
 }
 
 /** DELETE /me/anchor without any preferred area: the profile would have neither (FR-BIO-03). */
@@ -927,9 +932,13 @@ export function pgMeRepository(db: Database): MeRepository {
             width: photo.width,
             height: photo.height,
             phash: photo.phash,
-            // Face and explicit-content checks need a vendor (Blocked): human moderation decides.
-            has_face: null,
-            moderation_status: 'pending',
+            // The automatic check (FR-BIO-07) approves a photo with a face, or any photo after the
+            // first; without a check (the vendor is Blocked) or without a face, a moderator decides.
+            has_face: photo.hasFace ?? null,
+            moderation_status:
+              photo.hasFace === true || (photo.hasFace === false && photo.position > 0)
+                ? 'approved'
+                : 'pending',
           })
           .returning('id')
           .executeTakeFirstOrThrow();

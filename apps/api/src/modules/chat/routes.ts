@@ -37,15 +37,20 @@ import {
   MessagesQuery,
   PhotoUploadUrlRequest,
   PhotoUploadUrlResponse,
+  QueuedPhotoStatus,
   RATE_LIMITS,
   ReadRequest,
   ReadResponse,
   SendMessageRequest,
+  wantsAsync,
   type MatchSummary,
 } from '@flatrimony/shared';
 import { ApiError } from '../../plugins/errors.js';
 import { localeOf } from '../../lib/locale.js';
 import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
+import { judgePhoto, type ImageModerator } from '../../lib/image-moderation.js';
+import type { MediaRunner } from '../../lib/media-runner.js';
+import { queuedStatus, type MediaUploadsRepository } from '../me/media-uploads.js';
 import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
 import { rishtaReport } from '../discovery/labels.js';
 import type { ChatRepository, MatchRow, MessageRow } from './repository.js';
@@ -56,6 +61,14 @@ export interface ChatRoutesOptions {
   photos?: PhotoStorage;
   /** Photos sent in chats (the chat-images bucket); without it photos cannot be sent. */
   chatImages?: PhotoStorage;
+  /**
+   * Photos processed off the request path (`Prefer: respond-async`): the queue and its runner.
+   * Without them a photo is always processed in the request.
+   */
+  uploads?: MediaUploadsRepository;
+  media?: Pick<MediaRunner, 'kick'>;
+  /** The automatic photo check (FR-BIO-07); null: none (the vendor is Blocked). */
+  moderator?: ImageModerator | null;
   now?: () => number;
 }
 
@@ -405,6 +418,8 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       if (err instanceof ImageError) throw invalidKey(err.reason, 'Send a JPEG or WebP photo');
       throw err;
     }
+    if ((await judgePhoto(opts.moderator ?? null, processed)).refused)
+      throw invalidKey('explicit_content', 'This photo cannot be sent');
     const key = `${match.id}/${randomUUID()}.webp`;
     await store.upload(key, processed.webp, 'image/webp');
     let outcome;
@@ -467,7 +482,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       schema: {
         params: MatchParams,
         body: SendMessageRequest,
-        response: { 200: Message, 201: Message },
+        response: { 200: Message, 201: Message, 202: QueuedPhotoStatus },
       },
     },
     async (req, reply) => {
@@ -475,6 +490,33 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       const match = await memberMatch(req.params.matchId, callerId);
       // FR-CHAT-01: chat opens once both members are DigiLocker-verified.
       assertCanSend(match);
+      if (req.body.kind === 'image' && opts.uploads && wantsAsync(req.headers.prefer)) {
+        // Processed off the request path: 202, then GET …/photo-uploads/{id} (docs/05 §8.9).
+        const { storageKey, clientId } = req.body;
+        if (!storageKey.startsWith(`${match.id}/uploads/${callerId}/`) || storageKey.includes('..'))
+          throw invalidKey('invalid_key', 'Use the key from image-upload-url');
+        const sent = await repo.messageByClientId(match.id, clientId);
+        if (
+          sent &&
+          (sent.senderId !== callerId || sent.kind !== 'image' || sent.deletedAt !== null)
+        )
+          throw new ApiError('idempotency.key_reused', {
+            title: 'This message id was already used',
+            detail: 'Send the new message with a new clientId.',
+          });
+        chatImages();
+        const id = await opts.uploads.queueScoped(callerId, {
+          uploadKey: storageKey,
+          finalKey: `${match.id}/${randomUUID()}.webp`,
+          matchId: match.id,
+          clientId,
+        });
+        opts.media?.kick();
+        const queued = (await opts.uploads.scopedStatus(callerId, id, { matchId: match.id }))!;
+        req.log.info({ matchId: match.id, uploadId: id }, 'chat photo queued');
+        reply.header('location', `/v1/matches/${match.id}/photo-uploads/${id}`);
+        return reply.status(202).send(queuedStatus(queued));
+      }
       if (req.body.kind === 'image') {
         const out = await sendImage(req.body.storageKey, req.body.clientId, match, callerId);
         reply.code(out.created ? 201 : 200);
@@ -525,6 +567,26 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       );
       reply.code(outcome.created ? 201 : 200);
       return shown(outcome.message, callerId);
+    },
+  );
+
+  app.get(
+    '/matches/:matchId/photo-uploads/:uploadId',
+    {
+      onRequest: app.requireUser,
+      schema: {
+        params: z.object({ matchId: z.uuid(), uploadId: z.uuid() }).strict(),
+        response: { 200: QueuedPhotoStatus },
+      },
+    },
+    async (req) => {
+      const callerId = req.user!.id;
+      await memberMatch(req.params.matchId, callerId);
+      const found = await opts.uploads?.scopedStatus(callerId, req.params.uploadId, {
+        matchId: req.params.matchId,
+      });
+      if (!found) throw new ApiError('not_found', { title: 'Upload not found' });
+      return queuedStatus(found);
     },
   );
 
