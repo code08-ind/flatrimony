@@ -16,6 +16,10 @@ export const VerificationFailureCode = z.enum([
   'user_cancelled',
   /** Work/college email: the address is already confirmed by another account (T3.3). */
   'email_in_use',
+  /** Selfie check (FR-VER-04): not a live person (a photo of a photo, a screen, a mask). */
+  'not_live',
+  /** Selfie check: live, but not the person in the profile photos. */
+  'face_mismatch',
 ]);
 export type VerificationFailureCode = z.infer<typeof VerificationFailureCode>;
 

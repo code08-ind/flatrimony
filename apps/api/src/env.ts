@@ -77,6 +77,24 @@ export const EnvSchema = z.object({
    * Play Billing decision (OQ-04); refused in production.
    */
   PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  /**
+   * The selfie liveness provider (FR-VER-04). Only `mock` exists until the founder picks a vendor
+   * (Blocked); refused in production, where the selfie check is then not offered. Unset: `mock`
+   * in local development, `none` elsewhere.
+   */
+  LIVENESS_PROVIDER: z.enum(['none', 'mock']).optional(),
+  /** Standard Webhooks secret(s) the liveness provider signs its webhooks with. */
+  LIVENESS_WEBHOOK_SECRETS: z
+    .string()
+    .optional()
+    .superRefine((v, ctx) => {
+      if (v === undefined) return;
+      try {
+        parseWebhookSecrets(v);
+      } catch (err) {
+        ctx.addIssue({ code: 'custom', message: (err as Error).message });
+      }
+    }),
   /** The secret the payment provider signs webhooks with (Razorpay: HMAC-SHA256, hex). */
   RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Standard Webhooks secret(s) the provider signs its webhooks with: `v1,whsec_<base64>`. */
@@ -194,6 +212,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV === 'production' && env.LIVENESS_PROVIDER === 'mock') {
+    throw new Error('LIVENESS_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
     throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');

@@ -530,6 +530,7 @@ export function pgMeRepository(db: Database): MeRepository {
       if (p.verified_gender === 'female') badges.push({ type: 'female_verified' });
       if (p.has_work_badge) badges.push({ type: 'work_verified' });
       if (p.has_college_badge) badges.push({ type: 'student_verified' });
+      if (p.has_selfie_badge) badges.push({ type: 'selfie_verified' });
 
       return {
         id: p.id,

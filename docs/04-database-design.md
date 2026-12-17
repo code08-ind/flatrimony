@@ -1844,3 +1844,8 @@ Two members can match as people (`kind = 'person'`), not through a room; an owne
 - **The address (FR-LST-06):** `address_requests` and `address_shares` now also accept the room shown in a person match (0024's checks replaced): the other member asks, the owner shares, both are needed, as in a room match.
 - **Access:** API-only (RLS on, no grants). **Data export:** `roomsShown` (match, room, time) for the member who showed it.
 
+
+
+### 15.49 The selfie liveness check (FR-VER-04; migration file 0060)
+
+`public.profiles.has_selfie_badge` (default false): the selfie check passed. A deferred constraint trigger (`private.check_profile_selfie_badge`) refuses the badge without a `verified` row of type `selfie` in `public.verifications`, at commit, and refuses removing that row while the badge stays. `verifications_failure_code_values_chk` adds `not_live` and `face_mismatch`. Attempts use the existing table (one pending per member and type); no selfie image or face data is stored. **Data export:** the badge is part of the profile; the attempts are exported with the other verifications.

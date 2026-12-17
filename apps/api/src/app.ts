@@ -70,6 +70,15 @@ import {
 } from '@flatrimony/field-crypto';
 import type { IdentifierHasher } from './lib/hashing.js';
 import { devDigiLockerRoutes } from './modules/verification/dev-routes.js';
+import { devLivenessRoutes } from './modules/verification/selfie-dev-routes.js';
+import {
+  livenessWebhookRoutes,
+  mockLivenessProvider,
+  selfieRoutes,
+  type LivenessProvider,
+  type MockLiveness,
+  type SelfieRepository,
+} from './modules/verification/selfie.js';
 import {
   mockDigiLockerProvider,
   type DigiLockerProvider,
@@ -222,6 +231,10 @@ export interface BuildOptions {
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
   digilocker?: DigiLockerProvider;
+  /** Selfie checks (Postgres in server.ts); without it the selfie check is off. */
+  selfieRepo?: SelfieRepository;
+  /** Liveness provider (default: from LIVENESS_PROVIDER; null turns the selfie check off). */
+  livenessProvider?: LivenessProvider | null;
   /** Profile photo storage (Supabase Storage in server.ts; tests inject a memory store). */
   photoStorage?: PhotoStorage;
   /** Photos waiting to be processed (T1.14, private.media_uploads). */
@@ -327,6 +340,8 @@ export async function buildApp({
   videoStorage,
   integrity,
   digilocker,
+  selfieRepo,
+  livenessProvider,
   photoStorage,
   mediaUploadsRepo,
   mediaRunner,
@@ -542,6 +557,38 @@ export async function buildApp({
       });
   }
 
+  // The selfie liveness check (FR-VER-04): only with a provider (the vendor is Blocked; the mock
+  // stands in locally and on test environments, never in production).
+  const liveness: LivenessProvider | null =
+    livenessProvider !== undefined
+      ? livenessProvider
+      : (env.LIVENESS_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
+        ? mockLivenessProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
+        : null;
+  if (meRepo && selfieRepo && liveness) {
+    const keys = env.LIVENESS_WEBHOOK_SECRETS
+      ? parseWebhookSecrets(env.LIVENESS_WEBHOOK_SECRETS)
+      : [randomBytes(32)];
+    await app.register(selfieRoutes, {
+      prefix: '/v1',
+      repo: selfieRepo,
+      me: meRepo,
+      provider: liveness,
+    });
+    await app.register(livenessWebhookRoutes, {
+      repo: selfieRepo,
+      provider: liveness,
+      keys,
+      ...(now ? { now } : {}),
+    });
+    if (isMockLiveness(liveness) && env.APP_ENV !== 'production')
+      await app.register(devLivenessRoutes, {
+        mock: liveness,
+        key: keys[0]!,
+        ...(now ? { now } : {}),
+      });
+  }
+
   // Work and college email verification (T3.3). Links open the web app's confirm page.
   if (meRepo && emailVerificationRepo) {
     const mailer = emailProvider ?? createEmailProvider(env.EMAIL_PROVIDER);
@@ -751,6 +798,9 @@ export async function buildApp({
 
   return app;
 }
+
+const isMockLiveness = (p: LivenessProvider): p is MockLiveness =>
+  'complete' in p && typeof (p as MockLiveness).complete === 'function';
 
 const isMockDigiLocker = (p: DigiLockerProvider): p is MockDigiLocker =>
   'complete' in p && typeof (p as MockDigiLocker).complete === 'function';

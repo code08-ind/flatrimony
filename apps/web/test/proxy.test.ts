@@ -89,6 +89,7 @@ describe('what may pass the proxy at all', () => {
       precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));
     expect(post(['verifications', 'email', 'confirm'])).toBeNull();
     expect(post(['verifications', 'digilocker'])).toBeNull();
+    expect(post(['verifications', 'selfie'])).toBeNull();
     expect(post(['verifications', 'email'])?.status).toBe(404);
     expect(precheck('GET', ['verifications'], headers({}))).toBeNull();
     expect(

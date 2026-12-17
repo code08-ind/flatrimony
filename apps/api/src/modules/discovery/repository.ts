@@ -31,6 +31,7 @@ export interface MemberFacts {
   verifiedGender: VerifiedGender | null;
   hasWorkBadge: boolean;
   hasCollegeBadge: boolean;
+  hasSelfieBadge: boolean;
   /** FR-PRIV-04: other members see no age. */
   hideAge?: boolean;
   /** FR-PASS-05: stays the member lived in (confirmed by everyone) and has left. */
@@ -212,6 +213,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           'p.verified_gender',
           'p.has_work_badge',
           'p.has_college_badge',
+          'p.has_selfie_badge',
           'p.hide_age',
           'p.created_at',
           'p.last_active_at',
@@ -290,6 +292,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         verifiedGender: p.verified_gender,
         hasWorkBadge: p.has_work_badge,
         hasCollegeBadge: p.has_college_badge,
+        hasSelfieBadge: p.has_selfie_badge,
         hideAge: p.hide_age,
         createdAt: new Date(p.created_at),
         lastActiveAt: new Date(p.last_active_at),
@@ -693,7 +696,7 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
 export function badgesOf(
   m: Pick<
     MemberFacts,
-    'isIdentityVerified' | 'verifiedGender' | 'hasWorkBadge' | 'hasCollegeBadge'
+    'isIdentityVerified' | 'verifiedGender' | 'hasWorkBadge' | 'hasCollegeBadge' | 'hasSelfieBadge'
   >,
 ): Badge[] {
   const badges: Badge[] = [];
@@ -702,5 +705,6 @@ export function badgesOf(
     badges.push({ type: 'female_verified' });
   if (m.hasWorkBadge) badges.push({ type: 'work_verified' });
   if (m.hasCollegeBadge) badges.push({ type: 'student_verified' });
+  if (m.hasSelfieBadge) badges.push({ type: 'selfie_verified' });
   return badges;
 }
