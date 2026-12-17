@@ -12,6 +12,7 @@
  */
 import type { FastifyBaseLogger } from 'fastify';
 import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
+import { judgePhoto, type ImageModerator } from '../../lib/image-moderation.js';
 import type { MediaJob } from '../../lib/media-runner.js';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
 import { sha256 } from '../../lib/video-storage.js';
@@ -21,6 +22,8 @@ export function listingPhotoJob(deps: {
   repo: Pick<ListingRepository, 'putPhoto'>;
   photos: PhotoStorage;
   log: FastifyBaseLogger;
+  /** The automatic photo check (FR-BIO-07); null: none (the vendor is Blocked). */
+  moderator?: ImageModerator | null;
 }): MediaJob {
   const { repo, photos, log } = deps;
   const remove = (keys: string[]) =>
@@ -43,6 +46,10 @@ export function listingPhotoJob(deps: {
         return { status: 'failed', code: err.reason };
       }
       throw err;
+    }
+    if ((await judgePhoto(deps.moderator ?? null, processed)).refused) {
+      await remove([row.uploadKey]);
+      return { status: 'failed', code: 'explicit_content' };
     }
     await photos.upload(row.finalKey, processed.webp, 'image/webp');
     let saved: Awaited<ReturnType<ListingRepository['putPhoto']>>;

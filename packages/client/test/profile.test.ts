@@ -99,6 +99,7 @@ describe('photos', () => {
     const cases: [number, unknown, 'add' | 'reorder' | 'remove', string][] = [
       [422, { errors: [{ code: 'too_large' }] }, 'add', 'profile.photos.errors.tooLarge'],
       [422, { errors: [{ code: 'unsupported_format' }] }, 'add', 'profile.photos.errors.format'],
+      [422, { errors: [{ code: 'explicit_content' }] }, 'add', 'profile.photos.errors.refused'],
       [500, null, 'add', 'profile.photos.errors.failed'],
       [409, { code: 'conflict' }, 'remove', 'profile.photos.errors.keepOne'],
       [404, { code: 'not_found' }, 'remove', 'profile.photos.errors.removeFailed'],

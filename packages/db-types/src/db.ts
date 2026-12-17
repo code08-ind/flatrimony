@@ -714,7 +714,15 @@ export interface PrivateListingFlags {
 
 export interface PrivateMediaUploads {
   attempts: Generated<number>;
+  /**
+   * A chat photo's message id from the app: the job sends it once.
+   */
+  client_id: string | null;
   created_at: Generated<Timestamp>;
+  /**
+   * A move-in photo's room, note, time taken and optional place, until the job adds it.
+   */
+  details: Json | null;
   error_code: string | null;
   final_key: string;
   finished_at: Timestamp | null;
@@ -725,7 +733,19 @@ export interface PrivateMediaUploads {
    */
   listing_id: string | null;
   locked_at: Timestamp | null;
+  /**
+   * The chat a chat photo is sent in (kind chat_photo).
+   */
+  match_id: string | null;
+  /**
+   * The move-in log a move-in photo goes to (kind move_in_photo).
+   */
+  move_in_log_id: string | null;
   position: number;
+  /**
+   * What the job made: the chat message or the move-in log item.
+   */
+  result_id: string | null;
   run_after: Generated<Timestamp>;
   status: Generated<string>;
   upload_key: string;
@@ -1110,6 +1130,18 @@ export interface Verifications {
   user_id: string;
 }
 
+export interface VideoTours {
+  ended_at: Timestamp | null;
+  ended_by: string | null;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  match_id: string;
+  provider: string;
+  room_ref: string;
+  started_at: Generated<Timestamp>;
+  started_by: string | null;
+}
+
 export interface DB {
   address_requests: AddressRequests;
   address_shares: AddressShares;
@@ -1199,4 +1231,5 @@ export interface DB {
   swipes: Swipes;
   trusted_contacts: TrustedContacts;
   verifications: Verifications;
+  video_tours: VideoTours;
 }

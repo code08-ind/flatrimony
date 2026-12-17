@@ -61,6 +61,9 @@ import { inMemorySystemRepository, type SystemRepository } from './modules/syste
 import { meRoutes } from './modules/me/routes.js';
 import { profilePhotoJob, type MediaUploadsRepository } from './modules/me/media-uploads.js';
 import { listingPhotoJob } from './modules/listings/photo-job.js';
+import { chatPhotoJob } from './modules/chat/photo-job.js';
+import { moveInPhotoJob } from './modules/stays/photo-job.js';
+import { mockImageModerator, type ImageModerator } from './lib/image-moderation.js';
 import type { MediaJob, MediaKind, MediaRunner } from './lib/media-runner.js';
 import {
   createFieldCipher,
@@ -238,6 +241,8 @@ export interface BuildOptions {
   photoStorage?: PhotoStorage;
   /** Photos waiting to be processed (T1.14, private.media_uploads). */
   mediaUploadsRepo?: MediaUploadsRepository;
+  /** The automatic photo check (default: from IMAGE_MODERATION_PROVIDER; tests inject their own). */
+  imageModerator?: ImageModerator | null;
   /**
    * The background runner for them (lib/media-runner.ts), built from the jobs; started when the
    * app is ready and stopped when it closes. Tests build one they can run by hand.
@@ -328,6 +333,7 @@ export async function buildApp({
   paymentsRepo,
   moveInStorage,
   chatImageStorage,
+  imageModerator,
   safetyRepo,
   safetyTexter,
   notificationsRepo,
@@ -382,6 +388,8 @@ export async function buildApp({
       'content-type',
       'idempotency-key',
       'if-match',
+      // `respond-async`: chat and move-in photos processed in the background (docs/05 §8.9).
+      'prefer',
       'x-app-platform',
       'x-app-version',
       'x-request-id',
@@ -478,9 +486,24 @@ export async function buildApp({
   // Photos processed in the background (T1.14): the runner lives as long as the app. Each kind
   // runs where its storage is configured (profile photos, listing photos).
   const listings = listingRepo ? listingRepo({ cipher }) : undefined;
+  // The automatic photo check (FR-BIO-07): none until a vendor is chosen (Blocked); the mock
+  // stands in for tests (refused in production).
+  const moderator =
+    imageModerator !== undefined
+      ? imageModerator
+      : env.IMAGE_MODERATION_PROVIDER === 'mock'
+        ? mockImageModerator()
+        : null;
   const mediaJobs: Partial<Record<MediaKind, MediaJob>> = {
     ...(meRepo && photoStorage
-      ? { profile_photo: profilePhotoJob({ repo: meRepo, photos: photoStorage, log: app.log }) }
+      ? {
+          profile_photo: profilePhotoJob({
+            repo: meRepo,
+            photos: photoStorage,
+            log: app.log,
+            moderator,
+          }),
+        }
       : {}),
     ...(listings && listingPhotoStorage
       ? {
@@ -488,6 +511,27 @@ export async function buildApp({
             repo: listings,
             photos: listingPhotoStorage,
             log: app.log,
+            moderator,
+          }),
+        }
+      : {}),
+    ...(chatRepo && chatImageStorage
+      ? {
+          chat_photo: chatPhotoJob({
+            repo: chatRepo,
+            store: chatImageStorage,
+            log: app.log,
+            moderator,
+          }),
+        }
+      : {}),
+    ...(moveInRepo && moveInStorage
+      ? {
+          move_in_photo: moveInPhotoJob({
+            repo: moveInRepo,
+            store: moveInStorage,
+            log: app.log,
+            moderator,
           }),
         }
       : {}),
@@ -599,6 +643,8 @@ export async function buildApp({
       repo: chatRepo,
       ...(photoStorage ? { photos: photoStorage } : {}),
       ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
+      ...(mediaUploadsRepo && media ? { uploads: mediaUploadsRepo, media } : {}),
+      moderator,
       ...(now ? { now } : {}),
     });
 
@@ -671,6 +717,8 @@ export async function buildApp({
       prefix: '/v1',
       repo: moveInRepo,
       ...(moveInStorage ? { photos: moveInStorage } : {}),
+      ...(mediaUploadsRepo && media ? { uploads: mediaUploadsRepo, media } : {}),
+      moderator,
       ...(now ? { now } : {}),
     });
 

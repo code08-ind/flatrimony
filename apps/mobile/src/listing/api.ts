@@ -171,6 +171,7 @@ export async function pickAndAddPhoto(listingId: string, position: number): Prom
 function photoError(status: number, body: unknown): MessageKey {
   const reason = (body as { errors?: { code?: string }[] } | null)?.errors?.[0]?.code;
   if (reason === 'too_large') return 'listing.editor.photos.errors.tooLarge';
+  if (reason === 'explicit_content') return 'listing.editor.photos.errors.refused';
   if (reason === 'unsupported_format' || reason === 'not_an_image' || reason === 'animated')
     return 'listing.editor.photos.errors.unsupported';
   if (status === 422) return 'listing.editor.photos.errors.failed';
