@@ -6,20 +6,20 @@ Nov 11, 2026 · @Aryan Garg
 
 The reel (Instagram, creator handle on screen: @uvichar\_, 66 s) pitches "Tinder for flatmates" for India: match on lifestyle, not just rent. Everything below traces back to these points; anything I added beyond the reel is marked **\[added\]**.
 
-| # | Point in the reel | On-screen visual | What it becomes in the product |
-| --- | --- | --- | --- |
-| 1 | Finding a flatmate is harder than finding a partner | "PLEASE, someone build this in India!" | Core positioning and tagline |
-| 2 | On a dating app you can stop talking; with a flatmate you've signed an 11-month rent agreement | Rent agreement card | High cost of a bad match → trust and "meet first" before commitment |
-| 3 | You sleep at 11 PM, flatmate parties at 2 AM | "You vs your flatmate": 11 PM vs 2 AM | Sleep schedule as a matching attribute |
-| 4 | You clean daily, flatmate thinks dishes wash themselves | Daily vs Never, "sink status" | Cleanliness as a matching attribute |
-| 5 | "I wanted to split rent, not adopt a grown child" | Split rent: ₹15K + ₹15K | Budget / rent share as a hard filter |
-| 6 | Imagine an app: basically Tinder for flatmates | Swipe card "Kabir, 24" | Swipe-style discovery deck |
-| 7 | Profile: budget, preferred location, sleep schedule, cleaning habits, smoking, pets | Profile: ₹15–20K, Koramangala, By 11 PM, Every day, No smoking, Loves dogs | Onboarding questionnaire (the minimum set) |
-| 8 | Matches you with people who actually live like you | Two avatars, "94%" | Compatibility score shown as a percentage |
-| 9 | Chat, verify identities, meet before moving in | "Before you sign anything": Chat (vibe check first), Verify IDs (know who's real), Meet first (before moving in) | In-app chat, ID verification, meet-up scheduling |
-| 10 | Earns from verified listings and optional matching services | (voice-over only) | Paid listings + premium matching |
-| 11 | Three months researching an iPhone, one WhatsApp call to pick a flatmate | B-roll | Marketing hook: structured vetting vs a casual call |
-| 12 | "What's the worst flatmate you've experienced?" | Call to action | Community / story content for growth **\[added interpretation\]** |
+| #   | Point in the reel                                                                              | On-screen visual                                                                                                 | What it becomes in the product                                      |
+| --- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 1   | Finding a flatmate is harder than finding a partner                                            | "PLEASE, someone build this in India!"                                                                           | Core positioning and tagline                                        |
+| 2   | On a dating app you can stop talking; with a flatmate you've signed an 11-month rent agreement | Rent agreement card                                                                                              | High cost of a bad match → trust and "meet first" before commitment |
+| 3   | You sleep at 11 PM, flatmate parties at 2 AM                                                   | "You vs your flatmate": 11 PM vs 2 AM                                                                            | Sleep schedule as a matching attribute                              |
+| 4   | You clean daily, flatmate thinks dishes wash themselves                                        | Daily vs Never, "sink status"                                                                                    | Cleanliness as a matching attribute                                 |
+| 5   | "I wanted to split rent, not adopt a grown child"                                              | Split rent: ₹15K + ₹15K                                                                                          | Budget / rent share as a hard filter                                |
+| 6   | Imagine an app: basically Tinder for flatmates                                                 | Swipe card "Kabir, 24"                                                                                           | Swipe-style discovery deck                                          |
+| 7   | Profile: budget, preferred location, sleep schedule, cleaning habits, smoking, pets            | Profile: ₹15–20K, Koramangala, By 11 PM, Every day, No smoking, Loves dogs                                       | Onboarding questionnaire (the minimum set)                          |
+| 8   | Matches you with people who actually live like you                                             | Two avatars, "94%"                                                                                               | Compatibility score shown as a percentage                           |
+| 9   | Chat, verify identities, meet before moving in                                                 | "Before you sign anything": Chat (vibe check first), Verify IDs (know who's real), Meet first (before moving in) | In-app chat, ID verification, meet-up scheduling                    |
+| 10  | Earns from verified listings and optional matching services                                    | (voice-over only)                                                                                                | Paid listings + premium matching                                    |
+| 11  | Three months researching an iPhone, one WhatsApp call to pick a flatmate                       | B-roll                                                                                                           | Marketing hook: structured vetting vs a casual call                 |
+| 12  | "What's the worst flatmate you've experienced?"                                                | Call to action                                                                                                   | Community / story content for growth **\[added interpretation\]**   |
 
 Key frames from the reel, left to right: the ask; sleep clash (11 PM vs 2 AM); cleaning clash (daily vs never); split rent; the swipe card; the profile fields; the 94% match; "before you sign anything".
 
@@ -41,12 +41,12 @@ Starting persona: working professionals aged 22–32 who move to Bengaluru, Pune
 
 **Who already does this** (the claims are from each company's own pages and are not independently verified)
 
-| Player | What overlaps with the reel | Model | Note |
-| --- | --- | --- | --- |
-| [FlatMate.in](https://www.flatx.co/blog/flatmate-in-vs-flatx) | Compatibility match %, chat that hides your number | Free to browse, paid to contact; about ₹499/month per [NoBroker's blog](https://www.nobroker.in/blog/paying-guest-app/) | Listed in 40+ cities, plus rent agreements and furniture |
-| [FlatX](https://www.flatx.co/blog/flatmate-in-vs-flatx) | Lifestyle matching (food, smoking, pets, schedule, budget), OTP and ID checks, private chat | Free trial, then a Pro plan | Bengaluru only for now; the closest copy of the reel |
-| [NoBroker](https://www.nobroker.in/forum/what-is-the-difference-between-the-nobroker-tenant-plans/) | Flatmate listings inside a large rental marketplace | Tenant plans, Freedom ₹1,649 to MoneyBack ₹5,999 + GST | Wins on inventory, not on compatibility |
-| [Flatchat](https://app.dealroom.co/companies/flatchat) (history) | Chat-first flatmate matching, Bengaluru, 2013 | Seed-funded by CommonFloor | Shut down after Quikr acquired CommonFloor; a warning about building on an acquirer's roadmap |
+| Player                                                                                              | What overlaps with the reel                                                                 | Model                                                                                                                   | Note                                                                                          |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [FlatMate.in](https://www.flatx.co/blog/flatmate-in-vs-flatx)                                       | Compatibility match %, chat that hides your number                                          | Free to browse, paid to contact; about ₹499/month per [NoBroker's blog](https://www.nobroker.in/blog/paying-guest-app/) | Listed in 40+ cities, plus rent agreements and furniture                                      |
+| [FlatX](https://www.flatx.co/blog/flatmate-in-vs-flatx)                                             | Lifestyle matching (food, smoking, pets, schedule, budget), OTP and ID checks, private chat | Free trial, then a Pro plan                                                                                             | Bengaluru only for now; the closest copy of the reel                                          |
+| [NoBroker](https://www.nobroker.in/forum/what-is-the-difference-between-the-nobroker-tenant-plans/) | Flatmate listings inside a large rental marketplace                                         | Tenant plans, Freedom ₹1,649 to MoneyBack ₹5,999 + GST                                                                  | Wins on inventory, not on compatibility                                                       |
+| [Flatchat](https://app.dealroom.co/companies/flatchat) (history)                                    | Chat-first flatmate matching, Bengaluru, 2013                                               | Seed-funded by CommonFloor                                                                                              | Shut down after Quikr acquired CommonFloor; a warning about building on an acquirer's roadmap |
 
 **My honest read (challenge these)**
 
@@ -61,27 +61,27 @@ Starting persona: working professionals aged 22–32 who move to Bengaluru, Pune
 
 These answers override anything earlier in this doc that disagrees with them.
 
-| Topic | Decision | Consequence for the build |
-| --- | --- | --- |
-| Stage | Solo product first; seek VC funding if traction comes | Keep costs low, but build clean enough to hand to a team |
-| Launch area | All of Delhi NCR | Match on commute time, not city name (Gurugram–Noida is about 50 km) |
-| Users | Professionals, students, women-first and relocating people, each as a category the user picks | Category changes onboarding questions, filters and safety defaults (section 3.8) |
-| Platform | Android + web together | React Native (Expo) + Next.js, shared TypeScript code |
-| Pre-move-in features | Video walkthrough, broker detection, landlord rules + true cost, commute matching | All in the spec; build order in section 6.3 |
-| After-move-in features | Flatmate Passport + references, move-in photo log + deposit record, replacement finder, chores + UPI bill split | All in the spec; build order in section 6.3 |
-| ID check timing | Required before the first chat message; browsing is open | Verification gate sits between "match" and "chat" |
-| ID method | DigiLocker, through a paid provider at launch | No company needed to start; cost per check |
-| Reviews | One general system: habit confirmations + private references, no star ratings, double-blind | See section 3.9 |
-| Women-only category | Women-only visibility, live location during visits, SOS, gender confirmed by ID | All P0 for that category |
-| Discovery | Swipe and list/map, user toggles | Both views share one ranking |
-| Languages | English + Hindi at launch | All strings in translation files from day one |
-| Visual style | Playful but light | Bright accents on a light base (section 4.1) |
-| Name | Flatrimony (flat + matrimony); name checks pending | Brand, voice and checks in section 4.3 |
-| Seeker pricing | Free core after verification + paid Move Pass | Section 6.1 |
-| Lister pricing | Free verified listing + paid boost | Section 6.1 |
-| Landlords | Not on the platform; flatmates only | Keeps brokers out; the listing must come from a resident tenant |
-| Budget | Under ₹5,000/month at launch; cheap-first design | Cached commute zones, free routing engine, short compressed videos |
-| Security | Full engineering section | Section 7 |
+| Topic                  | Decision                                                                                                        | Consequence for the build                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Stage                  | Solo product first; seek VC funding if traction comes                                                           | Keep costs low, but build clean enough to hand to a team                         |
+| Launch area            | All of Delhi NCR                                                                                                | Match on commute time, not city name (Gurugram–Noida is about 50 km)             |
+| Users                  | Professionals, students, women-first and relocating people, each as a category the user picks                   | Category changes onboarding questions, filters and safety defaults (section 3.8) |
+| Platform               | Android + web together                                                                                          | React Native (Expo) + Next.js, shared TypeScript code                            |
+| Pre-move-in features   | Video walkthrough, broker detection, landlord rules + true cost, commute matching                               | All in the spec; build order in section 6.3                                      |
+| After-move-in features | Flatmate Passport + references, move-in photo log + deposit record, replacement finder, chores + UPI bill split | All in the spec; build order in section 6.3                                      |
+| ID check timing        | Required before the first chat message; browsing is open                                                        | Verification gate sits between "match" and "chat"                                |
+| ID method              | DigiLocker, through a paid provider at launch                                                                   | No company needed to start; cost per check                                       |
+| Reviews                | One general system: habit confirmations + private references, no star ratings, double-blind                     | See section 3.9                                                                  |
+| Women-only category    | Women-only visibility, live location during visits, SOS, gender confirmed by ID                                 | All P0 for that category                                                         |
+| Discovery              | Swipe and list/map, user toggles                                                                                | Both views share one ranking                                                     |
+| Languages              | English + Hindi at launch                                                                                       | All strings in translation files from day one                                    |
+| Visual style           | Playful but light                                                                                               | Bright accents on a light base (section 4.1)                                     |
+| Name                   | Flatrimony (flat + matrimony); name checks pending                                                              | Brand, voice and checks in section 4.3                                           |
+| Seeker pricing         | Free core after verification + paid Move Pass                                                                   | Section 6.1                                                                      |
+| Lister pricing         | Free verified listing + paid boost                                                                              | Section 6.1                                                                      |
+| Landlords              | Not on the platform; flatmates only                                                                             | Keeps brokers out; the listing must come from a resident tenant                  |
+| Budget                 | Under ₹5,000/month at launch; cheap-first design                                                                | Cached commute zones, free routing engine, short compressed videos               |
+| Security               | Full engineering section                                                                                        | Section 7                                                                        |
 
 ## 3. Feature spec
 
@@ -89,24 +89,24 @@ The MVP is the reel's flow end to end: profile → match → chat → verify →
 
 ### 3.1 Onboarding and profile
 
-| Field | Type | Source | Priority |
-| --- | --- | --- | --- |
-| Phone number (OTP login) | Required | \[added\] | P0 |
-| Intent: "I have a room" / "I need a room" / "Find a flatmate, then a flat" | Single choice | \[added\] | P0 |
-| Name, age, gender, photos (1–6) | Required | Reel ("Kabir, 24") | P0 |
-| Budget (rent share, ₹ range per month) | Range slider | Reel (₹15–20K) | P0 |
-| Preferred locations (up to 3 areas, plus commute point) | Map / multi-select | Reel (Koramangala) | P0 |
-| Move-in date and lease length | Date + months | \[added\] | P0 |
-| Sleep schedule (usual bedtime, wake time) | Time picker | Reel (by 11 PM) | P0 |
-| Cleaning habits (daily / few times a week / weekly / rarely) | Single choice | Reel (every day) | P0 |
-| Smoking (no / outside only / yes) | Single choice | Reel | P0 |
-| Pets (have / love / OK / no) | Single choice | Reel (loves dogs) | P0 |
-| Food: veg / non-veg / eggetarian; cooking at home | Single choice | \[added\], a common Indian deal-breaker | P0 |
-| Drinking, guests overnight, parties at home | Single choice each | \[added\], extends the reel's 2 AM party point | P1 |
-| Work pattern (office / hybrid / WFH / night shift) | Single choice | \[added\] | P1 |
-| Gender preference for flatmates | Single choice | \[added\], expected in India | P0 |
-| Bio and prompts ("My flatmate pet peeve is…") | Text | \[added\] | P1 |
-| Room details for room owners: rent, deposit, photos, furnishing | Listing form | Reel ("verified listings") | P0 |
+| Field                                                                      | Type               | Source                                         | Priority |
+| -------------------------------------------------------------------------- | ------------------ | ---------------------------------------------- | -------- |
+| Phone number (OTP login)                                                   | Required           | \[added\]                                      | P0       |
+| Intent: "I have a room" / "I need a room" / "Find a flatmate, then a flat" | Single choice      | \[added\]                                      | P0       |
+| Name, age, gender, photos (1–6)                                            | Required           | Reel ("Kabir, 24")                             | P0       |
+| Budget (rent share, ₹ range per month)                                     | Range slider       | Reel (₹15–20K)                                 | P0       |
+| Preferred locations (up to 3 areas, plus commute point)                    | Map / multi-select | Reel (Koramangala)                             | P0       |
+| Move-in date and lease length                                              | Date + months      | \[added\]                                      | P0       |
+| Sleep schedule (usual bedtime, wake time)                                  | Time picker        | Reel (by 11 PM)                                | P0       |
+| Cleaning habits (daily / few times a week / weekly / rarely)               | Single choice      | Reel (every day)                               | P0       |
+| Smoking (no / outside only / yes)                                          | Single choice      | Reel                                           | P0       |
+| Pets (have / love / OK / no)                                               | Single choice      | Reel (loves dogs)                              | P0       |
+| Food: veg / non-veg / eggetarian; cooking at home                          | Single choice      | \[added\], a common Indian deal-breaker        | P0       |
+| Drinking, guests overnight, parties at home                                | Single choice each | \[added\], extends the reel's 2 AM party point | P1       |
+| Work pattern (office / hybrid / WFH / night shift)                         | Single choice      | \[added\]                                      | P1       |
+| Gender preference for flatmates                                            | Single choice      | \[added\], expected in India                   | P0       |
+| Bio and prompts ("My flatmate pet peeve is…")                              | Text               | \[added\]                                      | P1       |
+| Room details for room owners: rent, deposit, photos, furnishing            | Listing form       | Reel ("verified listings")                     | P0       |
 
 Each lifestyle field has an **"importance"** toggle: deal-breaker / matters / don't care. This feeds the score in section 5.
 
@@ -156,12 +156,12 @@ Each lifestyle field has an **"importance"** toggle: deal-breaker / matters / do
 
 The user picks a category at sign-up and can change it later. Everyone shares one pool, but the category changes defaults.
 
-| Category | Extra onboarding | Default filters | Safety defaults | Specific features |
-| --- | --- | --- | --- | --- |
-| Professional | Office location, work mode, shift timing | Commute ≤ 45 min | Standard | Work-email badge, commute matching |
-| Student | College, course end date | Near campus, lower budget band | Standard | College-email badge, shorter leases |
-| Women-only | None extra | Only women whose gender is confirmed by ID | Women-only visibility, live location on visits, SOS | Hidden from all men, including in search and links |
-| Relocating | Current city, move date, new office | Commute to new office | Standard | Live video tour, "remote-ready" listing filter |
+| Category     | Extra onboarding                         | Default filters                            | Safety defaults                                     | Specific features                                  |
+| ------------ | ---------------------------------------- | ------------------------------------------ | --------------------------------------------------- | -------------------------------------------------- |
+| Professional | Office location, work mode, shift timing | Commute ≤ 45 min                           | Standard                                            | Work-email badge, commute matching                 |
+| Student      | College, course end date                 | Near campus, lower budget band             | Standard                                            | College-email badge, shorter leases                |
+| Women-only   | None extra                               | Only women whose gender is confirmed by ID | Women-only visibility, live location on visits, SOS | Hidden from all men, including in search and links |
+| Relocating   | Current city, move date, new office      | Commute to new office                      | Standard                                            | Live video tour, "remote-ready" listing filter     |
 
 ### 3.9 Flatmate Passport and reviews
 
@@ -176,23 +176,23 @@ The Passport is a user's portable, verified renter record. It is what makes this
 
 ### 3.10 Unique features: gaps we fill
 
-| # | Problem | Feature | Category | Phase |
-| --- | --- | --- | --- | --- |
-| 1 | Fake and outdated room listings | Video walkthrough recorded in the app's camera (no uploads from the gallery); listings expire unless reconfirmed every 7 days | Before move-in | v1.0 |
-| 2 | Brokers posing as flatmates | Same photo (perceptual hash), phone, device or payment details across accounts → flag; "Broker-free" promise | Trust | v1.0 |
-| 3 | Landlord rules discovered late | Required fields: bachelors allowed, food rules, guests, pets, gender; used as hard filters | Before move-in | v1.0 |
-| 4 | Hidden costs | "True monthly cost" per person: rent, maintenance, electricity estimate, Wi-Fi, maid/cook, deposit, plus one-time costs | Before move-in | v1.0 |
-| 5 | Long NCR commutes | Commute-time matching to office or college, by car, metro or two-wheeler | Before move-in | v1.0 |
-| 6 | Can't visit from another city | Scheduled live video tour inside the chat | Before move-in | v1.1 |
-| 7 | People exaggerate their habits | Scenario questions instead of self-ratings; later confirmed by past flatmates | Matching | v1.0 |
-| 8 | No portable trust | Flatmate Passport (3.9) | Trust | v1.0 (basic), v1.1 (references) |
-| 9 | Address and number exposed too early | Exact address and phone hidden until both agree; screenshots blocked on profiles and chat on Android | Privacy | v1.0 |
-| 10 | Women's safety | Women-only category with ID-confirmed gender, live location, SOS | Safety | v1.0 |
-| 11 | Deposit fights at move-out | Move-in photo log with timestamp and location, signed by all flatmates; deposit share recorded | After move-in | v1.1 |
-| 12 | A flatmate leaves mid-lease | Replacement finder: the leaving person lists the room; the staying flatmates approve candidates together | After move-in | v1.1 |
-| 13 | Everyday friction | Chore rota, bill split with UPI payment links, anonymous nudges | After move-in | v1.2 |
-| 14 | Unsafe first meetings \[added\] | Suggested public meeting spots near the flat; meeting check-in | Safety | v1.1 |
-| 15 | Moving in is a one-off, so users leave \[added\] | After-move-in tools (11–13) keep the app useful during the lease and feed the Passport | Retention | v1.1–v1.2 |
+| #   | Problem                                          | Feature                                                                                                                       | Category       | Phase                           |
+| --- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------- |
+| 1   | Fake and outdated room listings                  | Video walkthrough recorded in the app's camera (no uploads from the gallery); listings expire unless reconfirmed every 7 days | Before move-in | v1.0                            |
+| 2   | Brokers posing as flatmates                      | Same photo (perceptual hash), phone, device or payment details across accounts → flag; "Broker-free" promise                  | Trust          | v1.0                            |
+| 3   | Landlord rules discovered late                   | Required fields: bachelors allowed, food rules, guests, pets, gender; used as hard filters                                    | Before move-in | v1.0                            |
+| 4   | Hidden costs                                     | "True monthly cost" per person: rent, maintenance, electricity estimate, Wi-Fi, maid/cook, deposit, plus one-time costs       | Before move-in | v1.0                            |
+| 5   | Long NCR commutes                                | Commute-time matching to office or college, by car, metro or two-wheeler                                                      | Before move-in | v1.0                            |
+| 6   | Can't visit from another city                    | Scheduled live video tour inside the chat                                                                                     | Before move-in | v1.1                            |
+| 7   | People exaggerate their habits                   | Scenario questions instead of self-ratings; later confirmed by past flatmates                                                 | Matching       | v1.0                            |
+| 8   | No portable trust                                | Flatmate Passport (3.9)                                                                                                       | Trust          | v1.0 (basic), v1.1 (references) |
+| 9   | Address and number exposed too early             | Exact address and phone hidden until both agree; screenshots blocked on profiles and chat on Android                          | Privacy        | v1.0                            |
+| 10  | Women's safety                                   | Women-only category with ID-confirmed gender, live location, SOS                                                              | Safety         | v1.0                            |
+| 11  | Deposit fights at move-out                       | Move-in photo log with timestamp and location, signed by all flatmates; deposit share recorded                                | After move-in  | v1.1                            |
+| 12  | A flatmate leaves mid-lease                      | Replacement finder: the leaving person lists the room; the staying flatmates approve candidates together                      | After move-in  | v1.1                            |
+| 13  | Everyday friction                                | Chore rota, bill split with UPI payment links, anonymous nudges                                                               | After move-in  | v1.2                            |
+| 14  | Unsafe first meetings \[added\]                  | Suggested public meeting spots near the flat; meeting check-in                                                                | Safety         | v1.1                            |
+| 15  | Moving in is a one-off, so users leave \[added\] | After-move-in tools (11–13) keep the app useful during the lease and feed the Passport                                        | Retention      | v1.1–v1.2                       |
 
 ## 4. User flow and screens
 
@@ -211,22 +211,22 @@ If either person says no after meeting, both go back to the deck. Only a pair th
 
 ### Screens (same set on mobile and web)
 
-| # | Screen | Main content | Mobile vs web | Priority |
-| --- | --- | --- | --- | --- |
-| 1 | Welcome + OTP login | Tagline, phone number, OTP | Same | P0 |
-| 2 | Intent picker | Have a room / need a room / pair up first | Same | P0 |
-| 3 | Profile builder (5–6 steps) | Basics, budget, areas, sleep, cleaning, smoking, pets, food, importance toggles | Web: one long form with progress bar | P0 |
-| 4 | Room listing form | Rent, deposit, photos, furnishing, area | Same | P0 |
-| 5 | Discover | Swipe cards with match %, top 3 shared habits | Web: grid or list + filters side panel | P0 |
-| 6 | Profile detail | Photos, all habits, match breakdown, verified badges, room details | Same | P0 |
-| 7 | It's a match | "It's a Rishta!": both photos, score, "Say hi" | Same | P0 |
-| 8 | Matches + chat list | Matches with status (chatting / met / moving in) | Web: two-pane inbox | P0 |
-| 9 | Chat | Messages, share number toggle, propose meet-up, report | Same | P0 |
-| 10 | Verification centre | Selfie, ID, work email, listing proof; status of each | Same | P0 (selfie + ID) |
-| 11 | Meet-up planner | Date, time, place, share with trusted contact | Same | P0 / P1 |
-| 12 | Settings | Edit profile, pause profile, privacy, delete account | Same | P0 |
-| 13 | House agreement | Quiet hours, cleaning rota, guests, bills, sign | Same | P1 |
-| 14 | Admin panel | Reports, verification review, listing approval, user bans | Web only | P0 |
+| #   | Screen                      | Main content                                                                    | Mobile vs web                          | Priority         |
+| --- | --------------------------- | ------------------------------------------------------------------------------- | -------------------------------------- | ---------------- |
+| 1   | Welcome + OTP login         | Tagline, phone number, OTP                                                      | Same                                   | P0               |
+| 2   | Intent picker               | Have a room / need a room / pair up first                                       | Same                                   | P0               |
+| 3   | Profile builder (5–6 steps) | Basics, budget, areas, sleep, cleaning, smoking, pets, food, importance toggles | Web: one long form with progress bar   | P0               |
+| 4   | Room listing form           | Rent, deposit, photos, furnishing, area                                         | Same                                   | P0               |
+| 5   | Discover                    | Swipe cards with match %, top 3 shared habits                                   | Web: grid or list + filters side panel | P0               |
+| 6   | Profile detail              | Photos, all habits, match breakdown, verified badges, room details              | Same                                   | P0               |
+| 7   | It's a match                | "It's a Rishta!": both photos, score, "Say hi"                                  | Same                                   | P0               |
+| 8   | Matches + chat list         | Matches with status (chatting / met / moving in)                                | Web: two-pane inbox                    | P0               |
+| 9   | Chat                        | Messages, share number toggle, propose meet-up, report                          | Same                                   | P0               |
+| 10  | Verification centre         | Selfie, ID, work email, listing proof; status of each                           | Same                                   | P0 (selfie + ID) |
+| 11  | Meet-up planner             | Date, time, place, share with trusted contact                                   | Same                                   | P0 / P1          |
+| 12  | Settings                    | Edit profile, pause profile, privacy, delete account                            | Same                                   | P0               |
+| 13  | House agreement             | Quiet hours, cleaning rota, guests, bills, sign                                 | Same                                   | P1               |
+| 14  | Admin panel                 | Reports, verification review, listing approval, user bans                       | Web only                               | P0               |
 
 The reel's own screens are good visual references: the "You vs your flatmate" cards, the checklist-style profile, the overlapping-circles 94% match, and the "Before you sign anything" timeline.
 
@@ -253,20 +253,20 @@ The reel's own screens are good visual references: the "You vs your flatmate" ca
 
 **Tagline options** (pick one to test):
 
-- *Rishta pakka, rent split.*
-- *Shaadi nahi, flat share.*
-- *Find the one — for the next 11 months.*
+- _Rishta pakka, rent split._
+- _Shaadi nahi, flat share._
+- _Find the one — for the next 11 months._
 
 **Matchmaking words in the app.** Use them on fun moments only; trust, safety and payment screens stay in plain words.
 
-| Plain term | Flatrimony term | Where |
-| --- | --- | --- |
-| Profile | Flat Biodata | Profile screen, share card |
-| It's a match | It's a Rishta! | Match celebration screen |
-| Meet-up | Pehli Mulaqat | Meet-up planner |
-| Match breakdown | Rishta report | Why you matched (top habits + biggest gap) |
-| Moving in | Rishta pakka | Status after both confirm |
-| Flatmate Passport | Flatmate Passport (unchanged) | Trust screens: keep it serious |
+| Plain term        | Flatrimony term               | Where                                      |
+| ----------------- | ----------------------------- | ------------------------------------------ |
+| Profile           | Flat Biodata                  | Profile screen, share card                 |
+| It's a match      | It's a Rishta!                | Match celebration screen                   |
+| Meet-up           | Pehli Mulaqat                 | Meet-up planner                            |
+| Match breakdown   | Rishta report                 | Why you matched (top habits + biggest gap) |
+| Moving in         | Rishta pakka                  | Status after both confirm                  |
+| Flatmate Passport | Flatmate Passport (unchanged) | Trust screens: keep it serious             |
 
 **Brand voice:** warm, cheeky and desi in marketing and celebrations; clear and calm wherever money, identity or safety is involved. Never joke on report, SOS, verification or payment screens.
 
@@ -308,57 +308,57 @@ v2 **\[added\]**: once you have data on who moved in together and stayed, learn 
 
 ### 5.2 Core data model
 
-| Entity | Key fields |
-| --- | --- |
-| User | id, phone, name, dob, gender, photos\[\], verification\_status, created\_at |
-| Preferences | user\_id, budget\_min/max, areas\[\], move\_in\_date, lease\_months, gender\_pref |
-| Lifestyle | user\_id, bedtime, wake\_time, cleaning, smoking, pets, food, drinking, guests, work\_mode; each with an importance value |
-| Listing | id, owner\_id, area, geo point, rent, deposit, furnishing, photos\[\], verified\_at |
-| Swipe | from\_user, to\_user, action (like/pass/super), created\_at |
-| Match | id, user\_a, user\_b, score, breakdown (json), status (chatting / met / moving\_in / closed) |
-| Message | id, match\_id, sender\_id, body, created\_at, read\_at |
-| Meetup | id, match\_id, time, place, status, safety\_contact |
-| Verification | user\_id, type (selfie/ID/work email/listing), provider\_ref, status |
-| Report | reporter\_id, reported\_id, reason, status |
-| House agreement \[P1\] | match\_id, terms (json), signed\_by\[\] |
+| Entity                 | Key fields                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| User                   | id, phone, name, dob, gender, photos\[\], verification\_status, created\_at                                               |
+| Preferences            | user\_id, budget\_min/max, areas\[\], move\_in\_date, lease\_months, gender\_pref                                         |
+| Lifestyle              | user\_id, bedtime, wake\_time, cleaning, smoking, pets, food, drinking, guests, work\_mode; each with an importance value |
+| Listing                | id, owner\_id, area, geo point, rent, deposit, furnishing, photos\[\], verified\_at                                       |
+| Swipe                  | from\_user, to\_user, action (like/pass/super), created\_at                                                               |
+| Match                  | id, user\_a, user\_b, score, breakdown (json), status (chatting / met / moving\_in / closed)                              |
+| Message                | id, match\_id, sender\_id, body, created\_at, read\_at                                                                    |
+| Meetup                 | id, match\_id, time, place, status, safety\_contact                                                                       |
+| Verification           | user\_id, type (selfie/ID/work email/listing), provider\_ref, status                                                      |
+| Report                 | reporter\_id, reported\_id, reason, status                                                                                |
+| House agreement \[P1\] | match\_id, terms (json), signed\_by\[\]                                                                                   |
 
 New entities for the features added in v0.2:
 
-| Entity | Key fields |
-| --- | --- |
-| Category profile | user\_id, category (professional / student / women\_only / relocating), office or college geo point, travel mode |
-| Commute zone | user\_id, travel mode, max minutes, polygon (cached, recomputed when the office changes) |
-| Listing rules | listing\_id, bachelors\_allowed, food\_rule, guests\_rule, pets\_rule, gender\_rule |
-| Listing costs | listing\_id, rent, maintenance, electricity estimate, wifi, help, deposit, one-time costs |
-| Walkthrough video | listing\_id, storage key, recorded\_at, device attestation, duration, last\_confirmed\_at |
-| Media hash | media\_id, perceptual hash (for duplicate and broker detection) |
-| Stay | id, listing\_id, members\[\], start\_date, end\_date, confirmed\_by\[\] |
-| Habit confirmation | stay\_id, from\_user, to\_user, tag, confirmed (yes/no), submitted\_at, revealed\_at |
-| Reference | stay\_id, from\_user, to\_user, text, moderation status |
-| Move-in log | stay\_id, photos\[\] with timestamp and location, signed\_by\[\], deposit shares |
-| Replacement request | stay\_id, leaving\_user, room details, approvals\[\] |
-| Chore / bill | stay\_id, title, assignee or split, amount, due date, UPI link, status |
-| Safety session | user\_id, type (visit / SOS), contacts\[\], expires\_at (location points deleted after expiry) |
+| Entity              | Key fields                                                                                                       |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Category profile    | user\_id, category (professional / student / women\_only / relocating), office or college geo point, travel mode |
+| Commute zone        | user\_id, travel mode, max minutes, polygon (cached, recomputed when the office changes)                         |
+| Listing rules       | listing\_id, bachelors\_allowed, food\_rule, guests\_rule, pets\_rule, gender\_rule                              |
+| Listing costs       | listing\_id, rent, maintenance, electricity estimate, wifi, help, deposit, one-time costs                        |
+| Walkthrough video   | listing\_id, storage key, recorded\_at, device attestation, duration, last\_confirmed\_at                        |
+| Media hash          | media\_id, perceptual hash (for duplicate and broker detection)                                                  |
+| Stay                | id, listing\_id, members\[\], start\_date, end\_date, confirmed\_by\[\]                                          |
+| Habit confirmation  | stay\_id, from\_user, to\_user, tag, confirmed (yes/no), submitted\_at, revealed\_at                             |
+| Reference           | stay\_id, from\_user, to\_user, text, moderation status                                                          |
+| Move-in log         | stay\_id, photos\[\] with timestamp and location, signed\_by\[\], deposit shares                                 |
+| Replacement request | stay\_id, leaving\_user, room details, approvals\[\]                                                             |
+| Chore / bill        | stay\_id, title, assignee or split, amount, due date, UPI link, status                                           |
+| Safety session      | user\_id, type (visit / SOS), contacts\[\], expires\_at (location points deleted after expiry)                   |
 
 The hard filters in 5.1 also include landlord rules, the commute limit, and the women-only category.
 
 ### 5.3 Suggested stack for one developer building web + mobile
 
-| Layer | Choice | Why | Cost at launch |
-| --- | --- | --- | --- |
-| Mobile | React Native with Expo | One codebase for Android (and iOS later) | Free |
-| Web | Next.js | Shares TypeScript types and logic; server rendering for SEO area pages | Free tier hosting (Vercel or Cloudflare) |
-| Backend + auth + database | Supabase (Postgres + PostGIS, auth, storage, realtime) | Fewest moving parts for one developer; row-level security built in | Free tier, then about $25/month Pro |
-| Chat | Supabase Realtime | Already in the stack; no per-user chat fees | Included |
-| ID verification | DigiLocker through a provider such as Cashfree | No company registration needed to start | Per check; confirm the provider's price |
-| Commute | Self-hosted open-source routing (OSRM or Valhalla) on OpenStreetMap data; commute zones cached per user | Avoids per-request map API costs; Google Routes only for a final check if needed | Small VM (about ₹500–1,500/month) |
-| Maps display | MapLibre with free OpenStreetMap tiles; Google Places only for address search | Keeps map loads free | Free / free tier |
-| Video walkthroughs | 60–90 s max, compressed on the phone to 720p, stored in object storage with no egress fees (Cloudflare R2) | Video is the biggest storage cost | Free tier up to 10 GB, then low |
-| Image hashing (broker detection) | Perceptual hash computed in a background job | Finds the same photos across listings | Free |
-| Notifications | Firebase Cloud Messaging | Free on both platforms | Free |
-| Payments | Razorpay (UPI) for Move Pass and boosts; UPI deep links for bill split | Standard in India | Per transaction |
-| Translations | i18next with English and Hindi files | Hindi from day one | Free |
-| Monitoring | Sentry free tier + uptime checks | Catch crashes early | Free |
+| Layer                            | Choice                                                                                                     | Why                                                                              | Cost at launch                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------- |
+| Mobile                           | React Native with Expo                                                                                     | One codebase for Android (and iOS later)                                         | Free                                     |
+| Web                              | Next.js                                                                                                    | Shares TypeScript types and logic; server rendering for SEO area pages           | Free tier hosting (Vercel or Cloudflare) |
+| Backend + auth + database        | Supabase (Postgres + PostGIS, auth, storage, realtime)                                                     | Fewest moving parts for one developer; row-level security built in               | Free tier, then about $25/month Pro      |
+| Chat                             | Supabase Realtime                                                                                          | Already in the stack; no per-user chat fees                                      | Included                                 |
+| ID verification                  | DigiLocker through a provider such as Cashfree                                                             | No company registration needed to start                                          | Per check; confirm the provider's price  |
+| Commute                          | Self-hosted open-source routing (OSRM or Valhalla) on OpenStreetMap data; commute zones cached per user    | Avoids per-request map API costs; Google Routes only for a final check if needed | Small VM (about ₹500–1,500/month)        |
+| Maps display                     | MapLibre with free OpenStreetMap tiles; Google Places only for address search                              | Keeps map loads free                                                             | Free / free tier                         |
+| Video walkthroughs               | 60–90 s max, compressed on the phone to 720p, stored in object storage with no egress fees (Cloudflare R2) | Video is the biggest storage cost                                                | Free tier up to 10 GB, then low          |
+| Image hashing (broker detection) | Perceptual hash computed in a background job                                                               | Finds the same photos across listings                                            | Free                                     |
+| Notifications                    | Firebase Cloud Messaging                                                                                   | Free on both platforms                                                           | Free                                     |
+| Payments                         | Razorpay (UPI) for Move Pass and boosts; UPI deep links for bill split                                     | Standard in India                                                                | Per transaction                          |
+| Translations                     | i18next with English and Hindi files                                                                       | Hindi from day one                                                               | Free                                     |
+| Monitoring                       | Sentry free tier + uptime checks                                                                           | Catch crashes early                                                              | Free                                     |
 
 The prices are typical public rates I'm assuming, not quotes; confirm each before you commit.
 
@@ -370,12 +370,12 @@ Charge at the moment of need, not monthly: people pay when they are moving, then
 
 ### 6.1 Revenue
 
-| Stream | Who pays | What's free | What's paid | Phase |
-| --- | --- | --- | --- | --- |
-| Move Pass | Seekers | Browsing, matching, chat after verification, Passport | 30-day pass: see who liked you, unlimited likes, notes with likes, priority in the deck, rewind | v1.1 |
-| Listing boost | Residents listing a room | Verified listing with video walkthrough | Boost to the top of matching seekers' decks for 7 days | v1.1 |
-| Verification cost | Platform at launch | DigiLocker check for every user | Consider a small fee only if fraud or costs rise | v1.0 |
-| Partner services \[added\] | Partners | — | Rent agreement drafting, movers, furniture rental | v2 |
+| Stream                     | Who pays                 | What's free                                           | What's paid                                                                                     | Phase |
+| -------------------------- | ------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----- |
+| Move Pass                  | Seekers                  | Browsing, matching, chat after verification, Passport | 30-day pass: see who liked you, unlimited likes, notes with likes, priority in the deck, rewind | v1.1  |
+| Listing boost              | Residents listing a room | Verified listing with video walkthrough               | Boost to the top of matching seekers' decks for 7 days                                          | v1.1  |
+| Verification cost          | Platform at launch       | DigiLocker check for every user                       | Consider a small fee only if fraud or costs rise                                                | v1.0  |
+| Partner services \[added\] | Partners                 | —                                                     | Rent agreement drafting, movers, furniture rental                                               | v2    |
 
 Prices are to be tested; nothing is fixed. No landlords are on the platform, so there is no landlord revenue.
 
@@ -392,13 +392,13 @@ For reference, NoBroker's tenant plans run from ₹1,649 to ₹5,999 + GST, and 
 
 ### 6.3 Roadmap
 
-| Phase | Scope | Exit gate |
-| --- | --- | --- |
-| 0. Validate (2–3 weeks) | Landing page in English and Hindi; waitlist with category, budget, office area; post in NCR flat-hunting groups | A sign-up target you set, from several NCR hubs |
-| v1.0 Launch | Onboarding with categories, scenario questions, swipe + list, commute matching, DigiLocker before chat, chat with hidden numbers, women-only safety set, video walkthrough listings, landlord rules + true cost, broker detection, basic Passport, admin panel, security section 7 | First verified pairs move in |
-| v1.1 Trust after the match | Habit confirmations + references, move-in photo log + deposit record, replacement finder, live video tours, meet-up spots + check-in, Move Pass and boosts | Pairs still together after 3 months; first paying users |
-| v1.2 Living together | Chore rota, UPI bill split, anonymous nudges, iOS app | Weekly active use during the lease |
-| v2 Scale | More cities, partner services, learned matching weights, fund-raising | Repeatable growth per city |
+| Phase                      | Scope                                                                                                                                                                                                                                                                              | Exit gate                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 0. Validate (2–3 weeks)    | Landing page in English and Hindi; waitlist with category, budget, office area; post in NCR flat-hunting groups                                                                                                                                                                    | A sign-up target you set, from several NCR hubs         |
+| v1.0 Launch                | Onboarding with categories, scenario questions, swipe + list, commute matching, DigiLocker before chat, chat with hidden numbers, women-only safety set, video walkthrough listings, landlord rules + true cost, broker detection, basic Passport, admin panel, security section 7 | First verified pairs move in                            |
+| v1.1 Trust after the match | Habit confirmations + references, move-in photo log + deposit record, replacement finder, live video tours, meet-up spots + check-in, Move Pass and boosts                                                                                                                         | Pairs still together after 3 months; first paying users |
+| v1.2 Living together       | Chore rota, UPI bill split, anonymous nudges, iOS app                                                                                                                                                                                                                              | Weekly active use during the lease                      |
+| v2 Scale                   | More cities, partner services, learned matching weights, fund-raising                                                                                                                                                                                                              | Repeatable growth per city                              |
 
 I'm not putting week counts on these: v1.0 alone is several months for one developer, and the speed depends on your hours.
 
@@ -427,15 +427,15 @@ No app can be made unbreakable. The goal is that one mistake never exposes every
 
 ### 7.1 What we protect, and from whom
 
-| Asset | Main threats | Key control |
-| --- | --- | --- |
-| Identity data (name, age, gender from DigiLocker) | Data breach, insider access | Store only the verified result, never the document; encrypt sensitive columns |
-| Phone numbers and exact addresses | Scraping, stalking, harassment | Hidden until both users consent; never in API responses before that |
-| Chats and meet-up details | Account takeover, leaks | Row-level security; short-lived sessions; device binding |
-| Live location and SOS | Misuse, tracking after the visit | Shared only with chosen contacts, auto-expires, never stored after it ends |
-| Listing photos and videos | Reuse by brokers and scammers | Private storage, signed URLs that expire, watermark with user ID |
-| Payments | Fraud, fake payment confirmations | Razorpay handles card/UPI data; verify webhooks by signature on the server |
-| Women-only spaces | Men bypassing the filter | Gender from DigiLocker only, enforced on the server, never by the app's UI alone |
+| Asset                                             | Main threats                      | Key control                                                                      |
+| ------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| Identity data (name, age, gender from DigiLocker) | Data breach, insider access       | Store only the verified result, never the document; encrypt sensitive columns    |
+| Phone numbers and exact addresses                 | Scraping, stalking, harassment    | Hidden until both users consent; never in API responses before that              |
+| Chats and meet-up details                         | Account takeover, leaks           | Row-level security; short-lived sessions; device binding                         |
+| Live location and SOS                             | Misuse, tracking after the visit  | Shared only with chosen contacts, auto-expires, never stored after it ends       |
+| Listing photos and videos                         | Reuse by brokers and scammers     | Private storage, signed URLs that expire, watermark with user ID                 |
+| Payments                                          | Fraud, fake payment confirmations | Razorpay handles card/UPI data; verify webhooks by signature on the server       |
+| Women-only spaces                                 | Men bypassing the filter          | Gender from DigiLocker only, enforced on the server, never by the app's UI alone |
 
 ### 7.2 Accounts and authentication
 

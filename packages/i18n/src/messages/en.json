@@ -584,6 +584,10 @@
       "rishtasLoadError": "Couldn't load your Rishtas. We'll try again in a moment.",
       "notifyNote": "These settings decide what reaches your phone from the Flatrimony app. The website shows all your notifications on this page.",
       "keepOpen": "Keep a Flatrimony page open: the website shares your location only while it is open.",
+      "upiScan": "Scan this with any UPI app on your phone to pay {name}.",
+      "upiQr": "UPI payment code",
+      "upiOpen": "Open a UPI app",
+      "close": "Close",
       "superLiked": "Super like"
     }
   },

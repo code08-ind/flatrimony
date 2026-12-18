@@ -21,6 +21,7 @@ import { SafetyProvider } from '../../lib/client/safety';
 import { SafetyFrame } from '../safety/Safety';
 import '../../app/safety.css';
 import { fetchUnread } from '../../lib/client/notifications';
+import { useCurrentStay } from '../../lib/client/stay';
 import { SessionEnded } from '../SessionEnded';
 import { Button, Notice } from '../ui';
 
@@ -66,7 +67,11 @@ export function MemberShell({
   return (
     <UnreadProvider signedIn={!!me}>
       <SafetyProvider signedIn={!!me}>
-        <MemberNav haveRoom={me?.intent === 'have_room'} locale={locale} t={t} />
+        {me ? (
+          <SignedInNav haveRoom={me.intent === 'have_room'} locale={locale} t={t} />
+        ) : (
+          <MemberNav haveRoom={false} ghar={false} locale={locale} t={t} />
+        )}
         <SafetyFrame>
           <main className={wide ? 'member member-wide' : 'member'}>{body}</main>
         </SafetyFrame>
@@ -102,12 +107,24 @@ function UnreadProvider({ signedIn, children }: { signedIn: boolean; children: R
   return <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>;
 }
 
+/** The navigation once the profile is in: Ghar shows while the member lives in an active stay. */
+function SignedInNav(props: {
+  haveRoom: boolean;
+  locale: 'en' | 'hi';
+  t: (key: MessageKey, values?: Record<string, string | number>) => string;
+}) {
+  const stay = useCurrentStay();
+  return <MemberNav {...props} ghar={stay?.status === 'active'} />;
+}
+
 function MemberNav({
   haveRoom,
+  ghar,
   locale,
   t,
 }: {
   haveRoom: boolean;
+  ghar: boolean;
   locale: 'en' | 'hi';
   t: (key: MessageKey, values?: Record<string, string | number>) => string;
 }) {
@@ -117,6 +134,9 @@ function MemberNav({
     { href: `/${locale}/rishtas`, label: 'tabs.rishtas', testId: 'nav-rishtas' },
     ...(haveRoom
       ? [{ href: `/${locale}/my-flat`, label: 'tabs.myFlat' as MessageKey, testId: 'nav-my-flat' }]
+      : []),
+    ...(ghar
+      ? [{ href: `/${locale}/ghar`, label: 'tabs.ghar' as MessageKey, testId: 'nav-ghar' }]
       : []),
     { href: `/${locale}/notifications`, label: 'inbox.title', testId: 'nav-notifications' },
     { href: `/${locale}/home`, label: 'tabs.profile', testId: 'nav-profile' },

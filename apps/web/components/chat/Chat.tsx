@@ -137,9 +137,12 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
     },
     [matchId],
   );
+  // Read once the match and its first messages are in (not once per step of opening the chat),
+  // then again when a meet-up note arrives or the match's status changes.
+  const opened = match !== null && chat.status !== 'loading';
   useEffect(() => {
-    void loadMeetups();
-  }, [loadMeetups, meetupNotes, match?.status]);
+    if (opened) void loadMeetups();
+  }, [loadMeetups, opened, meetupNotes, match?.status]);
   const withBusy = async (work: () => Promise<{ ok: boolean; problem?: MessageKey }>) => {
     setMeetupBusy(true);
     try {
@@ -395,6 +398,7 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
                 pakka={match.status === 'moving_in'}
                 busy={meetupBusy}
                 onAnswer={(yes) => void withBusy(() => sendDecision(matchId, yes))}
+                stayHref={`/${locale}/profile/stay?match=${matchId}`}
               />
             ) : null}
             {match && match.status !== 'closed' && !blocker ? (

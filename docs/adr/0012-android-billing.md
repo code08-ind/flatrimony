@@ -1,11 +1,11 @@
 # ADR-0012: Android billing for Move Pass: Play Billing vs Razorpay
 
-| Field | Value |
-| --- | --- |
-| Status | Proposed |
-| Date | 15 Nov 2026 |
-| Deciders | Founder (Aryan Garg) |
-| Related | `docs/03-technical-stack.md` §18 |
+| Field    | Value                            |
+| -------- | -------------------------------- |
+| Status   | Proposed                         |
+| Date     | 15 Nov 2026                      |
+| Deciders | Founder (Aryan Garg)             |
+| Related  | `docs/03-technical-stack.md` §18 |
 
 ## Context
 

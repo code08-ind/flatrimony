@@ -4,11 +4,11 @@
 `commute.compute` job and the API's `POST /v1/commute/preview` ask it for isochrones: the area
 reachable from an office or college within the user's maximum commute (FR-BIO-03, ADR-0008).
 
-| Travel mode | Source |
-| --- | --- |
-| `car` | Valhalla `auto`, top speed 30 km/h |
-| `two_wheeler` | Valhalla `motorcycle`, top speed 30 km/h |
-| `walk` | Valhalla `pedestrian` |
+| Travel mode     | Source                                                                          |
+| --------------- | ------------------------------------------------------------------------------- |
+| `car`           | Valhalla `auto`, top speed 30 km/h                                              |
+| `two_wheeler`   | Valhalla `motorcycle`, top speed 30 km/h                                        |
+| `walk`          | Valhalla `pedestrian`                                                           |
 | `metro_transit` | Radius approximation until a transit data source is decided (ADR-0008, founder) |
 
 When routing is not configured, is down, or finds no road near the point, the zone is a radius

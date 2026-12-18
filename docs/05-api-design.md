@@ -1,13 +1,13 @@
 # Flatrimony — API Design Document
 
-| Field | Value |
-| --- | --- |
-| Document version | 1.0 |
-| Date | 12 Nov 2026 |
-| API style | REST over HTTPS, JSON, OpenAPI 3.1 generated from Zod schemas |
-| Base URLs | Production `https://api.flatrimony.in/v1` · Staging `https://api.staging.flatrimony.in/v1` · Local `http://localhost:8080/v1` (domains pending name clearance) |
-| Owner | Aryan Garg |
-| Related | `02-prd.md` (FR-IDs), `04-database-design.md` (tables), `03-technical-stack.md` (implementation) |
+| Field            | Value                                                                                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Document version | 1.0                                                                                                                                                            |
+| Date             | 12 Nov 2026                                                                                                                                                    |
+| API style        | REST over HTTPS, JSON, OpenAPI 3.1 generated from Zod schemas                                                                                                  |
+| Base URLs        | Production `https://api.flatrimony.in/v1` · Staging `https://api.staging.flatrimony.in/v1` · Local `http://localhost:8080/v1` (domains pending name clearance) |
+| Owner            | Aryan Garg                                                                                                                                                     |
+| Related          | `02-prd.md` (FR-IDs), `04-database-design.md` (tables), `03-technical-stack.md` (implementation)                                                               |
 
 > **For the implementing agent.** Define every request and response schema in `packages/shared/src/api/*.ts` with Zod first; generate OpenAPI and the typed client (`packages/api-client`) from those schemas. Each endpoint below lists its FR-IDs; every endpoint needs integration tests for: unauthenticated (401), wrong user (403/404), invalid input (422), and the happy path.
 
@@ -55,21 +55,21 @@
 
 ## 1. Conventions
 
-| Topic | Rule |
-| --- | --- |
-| Protocol | HTTPS only (TLS 1.2+). HTTP is redirected at the edge. |
-| Format | `application/json; charset=utf-8` for requests and responses. Uploads go directly to storage with signed URLs, never through the API. |
-| Naming | JSON fields in `camelCase`; URL paths in `kebab-case`, plural nouns (`/listings`, `/meetups`). Enum values in `snake_case` exactly as in the database (`women_only`, `have_room`). |
-| IDs | UUID v4 strings. Reference data uses `slug` or short ids (`areas` use numeric `id` + `slug`). |
-| Times | ISO 8601 in UTC with `Z` (`2026-11-12T08:30:00Z`). Dates without time as `YYYY-MM-DD`. Times of day as `HH:mm` (24 h). |
-| Money | Listing prices as integer rupees with `Inr` suffix (`rentPerPersonInr`). Payments and bills as integer paise with `Paise` suffix. |
-| Locations | `{ "lat": 28.4950, "lng": 77.0890 }`. Polygons as GeoJSON. |
-| Language | `Accept-Language: en` or `hi` selects localised strings in responses (reference data labels, error messages). |
-| Client info | Required headers: `X-App-Platform: android|ios|web`, `X-App-Version: 1.0.0`. Optional: `X-Request-Id` (echoed back). |
-| CORS | Browsers may call the API only from origins listed in `CORS_ALLOWED_ORIGINS` (the web app, the admin app; locally also the Expo web preview). With the list empty, no cross-origin browser call is allowed. The Android app is not a browser and is unaffected. |
-| Empty values | Omit unknown optional fields rather than sending `null`, except where `null` has meaning (e.g., clearing a field in PATCH). |
-| PATCH | JSON Merge Patch semantics: fields present are updated; `null` clears nullable fields. |
-| Successful status codes | `200` read/update, `201` create (with `Location` header), `202` accepted async, `204` no content. |
+| Topic                   | Rule                                                                                                                                                                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Protocol                | HTTPS only (TLS 1.2+). HTTP is redirected at the edge.                                                                                                                                                                                                          |
+| Format                  | `application/json; charset=utf-8` for requests and responses. Uploads go directly to storage with signed URLs, never through the API.                                                                                                                           |
+| Naming                  | JSON fields in `camelCase`; URL paths in `kebab-case`, plural nouns (`/listings`, `/meetups`). Enum values in `snake_case` exactly as in the database (`women_only`, `have_room`).                                                                              |
+| IDs                     | UUID v4 strings. Reference data uses `slug` or short ids (`areas` use numeric `id` + `slug`).                                                                                                                                                                   |
+| Times                   | ISO 8601 in UTC with `Z` (`2026-11-12T08:30:00Z`). Dates without time as `YYYY-MM-DD`. Times of day as `HH:mm` (24 h).                                                                                                                                          |
+| Money                   | Listing prices as integer rupees with `Inr` suffix (`rentPerPersonInr`). Payments and bills as integer paise with `Paise` suffix.                                                                                                                               |
+| Locations               | `{ "lat": 28.4950, "lng": 77.0890 }`. Polygons as GeoJSON.                                                                                                                                                                                                      |
+| Language                | `Accept-Language: en` or `hi` selects localised strings in responses (reference data labels, error messages).                                                                                                                                                   |
+| Client info             | Required headers: `X-App-Platform: android                                                                                                                                                                                                                      | ios | web`, `X-App-Version: 1.0.0`. Optional: `X-Request-Id` (echoed back). |
+| CORS                    | Browsers may call the API only from origins listed in `CORS_ALLOWED_ORIGINS` (the web app, the admin app; locally also the Expo web preview). With the list empty, no cross-origin browser call is allowed. The Android app is not a browser and is unaffected. |
+| Empty values            | Omit unknown optional fields rather than sending `null`, except where `null` has meaning (e.g., clearing a field in PATCH).                                                                                                                                     |
+| PATCH                   | JSON Merge Patch semantics: fields present are updated; `null` clears nullable fields.                                                                                                                                                                          |
+| Successful status codes | `200` read/update, `201` create (with `Location` header), `202` accepted async, `204` no content.                                                                                                                                                               |
 
 ## 2. Authentication and session model
 
@@ -82,7 +82,7 @@
 
    **Web session (apps/web):**
    - The browser calls `otp-guard`, Supabase `/auth/v1/otp` and `/auth/v1/verify` itself, so Supabase's per-IP limits apply to the user rather than to the web server. It then hands the tokens once to `POST /api/session` on the web app, which stores them in two HttpOnly cookies (`fl_at`, `fl_rt`; 30 days, renewed on every refresh). The page keeps no copy.
-   - Every other API call goes to the web app's `/api/v1/<path>`, which forwards it to `API_URL/v1/<path>` with `Authorization: Bearer` from the cookie, `X-App-Platform: web` and `X-App-Version`. Only the roots the web app uses pass (`me`, `config`, `reference`, `places`, `commute`, `listings`, `verifications` (email links and DigiLocker: list, status, start), `discover`, `profiles`, `swipes`, `likes`, `matches`, `meetups`, `reports`, `blocks`, `notifications`, `safety`, `passport` (flagging a Passport item), `products`, `payments`, `dev` (only the mock provider's test checkout, `POST dev/payments/pay`), `public` (the trusted contacts' page only), `waitlist`), as plain path segments; anything else is `404`. Bodies over 100 KB (the API's own limit) get `413` unread. Bodies, query strings, status codes, `ETag`, `Retry-After`, `Idempotency-Key`/`Idempotent-Replayed` and the `RateLimit-*` headers pass through unchanged.
+   - Every other API call goes to the web app's `/api/v1/<path>`, which forwards it to `API_URL/v1/<path>` with `Authorization: Bearer` from the cookie, `X-App-Platform: web` and `X-App-Version`. Only the roots the web app uses pass (`me`, `config`, `reference`, `places`, `commute`, `listings`, `verifications` (email links and DigiLocker: list, status, start), `discover`, `profiles`, `swipes`, `likes`, `matches`, `meetups`, `reports`, `blocks`, `notifications`, `safety`, `stays`, `review-rounds`, `passport` (the Passport, and flagging an item), `move-in-logs`, `agreements`, `chores`, `bill-shares`, `replacements`, `products`, `payments`, `dev` (only the mock provider's test checkout, `POST dev/payments/pay`), `public` (the trusted contacts' page only), `waitlist`), as plain path segments; anything else is `404`. Bodies over 100 KB (the API's own limit) get `413` unread. Bodies, query strings, status codes, `ETag`, `Retry-After`, `Idempotency-Key`/`Idempotent-Replayed` and the `RateLimit-*` headers pass through unchanged.
    - The web server refreshes the access token at Supabase when it is within 60 s of expiry or unreadable, and once more after a 401, writing the rotated tokens back to the cookies. A refused refresh token clears them. If Supabase cannot be reached and the access token has already expired, the answer is `503 auth.unavailable` with the cookies kept (the page offers a retry; it is not a sign-out). A refresh token that a parallel request has just rotated ("already used") also keeps the cookies. The browser waits 30 s for `/api/v1`, longer than the server's own budget (two refreshes at 4 s, two API calls at 10 s), so a rotated cookie is never lost to a page that gave up.
    - State-changing calls (`POST`, `PUT`, `PATCH`, `DELETE`, and both `/api/session` methods) must carry an `Origin` from the web app's own host, or they get `403 forbidden`.
    - With `WEB_PROXY_SECRET` set on both sides, the web server sends `X-Flatrimony-Proxy-Secret` and `X-Flatrimony-Client-IP` (taken from its own trusted `X-Forwarded-For` entry), and the API's rate limits count that IP. Without the matching secret the header is ignored. The secret is redacted from the API's logs.
@@ -113,14 +113,14 @@ Implementation notes (T2.3): phone and `deviceId` are HMAC-SHA-256'd with `HASH_
 
 ## 3. Authorisation model
 
-| Principal | How identified | Can do |
-| --- | --- | --- |
-| Anonymous | No token | Health, public config, reference data, `otp-guard`, public safety share page, webhooks (signature-verified) |
-| User | Supabase JWT, `role = authenticated` | Own resources; resources of matches they belong to; discovery results the API chooses to return |
-| Verified user | User + `profiles.is_identity_verified = true` | Everything a user can, plus send messages, propose meet-ups, share contact, create stays |
-| Moderator | JWT with `app_metadata.role = "moderator"` + Cloudflare Access | Admin endpoints except configuration and bans by identity hash |
-| Admin | JWT with `app_metadata.role = "admin"` + Cloudflare Access | All admin endpoints |
-| System | Cloud Run OIDC token from `worker-sa` | `/internal/*` endpoints |
+| Principal     | How identified                                                 | Can do                                                                                                      |
+| ------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Anonymous     | No token                                                       | Health, public config, reference data, `otp-guard`, public safety share page, webhooks (signature-verified) |
+| User          | Supabase JWT, `role = authenticated`                           | Own resources; resources of matches they belong to; discovery results the API chooses to return             |
+| Verified user | User + `profiles.is_identity_verified = true`                  | Everything a user can, plus send messages, propose meet-ups, share contact, create stays                    |
+| Moderator     | JWT with `app_metadata.role = "moderator"` + Cloudflare Access | Admin endpoints except configuration and bans by identity hash                                              |
+| Admin         | JWT with `app_metadata.role = "admin"` + Cloudflare Access     | All admin endpoints                                                                                         |
+| System        | Cloud Run OIDC token from `worker-sa`                          | `/internal/*` endpoints                                                                                     |
 
 Staff roles live in `private.staff_roles` (docs/04 §15.23, T6.1). The JWT's `app_metadata.role` is a mirror of that table, kept by a database trigger. Today `requireRole` reads the claim; the admin API (T6.2) must also check the table on every request, so a removed role stops working at once rather than when the token expires, and a claim set outside the table (the Supabase dashboard) grants nothing. Staff writes name the acting staff member with `set local app.actor_id` so the database audits them. A caller without a staff role gets `404` on `/v1/admin/*` (nothing confirms the admin API exists).
 
@@ -149,19 +149,19 @@ All errors use **RFC 9457 Problem Details** (`application/problem+json`):
 }
 ```
 
-| Status | When |
-| --- | --- |
-| 400 | Malformed JSON or headers |
-| 401 | Missing/invalid/expired token |
-| 403 | Authenticated but not allowed (suspended, not verified, entitlement missing) |
-| 404 | Not found or not visible to caller |
-| 409 | Conflict (duplicate, state transition not allowed) |
-| 412 | Precondition failed (`If-Match` ETag mismatch) |
-| 413 | Payload too large |
-| 422 | Validation failed (`errors[]` lists fields) |
-| 429 | Rate limited (`Retry-After` header) |
-| 500 | Unexpected error (no internals in the body) |
-| 502/503/504 | Upstream provider or dependency failure (retryable) |
+| Status      | When                                                                         |
+| ----------- | ---------------------------------------------------------------------------- |
+| 400         | Malformed JSON or headers                                                    |
+| 401         | Missing/invalid/expired token                                                |
+| 403         | Authenticated but not allowed (suspended, not verified, entitlement missing) |
+| 404         | Not found or not visible to caller                                           |
+| 409         | Conflict (duplicate, state transition not allowed)                           |
+| 412         | Precondition failed (`If-Match` ETag mismatch)                               |
+| 413         | Payload too large                                                            |
+| 422         | Validation failed (`errors[]` lists fields)                                  |
+| 429         | Rate limited (`Retry-After` header)                                          |
+| 500         | Unexpected error (no internals in the body)                                  |
+| 502/503/504 | Upstream provider or dependency failure (retryable)                          |
 
 The full list of `code` values is in section 13. Messages are localised by `Accept-Language`.
 
@@ -189,17 +189,17 @@ Mutable singletons (`/me`, `/me/preferences`, `/listings/{id}`) return an `ETag`
 
 Fixed windows, counted in Postgres (`private.rate_limits`, docs/04 §15.42; bucket names stored only as HMACs) so every API instance shares them. While Postgres is out of reach an instance counts in memory. Cloudflare adds an edge limit (docs/03 §14).
 
-| Scope | Limit |
-| --- | --- |
-| Global per IP | 300 requests / minute |
-| Per user (default) | 120 requests / minute |
-| `otp-guard` | 5 / 15 min per phone hash; 20 / hour per device; 50 / hour per IP |
-| Swipes | 60 / minute; daily likes per `ref.app_config.daily_like_limit` (unlimited with Move Pass) |
-| New conversations (first message in a match) | 10 / day for new accounts (FR-CHAT-04) |
-| Messages | 30 / minute per user |
-| Reports | 10 / day |
-| Upload URL requests | 30 / hour |
-| SOS | No limit (never blocked) |
+| Scope                                        | Limit                                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Global per IP                                | 300 requests / minute                                                                     |
+| Per user (default)                           | 120 requests / minute                                                                     |
+| `otp-guard`                                  | 5 / 15 min per phone hash; 20 / hour per device; 50 / hour per IP                         |
+| Swipes                                       | 60 / minute; daily likes per `ref.app_config.daily_like_limit` (unlimited with Move Pass) |
+| New conversations (first message in a match) | 10 / day for new accounts (FR-CHAT-04)                                                    |
+| Messages                                     | 30 / minute per user                                                                      |
+| Reports                                      | 10 / day                                                                                  |
+| Upload URL requests                          | 30 / hour                                                                                 |
+| SOS                                          | No limit (never blocked)                                                                  |
 
 Responses include `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset` headers. Exceeding returns `429 rate_limited` with `Retry-After`.
 
@@ -209,9 +209,9 @@ These are the canonical JSON shapes (TypeScript notation). Field names map 1:1 t
 
 ```ts
 type UUID = string;
-type ISODateTime = string;   // 2026-11-12T08:30:00Z
-type ISODate = string;       // 2026-11-12
-type TimeOfDay = string;     // "23:00"
+type ISODateTime = string; // 2026-11-12T08:30:00Z
+type ISODate = string; // 2026-11-12
+type TimeOfDay = string; // "23:00"
 type LatLng = { lat: number; lng: number };
 
 type Intent = 'have_room' | 'need_room' | 'pair_up';
@@ -219,51 +219,77 @@ type Category = 'professional' | 'student' | 'women_only' | 'relocating';
 type GenderPreference = 'female_only' | 'male_only' | 'any';
 type TravelMode = 'car' | 'two_wheeler' | 'metro_transit' | 'walk';
 type Importance = 'dealbreaker' | 'matters' | 'dont_care';
-type LifestyleAttribute = 'bedtime' | 'wake_time' | 'cleaning' | 'smoking' | 'pets' | 'food'
-  | 'cooks_at_home' | 'drinking' | 'guests' | 'parties' | 'work_mode';
+type LifestyleAttribute =
+  | 'bedtime'
+  | 'wake_time'
+  | 'cleaning'
+  | 'smoking'
+  | 'pets'
+  | 'food'
+  | 'cooks_at_home'
+  | 'drinking'
+  | 'guests'
+  | 'parties'
+  | 'work_mode';
 
-interface Badge { type: 'identity_verified' | 'female_verified' | 'work_verified' | 'student_verified'; }
+interface Badge {
+  type: 'identity_verified' | 'female_verified' | 'work_verified' | 'student_verified';
+}
 
 interface Me {
   id: UUID;
   displayName: string;
-  age: number | null;                // computed from DOB
+  age: number | null; // computed from DOB
   intent: Intent;
   category: Category;
   bio?: string;
   languages: string[];
   locale: 'en' | 'hi';
-  collegeName?: string;              // student category only
-  courseEndDate?: ISODate;           // student category only
+  collegeName?: string; // student category only
+  courseEndDate?: ISODate; // student category only
   isIdentityVerified: boolean;
   badges: Badge[];
   isPaused: boolean;
   hideAge: boolean; // FR-PRIV-04: other members are shown no age
-  biodataCompletion: number;          // 0..100
+  biodataCompletion: number; // 0..100
   photos: Photo[];
   preferences?: Preferences;
   anchor?: Anchor;
   lifestyle?: Lifestyle;
   importance: Partial<Record<LifestyleAttribute, Importance>>;
-  scenarioAnswers?: { questionId: string; optionId: string }[];   // FR-BIO-06 (T2.11)
+  scenarioAnswers?: { questionId: string; optionId: string }[]; // FR-BIO-06 (T2.11)
   entitlements: { movePass: { active: boolean; validUntil?: ISODateTime } };
   createdAt: ISODateTime;
 }
 
-interface Photo { id: UUID; url: string; position: number; moderationStatus: 'pending' | 'approved' | 'rejected'; }
-
-interface Preferences {
-  budgetMinInr: number; budgetMaxInr: number;
-  moveInFrom: ISODate; moveInTo: ISODate;
-  leaseMonths: number;
-  flatmateGenderPref: GenderPreference;
-  areaIds: number[];                   // max 3
+interface Photo {
+  id: UUID;
+  url: string;
+  position: number;
+  moderationStatus: 'pending' | 'approved' | 'rejected';
 }
 
-interface Anchor { kind: 'office' | 'college'; label: string; location: LatLng; travelMode: TravelMode; maxCommuteMin: number; }
+interface Preferences {
+  budgetMinInr: number;
+  budgetMaxInr: number;
+  moveInFrom: ISODate;
+  moveInTo: ISODate;
+  leaseMonths: number;
+  flatmateGenderPref: GenderPreference;
+  areaIds: number[]; // max 3
+}
+
+interface Anchor {
+  kind: 'office' | 'college';
+  label: string;
+  location: LatLng;
+  travelMode: TravelMode;
+  maxCommuteMin: number;
+}
 
 interface Lifestyle {
-  bedtime: TimeOfDay; wakeTime: TimeOfDay;
+  bedtime: TimeOfDay;
+  wakeTime: TimeOfDay;
   cleaning: 'daily' | 'few_times_week' | 'weekly' | 'rarely';
   smoking: 'no' | 'outside_only' | 'yes';
   pets: 'have' | 'love' | 'ok' | 'no';
@@ -275,11 +301,12 @@ interface Lifestyle {
   workMode?: 'office' | 'hybrid' | 'wfh' | 'night_shift' | 'student';
 }
 
-interface PublicProfile {            // what other users see
+interface PublicProfile {
+  // what other users see
   id: UUID;
-  displayName: string;               // first name only
+  displayName: string; // first name only
   age: number | null;
-  category: Category;                // 'women_only' shown only to eligible viewers
+  category: Category; // 'women_only' shown only to eligible viewers
   intent: Intent;
   bio?: string;
   languages: string[];
@@ -288,7 +315,7 @@ interface PublicProfile {            // what other users see
   lifestyle: Lifestyle;
   budget: { minInr: number; maxInr: number };
   moveInFrom: ISODate;
-  commuteSummary?: { minutes: number; travelMode: TravelMode; anchorLabel: string };  // from viewer's anchor perspective, when computable
+  commuteSummary?: { minutes: number; travelMode: TravelMode; anchorLabel: string }; // from viewer's anchor perspective, when computable
   passport: PassportSummary;
 }
 
@@ -297,12 +324,17 @@ interface ListingSummary {
   owner: PublicProfile;
   title: string;
   area: { id: number; slug: string; name: string };
-  approxLocation: LatLng;            // rounded ~500 m
-  bhk: number; roomType: 'private' | 'shared'; furnishing: 'unfurnished' | 'semi_furnished' | 'furnished';
-  availableFrom: ISODate; minLeaseMonths: number;
-  totalFlatmates: number; currentFlatmates: number;
-  rentPerPersonInr: number; depositPerPersonInr: number;
-  trueMonthlyPerPersonInr: number;    // rent + recurring costs
+  approxLocation: LatLng; // rounded ~500 m
+  bhk: number;
+  roomType: 'private' | 'shared';
+  furnishing: 'unfurnished' | 'semi_furnished' | 'furnished';
+  availableFrom: ISODate;
+  minLeaseMonths: number;
+  totalFlatmates: number;
+  currentFlatmates: number;
+  rentPerPersonInr: number;
+  depositPerPersonInr: number;
+  trueMonthlyPerPersonInr: number; // rent + recurring costs
   rules: ListingRules;
   coverPhotoUrl: string;
   hasWalkthroughVideo: true;
@@ -311,21 +343,28 @@ interface ListingSummary {
 }
 
 interface ListingRules {
-  bachelorsAllowed: boolean; foodRule: 'any' | 'veg_only' | 'eggetarian_ok';
-  guestsRule: 'allowed' | 'day_only' | 'not_allowed'; petsAllowed: boolean;
-  smokingAllowed: boolean; genderRule: GenderPreference;
+  bachelorsAllowed: boolean;
+  foodRule: 'any' | 'veg_only' | 'eggetarian_ok';
+  guestsRule: 'allowed' | 'day_only' | 'not_allowed';
+  petsAllowed: boolean;
+  smokingAllowed: boolean;
+  genderRule: GenderPreference;
 }
 
 interface ListingCosts {
-  maintenanceInr: number; electricityEstimateInr: number; wifiInr: number; helpInr: number;
-  otherRecurringInr: number; oneTimeCosts: { label: string; amountInr: number }[];
+  maintenanceInr: number;
+  electricityEstimateInr: number;
+  wifiInr: number;
+  helpInr: number;
+  otherRecurringInr: number;
+  oneTimeCosts: { label: string; amountInr: number }[];
 }
 
 interface RishtaReport {
-  score: number;                                        // 0..100
-  agreements: { attribute: LifestyleAttribute; label: string }[];   // top 3
+  score: number; // 0..100
+  agreements: { attribute: LifestyleAttribute; label: string }[]; // top 3
   biggestGap?: { attribute: LifestyleAttribute; label: string; you: string; them: string };
-  perAttribute: Partial<Record<LifestyleAttribute, number>>;       // 0..1 similarity
+  perAttribute: Partial<Record<LifestyleAttribute, number>>; // 0..1 similarity
 }
 
 interface DeckCard {
@@ -333,9 +372,9 @@ interface DeckCard {
   person: PublicProfile;
   listing?: ListingSummary;
   rishta: RishtaReport;
-  sharedHabits: string[];                                // top 3 labels for the card
+  sharedHabits: string[]; // top 3 labels for the card
   boosted?: boolean;
-  locked?: boolean;                                      // FR-DISC-12: gendered room shown to an unverified viewer; liking needs verification
+  locked?: boolean; // FR-DISC-12: gendered room shown to an unverified viewer; liking needs verification
 }
 
 interface Match {
@@ -344,8 +383,8 @@ interface Match {
   listing?: ListingSummary;
   rishta: RishtaReport;
   status: 'matched' | 'chatting' | 'met' | 'moving_in' | 'closed';
-  canChat: boolean;                                      // both verified and not closed
-  contactShared: { me: boolean; them: boolean; phone?: string };   // phone only when both shared
+  canChat: boolean; // both verified and not closed
+  contactShared: { me: boolean; them: boolean; phone?: string }; // phone only when both shared
   addressShared: { me: boolean; them: boolean; address?: string }; // for room matches
   lastMessage?: Message;
   unreadCount: number;
@@ -353,17 +392,27 @@ interface Match {
 }
 
 interface Message {
-  id: UUID; matchId: UUID; senderId: UUID | null;
+  id: UUID;
+  matchId: UUID;
+  senderId: UUID | null;
   kind: 'text' | 'image' | 'system' | 'meetup' | 'contact_share';
-  body?: string; metadata?: Record<string, unknown>;
+  body?: string;
+  metadata?: Record<string, unknown>;
   clientId: UUID;
-  isFlagged: boolean;            // only true for the recipient's warning display
-  createdAt: ISODateTime; deliveredAt?: ISODateTime; readAt?: ISODateTime;
+  isFlagged: boolean; // only true for the recipient's warning display
+  createdAt: ISODateTime;
+  deliveredAt?: ISODateTime;
+  readAt?: ISODateTime;
 }
 
 interface Meetup {
-  id: UUID; matchId: UUID; proposedBy: UUID;
-  startsAt: ISODateTime; placeName: string; placeLocation?: LatLng; isFlatVisit: boolean;
+  id: UUID;
+  matchId: UUID;
+  proposedBy: UUID;
+  startsAt: ISODateTime;
+  placeName: string;
+  placeLocation?: LatLng;
+  isFlatVisit: boolean;
   status: 'proposed' | 'accepted' | 'declined' | 'cancelled' | 'completed';
 }
 
@@ -371,9 +420,9 @@ interface PassportSummary {
   identityVerified: boolean;
   memberSince: ISODate;
   badges: Badge[];
-  habitConfirmations: { tagId: string; label: string; confirmedBy: number }[];   // v1.1
-  pastStays: number;                                                              // v1.1
-  hasReferences: boolean;                                                         // v1.1
+  habitConfirmations: { tagId: string; label: string; confirmedBy: number }[]; // v1.1
+  pastStays: number; // v1.1
+  hasReferences: boolean; // v1.1
 }
 ```
 
@@ -383,31 +432,31 @@ Notation: **Auth** column — `public`, `user`, `verified`, `moderator`, `admin`
 
 ### 8.1 Health and config
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/healthz` (no `/v1`) | public | Liveness | — |
-| GET | `/readyz` (no `/v1`) | public | Readiness (DB reachable, migration version) | — |
-| GET | `/config` | public | Public remote config: `{ dailyLikeLimit, features: { videoTours: false, houseAgreement: false }, minSupportedAppVersion: "1.0.0", legalVersions: { terms, privacy, … } }` | FR-ADM-07, FR-AUTH-09 |
-| GET | `/reference` | public | Areas, habit tags, scenario questions, products (localised), with `ETag` for caching | FR-BIO-06 |
+| Method | Path                  | Auth   | Description                                                                                                                                                               | FR                    |
+| ------ | --------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| GET    | `/healthz` (no `/v1`) | public | Liveness                                                                                                                                                                  | —                     |
+| GET    | `/readyz` (no `/v1`)  | public | Readiness (DB reachable, migration version)                                                                                                                               | —                     |
+| GET    | `/config`             | public | Public remote config: `{ dailyLikeLimit, features: { videoTours: false, houseAgreement: false }, minSupportedAppVersion: "1.0.0", legalVersions: { terms, privacy, … } }` | FR-ADM-07, FR-AUTH-09 |
+| GET    | `/reference`          | public | Areas, habit tags, scenario questions, products (localised), with `ETag` for caching                                                                                      | FR-BIO-06             |
 
 Clients compare `minSupportedAppVersion` and show a forced-update screen if needed. `legalVersions` gives the policy version a user must accept now for each consent purpose; it is empty until the legal documents are published (T0.15).
 
 ### 8.2 Me (account and Flat Biodata)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/me/bootstrap` | user | Create profile on first login (idempotent) | FR-AUTH-06, FR-AUTH-09 |
-| GET | `/me` | user | Full `Me` object | FR-BIO-01 |
-| GET | `/me/biodata-card.png?locale=en\|hi` | user | The shareable Flat Biodata card: a 1080 × 1350 PNG of what other members already see (first name, age unless hidden, badges, looking for, category, budget, move-in date, up to 3 preferred localities, four habits by name, the main photo unless rejected); never the phone number, a surname, the date of birth or an exact location. `409 profile.incomplete` before preferences and habits; `Cache-Control: private, no-store`; 20 an hour. Drawn by the API with sharp from raw pixels and the fonts in `apps/api/assets/fonts` (SIL Open Font License), so only the photo is decoded (JPEG/WebP, as everywhere) | FR-BIO-10 |
-| PATCH | `/me` | user | Update display name, bio, languages, locale, intent, category, college fields, `isPaused`, `hideAge` (Discover cards and profile detail then show `age: null`) | FR-BIO-01, FR-BIO-08, FR-PRIV-04 |
-| PUT | `/me/preferences` | user | Replace preferences (incl. `areaIds`) | FR-BIO-02 |
-| PUT | `/me/anchor` | user | Set office/college anchor; enqueues `commute.compute` | FR-BIO-03 |
-| DELETE | `/me/anchor` | user | Remove it with its commute zone and any waiting job; `409 conflict` without a preferred area (T2.8) | FR-BIO-03 |
-| GET | `/me/commute-zone` | user | `{ status: none \| computing \| ready, zone: GeoJSON MultiPolygon \| null, approx, travelMode, maxCommuteMin, computedAt }` (T2.9) | FR-BIO-03 |
-| PUT | `/me/lifestyle` | user | Replace lifestyle answers | FR-BIO-04 |
-| PUT | `/me/importance` | user | Set importance per attribute | FR-BIO-05 |
-| PUT | `/me/scenario-answers` | user | Upsert answers `[{ questionId, optionId }]` | FR-BIO-06 |
-| GET | `/me/passport` | user | Own Passport (full detail, including references received) | FR-PASS-01 |
+| Method | Path                                 | Auth | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | FR                               |
+| ------ | ------------------------------------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| POST   | `/me/bootstrap`                      | user | Create profile on first login (idempotent)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | FR-AUTH-06, FR-AUTH-09           |
+| GET    | `/me`                                | user | Full `Me` object                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | FR-BIO-01                        |
+| GET    | `/me/biodata-card.png?locale=en\|hi` | user | The shareable Flat Biodata card: a 1080 × 1350 PNG of what other members already see (first name, age unless hidden, badges, looking for, category, budget, move-in date, up to 3 preferred localities, four habits by name, the main photo unless rejected); never the phone number, a surname, the date of birth or an exact location. `409 profile.incomplete` before preferences and habits; `Cache-Control: private, no-store`; 20 an hour. Drawn by the API with sharp from raw pixels and the fonts in `apps/api/assets/fonts` (SIL Open Font License), so only the photo is decoded (JPEG/WebP, as everywhere) | FR-BIO-10                        |
+| PATCH  | `/me`                                | user | Update display name, bio, languages, locale, intent, category, college fields, `isPaused`, `hideAge` (Discover cards and profile detail then show `age: null`)                                                                                                                                                                                                                                                                                                                                                                                                                                                         | FR-BIO-01, FR-BIO-08, FR-PRIV-04 |
+| PUT    | `/me/preferences`                    | user | Replace preferences (incl. `areaIds`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | FR-BIO-02                        |
+| PUT    | `/me/anchor`                         | user | Set office/college anchor; enqueues `commute.compute`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | FR-BIO-03                        |
+| DELETE | `/me/anchor`                         | user | Remove it with its commute zone and any waiting job; `409 conflict` without a preferred area (T2.8)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | FR-BIO-03                        |
+| GET    | `/me/commute-zone`                   | user | `{ status: none \| computing \| ready, zone: GeoJSON MultiPolygon \| null, approx, travelMode, maxCommuteMin, computedAt }` (T2.9)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | FR-BIO-03                        |
+| PUT    | `/me/lifestyle`                      | user | Replace lifestyle answers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR-BIO-04                        |
+| PUT    | `/me/importance`                     | user | Set importance per attribute                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | FR-BIO-05                        |
+| PUT    | `/me/scenario-answers`               | user | Upsert answers `[{ questionId, optionId }]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | FR-BIO-06                        |
+| GET    | `/me/passport`                       | user | Own Passport (full detail, including references received)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR-PASS-01                       |
 
 **`POST /me/bootstrap`** request:
 
@@ -423,7 +472,13 @@ Clients compare `minSupportedAppVersion` and show a forced-update screen if need
     { "purpose": "privacy", "version": "2026-11-01" },
     { "purpose": "analytics", "version": "2026-11-01" }
   ],
-  "device": { "deviceId": "b7c1…", "platform": "android", "appVersion": "1.0.0", "pushToken": "ExponentPushToken[…]", "integrityToken": "eyJ…" }
+  "device": {
+    "deviceId": "b7c1…",
+    "platform": "android",
+    "appVersion": "1.0.0",
+    "pushToken": "ExponentPushToken[…]",
+    "integrityToken": "eyJ…"
+  }
 }
 ```
 
@@ -452,9 +507,12 @@ Rules:
 
 ```json
 {
-  "budgetMinInr": 15000, "budgetMaxInr": 20000,
-  "moveInFrom": "2026-12-01", "moveInTo": "2026-12-20",
-  "leaseMonths": 11, "flatmateGenderPref": "any",
+  "budgetMinInr": 15000,
+  "budgetMaxInr": 20000,
+  "moveInFrom": "2026-12-01",
+  "moveInTo": "2026-12-20",
+  "leaseMonths": 11,
+  "flatmateGenderPref": "any",
   "areaIds": [12, 14]
 }
 ```
@@ -471,13 +529,13 @@ Rules:
 
 ### 8.3 Photos
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/me/photos/upload-url` | user | Body `{ contentType: "image/webp" | "image/jpeg", sizeBytes }` → `{ uploadUrl, storageKey, expiresAt }` (max 8 MB) | FR-BIO-07 |
-| POST | `/me/photos` | user | Confirm `{ storageKey, position }` → `202 PhotoUploadStatus`; processed in the background (`media.process`) | FR-BIO-07 |
-| GET | `/me/photo-uploads/{uploadId}` | user | `PhotoUploadStatus` `{ id, status: processing \| done \| failed, position, error }` | FR-BIO-07 |
-| PATCH | `/me/photos/order` | user | `{ photoIds: [uuid, …] }` reorders | FR-BIO-01 |
-| DELETE | `/me/photos/{photoId}` | user | Delete photo (must keep ≥ 1) | FR-BIO-01 |
+| Method | Path                           | Auth | Description                                                                                                 | FR                                                                           |
+| ------ | ------------------------------ | ---- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| POST   | `/me/photos/upload-url`        | user | Body `{ contentType: "image/webp"                                                                           | "image/jpeg", sizeBytes }`→`{ uploadUrl, storageKey, expiresAt }` (max 8 MB) | FR-BIO-07 |
+| POST   | `/me/photos`                   | user | Confirm `{ storageKey, position }` → `202 PhotoUploadStatus`; processed in the background (`media.process`) | FR-BIO-07                                                                    |
+| GET    | `/me/photo-uploads/{uploadId}` | user | `PhotoUploadStatus` `{ id, status: processing \| done \| failed, position, error }`                         | FR-BIO-07                                                                    |
+| PATCH  | `/me/photos/order`             | user | `{ photoIds: [uuid, …] }` reorders                                                                          | FR-BIO-01                                                                    |
+| DELETE | `/me/photos/{photoId}`         | user | Delete photo (must keep ≥ 1)                                                                                | FR-BIO-01                                                                    |
 
 Implementation notes (T2.10):
 
@@ -545,33 +603,33 @@ Implementation notes (T3.3, work and college email):
 
 ### 8.5 Areas and commute
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/areas?city=gurugram` | public | Area list (localised) | FR-BIO-02 |
-| POST | `/commute/preview` | user | `{ location, travelMode, maxCommuteMin = 45 }` → `{ zone: GeoJSON MultiPolygon, approx }`. Routed by the routing service (4 s timeout); metro/transit, no road near the point, or routing slow/down give the radius approximation (`approx: true`). Cached per place (~100 m), mode and minutes for an hour (temporary routing failures are not cached). `outside_ncr` as for the anchor; 30 per user per minute (T2.9) | FR-BIO-03 |
-| POST | `/places/autocomplete` | user | `{ q (2–100 chars), sessionToken (UUID) }` → `{ suggestions: [{ placeId, label, secondary }] }` (up to 5). A POST, not `GET ?q=`, so what the user types (their office) stays out of URLs and logs. Google Places (New) restricted to `LIMITS.ncrBounds` and India, with the session token; the key stays server-side. `mock` provider (local, CI) searches the seeded areas. Vendor down `503`; 60/min per user (T2.8) | FR-BIO-03 |
-| POST | `/places/details` | user | `{ placeId, sessionToken }` → `{ placeId, label \| null, location }` (a POST: the chosen place is the user's office). `label` null for Google (location-only details; use the suggestion's name). `404` unknown, `422 outside_ncr`, `503` vendor down or misconfigured; ends the search session (T2.8) | FR-BIO-03 |
+| Method | Path                   | Auth   | Description                                                                                                                                                                                                                                                                                                                                                                                                             | FR        |
+| ------ | ---------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| GET    | `/areas?city=gurugram` | public | Area list (localised)                                                                                                                                                                                                                                                                                                                                                                                                   | FR-BIO-02 |
+| POST   | `/commute/preview`     | user   | `{ location, travelMode, maxCommuteMin = 45 }` → `{ zone: GeoJSON MultiPolygon, approx }`. Routed by the routing service (4 s timeout); metro/transit, no road near the point, or routing slow/down give the radius approximation (`approx: true`). Cached per place (~100 m), mode and minutes for an hour (temporary routing failures are not cached). `outside_ncr` as for the anchor; 30 per user per minute (T2.9) | FR-BIO-03 |
+| POST   | `/places/autocomplete` | user   | `{ q (2–100 chars), sessionToken (UUID) }` → `{ suggestions: [{ placeId, label, secondary }] }` (up to 5). A POST, not `GET ?q=`, so what the user types (their office) stays out of URLs and logs. Google Places (New) restricted to `LIMITS.ncrBounds` and India, with the session token; the key stays server-side. `mock` provider (local, CI) searches the seeded areas. Vendor down `503`; 60/min per user (T2.8) | FR-BIO-03 |
+| POST   | `/places/details`      | user   | `{ placeId, sessionToken }` → `{ placeId, label \| null, location }` (a POST: the chosen place is the user's office). `label` null for Google (location-only details; use the suggestion's name). `404` unknown, `422 outside_ncr`, `503` vendor down or misconfigured; ends the search session (T2.8)                                                                                                                  | FR-BIO-03 |
 
 ### 8.6 Listings
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/listings` | user (`have_room`) | Create draft | FR-LST-01, 02 |
-| GET | `/me/listings` | user | Own listings (all statuses) | FR-LST-09 |
-| GET | `/listings/{listingId}` | user | Listing detail (owner sees everything; others see `ListingSummary` + photos + video URL; women-only rule applies) | FR-LST-06 |
-| PATCH | `/listings/{listingId}` | owner | Update fields (`If-Match`); content edits on an active listing re-run checks | FR-LST-09 |
-| PUT | `/listings/{listingId}/rules` | owner | Replace rules | FR-LST-04 |
-| PUT | `/listings/{listingId}/costs` | owner | Replace costs (`brokerage` must be 0 — not even accepted as input) | FR-LST-03 |
-| POST | `/listings/{listingId}/media/upload-url` | owner | `{ kind: "photo" | "walkthrough_video", contentType, sizeBytes }` → presigned URL (photo ≤ 8 MB → Supabase Storage; video ≤ 25 MB → R2) | FR-LST-05 |
-| POST | `/listings/{listingId}/media` | owner | Confirm upload (see below): a photo → `202 ListingPhotoUploadStatus` (processed in the background); the video → `201 OwnerListing` | FR-LST-05 |
-| GET | `/listings/{listingId}/photo-uploads/{uploadId}` | owner | `ListingPhotoUploadStatus` `{ id, status: processing \| done \| failed, position, error }` | FR-LST-05 |
-| DELETE | `/listings/{listingId}/media/{mediaId}` | owner | Remove media | FR-LST-09 |
-| POST | `/listings/{listingId}/submit` | owner | Validate completeness → `active` or `pending_review` | FR-LST-08 |
-| POST | `/listings/{listingId}/confirm-available` | owner | One-tap 7-day confirmation; extends `expiresAt` | FR-LST-07 |
-| POST | `/listings/{listingId}/pause` | owner | Pause | FR-LST-09 |
-| POST | `/listings/{listingId}/resume` | owner | Resume (re-confirms availability) | FR-LST-07 |
-| DELETE | `/listings/{listingId}` | owner | Soft delete | FR-LST-09 |
-| POST | `/matches/{matchId}/address-share` | verified member | Owner shares the exact address with this match | FR-LST-06 |
+| Method | Path                                             | Auth               | Description                                                                                                                        | FR                                                                                                                   |
+| ------ | ------------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/listings`                                      | user (`have_room`) | Create draft                                                                                                                       | FR-LST-01, 02                                                                                                        |
+| GET    | `/me/listings`                                   | user               | Own listings (all statuses)                                                                                                        | FR-LST-09                                                                                                            |
+| GET    | `/listings/{listingId}`                          | user               | Listing detail (owner sees everything; others see `ListingSummary` + photos + video URL; women-only rule applies)                  | FR-LST-06                                                                                                            |
+| PATCH  | `/listings/{listingId}`                          | owner              | Update fields (`If-Match`); content edits on an active listing re-run checks                                                       | FR-LST-09                                                                                                            |
+| PUT    | `/listings/{listingId}/rules`                    | owner              | Replace rules                                                                                                                      | FR-LST-04                                                                                                            |
+| PUT    | `/listings/{listingId}/costs`                    | owner              | Replace costs (`brokerage` must be 0 — not even accepted as input)                                                                 | FR-LST-03                                                                                                            |
+| POST   | `/listings/{listingId}/media/upload-url`         | owner              | `{ kind: "photo"                                                                                                                   | "walkthrough_video", contentType, sizeBytes }` → presigned URL (photo ≤ 8 MB → Supabase Storage; video ≤ 25 MB → R2) | FR-LST-05 |
+| POST   | `/listings/{listingId}/media`                    | owner              | Confirm upload (see below): a photo → `202 ListingPhotoUploadStatus` (processed in the background); the video → `201 OwnerListing` | FR-LST-05                                                                                                            |
+| GET    | `/listings/{listingId}/photo-uploads/{uploadId}` | owner              | `ListingPhotoUploadStatus` `{ id, status: processing \| done \| failed, position, error }`                                         | FR-LST-05                                                                                                            |
+| DELETE | `/listings/{listingId}/media/{mediaId}`          | owner              | Remove media                                                                                                                       | FR-LST-09                                                                                                            |
+| POST   | `/listings/{listingId}/submit`                   | owner              | Validate completeness → `active` or `pending_review`                                                                               | FR-LST-08                                                                                                            |
+| POST   | `/listings/{listingId}/confirm-available`        | owner              | One-tap 7-day confirmation; extends `expiresAt`                                                                                    | FR-LST-07                                                                                                            |
+| POST   | `/listings/{listingId}/pause`                    | owner              | Pause                                                                                                                              | FR-LST-09                                                                                                            |
+| POST   | `/listings/{listingId}/resume`                   | owner              | Resume (re-confirms availability)                                                                                                  | FR-LST-07                                                                                                            |
+| DELETE | `/listings/{listingId}`                          | owner              | Soft delete                                                                                                                        | FR-LST-09                                                                                                            |
+| POST   | `/matches/{matchId}/address-share`               | verified member    | Owner shares the exact address with this match                                                                                     | FR-LST-06                                                                                                            |
 
 **Create listing** `POST /listings`:
 
@@ -582,10 +640,15 @@ Implementation notes (T3.3, work and college email):
   "areaId": 12,
   "location": { "lat": 28.4951, "lng": 77.0889 },
   "address": "Tower B, Flat 1203, …",
-  "bhk": 3, "roomType": "private", "furnishing": "semi_furnished",
-  "availableFrom": "2026-12-01", "minLeaseMonths": 11,
-  "totalFlatmates": 3, "currentFlatmates": 2,
-  "rentPerPersonInr": 18000, "depositPerPersonInr": 36000
+  "bhk": 3,
+  "roomType": "private",
+  "furnishing": "semi_furnished",
+  "availableFrom": "2026-12-01",
+  "minLeaseMonths": 11,
+  "totalFlatmates": 3,
+  "currentFlatmates": 2,
+  "rentPerPersonInr": 18000,
+  "depositPerPersonInr": 36000
 }
 ```
 
@@ -599,7 +662,8 @@ Response `201` → listing (owner view), `status: "draft"`. `address` is encrypt
   "storageKey": "walkthroughs/7f3c…/a1b2.mp4",
   "sha256": "9f86d081884c7d65…",
   "durationS": 64,
-  "width": 1280, "height": 720,
+  "width": 1280,
+  "height": 720,
   "capturedAt": "2026-11-12T07:55:10Z",
   "recordedInApp": true,
   "integrityToken": "eyJ…"
@@ -627,6 +691,7 @@ The **walkthrough video** is still checked in the request. Server checks: object
     - a rent far from the median of at least 5 comparable live listings (same area and BHK).
 
     The same checks run when a live listing's title, description, rent, area or BHK is edited, or it gets a new photo; a finding moves it to `pending_review`. Findings are stored for moderators without the matched text, and the owner is not told which check fired;
+
   - going live sets `expiresAt` 7 days ahead.
 - **Suspended owners** can still read, pause and delete their listings.
 - **Removed listings:** a listing a moderator removed is shown to its owner but cannot be edited; it can be deleted. A deleted listing is `404` everywhere.
@@ -645,6 +710,7 @@ The **walkthrough video** is still checked in the request. Server checks: object
     5. the Play Integrity token says `meets_device_integrity` and was issued for this upload: its request hash is SHA-256 (hex) of `<storageKey>:<file SHA-256 hex>`. The key names the listing and the upload, so a token cannot be reused for the same file on another listing or upload.
 
     A refused upload is deleted. A passing one is moved to `<listing>/<uuid>.mp4`, replacing (and deleting) the previous video.
+
   - Both confirms answer `201` with the owner's view. Errors: `422 listing.video_invalid` (`hash_mismatch`, `not_mp4`, `duration`, `old`, `too_large`), `403 integrity.failed` (web clients, or a bad or weak token), `422` with `invalid_key` or `upload_missing`, `503` when storage or the integrity check is down.
   - `DELETE …/media/{id}` removes the file too; a live listing cannot drop below 3 photos or lose its video (`409 listing.incomplete`). Media writes take `If-Match`.
   - The owner's view carries 1-hour signed `url`s.
@@ -652,13 +718,13 @@ The **walkthrough video** is still checked in the request. Server checks: object
 
 ### 8.7 Discovery
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/discover/deck?mode=rooms|people&limit=20&cursor=` | user | Ranked `DeckCard[]` for swiping | FR-DISC-01..10 |
-| GET | `/discover/list?mode=rooms|people&limit=20&cursor=&areaId=&maxCommuteMin=&maxRentInr=` | user | Same ranking, list/map view with optional narrowing filters (cannot widen hard filters) | FR-DISC-01 |
-| GET | `/discover/map?mode=rooms&bbox=minLng,minLat,maxLng,maxLat` | user | Approximate pins for the map (rounded locations, max 200) | FR-DISC-01 |
-| GET | `/profiles/{userId}` | user | `PublicProfile` + `rishta` relative to the caller (404 if not visible) | FR-DISC-05 |
-| GET | `/discover/empty-hints` | user | Suggestions when the deck is empty: `[{ code: "widen_commute", from: 20, to: 35, estimatedMore: 42 }]` | FR-DISC-11 |
+| Method | Path                                                        | Auth                                                        | Description                                                                                            | FR                                                                                      |
+| ------ | ----------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| GET    | `/discover/deck?mode=rooms                                  | people&limit=20&cursor=`                                    | user                                                                                                   | Ranked `DeckCard[]` for swiping                                                         | FR-DISC-01..10 |
+| GET    | `/discover/list?mode=rooms                                  | people&limit=20&cursor=&areaId=&maxCommuteMin=&maxRentInr=` | user                                                                                                   | Same ranking, list/map view with optional narrowing filters (cannot widen hard filters) | FR-DISC-01     |
+| GET    | `/discover/map?mode=rooms&bbox=minLng,minLat,maxLng,maxLat` | user                                                        | Approximate pins for the map (rounded locations, max 200)                                              | FR-DISC-01                                                                              |
+| GET    | `/profiles/{userId}`                                        | user                                                        | `PublicProfile` + `rishta` relative to the caller (404 if not visible)                                 | FR-DISC-05                                                                              |
+| GET    | `/discover/empty-hints`                                     | user                                                        | Suggestions when the deck is empty: `[{ code: "widen_commute", from: 20, to: 35, estimatedMore: 42 }]` | FR-DISC-11                                                                              |
 
 `GET /discover/deck` response `200`:
 
@@ -667,16 +733,57 @@ The **walkthrough video** is still checked in the request. Server checks: object
   "data": [
     {
       "kind": "room",
-      "person": { "id": "…", "displayName": "Meera", "age": 28, "category": "professional", "intent": "have_room",
-                  "badges": [{ "type": "identity_verified" }, { "type": "work_verified" }],
-                  "photos": [{ "id": "…", "url": "https://…signed…" }],
-                  "lifestyle": { "bedtime": "23:00", "wakeTime": "07:00", "cleaning": "daily", "smoking": "no", "pets": "love", "food": "veg" },
-                  "budget": { "minInr": 15000, "maxInr": 20000 }, "moveInFrom": "2026-12-01",
-                  "commuteSummary": { "minutes": 28, "travelMode": "metro_transit", "anchorLabel": "Your office" },
-                  "passport": { "identityVerified": true, "memberSince": "2026-11-03", "badges": [], "habitConfirmations": [], "pastStays": 0, "hasReferences": false },
-                  "languages": ["en", "hi"] },
-      "listing": { "id": "…", "title": "Sunny room in 3BHK near Cyber Hub", "rentPerPersonInr": 18000, "trueMonthlyPerPersonInr": 21500, "…": "…" },
-      "rishta": { "score": 94, "agreements": [ { "attribute": "bedtime", "label": "Both asleep by 11 PM" } ], "biggestGap": { "attribute": "pets", "label": "Pets", "you": "OK with pets", "them": "Loves dogs" }, "perAttribute": { "bedtime": 1, "cleaning": 1, "pets": 0.67 } },
+      "person": {
+        "id": "…",
+        "displayName": "Meera",
+        "age": 28,
+        "category": "professional",
+        "intent": "have_room",
+        "badges": [{ "type": "identity_verified" }, { "type": "work_verified" }],
+        "photos": [{ "id": "…", "url": "https://…signed…" }],
+        "lifestyle": {
+          "bedtime": "23:00",
+          "wakeTime": "07:00",
+          "cleaning": "daily",
+          "smoking": "no",
+          "pets": "love",
+          "food": "veg"
+        },
+        "budget": { "minInr": 15000, "maxInr": 20000 },
+        "moveInFrom": "2026-12-01",
+        "commuteSummary": {
+          "minutes": 28,
+          "travelMode": "metro_transit",
+          "anchorLabel": "Your office"
+        },
+        "passport": {
+          "identityVerified": true,
+          "memberSince": "2026-11-03",
+          "badges": [],
+          "habitConfirmations": [],
+          "pastStays": 0,
+          "hasReferences": false
+        },
+        "languages": ["en", "hi"]
+      },
+      "listing": {
+        "id": "…",
+        "title": "Sunny room in 3BHK near Cyber Hub",
+        "rentPerPersonInr": 18000,
+        "trueMonthlyPerPersonInr": 21500,
+        "…": "…"
+      },
+      "rishta": {
+        "score": 94,
+        "agreements": [{ "attribute": "bedtime", "label": "Both asleep by 11 PM" }],
+        "biggestGap": {
+          "attribute": "pets",
+          "label": "Pets",
+          "you": "OK with pets",
+          "them": "Loves dogs"
+        },
+        "perAttribute": { "bedtime": 1, "cleaning": 1, "pets": 0.67 }
+      },
       "sharedHabits": ["Asleep by 11 PM", "Cleans daily", "Non-smoker"]
     }
   ],
@@ -703,12 +810,12 @@ Implementation notes (T4.4):
 
 ### 8.8 Swipes and likes
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/swipes` | user | Record like/pass/super_like; may create a match | FR-DISC-06, 08 |
-| POST | `/swipes/rewind` | user + Move Pass | Undo the last swipe (within 10 minutes, if no match was created) | FR-PAY-01 |
-| GET | `/likes/received?cursor=` | user + Move Pass | People who liked you (blurred preview without Move Pass via `GET /likes/received/count`) | FR-PAY-01 |
-| GET | `/likes/received/count` | user | `{ count }` | FR-PAY-01 |
+| Method | Path                      | Auth             | Description                                                                              | FR             |
+| ------ | ------------------------- | ---------------- | ---------------------------------------------------------------------------------------- | -------------- |
+| POST   | `/swipes`                 | user             | Record like/pass/super_like; may create a match                                          | FR-DISC-06, 08 |
+| POST   | `/swipes/rewind`          | user + Move Pass | Undo the last swipe (within 10 minutes, if no match was created)                         | FR-PAY-01      |
+| GET    | `/likes/received?cursor=` | user + Move Pass | People who liked you (blurred preview without Move Pass via `GET /likes/received/count`) | FR-PAY-01      |
+| GET    | `/likes/received/count`   | user             | `{ count }`                                                                              | FR-PAY-01      |
 
 **Built (Move Pass, FR-PAY-01):**
 
@@ -726,7 +833,11 @@ Implementation notes (T4.4):
 Response `200`:
 
 ```json
-{ "matched": true, "match": { "id": "…", "status": "matched", "rishta": { "score": 94, "…": "…" } }, "remainingLikesToday": 41 }
+{
+  "matched": true,
+  "match": { "id": "…", "status": "matched", "rishta": { "score": 94, "…": "…" } },
+  "remainingLikesToday": 41
+}
 ```
 
 Swipes are per room: `listingId` is required for room cards, and a mutual like on a room creates a match tied to that listing (FR-DISC-06). Liking a `locked` room while unverified returns `403 verification.required` (passing is allowed).
@@ -744,13 +855,13 @@ Implementation notes (T4.5):
 
 ### 8.9 Matches and decisions
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/matches?status=active|closed&cursor=` | user | Match list sorted by `lastMessageAt desc`, then `createdAt desc` | FR-CHAT-01 |
-| GET | `/matches/{matchId}` | member | Match detail | FR-DISC-05 |
-| POST | `/matches/{matchId}/unmatch` | member | Close match (`closed_reason: unmatched`) | FR-CHAT-07 |
-| POST | `/matches/{matchId}/contact-share` | verified member | Record "share my number"; numbers revealed when both shared | FR-CHAT-03 |
-| POST | `/matches/{matchId}/decision` | verified member | `{ stillInterested: boolean }` after a completed meet-up | FR-MEET-03 |
+| Method | Path                               | Auth            | Description                                                 | FR                                                               |
+| ------ | ---------------------------------- | --------------- | ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| GET    | `/matches?status=active            | closed&cursor=` | user                                                        | Match list sorted by `lastMessageAt desc`, then `createdAt desc` | FR-CHAT-01 |
+| GET    | `/matches/{matchId}`               | member          | Match detail                                                | FR-DISC-05                                                       |
+| POST   | `/matches/{matchId}/unmatch`       | member          | Close match (`closed_reason: unmatched`)                    | FR-CHAT-07                                                       |
+| POST   | `/matches/{matchId}/contact-share` | verified member | Record "share my number"; numbers revealed when both shared | FR-CHAT-03                                                       |
+| POST   | `/matches/{matchId}/decision`      | verified member | `{ stillInterested: boolean }` after a completed meet-up    | FR-MEET-03                                                       |
 
 Decision rules: allowed only after at least one meet-up with `status = completed` or `startsAt < now()` and `accepted`. When both answers are `true` → `status = moving_in` and both receive "Rishta pakka!" notifications. When either is `false` → `status = closed`, `closed_reason = not_interested`; the other user sees a neutral message. Answers are never shown to the other user.
 
@@ -762,14 +873,14 @@ Sharing (T5.4; FR-CHAT-03, FR-LST-06):
 
 ### 8.10 Messages
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/matches/{matchId}/messages?cursor=&limit=50` | member | Newest first; cursor on `(createdAt, id)` | FR-CHAT-02 |
-| POST | `/matches/{matchId}/messages` | verified member (both verified) | Send message | FR-CHAT-01, 02, 04, 05 |
-| POST | `/matches/{matchId}/read` | member | `{ upToMessageId }` marks read | FR-CHAT-02 |
-| GET | `/matches/{matchId}/house-rules` | member | The house-rules quiz: `{ mine, theirsAnswered, theirs }`; `theirs` stays `null` until the caller has answered (nobody copies). `404` for a closed match, like its chat | FR-CHAT-09 |
-| PUT | `/matches/{matchId}/house-rules` | member | All five answers `{ guests, cleaning, bills, quiet, groceries }` (options in `HOUSE_RULES`, packages/shared) → the same view. An open match with both members verified (the chat's rule: `403 verification.required` / `verification.other_party_pending`) | FR-CHAT-09 |
-| POST | `/matches/{matchId}/messages/image-upload-url` | verified member (both verified) | `{ contentType, sizeBytes }` (JPEG or WebP, ≤ 8 MB) → `{ uploadUrl, storageKey, expiresAt }`: a staging key `<matchId>/uploads/<senderId>/<uuid>` in the private `chat-images` bucket; 30 an hour | FR-CHAT-02 |
+| Method | Path                                           | Auth                            | Description                                                                                                                                                                                                                                                | FR                     |
+| ------ | ---------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| GET    | `/matches/{matchId}/messages?cursor=&limit=50` | member                          | Newest first; cursor on `(createdAt, id)`                                                                                                                                                                                                                  | FR-CHAT-02             |
+| POST   | `/matches/{matchId}/messages`                  | verified member (both verified) | Send message                                                                                                                                                                                                                                               | FR-CHAT-01, 02, 04, 05 |
+| POST   | `/matches/{matchId}/read`                      | member                          | `{ upToMessageId }` marks read                                                                                                                                                                                                                             | FR-CHAT-02             |
+| GET    | `/matches/{matchId}/house-rules`               | member                          | The house-rules quiz: `{ mine, theirsAnswered, theirs }`; `theirs` stays `null` until the caller has answered (nobody copies). `404` for a closed match, like its chat                                                                                     | FR-CHAT-09             |
+| PUT    | `/matches/{matchId}/house-rules`               | member                          | All five answers `{ guests, cleaning, bills, quiet, groceries }` (options in `HOUSE_RULES`, packages/shared) → the same view. An open match with both members verified (the chat's rule: `403 verification.required` / `verification.other_party_pending`) | FR-CHAT-09             |
+| POST   | `/matches/{matchId}/messages/image-upload-url` | verified member (both verified) | `{ contentType, sizeBytes }` (JPEG or WebP, ≤ 8 MB) → `{ uploadUrl, storageKey, expiresAt }`: a staging key `<matchId>/uploads/<senderId>/<uuid>` in the private `chat-images` bucket; 30 an hour                                                          | FR-CHAT-02             |
 
 `POST /matches/{matchId}/messages` (header `Idempotency-Key`):
 
@@ -800,21 +911,23 @@ Implementation notes (T5.2):
 
 ### 8.11 Meet-ups (Pehli Mulaqat)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/matches/{matchId}/meetups` | verified member | Propose `{ startsAt, placeName, placeLocation?, isFlatVisit }` | FR-MEET-01 |
-| GET | `/matches/{matchId}/meetups` | member | List | FR-MEET-01 |
-| GET | `/meetups/upcoming` | user | The caller's meet-ups still ahead across their Rishtas | FR-MEET-01 |
-| POST | `/meetups/{meetupId}/respond` | other member | `{ response: "accept" | "decline" }` | FR-MEET-01 |
-| POST | `/meetups/{meetupId}/cancel` | member | Cancel | FR-MEET-01 |
-| POST | `/meetups/{meetupId}/check-in` | member | v1.1 check-in | FR-SAFE-05 |
-| GET | `/meetups/{meetupId}/suggested-spots` | member | v1.1 public places near the flat | FR-SAFE-05 |
+| Method | Path                                  | Auth            | Description                                                    | FR           |
+| ------ | ------------------------------------- | --------------- | -------------------------------------------------------------- | ------------ |
+| POST   | `/matches/{matchId}/meetups`          | verified member | Propose `{ startsAt, placeName, placeLocation?, isFlatVisit }` | FR-MEET-01   |
+| GET    | `/matches/{matchId}/meetups`          | member          | List                                                           | FR-MEET-01   |
+| GET    | `/meetups/upcoming`                   | user            | The caller's meet-ups still ahead across their Rishtas         | FR-MEET-01   |
+| POST   | `/meetups/{meetupId}/respond`         | other member    | `{ response: "accept"                                          | "decline" }` | FR-MEET-01 |
+| POST   | `/meetups/{meetupId}/cancel`          | member          | Cancel                                                         | FR-MEET-01   |
+| POST   | `/meetups/{meetupId}/check-in`        | member          | v1.1 check-in                                                  | FR-SAFE-05   |
+| GET    | `/meetups/{meetupId}/suggested-spots` | member          | v1.1 public places near the flat                               | FR-SAFE-05   |
 
 **Built (the Rishtas tab, docs/06 §8.9):** `GET /meetups/upcoming` → `{ data: Meetup[] }`, soonest first, at most 20.
+
 - **Which:** the caller's proposals whose time has not come, and accepted meet-ups until check-in closes (3 hours after the start; the worker marks them completed 2 hours after). Meet-ups of closed matches, of a pair with a block either way, or with a deleted member are left out.
 - **Who:** any signed-in member; only their own Rishtas. The app shows each with the other member from `GET /matches` and opens the chat on a tap.
 
 **Built (FR-SAFE-05, check-in):** `POST /meetups/{meetupId}/check-in`.
+
 - **Who and when:** a member of an accepted (or just completed) meet-up, from 30 minutes before it starts until 3 hours after (`MEETUP_LIMITS`). Outside that window, `409 meetup.check_in_closed`. It is checked on the database's clock.
 - **What happens:** the caller is added to `checkedInBy`; checking in again changes nothing. A chat note (`checked_in`) is added, and the other member is notified (`meetup.checked_in`).
 - **Response:** the same `Meetup`, which now carries `checkedInBy`.
@@ -832,16 +945,16 @@ Implementation notes (T5.5):
 
 ### 8.12 Safety
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/me/trusted-contacts` | user | List (phone shown as last 4 digits) | FR-SAFE-01 |
-| POST | `/me/trusted-contacts` | user | Add `{ name, phone }` (max 3) | FR-SAFE-01 |
-| DELETE | `/me/trusted-contacts/{contactId}` | user | Remove | FR-SAFE-01 |
-| POST | `/safety/sessions` | user | Start `{ type: "visit", meetupId?, durationMin ≤ 180 }` → `{ sessionId, shareUrl, expiresAt }`; API sends SMS/WhatsApp links to trusted contacts | FR-SAFE-02 |
-| POST | `/safety/sessions/{sessionId}/locations` | owner | Batch `[{ recordedAt, lat, lng, accuracyM }]` (max 20 per call) | FR-SAFE-02 |
-| POST | `/safety/sessions/{sessionId}/end` | owner | "I'm safe" → ends session; location points purged | FR-SAFE-02 |
-| POST | `/safety/sos` | user | One-shot SOS `{ location, meetupId? }` → alerts trusted contacts; response includes `{ emergencyNumber: "112" }`; also alerts ops | FR-SAFE-03 |
-| POST | `/public/safety` | public (token in the body) | Minimal page data for trusted contacts: first name, latest location, meet-up place and time, session status. Returns 410 after end/expiry | FR-SAFE-02 |
+| Method | Path                                     | Auth                       | Description                                                                                                                                      | FR         |
+| ------ | ---------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| GET    | `/me/trusted-contacts`                   | user                       | List (phone shown as last 4 digits)                                                                                                              | FR-SAFE-01 |
+| POST   | `/me/trusted-contacts`                   | user                       | Add `{ name, phone }` (max 3)                                                                                                                    | FR-SAFE-01 |
+| DELETE | `/me/trusted-contacts/{contactId}`       | user                       | Remove                                                                                                                                           | FR-SAFE-01 |
+| POST   | `/safety/sessions`                       | user                       | Start `{ type: "visit", meetupId?, durationMin ≤ 180 }` → `{ sessionId, shareUrl, expiresAt }`; API sends SMS/WhatsApp links to trusted contacts | FR-SAFE-02 |
+| POST   | `/safety/sessions/{sessionId}/locations` | owner                      | Batch `[{ recordedAt, lat, lng, accuracyM }]` (max 20 per call)                                                                                  | FR-SAFE-02 |
+| POST   | `/safety/sessions/{sessionId}/end`       | owner                      | "I'm safe" → ends session; location points purged                                                                                                | FR-SAFE-02 |
+| POST   | `/safety/sos`                            | user                       | One-shot SOS `{ location, meetupId? }` → alerts trusted contacts; response includes `{ emergencyNumber: "112" }`; also alerts ops                | FR-SAFE-03 |
+| POST   | `/public/safety`                         | public (token in the body) | Minimal page data for trusted contacts: first name, latest location, meet-up place and time, session status. Returns 410 after end/expiry        | FR-SAFE-02 |
 
 Safety endpoints are never rate limited in a way that blocks SOS; failures to notify contacts are retried by the worker and surfaced to the user ("We couldn't reach Priya — call 112 if you need help").
 
@@ -858,14 +971,14 @@ Implementation notes (T5.6):
 
 ### 8.13 Reports and blocks
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/reports` | user | `{ targetType, targetId, reason, details? }` → `201 { reportId }`. `harassment` and `threat_safety` set priority 1 | FR-CHAT-06, FR-ADM-05 |
-| GET | `/me/reports` | user | Own reports with status (no details about the action taken against others beyond "We took action") | FR-NOTIF-01 |
-| POST | `/blocks` | user | `{ userId }` → hides both users from each other and closes any match (`closed_reason: blocked`) | FR-CHAT-06 |
-| DELETE | `/blocks/{userId}` | user | Unblock (does not restore the match) | FR-CHAT-06 |
-| GET | `/me/blocks` | user | Blocked users list | FR-CHAT-06 |
-| POST | `/me/appeals` | user | Appeal a moderation action `{ actionId, message }` | Section 9 PRD |
+| Method | Path               | Auth | Description                                                                                                        | FR                    |
+| ------ | ------------------ | ---- | ------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| POST   | `/reports`         | user | `{ targetType, targetId, reason, details? }` → `201 { reportId }`. `harassment` and `threat_safety` set priority 1 | FR-CHAT-06, FR-ADM-05 |
+| GET    | `/me/reports`      | user | Own reports with status (no details about the action taken against others beyond "We took action")                 | FR-NOTIF-01           |
+| POST   | `/blocks`          | user | `{ userId }` → hides both users from each other and closes any match (`closed_reason: blocked`)                    | FR-CHAT-06            |
+| DELETE | `/blocks/{userId}` | user | Unblock (does not restore the match)                                                                               | FR-CHAT-06            |
+| GET    | `/me/blocks`       | user | Blocked users list                                                                                                 | FR-CHAT-06            |
+| POST   | `/me/appeals`      | user | Appeal a moderation action `{ actionId, message }`                                                                 | Section 9 PRD         |
 
 Implementation notes (T5.8):
 
@@ -878,15 +991,15 @@ Implementation notes (T5.8):
 
 ### 8.14 Notifications and devices
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| PUT | `/devices/current` | user | Upsert `{ deviceId, platform, appVersion, pushToken? }` (Play Integrity goes with sign-up and listing actions, not here) | FR-NOTIF-01 |
-| DELETE | `/devices/current` | user | Remove push token on logout | FR-AUTH-04 |
-| DELETE | `/devices` | user | Sign-out of all devices: clear the push token of every one of the member's devices → `204` | FR-AUTH-04 |
-| GET | `/notifications?cursor=` | user | In-app notifications | FR-NOTIF-02 |
-| POST | `/notifications/read` | user | `{ ids: [] }` or `{ all: true }` | FR-NOTIF-02 |
-| GET | `/me/notification-settings` | user | Per-type toggles + quiet hours | FR-NOTIF-03 |
-| PUT | `/me/notification-settings` | user | Update | FR-NOTIF-03 |
+| Method | Path                        | Auth | Description                                                                                                              | FR          |
+| ------ | --------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| PUT    | `/devices/current`          | user | Upsert `{ deviceId, platform, appVersion, pushToken? }` (Play Integrity goes with sign-up and listing actions, not here) | FR-NOTIF-01 |
+| DELETE | `/devices/current`          | user | Remove push token on logout                                                                                              | FR-AUTH-04  |
+| DELETE | `/devices`                  | user | Sign-out of all devices: clear the push token of every one of the member's devices → `204`                               | FR-AUTH-04  |
+| GET    | `/notifications?cursor=`    | user | In-app notifications                                                                                                     | FR-NOTIF-02 |
+| POST   | `/notifications/read`       | user | `{ ids: [] }` or `{ all: true }`                                                                                         | FR-NOTIF-02 |
+| GET    | `/me/notification-settings` | user | Per-type toggles + quiet hours                                                                                           | FR-NOTIF-03 |
+| PUT    | `/me/notification-settings` | user | Update                                                                                                                   | FR-NOTIF-03 |
 
 Implementation notes (T5.7):
 
@@ -897,31 +1010,31 @@ Implementation notes (T5.7):
 
 ### 8.15 Privacy and consents
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/me/consents` | user | `{ consents: [{ purpose, version, grantedAt, withdrawnAt? }], currentVersions }`, newest first (history kept) | FR-AUTH-09 |
-| POST | `/me/consents` | user | Grant `{ purpose, version }` → `201` (`200` when the same grant is already active); the version must be the current one (`422 consent_version_outdated`). Consents are append-only: granting after a withdrawal adds a record | FR-AUTH-09 |
-| DELETE | `/me/consents/{purpose}` | user | Withdraw (`204`). `terms`/`privacy` cannot be withdrawn here: `409 conflict`, use the account deletion flow | FR-PRIV-03 |
-| POST | `/me/data-export` | user | `202 { requestId }` (the pending request again while one is being built); `429 rate_limited` (with `Retry-After`) after 3 requests in 7 days. The member is notified when it is ready (`account.export_ready`) | FR-PRIV-01 |
-| GET | `/me/data-exports` | user | `{ data: [{ id, status: pending \| ready \| failed \| expired, createdAt, readyAt, expiresAt, files: [{ name, kind: data \| photo, url }] }] }`, the last 5, newest first; `files` only while ready, each a signed link valid 24 hours; files are kept 7 days | FR-PRIV-01 |
-| POST | `/me/phone-change` | user | `{ newPhone }` (E.164 Indian mobile) → `204`: grants a phone-number change to that number for 10 minutes; needs a phone OTP sign-in within the last 5 minutes (`403 auth.recent_login_required`); the current number is `409 auth.phone_same`. The app then calls Supabase `updateUser({ phone })` (Auth texts the new number through the Send SMS hook, which refuses a code to a new number without a live grant) and `verifyOtp({ type: 'phone_change' })` | FR-AUTH-03 |
-| POST | `/me/deletion` | user | `202 { status: "scheduled", purgeAfter }`; needs a phone OTP sign-in within the last 5 minutes (the newest `otp` entry of the JWT's `amr`), else `403 auth.recent_login_required`. The account is hidden at once and purged 29 days later (so within the 30 days); asking again returns the same date | FR-PRIV-02 |
+| Method | Path                     | Auth | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                   | FR         |
+| ------ | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| GET    | `/me/consents`           | user | `{ consents: [{ purpose, version, grantedAt, withdrawnAt? }], currentVersions }`, newest first (history kept)                                                                                                                                                                                                                                                                                                                                                 | FR-AUTH-09 |
+| POST   | `/me/consents`           | user | Grant `{ purpose, version }` → `201` (`200` when the same grant is already active); the version must be the current one (`422 consent_version_outdated`). Consents are append-only: granting after a withdrawal adds a record                                                                                                                                                                                                                                 | FR-AUTH-09 |
+| DELETE | `/me/consents/{purpose}` | user | Withdraw (`204`). `terms`/`privacy` cannot be withdrawn here: `409 conflict`, use the account deletion flow                                                                                                                                                                                                                                                                                                                                                   | FR-PRIV-03 |
+| POST   | `/me/data-export`        | user | `202 { requestId }` (the pending request again while one is being built); `429 rate_limited` (with `Retry-After`) after 3 requests in 7 days. The member is notified when it is ready (`account.export_ready`)                                                                                                                                                                                                                                                | FR-PRIV-01 |
+| GET    | `/me/data-exports`       | user | `{ data: [{ id, status: pending \| ready \| failed \| expired, createdAt, readyAt, expiresAt, files: [{ name, kind: data \| photo, url }] }] }`, the last 5, newest first; `files` only while ready, each a signed link valid 24 hours; files are kept 7 days                                                                                                                                                                                                 | FR-PRIV-01 |
+| POST   | `/me/phone-change`       | user | `{ newPhone }` (E.164 Indian mobile) → `204`: grants a phone-number change to that number for 10 minutes; needs a phone OTP sign-in within the last 5 minutes (`403 auth.recent_login_required`); the current number is `409 auth.phone_same`. The app then calls Supabase `updateUser({ phone })` (Auth texts the new number through the Send SMS hook, which refuses a code to a new number without a live grant) and `verifyOtp({ type: 'phone_change' })` | FR-AUTH-03 |
+| POST   | `/me/deletion`           | user | `202 { status: "scheduled", purgeAfter }`; needs a phone OTP sign-in within the last 5 minutes (the newest `otp` entry of the JWT's `amr`), else `403 auth.recent_login_required`. The account is hidden at once and purged 29 days later (so within the 30 days); asking again returns the same date                                                                                                                                                         | FR-PRIV-02 |
 
 **T6.5 notes.** Deleting the account ends the member's sessions, closes their chats (the other member sees only that the Rishta ended), removes their listings and stops their pushes; the app confirms with a fresh code to the member's phone, then signs out. Export files live in the private `data-exports` bucket; the export never holds other members' messages or any encrypted, hashed or exact-location field (docs/04 §15.25).
 
 ### 8.16 Stays and Flatmate Passport (v1.1)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/stays` | verified | `{ matchId, startedOn }` (match must be `moving_in`) → stay `pending_confirmation`; other member confirms | FR-PASS-02 |
-| POST | `/stays/{stayId}/confirm` | member | Confirm membership → `active` when all confirmed | FR-PASS-02 |
-| GET | `/stays/current` | user | Active stay with members | FR-PASS-02 |
-| POST | `/stays/{stayId}/members/me/leave` | member | `{ leftOn }` | FR-REPL-03 |
-| GET | `/stays/{stayId}/review-round` | member | Open round with prompts: members × habit tags | FR-PASS-03 |
-| POST | `/review-rounds/{roundId}/habit-confirmations` | member | `[{ toUserId, tagId, verdict }]` | FR-PASS-03 |
-| POST | `/review-rounds/{roundId}/references` | member | `{ toUserId, body }` | FR-PASS-03 |
-| GET | `/profiles/{userId}/passport` | user (matched for references) | `PassportSummary` (+ revealed references if the caller is matched with the user) | FR-PASS-05 |
-| POST | `/passport/items/{itemId}/flag` | subject user | Flag an unfair confirmation/reference | FR-PASS-06 |
+| Method | Path                                           | Auth                          | Description                                                                                               | FR         |
+| ------ | ---------------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------- | ---------- |
+| POST   | `/stays`                                       | verified                      | `{ matchId, startedOn }` (match must be `moving_in`) → stay `pending_confirmation`; other member confirms | FR-PASS-02 |
+| POST   | `/stays/{stayId}/confirm`                      | member                        | Confirm membership → `active` when all confirmed                                                          | FR-PASS-02 |
+| GET    | `/stays/current`                               | user                          | Active stay with members                                                                                  | FR-PASS-02 |
+| POST   | `/stays/{stayId}/members/me/leave`             | member                        | `{ leftOn }`                                                                                              | FR-REPL-03 |
+| GET    | `/stays/{stayId}/review-round`                 | member                        | Open round with prompts: members × habit tags                                                             | FR-PASS-03 |
+| POST   | `/review-rounds/{roundId}/habit-confirmations` | member                        | `[{ toUserId, tagId, verdict }]`                                                                          | FR-PASS-03 |
+| POST   | `/review-rounds/{roundId}/references`          | member                        | `{ toUserId, body }`                                                                                      | FR-PASS-03 |
+| GET    | `/profiles/{userId}/passport`                  | user (matched for references) | `PassportSummary` (+ revealed references if the caller is matched with the user)                          | FR-PASS-05 |
+| POST   | `/passport/items/{itemId}/flag`                | subject user                  | Flag an unfair confirmation/reference                                                                     | FR-PASS-06 |
 
 **Built (FR-PASS-02..06):** `POST /stays`, `POST /stays/{stayId}/confirm`, `GET /stays/current`, `POST /stays/{stayId}/members/me/leave`, the review rounds, and the flags below.
 
@@ -976,15 +1089,15 @@ Implementation notes (T5.7):
 
 ### 8.17 Move-in log and deposit (v1.1)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/stays/{stayId}/move-in-log` | member | Create log → `{ logId }` | FR-MOVE-01 |
-| POST | `/move-in-logs/{logId}/items/upload-url` | member | Signed upload URL | FR-MOVE-01 |
-| POST | `/move-in-logs/{logId}/items` | member | Confirm `{ storageKey, sha256, roomLabel, note?, takenAt, location? }` | FR-MOVE-01 |
-| POST | `/move-in-logs/{logId}/sign` | member | Sign; when all members signed → locked with `contentHash` | FR-MOVE-02 |
-| GET | `/move-in-logs/{logId}` | member | Log with items and signatures | FR-MOVE-01 |
-| GET | `/move-in-logs/{logId}/pdf` | member | P1 export (`202` then link) | FR-MOVE-04 |
-| PUT | `/stays/{stayId}/deposit-shares` | member | `{ shares: [{ userId, amountInr, paidTo }] }`; each member acknowledges their own (`POST …/acknowledge`) | FR-MOVE-03 |
+| Method | Path                                     | Auth   | Description                                                                                              | FR         |
+| ------ | ---------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------- | ---------- |
+| POST   | `/stays/{stayId}/move-in-log`            | member | Create log → `{ logId }`                                                                                 | FR-MOVE-01 |
+| POST   | `/move-in-logs/{logId}/items/upload-url` | member | Signed upload URL                                                                                        | FR-MOVE-01 |
+| POST   | `/move-in-logs/{logId}/items`            | member | Confirm `{ storageKey, sha256, roomLabel, note?, takenAt, location? }`                                   | FR-MOVE-01 |
+| POST   | `/move-in-logs/{logId}/sign`             | member | Sign; when all members signed → locked with `contentHash`                                                | FR-MOVE-02 |
+| GET    | `/move-in-logs/{logId}`                  | member | Log with items and signatures                                                                            | FR-MOVE-01 |
+| GET    | `/move-in-logs/{logId}/pdf`              | member | P1 export (`202` then link)                                                                              | FR-MOVE-04 |
+| PUT    | `/stays/{stayId}/deposit-shares`         | member | `{ shares: [{ userId, amountInr, paidTo }] }`; each member acknowledges their own (`POST …/acknowledge`) | FR-MOVE-03 |
 
 **Built (FR-MOVE-01, 02):** the log endpoints, with these changes:
 
@@ -1029,12 +1142,12 @@ Implementation notes (T5.7):
 
 ### 8.18 Replacement finder (v1.1)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| POST | `/stays/{stayId}/replacements` | member | `{ moveOutOn }` → creates request + pre-filled draft listing | FR-REPL-01 |
-| GET | `/replacements/{requestId}/candidates` | stay member | Candidates who liked the listing, with Rishta reports relative to each remaining member | FR-REPL-02 |
-| POST | `/replacements/{requestId}/approvals` | remaining member | `{ candidateId, verdict }` | FR-REPL-02 |
-| POST | `/replacements/{requestId}/cancel` | leaving member | Cancel | FR-REPL-01 |
+| Method | Path                                   | Auth             | Description                                                                             | FR         |
+| ------ | -------------------------------------- | ---------------- | --------------------------------------------------------------------------------------- | ---------- |
+| POST   | `/stays/{stayId}/replacements`         | member           | `{ moveOutOn }` → creates request + pre-filled draft listing                            | FR-REPL-01 |
+| GET    | `/replacements/{requestId}/candidates` | stay member      | Candidates who liked the listing, with Rishta reports relative to each remaining member | FR-REPL-02 |
+| POST   | `/replacements/{requestId}/approvals`  | remaining member | `{ candidateId, verdict }`                                                              | FR-REPL-02 |
+| POST   | `/replacements/{requestId}/cancel`     | leaving member   | Cancel                                                                                  | FR-REPL-01 |
 
 **Built (FR-REPL-01..03):** with these changes:
 
@@ -1060,12 +1173,12 @@ Implementation notes (T5.7):
 
 ### 8.19 Payments (v1.1)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/products` | user | Active products with localised names and prices | FR-PAY-01 |
-| POST | `/payments/orders` | user | `{ product: "move_pass_30d" | "listing_boost_7d", listingId? }` (listingId required for boosts) + `Idempotency-Key` → `{ purchaseId, razorpayOrderId, amountPaise, currency, keyId }` | FR-PAY-02 |
-| GET | `/payments/purchases` | user | Purchase history | FR-PAY-03 |
-| GET | `/me/entitlements` | user | `{ movePass: { active, validUntil }, boosts: [{ listingId, validUntil }] }` | FR-PAY-01 |
+| Method | Path                  | Auth | Description                                                                 | FR                                                                                                                                                  |
+| ------ | --------------------- | ---- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/products`           | user | Active products with localised names and prices                             | FR-PAY-01                                                                                                                                           |
+| POST   | `/payments/orders`    | user | `{ product: "move_pass_30d"                                                 | "listing_boost_7d", listingId? }`(listingId required for boosts) +`Idempotency-Key`→`{ purchaseId, razorpayOrderId, amountPaise, currency, keyId }` | FR-PAY-02 |
+| GET    | `/payments/purchases` | user | Purchase history                                                            | FR-PAY-03                                                                                                                                           |
+| GET    | `/me/entitlements`    | user | `{ movePass: { active, validUntil }, boosts: [{ listingId, validUntil }] }` | FR-PAY-01                                                                                                                                           |
 
 Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted **only** by the webhook (`payment.captured` / `order.paid`), never by the client callback. The client polls `/me/entitlements` (or receives a realtime notification).
 
@@ -1105,20 +1218,20 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 
 ### 8.20 Living together (v1.2)
 
-| Method | Path | Auth | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET/POST | `/stays/{stayId}/agreements` | member | List / create new version `{ terms }` | FR-HOME-04 |
-| POST | `/agreements/{agreementId}/sign` | member | Sign | FR-HOME-04 |
-| GET/POST | `/stays/{stayId}/chores` | member | List / create `{ title, recurrence, rotation[], nextDueOn }` | FR-HOME-01 |
-| PATCH/DELETE | `/chores/{choreId}` | member | Update / deactivate | FR-HOME-01 |
-| POST | `/chores/{choreId}/complete` | assignee | `{ dueOn }` | FR-HOME-01 |
-| POST | `/chores/{choreId}/skip` | assignee | Moves assignee to end of rotation | FR-HOME-01 |
-| GET/POST | `/stays/{stayId}/bills` | member | List / create `{ title, amountPaise, paidBy, dueOn?, split: "equal" | [{ userId, amountPaise }] }` | FR-HOME-02 |
-| GET | `/bill-shares/{shareId}/upi-link` | debtor | `{ upiUri: "upi://pay?pa=…&am=…&tn=…" }` (payee VPA from payer's settings) | FR-HOME-02 |
-| POST | `/bill-shares/{shareId}/settle` | debtor or payer | Mark settled | FR-HOME-02 |
-| POST | `/stays/{stayId}/nudges` | member | `{ template }` (max 3/day per member; anonymous) | FR-HOME-03 |
-| GET | `/stays/{stayId}/chat?cursor=&limit=50` | member living there | The home chat (group chat): `{ data: [{ id, senderId, senderName, body, createdAt, clientId }], page }`, newest first, only messages sent since the caller joined (their confirmation, else the day they joined); opening it reads the caller's `stay.message` notice. `404` for past members and anyone else | FR-CHAT-10 |
-| POST | `/stays/{stayId}/chat` | member living there | `{ clientId, body }` (1–2,000 characters with something visible; Idempotency-Key; 30 a minute) → `201` (`200` for a retry; `409 idempotency.key_reused` for the same id with other text; `409 move_in.not_active` once the stay ended). Everyone else living there gets one unread `stay.message` notice (deep link `flatrimony://ghar/chat`). No contact masking: flatmates already live together | FR-CHAT-10 |
+| Method       | Path                                    | Auth                | Description                                                                                                                                                                                                                                                                                                                                                                                        | FR                           |
+| ------------ | --------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| GET/POST     | `/stays/{stayId}/agreements`            | member              | List / create new version `{ terms }`                                                                                                                                                                                                                                                                                                                                                              | FR-HOME-04                   |
+| POST         | `/agreements/{agreementId}/sign`        | member              | Sign                                                                                                                                                                                                                                                                                                                                                                                               | FR-HOME-04                   |
+| GET/POST     | `/stays/{stayId}/chores`                | member              | List / create `{ title, recurrence, rotation[], nextDueOn }`                                                                                                                                                                                                                                                                                                                                       | FR-HOME-01                   |
+| PATCH/DELETE | `/chores/{choreId}`                     | member              | Update / deactivate                                                                                                                                                                                                                                                                                                                                                                                | FR-HOME-01                   |
+| POST         | `/chores/{choreId}/complete`            | assignee            | `{ dueOn }`                                                                                                                                                                                                                                                                                                                                                                                        | FR-HOME-01                   |
+| POST         | `/chores/{choreId}/skip`                | assignee            | Moves assignee to end of rotation                                                                                                                                                                                                                                                                                                                                                                  | FR-HOME-01                   |
+| GET/POST     | `/stays/{stayId}/bills`                 | member              | List / create `{ title, amountPaise, paidBy, dueOn?, split: "equal"                                                                                                                                                                                                                                                                                                                                | [{ userId, amountPaise }] }` | FR-HOME-02 |
+| GET          | `/bill-shares/{shareId}/upi-link`       | debtor              | `{ upiUri: "upi://pay?pa=…&am=…&tn=…" }` (payee VPA from payer's settings)                                                                                                                                                                                                                                                                                                                         | FR-HOME-02                   |
+| POST         | `/bill-shares/{shareId}/settle`         | debtor or payer     | Mark settled                                                                                                                                                                                                                                                                                                                                                                                       | FR-HOME-02                   |
+| POST         | `/stays/{stayId}/nudges`                | member              | `{ template }` (max 3/day per member; anonymous)                                                                                                                                                                                                                                                                                                                                                   | FR-HOME-03                   |
+| GET          | `/stays/{stayId}/chat?cursor=&limit=50` | member living there | The home chat (group chat): `{ data: [{ id, senderId, senderName, body, createdAt, clientId }], page }`, newest first, only messages sent since the caller joined (their confirmation, else the day they joined); opening it reads the caller's `stay.message` notice. `404` for past members and anyone else                                                                                      | FR-CHAT-10                   |
+| POST         | `/stays/{stayId}/chat`                  | member living there | `{ clientId, body }` (1–2,000 characters with something visible; Idempotency-Key; 30 a minute) → `201` (`200` for a retry; `409 idempotency.key_reused` for the same id with other text; `409 move_in.not_active` once the stay ended). Everyone else living there gets one unread `stay.message` notice (deep link `flatrimony://ghar/chat`). No contact masking: flatmates already live together | FR-CHAT-10                   |
 
 - **House agreement (FR-HOME-04), as built:**
   - `GET /stays/{stayId}/agreements` → `{ data: HouseAgreement[] }`, newest first. Any member of the stay, past ones too; anyone else gets `404`.
@@ -1168,28 +1281,28 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 
 ### 8.21 Admin (served under `/v1/admin`, requires moderator/admin role + Cloudflare Access)
 
-| Method | Path | Role | Description | FR |
-| --- | --- | --- | --- | --- |
-| GET | `/admin/me` | moderator | `{ userId, role }` | FR-ADM-01 |
-| GET | `/admin/reports?status=open\|closed&priority=&cursor=` | moderator | Queue: open by priority then oldest; closed by most recently decided. Each with reporter and target (id, name), `dueAt` (priority 1: 2 hours counted only within 9 AM–11 PM IST, so a report at 10:30 PM is due at 10:30 AM; others 24 hours) and `overdue` | FR-ADM-02, 05 |
-| GET | `/admin/reports/{reportId}` | moderator | Detail: the report, up to 10 messages before and after a reported message (or the end of the reported chat), deleted messages' text included for moderation, the listing for a listing report, the flagged Passport item (`passportItem: { kind, text, removed }`) for a `reference` report, how many other reports name the member, their actions; no phone or address | FR-ADM-02, 04, FR-PASS-06 |
-| POST | `/admin/reports/{reportId}/decision` | moderator | `{ action: dismiss \| warn \| remove_content \| suspend \| ban, reason, suspendDays? (1–30, default 7) }` → `{ reportId, status, actionId }`. Once only (`409`); never by a staff member the report is about or who made it (`409`). `ban` is admin only (`404` for moderators). The member is notified of a warning, a removal or a suspension, the notification's params naming the action (`actionId`) they may appeal | FR-ADM-03 |
-| GET | `/admin/listings/review-queue` | moderator | Listings held for review, highest risk first, with the automatic checks' notes | FR-ADM-02 |
-| POST | `/admin/listings/{listingId}/approve` · `/reject` | moderator | `{ reason }` → `204`; approve makes it live (a fresh week), reject removes it (a `remove_content` action); the owner is notified | FR-ADM-03 |
-| GET | `/admin/users/{userId}` | moderator | Profile state (paused, on hold, suspended, banned), masked phone (last 2 digits), verifications, listings, reports about and by them, broker score, actions | FR-ADM-02, 04 |
-| POST | `/admin/users/{userId}/pii-access` | admin | `{ field: "phone" \| "address", reason, listingId? }` → `{ field, value }`; the reason (never the value) is written to the audit log first (`admin.pii.phone` / `admin.pii.address`); 20 an hour | FR-ADM-04 |
-| POST | `/admin/users/{userId}/ban` | admin | `{ reason }` (3–500 characters; never one's own account, `409`): bans by phone, every device and the DigiLocker hash, suspends the account for good, revokes its sessions and pushes → `{ actionId, hashes }` | FR-ADM-03 |
-| POST | `/admin/users/{userId}/phone` | admin | `{ newPhone, reason }` → `{ sessionsEnded }`: a member who lost their old number gets a new one once support has checked it is them (FR-AUTH-03). The new number is confirmed at once; every session ends and the old phones stop getting pushes; audited as `admin.phone.change` with the reason and never a number. `409 auth.phone_same` (their number), `409 auth.phone_in_use` (another account's), `403 auth.banned` (a banned number), `404` for a deleted or unknown member; 20 an hour | FR-AUTH-03 |
-| GET | `/admin/broker-signals` | moderator | Members by broker risk, accounts on hold first, with the automatic pause waiting for review | FR-ADM-02 |
-| POST | `/admin/actions/{actionId}/review` | moderator | Review an automatic (`system`) action once: `{ outcome: uphold \| restore, reason }`; restore lifts the hold (T6.4) | FR-ADM-03 |
-| GET | `/admin/verifications/failed` | moderator | Failed verifications of the last 30 days: member, check, failure code | FR-ADM-02 |
-| GET | `/admin/appeals` | moderator | Open appeals with the action appealed | PRD §9.4 |
-| POST | `/admin/appeals/{appealId}/decision` | moderator | `{ outcome: actioned \| dismissed, note }`; never by the staff member who took the action or the member themselves (`409`); a ban's appeal is decided by an admin (`404` for moderators). `actioned` reverses it: a ban's identity bans are removed; the account's suspension is recomputed from what still stands (a ban not overturned, else the latest suspension not overturned); a removed listing comes back paused, or to review if it was never live; a removed message stays deleted (the restore records the decision); and a `restore` naming the appealed action is recorded. An appeal against an automatic pause also counts as its review | PRD §9.4 |
-| GET | `/admin/config` | admin | Every remote config key with its value, whether it is public, its description and who changed it last | FR-ADM-07 |
-| PUT | `/admin/config/{key}` | admin | `{ value, reason }` → `204`; known settings have rules (`CONFIG_RULES` in `@flatrimony/shared`: like limit 1–1000, confirm days 1–30, app version `x.y.z`, consent versions as tokens, the broker threshold a whole number or `null` to switch automatic pauses off), others keep their kind of value and an object its keys, else `422`; audited (`admin.config.update`, with the old and new value). Apps read config within a minute | FR-ADM-07 |
-| GET | `/admin/audit-log?actorId=&targetId=&cursor=` | admin | Audit trail, newest first, 50 a page | FR-ADM-03 |
-| GET | `/admin/metrics/daily?days=14` | moderator | Per India-time day (1–90 days, oldest first): sign-ups, verifications completed, matches, reports, listings published; and now: active listings, open and overdue reports, accounts on hold, open appeals | FR-ADM-06 |
-| POST | `/admin/purchases/{purchaseId}/refund` | admin | Razorpay refund | FR-PAY-04 |
+| Method | Path                                                   | Role      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR                        |
+| ------ | ------------------------------------------------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| GET    | `/admin/me`                                            | moderator | `{ userId, role }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | FR-ADM-01                 |
+| GET    | `/admin/reports?status=open\|closed&priority=&cursor=` | moderator | Queue: open by priority then oldest; closed by most recently decided. Each with reporter and target (id, name), `dueAt` (priority 1: 2 hours counted only within 9 AM–11 PM IST, so a report at 10:30 PM is due at 10:30 AM; others 24 hours) and `overdue`                                                                                                                                                                                                                                                                                                                                                                                              | FR-ADM-02, 05             |
+| GET    | `/admin/reports/{reportId}`                            | moderator | Detail: the report, up to 10 messages before and after a reported message (or the end of the reported chat), deleted messages' text included for moderation, the listing for a listing report, the flagged Passport item (`passportItem: { kind, text, removed }`) for a `reference` report, how many other reports name the member, their actions; no phone or address                                                                                                                                                                                                                                                                                  | FR-ADM-02, 04, FR-PASS-06 |
+| POST   | `/admin/reports/{reportId}/decision`                   | moderator | `{ action: dismiss \| warn \| remove_content \| suspend \| ban, reason, suspendDays? (1–30, default 7) }` → `{ reportId, status, actionId }`. Once only (`409`); never by a staff member the report is about or who made it (`409`). `ban` is admin only (`404` for moderators). The member is notified of a warning, a removal or a suspension, the notification's params naming the action (`actionId`) they may appeal                                                                                                                                                                                                                                | FR-ADM-03                 |
+| GET    | `/admin/listings/review-queue`                         | moderator | Listings held for review, highest risk first, with the automatic checks' notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | FR-ADM-02                 |
+| POST   | `/admin/listings/{listingId}/approve` · `/reject`      | moderator | `{ reason }` → `204`; approve makes it live (a fresh week), reject removes it (a `remove_content` action); the owner is notified                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | FR-ADM-03                 |
+| GET    | `/admin/users/{userId}`                                | moderator | Profile state (paused, on hold, suspended, banned), masked phone (last 2 digits), verifications, listings, reports about and by them, broker score, actions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR-ADM-02, 04             |
+| POST   | `/admin/users/{userId}/pii-access`                     | admin     | `{ field: "phone" \| "address", reason, listingId? }` → `{ field, value }`; the reason (never the value) is written to the audit log first (`admin.pii.phone` / `admin.pii.address`); 20 an hour                                                                                                                                                                                                                                                                                                                                                                                                                                                         | FR-ADM-04                 |
+| POST   | `/admin/users/{userId}/ban`                            | admin     | `{ reason }` (3–500 characters; never one's own account, `409`): bans by phone, every device and the DigiLocker hash, suspends the account for good, revokes its sessions and pushes → `{ actionId, hashes }`                                                                                                                                                                                                                                                                                                                                                                                                                                            | FR-ADM-03                 |
+| POST   | `/admin/users/{userId}/phone`                          | admin     | `{ newPhone, reason }` → `{ sessionsEnded }`: a member who lost their old number gets a new one once support has checked it is them (FR-AUTH-03). The new number is confirmed at once; every session ends and the old phones stop getting pushes; audited as `admin.phone.change` with the reason and never a number. `409 auth.phone_same` (their number), `409 auth.phone_in_use` (another account's), `403 auth.banned` (a banned number), `404` for a deleted or unknown member; 20 an hour                                                                                                                                                          | FR-AUTH-03                |
+| GET    | `/admin/broker-signals`                                | moderator | Members by broker risk, accounts on hold first, with the automatic pause waiting for review                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | FR-ADM-02                 |
+| POST   | `/admin/actions/{actionId}/review`                     | moderator | Review an automatic (`system`) action once: `{ outcome: uphold \| restore, reason }`; restore lifts the hold (T6.4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | FR-ADM-03                 |
+| GET    | `/admin/verifications/failed`                          | moderator | Failed verifications of the last 30 days: member, check, failure code                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | FR-ADM-02                 |
+| GET    | `/admin/appeals`                                       | moderator | Open appeals with the action appealed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | PRD §9.4                  |
+| POST   | `/admin/appeals/{appealId}/decision`                   | moderator | `{ outcome: actioned \| dismissed, note }`; never by the staff member who took the action or the member themselves (`409`); a ban's appeal is decided by an admin (`404` for moderators). `actioned` reverses it: a ban's identity bans are removed; the account's suspension is recomputed from what still stands (a ban not overturned, else the latest suspension not overturned); a removed listing comes back paused, or to review if it was never live; a removed message stays deleted (the restore records the decision); and a `restore` naming the appealed action is recorded. An appeal against an automatic pause also counts as its review | PRD §9.4                  |
+| GET    | `/admin/config`                                        | admin     | Every remote config key with its value, whether it is public, its description and who changed it last                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | FR-ADM-07                 |
+| PUT    | `/admin/config/{key}`                                  | admin     | `{ value, reason }` → `204`; known settings have rules (`CONFIG_RULES` in `@flatrimony/shared`: like limit 1–1000, confirm days 1–30, app version `x.y.z`, consent versions as tokens, the broker threshold a whole number or `null` to switch automatic pauses off), others keep their kind of value and an object its keys, else `422`; audited (`admin.config.update`, with the old and new value). Apps read config within a minute                                                                                                                                                                                                                  | FR-ADM-07                 |
+| GET    | `/admin/audit-log?actorId=&targetId=&cursor=`          | admin     | Audit trail, newest first, 50 a page                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | FR-ADM-03                 |
+| GET    | `/admin/metrics/daily?days=14`                         | moderator | Per India-time day (1–90 days, oldest first): sign-ups, verifications completed, matches, reports, listings published; and now: active listings, open and overdue reports, accounts on hold, open appeals                                                                                                                                                                                                                                                                                                                                                                                                                                                | FR-ADM-06                 |
+| POST   | `/admin/purchases/{purchaseId}/refund`                 | admin     | Razorpay refund                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | FR-PAY-04                 |
 
 **T6.2 notes.** Staff are read from `private.staff_roles` on every request (not the token), so a removed role stops working at once; anyone else gets `404` on every admin path. Every write names the acting staff member (`set local app.actor_id`) so the database checks their role and audits the action (T6.1). Responses are `Cache-Control: no-store`. A member appeals with `POST /v1/me/appeals` `{ actionId, message }` → `201 { appealId }` (an action on their own account, not a restore; once: again is `409 appeal.already_made`). The action's id reaches the member in its notification (`account.warning`, `account.suspended`, `account.content_removed`, and `account.paused` from the broker-risk job), whose `params.actionId` the Android app opens as the Appeal screen. Refunds (payments are v1.1) come later. Reasons and notes are 3–500 characters. Moderators see only appeals they can decide (ban appeals go to admins). Paged cursors are opaque; a forged one is `422`. A role removed while a request is in flight stops its write (re-read `FOR SHARE` in the transaction, `404`). A banned member's existing token works until the API's 60-second session cache expires. A banned member cannot sign in, so they appeal from the sign-in screen (docs/07 S5, decided 2026-12-14, as Tinder's Appeal Center and Instagram's "Disagree with decision" do): `POST /v1/ban-appeals/code { phone }` → `202 {}` either way, and when a ban stands on that number's account a 6-digit code is texted to it (HMAC-stored, 10 minutes, 5 tries; one a minute and 5 a day per account, else `429`); `POST /v1/ban-appeals/verify { phone, code }` → `200 { ticket, appeal }` (`appeal` is the earlier appeal's status, or null) or `422 ban_appeal.code_invalid` (also for numbers without a ban); `POST /v1/ban-appeals { ticket, message }` → `201 { appealId }`, `409 appeal.already_made`, or `401 ban_appeal.ticket_expired` (tickets last 30 minutes, stored as a SHA-256). No session is ever issued; per-IP limits 10/30/10 an hour. The appeal joins the admins' queue like any ban appeal. Cloudflare Access in front of these routes is T6.3.
 
@@ -1199,32 +1312,32 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 
 ### 8.22 Webhooks (public, signature-verified)
 
-| Method | Path | Source | Verification | Behaviour |
-| --- | --- | --- | --- | --- |
-| POST | `/webhooks/digilocker` | DigiLocker provider | HMAC signature header with `DIGILOCKER_WEBHOOK_SECRET`; timestamp tolerance 5 min | Fetch result server-to-server; complete verification |
-| POST | `/webhooks/auth/send-sms` | Supabase Auth (Send SMS hook) | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (HMAC-SHA256 of `id.timestamp.raw body`) with `SEND_SMS_HOOK_SECRETS`; timestamp tolerance 5 min; replayed `webhook-id`s are no-ops per instance (cross-instance dedupe: later) | Synchronous (Auth waits ≤ 5 s): Indian mobiles only (a Postgres `before_user_created` hook also refuses other numbers before Auth creates a user), send the OTP via the SMS provider (DLT; mock until T0.6) with a 2 s abortable timeout, reply `200 {}` or `{ "error": { "http_code", "message" } }`; provider failure or in-flight duplicate → `503` + `retry-after: 1`. Never logs phone or OTP. Exempt from the per-IP request limit (all calls come from Auth); failed signature checks are capped per IP. T2.2 |
-| POST | `/webhooks/razorpay` | Razorpay | `X-Razorpay-Signature` HMAC-SHA256 of raw body with webhook secret | Store in `private.payment_events` (unique `event_id`), process idempotently, grant entitlement |
-| POST | `/internal/jobs/run` | Cloud Scheduler / worker | Google OIDC token, audience = service URL, service account allow-list | Optional HTTP trigger for maintenance tasks |
+| Method | Path                      | Source                        | Verification                                                                                                                                                                                                                                              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------ | ------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/webhooks/digilocker`    | DigiLocker provider           | HMAC signature header with `DIGILOCKER_WEBHOOK_SECRET`; timestamp tolerance 5 min                                                                                                                                                                         | Fetch result server-to-server; complete verification                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| POST   | `/webhooks/auth/send-sms` | Supabase Auth (Send SMS hook) | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (HMAC-SHA256 of `id.timestamp.raw body`) with `SEND_SMS_HOOK_SECRETS`; timestamp tolerance 5 min; replayed `webhook-id`s are no-ops per instance (cross-instance dedupe: later) | Synchronous (Auth waits ≤ 5 s): Indian mobiles only (a Postgres `before_user_created` hook also refuses other numbers before Auth creates a user), send the OTP via the SMS provider (DLT; mock until T0.6) with a 2 s abortable timeout, reply `200 {}` or `{ "error": { "http_code", "message" } }`; provider failure or in-flight duplicate → `503` + `retry-after: 1`. Never logs phone or OTP. Exempt from the per-IP request limit (all calls come from Auth); failed signature checks are capped per IP. T2.2 |
+| POST   | `/webhooks/razorpay`      | Razorpay                      | `X-Razorpay-Signature` HMAC-SHA256 of raw body with webhook secret                                                                                                                                                                                        | Store in `private.payment_events` (unique `event_id`), process idempotently, grant entitlement                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| POST   | `/internal/jobs/run`      | Cloud Scheduler / worker      | Google OIDC token, audience = service URL, service account allow-list                                                                                                                                                                                     | Optional HTTP trigger for maintenance tasks                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Webhook handlers respond `200` quickly after durable storage and process asynchronously; they never trust payload fields without re-fetching from the provider where the provider supports it.
 
 ### 8.23 Waitlist (public, T0.4)
 
-| Method | Path | Auth | Behaviour |
-| --- | --- | --- | --- |
-| POST | `/waitlist` | none | Join the Phase 0 waitlist from the landing page (W01). Body: `contact` (an Indian mobile in any common form, or an email address), `persona` (`professional`, `student`, `women_only`, `relocating`), `areaSlug` (a `ref.areas` slug, else `422`, or `null` for "somewhere else"), `budget` (a band or `null`), `locale`, and `website` (a field people never see; when filled, the entry is dropped). → `202 { "status": "joined" }`, the same answer for a new contact, a repeat (which updates the entry) or a dropped one. The contact is HMAC'd with its own kinds (`waitlist_phone`, `waitlist_email`: one entry per number or mailbox, `name+x@` counts as `name@`, and no match with account, ban or work-email hashes) and stored encrypted; never logged. 20 per IP per hour. The web app calls it through its server (`/api/v1/waitlist`, POST only) |
+| Method | Path        | Auth | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------ | ----------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/waitlist` | none | Join the Phase 0 waitlist from the landing page (W01). Body: `contact` (an Indian mobile in any common form, or an email address), `persona` (`professional`, `student`, `women_only`, `relocating`), `areaSlug` (a `ref.areas` slug, else `422`, or `null` for "somewhere else"), `budget` (a band or `null`), `locale`, and `website` (a field people never see; when filled, the entry is dropped). → `202 { "status": "joined" }`, the same answer for a new contact, a repeat (which updates the entry) or a dropped one. The contact is HMAC'd with its own kinds (`waitlist_phone`, `waitlist_email`: one entry per number or mailbox, `name+x@` counts as `name@`, and no match with account, ban or work-email hashes) and stored encrypted; never logged. 20 per IP per hour. The web app calls it through its server (`/api/v1/waitlist`, POST only) |
 
 ## 9. Realtime channels
 
 Clients subscribe with the Supabase client using the same access token. RLS restricts rows.
 
-| Channel / table | Filter | Events | Used for |
-| --- | --- | --- | --- |
-| `public.messages` | `match_id=eq.<matchId>` | INSERT, UPDATE (read receipts) | Live chat |
-| `public.matches` | (RLS: own) | INSERT, UPDATE | New match, status changes |
-| `public.meetups` | `match_id=eq.<matchId>` | INSERT, UPDATE | Meet-up proposals/responses |
-| `public.notifications` | `user_id=eq.<me>` | INSERT | Badge counts, in-app toasts |
-| Broadcast `typing:<matchId>` | — | `typing` | Typing indicator (ephemeral; not stored) |
+| Channel / table              | Filter                  | Events                         | Used for                                 |
+| ---------------------------- | ----------------------- | ------------------------------ | ---------------------------------------- |
+| `public.messages`            | `match_id=eq.<matchId>` | INSERT, UPDATE (read receipts) | Live chat                                |
+| `public.matches`             | (RLS: own)              | INSERT, UPDATE                 | New match, status changes                |
+| `public.meetups`             | `match_id=eq.<matchId>` | INSERT, UPDATE                 | Meet-up proposals/responses              |
+| `public.notifications`       | `user_id=eq.<me>`       | INSERT                         | Badge counts, in-app toasts              |
+| Broadcast `typing:<matchId>` | —                       | `typing`                       | Typing indicator (ephemeral; not stored) |
 
 Clients must handle reconnects: on resubscribe, fetch missed messages with `GET /matches/{id}/messages?after=<lastSeenCreatedAt>`.
 
@@ -1243,17 +1356,17 @@ Sent through Expo Push. Payloads carry **no sensitive content**.
 }
 ```
 
-| Type | Title (EN) | Android channel |
-| --- | --- | --- |
-| `match.created` | "It's a Rishta!" | `matches` |
-| `message.received` | "New message from {firstName}" (no body text) | `messages` |
-| `meetup.proposed` / `meetup.accepted` / `meetup.reminder` | "Pehli Mulaqat …" | `meetups` |
-| `decision.prompt` | "Still interested in living with {firstName}?" | `meetups` |
-| `match.moving_in` | "Rishta pakka! 🏠" | `matches` |
-| `verification.completed` / `verification.failed` | "You're verified" / "Verification didn't go through" | `account` |
-| `listing.expiring` | "Is your room still available?" | `listings` |
-| `safety.session_started` (to self) | "Safety sharing is on" | `safety` (high importance, bypasses quiet hours) |
-| `report.update` | "Update on your report" | `account` |
+| Type                                                      | Title (EN)                                           | Android channel                                  |
+| --------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `match.created`                                           | "It's a Rishta!"                                     | `matches`                                        |
+| `message.received`                                        | "New message from {firstName}" (no body text)        | `messages`                                       |
+| `meetup.proposed` / `meetup.accepted` / `meetup.reminder` | "Pehli Mulaqat …"                                    | `meetups`                                        |
+| `decision.prompt`                                         | "Still interested in living with {firstName}?"       | `meetups`                                        |
+| `match.moving_in`                                         | "Rishta pakka! 🏠"                                   | `matches`                                        |
+| `verification.completed` / `verification.failed`          | "You're verified" / "Verification didn't go through" | `account`                                        |
+| `listing.expiring`                                        | "Is your room still available?"                      | `listings`                                       |
+| `safety.session_started` (to self)                        | "Safety sharing is on"                               | `safety` (high importance, bypasses quiet hours) |
+| `report.update`                                           | "Update on your report"                              | `account`                                        |
 
 Deep links: `flatrimony://` scheme on Android and `https://flatrimony.in/…` universal/app links (verified with `assetlinks.json`).
 
@@ -1281,77 +1394,77 @@ Every endpoint implementation must satisfy:
 
 ## 13. Error code catalogue
 
-| Code | Status | Meaning |
-| --- | --- | --- |
-| `auth.unauthenticated` | 401 | Missing or invalid token |
-| `auth.account_deleted` | 401 | Account deleted |
-| `auth.banned` | 403 | Identity banned |
-| `auth.otp_rate_limited` | 429 | Too many OTP requests |
-| `auth.recent_login_required` | 403 | Re-verify OTP for sensitive action |
-| `auth.phone_same` | 409 | `POST /me/phone-change` with the account's current number |
-| `auth.phone_in_use` | 409 | `POST /admin/users/{id}/phone` with a number another account uses |
-| `account.suspended` | 403 | Temporarily suspended (`suspendedUntil` in body) |
-| `account.under_review` | 403 | `PATCH /me` with `isPaused: false` while the account is paused pending moderator review (T6.4) |
-| `profile.underage` | 422 | Under 18 |
-| `profile.incomplete` | 409 | Required biodata missing for this action |
-| `profile.category_not_allowed` | 403 | Women-only requires verified female identity |
-| `verification.required` | 403 | Caller must verify identity |
-| `verification.other_party_pending` | 403 | The other user has not verified yet |
-| `verification.failed` | 422 | Provider returned failure (`failureCode`) |
-| `verification.identity_in_use` | 409 | DigiLocker identity linked to another account |
-| `listing.not_allowed_for_intent` | 403 | Only `have_room` users can list |
-| `listing.incomplete` | 409 | Missing rules/costs/media for submit |
-| `listing.video_invalid` | 422 | Video failed checks |
-| `listing.brokerage_not_allowed` | 422 | Brokerage present in text or costs |
-| `integrity.failed` | 403 | Play Integrity verdict not acceptable |
-| `swipe.already_swiped` | 409 | Duplicate swipe |
-| `swipe.daily_limit_reached` | 403 | Free daily likes used |
-| `swipe.nothing_to_rewind` | 409 | No swipe to undo (older than 10 minutes, or it made a match) |
-| `match.closed` | 409 | Action on a closed match |
-| `match.decision_not_open` | 409 | No completed meet-up yet |
-| `message.too_long` | 422 | Over 2,000 characters |
-| `message.new_conversation_limit` | 429 | New-account conversation cap |
-| `meetup.invalid_time` | 422 | Outside allowed window |
-| `meetup.active_exists` | 409 | Another proposal is open |
-| `meetup.check_in_closed` | 409 | Check-in is open from 30 minutes before an accepted meet-up until 3 hours after it starts |
-| `stay.not_moving_in` | 409 | The match is not Rishta pakka yet |
-| `stay.already_in_stay` | 409 | A member is already in a stay |
-| `stay.not_pending` | 409 | The stay is no longer waiting for confirmation |
-| `stay.invalid_date` | 422 | Start or leaving date outside the allowed window |
-| `review.closed` | 409 | The review round was already revealed |
-| `move_in.not_active` | 409 | The stay is not active (not confirmed, or ended) |
-| `move_in.locked` | 409 | Everyone signed the move-in log; it cannot change |
-| `move_in.empty` | 409 | Nothing to sign: add a photo first |
-| `replacement.exists` | 409 | A replacement is already being looked for |
-| `replacement.alone` | 409 | Nobody else lives in the stay |
-| `agreement.superseded` | 409 | A newer version of the house agreement exists; only the latest can be signed |
-| `chore.not_your_turn` | 409 | Someone else's turn for this chore |
-| `chore.not_due` | 409 | The turn moved on since the caller loaded it |
-| `chore.no_one_else` | 409 | A skip with nobody else in the rotation |
-| `chore.too_many` | 409 | The stay already shares 30 active chores |
-| `bill.no_upi` | 409 | The payer has not saved a UPI ID yet |
-| `bill.settled` | 409 | The share is already settled (no UPI link) |
-| `nudge.daily_limit` | 429 | The member has sent 3 nudges today (India time) |
-| `appeal.already_made` | 409 | The member has already appealed this moderation action (once per action) |
-| `ban_appeal.code_invalid` | 422 | The ban-appeal code is wrong, used up or expired, or no ban stands on the number |
-| `ban_appeal.ticket_expired` | 401 | The ban-appeal ticket is unknown or older than 30 minutes: ask for a new code |
-| `replacement.candidate_busy` | 409 | The candidate already lives in another stay |
-| `replacement.closed` | 409 | The request was filled or cancelled |
-| `safety.contacts_required` | 409 | Add a trusted contact first |
-| `safety.contacts_full` | 409 | Already 3 trusted contacts |
-| `safety.session_over` | 410 | The safety session or link has ended |
-| `entitlement.required` | 403 | Feature needs Move Pass/boost |
-| `payment.provider_error` | 502 | Razorpay error |
-| `payment.not_available` | 409 | The product is not priced or not on sale |
-| `idempotency.key_reused` | 409 | Same key, different request |
-| `limit_exceeded` | 409 | Max items reached (areas, contacts, photos) |
-| `rate_limited` | 429 | Generic rate limit |
-| `validation.failed` | 422 | Input validation errors (`errors[]`) |
-| `not_found` | 404 | Not found or not visible |
-| `conflict` | 409 | Generic state conflict |
-| `internal` | 500 | Unexpected error |
-| `bad_request` | 400 | Body is not valid JSON |
-| `precondition.failed` | 412 | `If-Match` does not match the current version (§6.2) |
-| `payload_too_large` | 413 | Body over 100 KB |
-| `unsupported_media_type` | 415 | Not `application/json` |
-| `upstream.unavailable` | 503 | A dependency or a founder-published input (e.g. the legal versions) is missing |
+| Code                               | Status | Meaning                                                                                        |
+| ---------------------------------- | ------ | ---------------------------------------------------------------------------------------------- |
+| `auth.unauthenticated`             | 401    | Missing or invalid token                                                                       |
+| `auth.account_deleted`             | 401    | Account deleted                                                                                |
+| `auth.banned`                      | 403    | Identity banned                                                                                |
+| `auth.otp_rate_limited`            | 429    | Too many OTP requests                                                                          |
+| `auth.recent_login_required`       | 403    | Re-verify OTP for sensitive action                                                             |
+| `auth.phone_same`                  | 409    | `POST /me/phone-change` with the account's current number                                      |
+| `auth.phone_in_use`                | 409    | `POST /admin/users/{id}/phone` with a number another account uses                              |
+| `account.suspended`                | 403    | Temporarily suspended (`suspendedUntil` in body)                                               |
+| `account.under_review`             | 403    | `PATCH /me` with `isPaused: false` while the account is paused pending moderator review (T6.4) |
+| `profile.underage`                 | 422    | Under 18                                                                                       |
+| `profile.incomplete`               | 409    | Required biodata missing for this action                                                       |
+| `profile.category_not_allowed`     | 403    | Women-only requires verified female identity                                                   |
+| `verification.required`            | 403    | Caller must verify identity                                                                    |
+| `verification.other_party_pending` | 403    | The other user has not verified yet                                                            |
+| `verification.failed`              | 422    | Provider returned failure (`failureCode`)                                                      |
+| `verification.identity_in_use`     | 409    | DigiLocker identity linked to another account                                                  |
+| `listing.not_allowed_for_intent`   | 403    | Only `have_room` users can list                                                                |
+| `listing.incomplete`               | 409    | Missing rules/costs/media for submit                                                           |
+| `listing.video_invalid`            | 422    | Video failed checks                                                                            |
+| `listing.brokerage_not_allowed`    | 422    | Brokerage present in text or costs                                                             |
+| `integrity.failed`                 | 403    | Play Integrity verdict not acceptable                                                          |
+| `swipe.already_swiped`             | 409    | Duplicate swipe                                                                                |
+| `swipe.daily_limit_reached`        | 403    | Free daily likes used                                                                          |
+| `swipe.nothing_to_rewind`          | 409    | No swipe to undo (older than 10 minutes, or it made a match)                                   |
+| `match.closed`                     | 409    | Action on a closed match                                                                       |
+| `match.decision_not_open`          | 409    | No completed meet-up yet                                                                       |
+| `message.too_long`                 | 422    | Over 2,000 characters                                                                          |
+| `message.new_conversation_limit`   | 429    | New-account conversation cap                                                                   |
+| `meetup.invalid_time`              | 422    | Outside allowed window                                                                         |
+| `meetup.active_exists`             | 409    | Another proposal is open                                                                       |
+| `meetup.check_in_closed`           | 409    | Check-in is open from 30 minutes before an accepted meet-up until 3 hours after it starts      |
+| `stay.not_moving_in`               | 409    | The match is not Rishta pakka yet                                                              |
+| `stay.already_in_stay`             | 409    | A member is already in a stay                                                                  |
+| `stay.not_pending`                 | 409    | The stay is no longer waiting for confirmation                                                 |
+| `stay.invalid_date`                | 422    | Start or leaving date outside the allowed window                                               |
+| `review.closed`                    | 409    | The review round was already revealed                                                          |
+| `move_in.not_active`               | 409    | The stay is not active (not confirmed, or ended)                                               |
+| `move_in.locked`                   | 409    | Everyone signed the move-in log; it cannot change                                              |
+| `move_in.empty`                    | 409    | Nothing to sign: add a photo first                                                             |
+| `replacement.exists`               | 409    | A replacement is already being looked for                                                      |
+| `replacement.alone`                | 409    | Nobody else lives in the stay                                                                  |
+| `agreement.superseded`             | 409    | A newer version of the house agreement exists; only the latest can be signed                   |
+| `chore.not_your_turn`              | 409    | Someone else's turn for this chore                                                             |
+| `chore.not_due`                    | 409    | The turn moved on since the caller loaded it                                                   |
+| `chore.no_one_else`                | 409    | A skip with nobody else in the rotation                                                        |
+| `chore.too_many`                   | 409    | The stay already shares 30 active chores                                                       |
+| `bill.no_upi`                      | 409    | The payer has not saved a UPI ID yet                                                           |
+| `bill.settled`                     | 409    | The share is already settled (no UPI link)                                                     |
+| `nudge.daily_limit`                | 429    | The member has sent 3 nudges today (India time)                                                |
+| `appeal.already_made`              | 409    | The member has already appealed this moderation action (once per action)                       |
+| `ban_appeal.code_invalid`          | 422    | The ban-appeal code is wrong, used up or expired, or no ban stands on the number               |
+| `ban_appeal.ticket_expired`        | 401    | The ban-appeal ticket is unknown or older than 30 minutes: ask for a new code                  |
+| `replacement.candidate_busy`       | 409    | The candidate already lives in another stay                                                    |
+| `replacement.closed`               | 409    | The request was filled or cancelled                                                            |
+| `safety.contacts_required`         | 409    | Add a trusted contact first                                                                    |
+| `safety.contacts_full`             | 409    | Already 3 trusted contacts                                                                     |
+| `safety.session_over`              | 410    | The safety session or link has ended                                                           |
+| `entitlement.required`             | 403    | Feature needs Move Pass/boost                                                                  |
+| `payment.provider_error`           | 502    | Razorpay error                                                                                 |
+| `payment.not_available`            | 409    | The product is not priced or not on sale                                                       |
+| `idempotency.key_reused`           | 409    | Same key, different request                                                                    |
+| `limit_exceeded`                   | 409    | Max items reached (areas, contacts, photos)                                                    |
+| `rate_limited`                     | 429    | Generic rate limit                                                                             |
+| `validation.failed`                | 422    | Input validation errors (`errors[]`)                                                           |
+| `not_found`                        | 404    | Not found or not visible                                                                       |
+| `conflict`                         | 409    | Generic state conflict                                                                         |
+| `internal`                         | 500    | Unexpected error                                                                               |
+| `bad_request`                      | 400    | Body is not valid JSON                                                                         |
+| `precondition.failed`              | 412    | `If-Match` does not match the current version (§6.2)                                           |
+| `payload_too_large`                | 413    | Body over 100 KB                                                                               |
+| `unsupported_media_type`           | 415    | Not `application/json`                                                                         |
+| `upstream.unavailable`             | 503    | A dependency or a founder-published input (e.g. the legal versions) is missing                 |

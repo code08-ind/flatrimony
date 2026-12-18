@@ -27,11 +27,11 @@ export default async function ListingEditPage({
 }) {
   const { locale } = await params;
   if (!(await cookies()).has(REFRESH_COOKIE)) redirect(`/${locale}/sign-in`);
-  const { id, step } = await searchParams;
+  const { id, step, replacement } = await searchParams;
   const listingId = typeof id === 'string' && UUID.test(id) ? id : undefined;
   return (
     <MeProvider>
-      <ListingGate>
+      <ListingGate replacement={replacement === '1' && !!listingId}>
         <ListingEditor
           // A new key per listing: "List another room" from an open draft starts clean.
           key={listingId ?? 'new'}

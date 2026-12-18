@@ -157,13 +157,14 @@ The design system relies entirely on Plus Jakarta Sans to deliver a friendly, hu
 
 ## Layout & Spacing
 
-A 12-column fluid grid orchestrates desktop viewports (collapsing to 8 columns on tablet and 4 columns on mobile). Generous outer canvas margins protect the warm natural cream background, reinforcing breathability and space around cards and content blocks. 
+A 12-column fluid grid orchestrates desktop viewports (collapsing to 8 columns on tablet and 4 columns on mobile). Generous outer canvas margins protect the warm natural cream background, reinforcing breathability and space around cards and content blocks.
 
 Vertical spacing follows an 8pt modular rhythm. Profile browsing experiences adapt from a dual/triple column layout on desktop screens to focused single-card full-bleed viewports on mobile devices.
 
 ## Elevation & Depth
 
 Visual hierarchy is maintained via tonal layering, subtle chromatic tinting, and crisp separation:
+
 - **Base Canvas:** The default tone `#F5F2EA`.
 - **Raised Surfaces & Cards:** Clean surfaces lifted using soft ambient drop shadows tinted lightly with Jamun Purple: `0 8px 24px -4px rgba(74, 47, 189, 0.08)`.
 - **Floating Overlays & Dialogs:** `0 20px 40px -8px rgba(23, 20, 31, 0.12)`.
@@ -175,10 +176,10 @@ The design system implements a full-pill shape language (`ROUND_FULL` / level 3)
 
 ## Components
 
-- **Buttons:** 
-  - *Primary:* Jamun Purple (`#4A2FBD`) background, white text, fully rounded (`rounded-full`), padded horizontally with `space-lg`.
-  - *Secondary / Accent:* Lime (`#D7F26B`) background with deep text (`#17141F`), used for high-urgency or affirmative actions.
-  - *Tertiary:* Warm Rose (`#C2185B`) surface or outline for favoriting, matching, or expressive responses.
+- **Buttons:**
+  - _Primary:_ Jamun Purple (`#4A2FBD`) background, white text, fully rounded (`rounded-full`), padded horizontally with `space-lg`.
+  - _Secondary / Accent:_ Lime (`#D7F26B`) background with deep text (`#17141F`), used for high-urgency or affirmative actions.
+  - _Tertiary:_ Warm Rose (`#C2185B`) surface or outline for favoriting, matching, or expressive responses.
 - **Chips & Badges:**
   - Fully rounded pills for hobbies, lifestyle tags, and roommate preferences.
   - Inactive chips feature subtle cream-tinted borders with `#17141F` text; active chips switch to solid `#4A2FBD` or `#D7F26B` fills.

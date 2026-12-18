@@ -10,21 +10,21 @@ and affected members under DPDP) and their deadlines must be confirmed with a la
 
 ## Roles
 
-| Role | Who | Does |
-| --- | --- | --- |
-| Incident lead | The founder (until there is a team) | Decides severity, who is told and when; owns the timeline |
-| Responder | Whoever is on call (today: the founder or the developer) | Contains, investigates, fixes |
-| Legal | The company's lawyer | Confirms reporting duties and wording |
+| Role          | Who                                                      | Does                                                      |
+| ------------- | -------------------------------------------------------- | --------------------------------------------------------- |
+| Incident lead | The founder (until there is a team)                      | Decides severity, who is told and when; owns the timeline |
+| Responder     | Whoever is on call (today: the founder or the developer) | Contains, investigates, fixes                             |
+| Legal         | The company's lawyer                                     | Confirms reporting duties and wording                     |
 
 Contact details live in the founder's password manager, not in this repository.
 
 ## Severity
 
-| Level | Examples |
-| --- | --- |
+| Level | Examples                                                                                                                                                                      |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sev-1 | Personal data exposed (identity, phone numbers, addresses, chats, live location); a service-role key, signing key or field encryption key leaked; an admin account taken over |
-| Sev-2 | A member's account taken over; abuse at scale (scraping, OTP pumping, brokers) that controls do not stop |
-| Sev-3 | A vulnerability reported or found, not exploited |
+| Sev-2 | A member's account taken over; abuse at scale (scraping, OTP pumping, brokers) that controls do not stop                                                                      |
+| Sev-3 | A vulnerability reported or found, not exploited                                                                                                                              |
 
 ## Steps
 

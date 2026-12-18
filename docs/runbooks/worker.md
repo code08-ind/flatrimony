@@ -12,11 +12,11 @@ The worker (`apps/worker`) is a Cloud Run Job. Cloud Scheduler starts it every 5
 4. logs an alert line for every job kind with jobs out of attempts, and the backlog
    (`backlogReady`, `backlogOldestMinutes` on the `worker run done` line).
 
-| Mode | Tasks |
-| --- | --- |
-| `tick` | (none yet: listing expiry, reminders and purges come with their tasks) |
+| Mode    | Tasks                                                                                       |
+| ------- | ------------------------------------------------------------------------------------------- |
+| `tick`  | (none yet: listing expiry, reminders and purges come with their tasks)                      |
 | `daily` | `photos.sweep-uploads`: removes staged photo uploads older than 2 hours (T2.10 launch gate) |
-| `drain` | none; jobs only (manual runs) |
+| `drain` | none; jobs only (manual runs)                                                               |
 
 ## Run it locally
 
@@ -28,12 +28,12 @@ pnpm --filter @flatrimony/worker daily   # or: tick
 
 ## Configuration
 
-| Variable | Notes |
-| --- | --- |
-| `DATABASE_URL_DIRECT` | Direct connection (Secret Manager); `DATABASE_URL` is used if it is missing |
+| Variable                                    | Notes                                                                                                                                                    |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL_DIRECT`                       | Direct connection (Secret Manager); `DATABASE_URL` is used if it is missing                                                                              |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Storage tasks (the upload sweep). Required outside local: the worker refuses to start without them (exit 2); locally the sweep is skipped with a warning |
-| `WORKER_BUDGET_SECONDS` | Stop claiming jobs after this long (default 480, at most 540: a run must end before a lock counts as stale) |
-| `LOG_LEVEL` | `debug`, `info` (default), `warn`, `error` |
+| `WORKER_BUDGET_SECONDS`                     | Stop claiming jobs after this long (default 480, at most 540: a run must end before a lock counts as stale)                                              |
+| `LOG_LEVEL`                                 | `debug`, `info` (default), `warn`, `error`                                                                                                               |
 
 Logs are JSON lines with `severity` and `message`; they never contain personal data.
 
