@@ -111,3 +111,42 @@ export async function signOut(scope: 'local' | 'global' = 'local'): Promise<bool
     return false;
   }
 }
+
+/**
+ * Changing the phone number, last step (FR-AUTH-03): the code Supabase Auth texted to the new
+ * number, checked with Supabase from the browser (its per-IP limits apply to the user). The session
+ * it answers with (now on the new number) is handed to this site's server at once.
+ */
+export async function verifyPhoneChange(
+  config: { supabaseUrl: string; supabaseAnonKey: string },
+  phone: string,
+  token: string,
+  fetchImpl: Fetch = (url, init) => fetchWithTimeout(url, init),
+): Promise<{ error: AuthError | null }> {
+  const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/verify`, {
+    method: 'POST',
+    headers: { apikey: config.supabaseAnonKey, 'content-type': 'application/json' },
+    body: JSON.stringify({ phone, token, type: 'phone_change' }),
+  });
+  if (!res.ok) return { error: await authError(res) };
+  const session = (await res.json().catch(() => null)) as {
+    access_token?: unknown;
+    refresh_token?: unknown;
+  } | null;
+  // Supabase may answer without a new session: the cookies then keep the current one.
+  if (typeof session?.access_token !== 'string' || typeof session.refresh_token !== 'string')
+    return { error: null };
+  const stored = await fetchImpl('/api/session', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      accessToken: session.access_token,
+      refreshToken: session.refresh_token,
+    }),
+  });
+  // The number has changed at Supabase either way; if the new session could not be stored, the
+  // site asks the member to sign in again (with the new number) on its next call.
+  void stored;
+  return { error: null };
+}
