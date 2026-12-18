@@ -32,6 +32,7 @@ export async function api<T = unknown>(
     ifMatch,
     timeoutMs,
     idempotencyKey,
+    prefer,
   }: {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     body?: unknown;
@@ -43,6 +44,8 @@ export async function api<T = unknown>(
     timeoutMs?: number;
     /** A UUID for writes the API requires one for (swipes): a retry with it is answered once. */
     idempotencyKey?: string;
+    /** `respond-async`: a photo is processed in the background (202, then poll; docs/05 §8.9). */
+    prefer?: 'respond-async';
   } = {},
 ): Promise<ApiResponse<T>> {
   const session = supabase ? (await supabase.auth.getSession()).data.session : null;
@@ -55,6 +58,7 @@ export async function api<T = unknown>(
   if (locale) headers['accept-language'] = locale;
   if (ifMatch) headers['if-match'] = ifMatch;
   if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
+  if (prefer) headers.prefer = prefer;
   let res: Response;
   try {
     res = await fetchWithTimeout(

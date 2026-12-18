@@ -54,6 +54,7 @@ function MovePass({ listingId }: { listingId?: string }) {
   const [history, setHistory] = useState<Purchase[]>([]);
   const [order, setOrder] = useState<OrderCreated | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -85,7 +86,8 @@ function MovePass({ listingId }: { listingId?: string }) {
       const res = await createOrder(
         boost ? { product: code, listingId: listingId! } : { product: code },
       );
-      if (res.ok) setOrder(res.data);
+      // Only the mock provider has a checkout on the website until Razorpay Checkout is built.
+      if (res.ok && res.data.provider === 'mock') setOrder(res.data);
       else setError('movePass.error');
     } finally {
       setBusy(false);
@@ -96,23 +98,30 @@ function MovePass({ listingId }: { listingId?: string }) {
   const confirm = async (outcome: 'paid' | 'failed') => {
     if (!order) return;
     setBusy(true);
+    setTimedOut(false);
+    // Already active (or boosted)? Then only a new expiry shows the payment arrived.
+    const before = activeUntil;
     try {
       const res = await mockPay(order.providerOrderId, outcome);
       setOrder(null);
       if (!res.ok) return setError('movePass.error');
       if (outcome === 'failed') return setError('movePass.failed');
       setWaiting(true);
-      for (let i = 0; i < 10; i += 1) {
+      let arrived = false;
+      for (let i = 0; i < 10 && !arrived; i += 1) {
         const e = await fetchEntitlements();
         if (e.ok) {
           setEnt(e.data);
-          const done = boost
-            ? e.data.boosts.some((b) => b.listingId === listingId)
-            : e.data.movePass.active;
-          if (done) break;
+          const now = boost
+            ? e.data.boosts.find((b) => b.listingId === listingId)?.validUntil
+            : e.data.movePass.active
+              ? e.data.movePass.validUntil
+              : undefined;
+          arrived = !!now && now !== before;
         }
-        await new Promise((r) => setTimeout(r, 1000));
+        if (!arrived) await new Promise((r) => setTimeout(r, 1000));
       }
+      setTimedOut(!arrived);
       const h = await fetchPurchases();
       if (h.ok) setHistory(h.data);
       // The profile carries the entitlements (Discover's undo and super like, who liked you).
@@ -201,7 +210,7 @@ function MovePass({ listingId }: { listingId?: string }) {
           </div>
         </section>
       ) : null}
-      {waiting ? (
+      {waiting || timedOut ? (
         <p className="muted" role="status">
           {t('movePass.waiting')}
         </p>

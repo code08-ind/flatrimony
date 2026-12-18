@@ -3,7 +3,14 @@
  * receipts. Each answers with parsed data or why not; nothing here decides what the screen shows.
  */
 import { randomUUID } from 'expo-crypto';
-import { fetchWithTimeout, meetupProblem, sendProblem, type SendProblem } from '@flatrimony/client';
+import {
+  fetchWithTimeout,
+  meetupProblem,
+  pollUpload,
+  queuedPhotoProblem,
+  sendProblem,
+  type SendProblem,
+} from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import {
   DecisionState,
@@ -11,6 +18,7 @@ import {
   MatchPage,
   Meetup,
   MeetupList,
+  QueuedPhotoStatus,
   Message,
   MessagePage,
   PhotoUploadUrlResponse,
@@ -52,7 +60,11 @@ export const fetchMessages = (matchId: string, cursor?: string) =>
 
 export type SendResult = { ok: true; message: Message } | { ok: false; problem: SendProblem };
 
-/** One send. A retry of the same message reuses its client id and key, so it lands once. */
+/**
+ * One send. A retry of the same message reuses its client id and key, so it lands once. A photo
+ * is processed in the background (`Prefer: respond-async`, 202): the app waits for it, then reads
+ * the message it became.
+ */
 export async function sendMessage(
   matchId: string,
   pending: { clientId: string; key: string; body: string; image?: { storageKey?: string } },
@@ -64,9 +76,9 @@ export async function sendMessage(
         ? { clientId: pending.clientId, kind: 'image', storageKey: pending.image.storageKey }
         : { clientId: pending.clientId, kind: 'text', body: pending.body },
       idempotencyKey: pending.key,
-      // A photo is re-encoded before the answer.
-      ...(pending.image ? { timeoutMs: PHOTO_TIMEOUT_MS } : {}),
+      ...(pending.image ? { prefer: 'respond-async' as const } : {}),
     });
+    if (res.status === 202) return await photoSent(matchId, res.body);
     const parsed = Message.safeParse(res.body);
     if ((res.status === 201 || res.status === 200) && parsed.success)
       return { ok: true, message: parsed.data };
@@ -75,6 +87,23 @@ export async function sendMessage(
     if (err instanceof NetworkError) return { ok: false, problem: sendProblem('network') };
     throw err;
   }
+}
+
+/** A queued chat photo: waits until it is the message (or why not), then reads that message. */
+async function photoSent(matchId: string, queuedBody: unknown): Promise<SendResult> {
+  const queued = QueuedPhotoStatus.safeParse(queuedBody);
+  if (!queued.success) return { ok: false, problem: sendProblem(500) };
+  const done = await pollUpload(async () => {
+    const r = await api(`/matches/${matchId}/photo-uploads/${queued.data.id}`);
+    const p = QueuedPhotoStatus.safeParse(r.body);
+    return r.status === 200 && p.success ? p.data : null;
+  });
+  if (done === 'timeout') return { ok: false, problem: queuedPhotoProblem('timeout') };
+  if (done.status !== 'done' || !done.resultId)
+    return { ok: false, problem: queuedPhotoProblem(done.error) };
+  const page = await fetchMessages(matchId);
+  const message = page.ok ? page.data.data.find((m) => m.id === done.resultId) : undefined;
+  return message ? { ok: true, message } : { ok: false, problem: sendProblem(500) };
 }
 
 /** Read receipts up to and including that message (the other member's). Best effort. */

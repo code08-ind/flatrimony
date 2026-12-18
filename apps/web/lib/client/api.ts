@@ -27,6 +27,7 @@ export async function api<T = unknown>(
     locale,
     ifMatch,
     idempotencyKey,
+    prefer,
     timeoutMs = 30_000,
   }: {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -35,6 +36,8 @@ export async function api<T = unknown>(
     ifMatch?: string;
     /** The same key for a retried write, so the API answers it once (docs/05 §4). */
     idempotencyKey?: string;
+    /** `respond-async`: a photo is processed in the background (202, then poll; docs/05 §8.9). */
+    prefer?: 'respond-async';
     /** Only for calls the server gives a longer budget (lib/server/proxy.ts). */
     timeoutMs?: number;
   } = {},
@@ -44,6 +47,7 @@ export async function api<T = unknown>(
   if (locale) headers['accept-language'] = locale;
   if (ifMatch) headers['if-match'] = ifMatch;
   if (idempotencyKey) headers['idempotency-key'] = idempotencyKey;
+  if (prefer) headers.prefer = prefer;
   let res: Response;
   try {
     res = await fetchWithTimeout(

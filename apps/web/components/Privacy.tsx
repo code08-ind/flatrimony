@@ -12,6 +12,7 @@ import {
 } from '@flatrimony/shared';
 import { api } from '../lib/client/api';
 import { useT } from '../lib/client/app-context';
+import { ChangePhone } from './ChangePhone';
 import { ConfirmDialog } from './listing/pieces';
 import { MemberShell } from './member/MemberShell';
 import { Button, Notice } from './ui';
@@ -25,7 +26,8 @@ export function PrivacyScreen() {
 /**
  * Your data and account on the website (T6.5; FR-PRIV-01..03), as on Android: download a copy of
  * your data (ready within 7 days, links for 24 hours), the optional permissions, and deleting the
- * account (the website's own page, which confirms with a code to the member's phone).
+ * account (the website's own page, which confirms with a code to the member's phone), and changing
+ * the phone number (a code to both numbers).
  */
 function Privacy() {
   const { t, locale } = useT();
@@ -161,6 +163,8 @@ function Privacy() {
           ))}
         </fieldset>
       ) : null}
+
+      <ChangePhone />
 
       <section className="panel" aria-labelledby="delete-title">
         <h2 id="delete-title">{t('privacy.delete.title')}</h2>

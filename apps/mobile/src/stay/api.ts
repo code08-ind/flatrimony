@@ -25,12 +25,14 @@ import {
   MoveInLog,
   MyPassport,
   PhotoUploadUrlResponse,
+  QueuedPhotoStatus,
   type PutDepositSharesInput,
   ReplacementRequest,
   Stay,
   HomeChatPage,
   HomeMessage,
 } from '@flatrimony/shared';
+import { pollUpload } from '@flatrimony/client';
 import { api, NetworkError } from '../api';
 
 export type StayResult<T> = { ok: true; data: T } | { ok: false; code: string };
@@ -138,8 +140,46 @@ export const moveInUploadUrl = (logId: string, sizeBytes: number) =>
       return p.success ? p.data : undefined;
     },
   );
-export const addMoveInItem = (logId: string, item: AddMoveInItemInput) =>
-  call(`/move-in-logs/${logId}/items`, { method: 'POST', body: item, timeoutMs: 60_000 }, moveIn);
+/**
+ * Adds the photo to the log. It is processed in the background (`Prefer: respond-async`, 202):
+ * this waits for it, then reads the stay's log again.
+ */
+export async function addMoveInItem(
+  stayId: string,
+  logId: string,
+  item: AddMoveInItemInput,
+): Promise<StayResult<MoveInLog>> {
+  let res;
+  try {
+    res = await api(`/move-in-logs/${logId}/items`, {
+      method: 'POST',
+      body: item,
+      prefer: 'respond-async',
+    });
+  } catch (err) {
+    if (err instanceof NetworkError) return { ok: false, code: 'network' };
+    throw err;
+  }
+  if (res.status === 201) {
+    const log = moveIn(res.body);
+    return log ? { ok: true, data: log } : { ok: false, code: 'unknown' };
+  }
+  if (res.status !== 202) {
+    const code = (res.body as { code?: unknown } | null)?.code;
+    return { ok: false, code: typeof code === 'string' ? code : 'unknown' };
+  }
+  const queued = QueuedPhotoStatus.safeParse(res.body);
+  if (!queued.success) return { ok: false, code: 'unknown' };
+  const done = await pollUpload(async () => {
+    const r = await api(`/move-in-logs/${logId}/photo-uploads/${queued.data.id}`);
+    const p = QueuedPhotoStatus.safeParse(r.body);
+    return r.status === 200 && p.success ? p.data : null;
+  });
+  if (done === 'timeout') return { ok: false, code: 'upload' };
+  if (done.status === 'failed') return { ok: false, code: `photo.${done.error ?? 'failed'}` };
+  const log = await fetchMoveInLog(stayId);
+  return log.ok && log.data ? { ok: true, data: log.data } : { ok: false, code: 'upload' };
+}
 
 const deposits = (b: unknown) => {
   const p = DepositShares.safeParse(b);

@@ -659,3 +659,62 @@
   flex-direction: column;
   gap: var(--space-2);
 }
+
+.inbox-row {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.inbox-unread {
+  background: var(--color-brand-primary-subtle);
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+}
+
+.dot-on {
+  background: var(--color-brand-primary);
+}
+
+.strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.switches {
+  margin: 0;
+  border: 0;
+}
+
+.switches .switch-row {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.switches .switch-row > span,
+.switches .switch-row > strong {
+  flex: 1;
+}
+
+.switches input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+
+.switches .block {
+  display: block;
+}
+
+.stack .field textarea {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  font: inherit;
+}

@@ -101,6 +101,23 @@ export function sendProblem(status: number | 'network', body?: unknown): SendPro
 }
 
 /**
+ * A chat photo processed in the background that did not become a message (docs/05 §8.9):
+ * refused by the photo check, the chat closed meanwhile, not a usable photo, or no answer in time.
+ */
+export function queuedPhotoProblem(error: string | null | 'timeout'): SendProblem {
+  if (error === 'explicit_content') return { kind: 'failed', message: 'chat.photo.refused' };
+  if (error === 'not_allowed') return { kind: 'reload', message: 'chat.blocker.closed' };
+  if (
+    error === 'unsupported_format' ||
+    error === 'not_an_image' ||
+    error === 'animated' ||
+    error === 'too_large'
+  )
+    return { kind: 'failed', message: 'chat.errors.invalid' };
+  return { kind: 'failed', message: 'chat.errors.generic' };
+}
+
+/**
  * The Rishtas tab's two groups (docs/06 §8.9): new Rishtas nobody has written in yet (avatars),
  * and chats with messages, newest first (the API's order).
  */
