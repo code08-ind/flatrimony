@@ -1058,7 +1058,8 @@
     },
     "message": {
       "received": "You have a new message.",
-      "from": "New message from {name}"
+      "from": "New message from {name}",
+      "videoTour": "{name} started a video tour of the flat."
     },
     "contact": {
       "shared": "Your Rishta shared their number."
@@ -1406,6 +1407,16 @@
         "failed": "The photo couldn't be sent. Try again."
       },
       "refused": "This photo can't be sent: it breaks the Community Standards."
+    },
+    "videoTour": {
+      "start": "Video tour",
+      "hint": "See the flat live, without travelling",
+      "live": "A video tour is on",
+      "liveBy": "{name} started a video tour",
+      "join": "Join the video tour",
+      "end": "End the tour",
+      "error": "The video tour couldn't start. Try again.",
+      "notice": "Flatrimony doesn't record or keep the call. Never share bank details or OTPs on a call."
     }
   },
   "meetup": {

@@ -78,6 +78,12 @@ export const EnvSchema = z.object({
    */
   PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
   /**
+   * The video provider for live video tours in chat (FR-SAFE-06). Only `mock` exists until the
+   * founder picks a vendor (Blocked); refused in production, where tours are then not offered.
+   * Unset: `mock` in local development, `none` elsewhere.
+   */
+  VIDEO_PROVIDER: z.enum(['none', 'mock']).optional(),
+  /**
    * The selfie liveness provider (FR-VER-04). Only `mock` exists until the founder picks a vendor
    * (Blocked); refused in production, where the selfie check is then not offered. Unset: `mock`
    * in local development, `none` elsewhere.
@@ -218,6 +224,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER === 'mock') {
+    throw new Error('VIDEO_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.LIVENESS_PROVIDER === 'mock') {
     throw new Error('LIVENESS_PROVIDER=mock is not allowed in production');

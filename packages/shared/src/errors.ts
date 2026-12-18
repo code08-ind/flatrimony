@@ -18,6 +18,8 @@ export const ERROR_CATALOGUE = {
   'verification.other_party_pending': 403,
   'verification.failed': 422,
   'verification.identity_in_use': 409,
+  // Live video tours (FR-SAFE-06) are offered when one of the two members is relocating.
+  'video_tour.not_offered': 403,
   // The selfie check (FR-VER-04) compares the selfie with a profile photo: add one first.
   'selfie.photo_required': 409,
   'listing.not_allowed_for_intent': 403,

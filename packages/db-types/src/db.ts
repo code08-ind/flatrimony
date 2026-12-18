@@ -1134,6 +1134,18 @@ export interface Verifications {
   user_id: string;
 }
 
+export interface VideoTours {
+  ended_at: Timestamp | null;
+  ended_by: string | null;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  match_id: string;
+  provider: string;
+  room_ref: string;
+  started_at: Generated<Timestamp>;
+  started_by: string | null;
+}
+
 export interface DB {
   address_requests: AddressRequests;
   address_shares: AddressShares;
@@ -1223,4 +1235,5 @@ export interface DB {
   swipes: Swipes;
   trusted_contacts: TrustedContacts;
   verifications: Verifications;
+  video_tours: VideoTours;
 }

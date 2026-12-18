@@ -109,6 +109,14 @@ import { discoveryRoutes } from './modules/discovery/routes.js';
 import type { SwipeRepository } from './modules/discovery/swipes-repository.js';
 import type { ChatRepository } from './modules/chat/repository.js';
 import { chatRoutes } from './modules/chat/routes.js';
+import {
+  devVideoRoutes,
+  mockVideoProvider,
+  videoTourRoutes,
+  type MockVideo,
+  type VideoProvider,
+  type VideoTourRepository,
+} from './modules/video-tours/routes.js';
 import type { SharingRepository } from './modules/chat/sharing-repository.js';
 import { sharingRoutes } from './modules/chat/sharing-routes.js';
 import type { MeetupsRepository } from './modules/chat/meetups-repository.js';
@@ -193,6 +201,10 @@ export interface BuildOptions {
   swipeRepo?: SwipeRepository;
   /** Matches and messages (Postgres in server.ts). */
   chatRepo?: ChatRepository;
+  /** Live video tours (Postgres in server.ts); without it tours are off. */
+  videoTourRepo?: VideoTourRepository;
+  /** Video provider (default: from VIDEO_PROVIDER; null turns tours off). */
+  videoProvider?: VideoProvider | null;
   /** Sharing numbers and addresses in a chat (Postgres in server.ts), with the field cipher. */
   sharingRepo?: (deps: { cipher: FieldCipher }) => SharingRepository;
   /** Meet-ups and "Still interested?" (Postgres in server.ts). */
@@ -317,6 +329,8 @@ export async function buildApp({
   discoveryRepo,
   swipeRepo,
   chatRepo,
+  videoTourRepo,
+  videoProvider,
   sharingRepo,
   meetupsRepo,
   staysRepo,
@@ -684,6 +698,27 @@ export async function buildApp({
       moderator,
       ...(now ? { now } : {}),
     });
+
+  // Live video tours in chat (FR-SAFE-06): only with a video provider (the vendor is Blocked; the
+  // mock stands in locally, never in production).
+  if (videoTourRepo) {
+    const video =
+      videoProvider !== undefined
+        ? videoProvider
+        : (env.VIDEO_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
+          ? mockVideoProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
+          : null;
+    if (video) {
+      await app.register(videoTourRoutes, {
+        prefix: '/v1',
+        repo: videoTourRepo,
+        provider: video,
+        ...(now ? { now } : {}),
+      });
+      if ('isOpen' in video && env.APP_ENV !== 'production')
+        await app.register(devVideoRoutes, { mock: video as MockVideo });
+    }
+  }
 
   // Sharing a number or the flat's address in a chat (T5.4).
   if (sharingRepo)

@@ -178,3 +178,27 @@ export const HouseRules = z
   })
   .strict();
 export type HouseRules = z.infer<typeof HouseRules>;
+
+/**
+ * A live video tour in a chat (FR-SAFE-06; docs/05 §8.10): offered when one of the two members is
+ * relocating and the chat is open. `joinUrl` is the caller's own link to the provider's room.
+ */
+export const VideoTour = z
+  .object({
+    id: Uuid,
+    startedBy: Uuid.nullable(),
+    startedAt: IsoDateTime,
+    expiresAt: IsoDateTime,
+    joinUrl: z.url({ protocol: /^https?$/ }),
+  })
+  .strict();
+export type VideoTour = z.infer<typeof VideoTour>;
+
+/** `GET /matches/{id}/video-tour`: whether a tour may start here, and the one going on. */
+export const VideoTourState = z
+  .object({ allowed: z.boolean(), tour: VideoTour.nullable() })
+  .strict();
+export type VideoTourState = z.infer<typeof VideoTourState>;
+
+/** How long a video tour lasts at most. */
+export const VIDEO_TOUR_MAX_MINUTES = 30;

@@ -718,3 +718,14 @@
   border-radius: var(--radius-md);
   font: inherit;
 }
+
+/* Live video tours (FR-SAFE-06). */
+.video-tour {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.video-tour-live .share-bar {
+  margin: 0;
+}

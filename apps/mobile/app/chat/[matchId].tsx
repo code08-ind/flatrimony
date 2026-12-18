@@ -43,6 +43,7 @@ import { confirmAction } from '../../src/ui/confirm';
 import { MessageBubble, PendingBubble } from '../../src/chat/MessageBubble';
 import { useChat } from '../../src/chat/useChat';
 import { useMe } from '../../src/me';
+import { VideoTourBar } from '../../src/chat/VideoTour';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
@@ -527,6 +528,9 @@ export default function ChatScreen() {
                     })
                   }
                 />
+              ) : null}
+              {match && match.status !== 'closed' ? (
+                <VideoTourBar matchId={matchId} meId={me?.id} name={match.other.displayName} />
               ) : null}
               <View style={styles.chipRow}>
                 {match &&
