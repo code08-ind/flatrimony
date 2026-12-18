@@ -891,6 +891,10 @@ export interface Profiles {
   deleted_at: Timestamp | null;
   display_name: string;
   has_college_badge: Generated<boolean>;
+  /**
+   * The selfie liveness check passed (FR-VER-04): backed by a verified selfie verification.
+   */
+  has_selfie_badge: Generated<boolean>;
   has_work_badge: Generated<boolean>;
   /**
    * FR-PRIV-04: when true, other members are not shown this member's age

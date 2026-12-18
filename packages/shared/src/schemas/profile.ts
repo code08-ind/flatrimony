@@ -30,7 +30,14 @@ import {
 } from '../primitives.js';
 
 export const Badge = z.object({
-  type: z.enum(['identity_verified', 'female_verified', 'work_verified', 'student_verified']),
+  type: z.enum([
+    'identity_verified',
+    'female_verified',
+    'work_verified',
+    'student_verified',
+    // The selfie liveness check passed (FR-VER-04).
+    'selfie_verified',
+  ]),
 });
 export type Badge = z.infer<typeof Badge>;
 

@@ -78,6 +78,24 @@ export const EnvSchema = z.object({
    */
   PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
   /**
+   * The selfie liveness provider (FR-VER-04). Only `mock` exists until the founder picks a vendor
+   * (Blocked); refused in production, where the selfie check is then not offered. Unset: `mock`
+   * in local development, `none` elsewhere.
+   */
+  LIVENESS_PROVIDER: z.enum(['none', 'mock']).optional(),
+  /** Standard Webhooks secret(s) the liveness provider signs its webhooks with. */
+  LIVENESS_WEBHOOK_SECRETS: z
+    .string()
+    .optional()
+    .superRefine((v, ctx) => {
+      if (v === undefined) return;
+      try {
+        parseWebhookSecrets(v);
+      } catch (err) {
+        ctx.addIssue({ code: 'custom', message: (err as Error).message });
+      }
+    }),
+  /**
    * The automatic photo check (FR-BIO-07: a face, no explicit content). `none` until the founder
    * picks an image-moderation vendor (Blocked): every first profile photo waits for a moderator.
    * `mock` is a size-based stand-in for tests (lib/image-moderation.ts), refused in production.
@@ -200,6 +218,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV === 'production' && env.LIVENESS_PROVIDER === 'mock') {
+    throw new Error('LIVENESS_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.IMAGE_MODERATION_PROVIDER === 'mock') {
     throw new Error('IMAGE_MODERATION_PROVIDER=mock is not allowed in production');
