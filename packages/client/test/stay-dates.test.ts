@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayAsDate, dayWindow, istToday, stepDay } from '../src/stay/dates';
+import { addDays } from '../src/onboarding/logic.js';
+import { dayAsDate, dayWindow, istToday, mergeHomeMessages, stepDay } from '../src/stay.js';
 
 describe('stay dates (FR-PASS-02)', () => {
   it('today is the India date, even late at night UTC', () => {
@@ -32,5 +33,20 @@ describe('stay dates (FR-PASS-02)', () => {
 
   it('a day formats as that day in India', () => {
     expect(dayAsDate('2026-12-12').toISOString()).toBe('2026-12-12T06:30:00.000Z');
+  });
+});
+
+describe('home chat order (FR-CHAT-10)', () => {
+  it('keeps one copy per id, newest first', () => {
+    const a = { id: 'a', createdAt: '2026-12-01T10:00:00Z', body: 'old' };
+    const b = { id: 'b', createdAt: '2026-12-01T11:00:00Z', body: 'b' };
+    const a2 = { ...a, body: 'new' };
+    expect(mergeHomeMessages([a], [b, a2])).toEqual([b, a2]);
+  });
+
+  it('breaks a tie on the same second by id', () => {
+    const x = { id: 'x', createdAt: '2026-12-01T10:00:00Z' };
+    const y = { id: 'y', createdAt: '2026-12-01T10:00:00Z' };
+    expect(mergeHomeMessages([x], [y]).map((m) => m.id)).toEqual(['y', 'x']);
   });
 });

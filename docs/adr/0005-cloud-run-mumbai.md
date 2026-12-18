@@ -1,11 +1,11 @@
 # ADR-0005: Google Cloud Run in Mumbai for compute; scale to zero
 
-| Field | Value |
-| --- | --- |
-| Status | Accepted |
-| Date | 15 Nov 2026 |
-| Deciders | Founder (Aryan Garg) |
-| Related | `docs/03-technical-stack.md` §18 |
+| Field    | Value                            |
+| -------- | -------------------------------- |
+| Status   | Accepted                         |
+| Date     | 15 Nov 2026                      |
+| Deciders | Founder (Aryan Garg)             |
+| Related  | `docs/03-technical-stack.md` §18 |
 
 ## Context
 

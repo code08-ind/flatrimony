@@ -63,6 +63,12 @@ const made: string[] = [];
 const phones: string[] = [];
 
 export async function cleanUp() {
+  // Stays first (their members' rows go with the users, the stay itself does not).
+  await query(
+    `delete from public.stays where id in (select stay_id from public.stay_members where user_id = any($1::uuid[])
+       or user_id in (select id from auth.users where phone = any($2::text[])))`,
+    [made, phones],
+  );
   await query('update public.listings set deleted_at = now() where owner_id = any($1::uuid[])', [
     made,
   ]);

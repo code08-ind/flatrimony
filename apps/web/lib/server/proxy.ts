@@ -50,8 +50,17 @@ export const ALLOWED_ROOTS = new Set([
   'products',
   'payments',
   'dev',
-  // Flagging an item on your Flatmate Passport (FR-PASS-06; the Passport itself is under me).
+  // Your stay and Ghar on the website (T6.8): the stay, reviews, the Passport, the move-in log,
+  // deposits, the house agreement, chores, bills (UPI IDs are under me), nudges, the home chat
+  // and finding a replacement.
+  'stays',
+  'review-rounds',
   'passport',
+  'move-in-logs',
+  'agreements',
+  'chores',
+  'bill-shares',
+  'replacements',
   // The landing page's waitlist form (T0.4): only POST waitlist.
   'waitlist',
 ]);

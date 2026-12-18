@@ -13,20 +13,22 @@ pnpm exec supabase seed buckets
 Do this once per Supabase project (dashboard → Storage → New bucket, or the SQL below as the project
 owner). Never make the bucket public.
 
-| Setting | Value |
-| --- | --- |
-| Name / id | `profile-photos` |
-| Public | **No** |
-| File size limit | 8 MB |
+| Setting            | Value                      |
+| ------------------ | -------------------------- |
+| Name / id          | `profile-photos`           |
+| Public             | **No**                     |
+| File size limit    | 8 MB                       |
 | Allowed MIME types | `image/jpeg`, `image/webp` |
 
 And for listing photos: `listing-photos`, not public, 8 MB, `image/jpeg` and `image/webp` (originals are uploaded under `<listing_id>/uploads/`; the API re-encodes them as WebP and deletes the original).
 
 And for move-in log photos (v1.1, FR-MOVE-01): `move-in-logs`, with the same settings: not public, 8 MB, `image/jpeg` and `image/webp`.
+
 - Originals are uploaded under `<log_id>/uploads/<user_id>/`.
 - The API re-encodes each one as `<log_id>/<uuid>.webp` with no metadata, and deletes the original.
 
 And for photos sent in chats (FR-CHAT-02): `chat-images`, with the same settings.
+
 - Originals are uploaded under `<match_id>/uploads/<sender_id>/`.
 - The API re-encodes each one as `<match_id>/<uuid>.webp` with no metadata, and deletes the original.
 - The worker's chat purge (`chats.purge`) deletes a purged chat's photos; it needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` too.

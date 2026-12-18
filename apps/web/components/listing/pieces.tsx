@@ -10,9 +10,17 @@ import { Button, Frame, Notice } from '../ui';
 
 /**
  * The listing pages need a finished profile (like the Android app's listings layout); members
- * looking for a room have nothing to list (FR-LST-01; the API refuses them anyway).
+ * looking for a room have nothing to list (FR-LST-01; the API refuses them anyway), except a member
+ * finishing the listing for their replacement in a stay (FR-REPL-01, `replacement`: opened from
+ * the replacement page; the API decides).
  */
-export function ListingGate({ children }: { children: ReactNode }) {
+export function ListingGate({
+  children,
+  replacement = false,
+}: {
+  children: ReactNode;
+  replacement?: boolean;
+}) {
   const { status, me, refresh } = useMe();
   const router = useRouter();
   const { t, locale } = useT();
@@ -41,7 +49,7 @@ export function ListingGate({ children }: { children: ReactNode }) {
         </p>
       </Frame>
     );
-  if (me.intent !== 'have_room')
+  if (me.intent !== 'have_room' && !replacement)
     return (
       <Frame wide>
         <header className="step-header">

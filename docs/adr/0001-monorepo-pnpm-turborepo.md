@@ -1,11 +1,11 @@
 # ADR-0001: Monorepo with pnpm workspaces and Turborepo
 
-| Field | Value |
-| --- | --- |
-| Status | Accepted |
-| Date | 15 Nov 2026 |
-| Deciders | Founder (Aryan Garg) |
-| Related | `docs/03-technical-stack.md` §18 |
+| Field    | Value                            |
+| -------- | -------------------------------- |
+| Status   | Accepted                         |
+| Date     | 15 Nov 2026                      |
+| Deciders | Founder (Aryan Garg)             |
+| Related  | `docs/03-technical-stack.md` §18 |
 
 ## Context
 

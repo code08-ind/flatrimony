@@ -11,13 +11,13 @@ Nothing here is legal advice; the data safety answers go to the lawyer with the 
 
 ## 1. Store listing
 
-| Field | Draft | Limit |
-| --- | --- | --- |
-| App name | Flatrimony | 30 |
-| Category | House & Home | — |
-| Tags | Flatmates, Rooms, Rentals | up to 5 |
-| Contact email | **Founder to give** (the support address, S2/T0.15) | — |
-| Website | `https://<domain>` once T0.3 is done | — |
+| Field              | Draft                                                | Limit    |
+| ------------------ | ---------------------------------------------------- | -------- |
+| App name           | Flatrimony                                           | 30       |
+| Category           | House & Home                                         | —        |
+| Tags               | Flatmates, Rooms, Rentals                            | up to 5  |
+| Contact email      | **Founder to give** (the support address, S2/T0.15)  | —        |
+| Website            | `https://<domain>` once T0.3 is done                 | —        |
 | Privacy Policy URL | `https://<domain>/en/privacy` once published (T6.11) | required |
 
 ### English
@@ -113,10 +113,10 @@ the only emergency number, no numbers or claims about users, prices or results.
 
 ### Graphics
 
-| Asset | Spec (Play) | Source | Status |
-| --- | --- | --- | --- |
-| App icon | 512 × 512 PNG, 32-bit | Design system (docs/design-system) | To export |
-| Feature graphic | 1024 × 500 JPG or PNG | From the landing hero (W01), no stock photo of a person (docs/09 #5) | To make |
+| Asset             | Spec (Play)                      | Source                                                                                                                                                                                                                          | Status                                     |
+| ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| App icon          | 512 × 512 PNG, 32-bit            | Design system (docs/design-system)                                                                                                                                                                                              | To export                                  |
+| Feature graphic   | 1024 × 500 JPG or PNG            | From the landing hero (W01), no stock photo of a person (docs/09 #5)                                                                                                                                                            | To make                                    |
 | Phone screenshots | 2–8, 9:16, each side 320–3840 px | From a production-like build with **synthetic test members** (never real people): welcome, Discover card, Rishta report, listing with video, chat with the safety bubble, Pehli Mulaqat sharing, verification, privacy settings | Blocked: needs an EAS build (Expo account) |
 
 ## 2. Data safety form
@@ -128,57 +128,57 @@ sends on purpose (a chat message, location sent to their own trusted contacts).
 
 **Overview answers**
 
-| Question | Answer | Why |
-| --- | --- | --- |
-| Does the app collect or share any of the required user data types? | Yes | See below |
-| Is all collected data encrypted in transit? | Yes | HTTPS only; plain HTTP exists only in local test builds (`app.config.ts`) |
-| Can users ask for their data to be deleted? | Yes | Profile → Privacy → Delete account in the app, or on the web at `https://<domain>/en/delete-account` (`/hi/…` in Hindi): a fresh phone code, then a confirmation (FR-PRIV-02; purged within 30 days) |
-| Shared with third parties? | No | Only service providers; product analytics (PostHog) and crash reports (Sentry) are not set up. If they are added, update this form first |
+| Question                                                           | Answer | Why                                                                                                                                                                                                  |
+| ------------------------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does the app collect or share any of the required user data types? | Yes    | See below                                                                                                                                                                                            |
+| Is all collected data encrypted in transit?                        | Yes    | HTTPS only; plain HTTP exists only in local test builds (`app.config.ts`)                                                                                                                            |
+| Can users ask for their data to be deleted?                        | Yes    | Profile → Privacy → Delete account in the app, or on the web at `https://<domain>/en/delete-account` (`/hi/…` in Hindi): a fresh phone code, then a confirmation (FR-PRIV-02; purged within 30 days) |
+| Shared with third parties?                                         | No     | Only service providers; product analytics (PostHog) and crash reports (Sentry) are not set up. If they are added, update this form first                                                             |
 
 **Data types**
 
-| Play category → type | Collected | Optional? | Purposes | What it is in Flatrimony |
-| --- | --- | --- | --- | --- |
-| Location → Precise location | Yes | Optional | App functionality | Device location while the member shares it during a visit or sends an SOS (foreground only; deleted when the session ends). Commute anchors and areas are chosen on a map, not read from the device |
-| Personal info → Name | Yes | Required | App functionality, Account management | Display name; the name verified by DigiLocker (stored encrypted, never shown to others) |
-| Personal info → Email address | Yes | Optional | App functionality | Work or college email, for a badge (only a hash and the domain are kept) |
-| Personal info → Phone number | Yes | Required | Account management, App functionality, Fraud prevention and security | Sign-in number (kept as a hash outside Supabase Auth); trusted contacts' numbers the member adds (encrypted) |
-| Personal info → Other info | Yes | Required | App functionality, Fraud prevention and security | Date of birth (18+ check) and gender from DigiLocker (women-only spaces); a hash of the DigiLocker id (one account per person, bans) |
-| Photos and videos → Photos | Yes | Optional | App functionality | Profile and listing photos |
-| Photos and videos → Videos | Yes | Optional | App functionality, Fraud prevention and security | Listing walkthroughs recorded in the app (no sound) |
-| Messages → Other in-app messages | Yes | Required for chat | App functionality, Fraud prevention and security | Chat messages (deleted 12 months after a match closes, 90 days after unmatching) |
-| App activity → App interactions | Yes | Required | App functionality | Likes, passes, matches, meet-ups |
-| App activity → Other user-generated content | Yes | Optional | App functionality | Bio, listing text, reports, appeals |
-| App activity → Other actions | Yes | Required | App functionality | Budget, move-in dates, habits, scenario answers, preferred areas |
-| Device or other IDs | Yes | Required | App functionality, Fraud prevention and security | Installation id (hashed), push token, Play Integrity verdict |
-| Financial info | No | — | — | No payments in v1.0 (Move Pass is v1.1: update the form then) |
-| Audio, Contacts, Calendar, Files, Health, Web browsing, App info and performance | No | — | — | No microphone, no contact list upload, no crash or diagnostics SDK yet |
+| Play category → type                                                             | Collected | Optional?         | Purposes                                                             | What it is in Flatrimony                                                                                                                                                                            |
+| -------------------------------------------------------------------------------- | --------- | ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Location → Precise location                                                      | Yes       | Optional          | App functionality                                                    | Device location while the member shares it during a visit or sends an SOS (foreground only; deleted when the session ends). Commute anchors and areas are chosen on a map, not read from the device |
+| Personal info → Name                                                             | Yes       | Required          | App functionality, Account management                                | Display name; the name verified by DigiLocker (stored encrypted, never shown to others)                                                                                                             |
+| Personal info → Email address                                                    | Yes       | Optional          | App functionality                                                    | Work or college email, for a badge (only a hash and the domain are kept)                                                                                                                            |
+| Personal info → Phone number                                                     | Yes       | Required          | Account management, App functionality, Fraud prevention and security | Sign-in number (kept as a hash outside Supabase Auth); trusted contacts' numbers the member adds (encrypted)                                                                                        |
+| Personal info → Other info                                                       | Yes       | Required          | App functionality, Fraud prevention and security                     | Date of birth (18+ check) and gender from DigiLocker (women-only spaces); a hash of the DigiLocker id (one account per person, bans)                                                                |
+| Photos and videos → Photos                                                       | Yes       | Optional          | App functionality                                                    | Profile and listing photos                                                                                                                                                                          |
+| Photos and videos → Videos                                                       | Yes       | Optional          | App functionality, Fraud prevention and security                     | Listing walkthroughs recorded in the app (no sound)                                                                                                                                                 |
+| Messages → Other in-app messages                                                 | Yes       | Required for chat | App functionality, Fraud prevention and security                     | Chat messages (deleted 12 months after a match closes, 90 days after unmatching)                                                                                                                    |
+| App activity → App interactions                                                  | Yes       | Required          | App functionality                                                    | Likes, passes, matches, meet-ups                                                                                                                                                                    |
+| App activity → Other user-generated content                                      | Yes       | Optional          | App functionality                                                    | Bio, listing text, reports, appeals                                                                                                                                                                 |
+| App activity → Other actions                                                     | Yes       | Required          | App functionality                                                    | Budget, move-in dates, habits, scenario answers, preferred areas                                                                                                                                    |
+| Device or other IDs                                                              | Yes       | Required          | App functionality, Fraud prevention and security                     | Installation id (hashed), push token, Play Integrity verdict                                                                                                                                        |
+| Financial info                                                                   | No        | —                 | —                                                                    | No payments in v1.0 (Move Pass is v1.1: update the form then)                                                                                                                                       |
+| Audio, Contacts, Calendar, Files, Health, Web browsing, App info and performance | No        | —                 | —                                                                    | No microphone, no contact list upload, no crash or diagnostics SDK yet                                                                                                                              |
 
 ## 3. Content rating (IARC questionnaire)
 
-| Question area | Answer |
-| --- | --- |
-| Category | Social / communication (members chat with each other) |
-| Violence, sexuality, language, drugs, gambling | None in the app's own content |
-| Users can interact or exchange content | Yes: chat, photos, listing videos |
-| Shares the user's location with other users | Yes, only with trusted contacts the member chooses, during a safety session (not with other members) |
-| Digital purchases | No (v1.0) |
-| Unrestricted internet access | No |
+| Question area                                  | Answer                                                                                               |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Category                                       | Social / communication (members chat with each other)                                                |
+| Violence, sexuality, language, drugs, gambling | None in the app's own content                                                                        |
+| Users can interact or exchange content         | Yes: chat, photos, listing videos                                                                    |
+| Shares the user's location with other users    | Yes, only with trusted contacts the member chooses, during a safety session (not with other members) |
+| Digital purchases                              | No (v1.0)                                                                                            |
+| Unrestricted internet access                   | No                                                                                                   |
 
 **Target audience:** 18 and over only (the app checks the age from DigiLocker; under-18s cannot
 sign up). Not designed for children; not in the Families programme.
 
 ## 4. Other Play declarations
 
-| Declaration | Answer |
-| --- | --- |
-| User-generated content | Members can report and block from every profile, listing and chat; reports are reviewed (safety reports within 2 hours, 9 AM–11 PM IST); see Community Standards (T6.11) |
-| Permissions | Camera (walkthrough recording), location while in use (safety sharing), notifications. No microphone, no storage, no background location, no contacts |
-| Account deletion | In the app, and on the web at `/en/delete-account` |
-| Government ID | DigiLocker through a licensed provider, with explicit consent (PRD §13) |
-| Ads | None |
-| News, health, financial features | None |
-| App access for review | Two review accounts (section 6) |
+| Declaration                      | Answer                                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| User-generated content           | Members can report and block from every profile, listing and chat; reports are reviewed (safety reports within 2 hours, 9 AM–11 PM IST); see Community Standards (T6.11) |
+| Permissions                      | Camera (walkthrough recording), location while in use (safety sharing), notifications. No microphone, no storage, no background location, no contacts                    |
+| Account deletion                 | In the app, and on the web at `/en/delete-account`                                                                                                                       |
+| Government ID                    | DigiLocker through a licensed provider, with explicit consent (PRD §13)                                                                                                  |
+| Ads                              | None                                                                                                                                                                     |
+| News, health, financial features | None                                                                                                                                                                     |
+| App access for review            | Two review accounts (section 6)                                                                                                                                          |
 
 ## 5. Gaps before submitting
 
