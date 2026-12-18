@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { wholeNumberTyped } from '@flatrimony/client';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { formatINR, type MessageKey } from '@flatrimony/i18n';
@@ -58,7 +59,7 @@ export default function DepositsScreen() {
     if (!stay || !draft) return;
     const list = living.map((m) => ({
       userId: m.userId,
-      amountInr: Number(draft[m.userId]?.amount.replace(/[^0-9]/g, '') || NaN),
+      amountInr: wholeNumberTyped(draft[m.userId]?.amount ?? ''),
       paidTo: draft[m.userId]?.paidTo.trim() ?? '',
     }));
     if (

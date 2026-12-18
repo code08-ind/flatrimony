@@ -20,7 +20,7 @@ export function NudgeScreen() {
  */
 function Nudge({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load: loadStay, living } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable, living } = useStayFor(me.id);
   const [nudges, setNudges] = useState<Nudges | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +54,11 @@ function Nudge({ me }: { me: Me }) {
   };
 
   return (
-    <GharPage title={t('nudges.title')} intro={t('nudges.intro')}>
+    <GharPage
+      title={t('nudges.title')}
+      intro={t('nudges.intro')}
+      failed={unreadable ? () => void load() : undefined}
+    >
       {living.length === 2 ? (
         <p className="muted small" data-testid="nudge-two">
           {t('nudges.twoOfYou')}

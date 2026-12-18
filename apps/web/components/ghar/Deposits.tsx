@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { wholeNumberTyped } from '@flatrimony/client';
 import { formatINR, type MessageKey } from '@flatrimony/i18n';
 import { DEPOSIT_LIMITS, type DepositShares, type Me } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
@@ -22,7 +23,7 @@ type Draft = Record<string, { amount: string; paidTo: string }>;
  */
 function Deposits({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load: loadStay, living } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable, living } = useStayFor(me.id);
   const [shares, setShares] = useState<DepositShares | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -56,7 +57,7 @@ function Deposits({ me }: { me: Me }) {
     if (!stay || !draft) return;
     const list = living.map((m) => ({
       userId: m.userId,
-      amountInr: Number(draft[m.userId]?.amount.replace(/[^0-9]/g, '') || NaN),
+      amountInr: wholeNumberTyped(draft[m.userId]?.amount ?? ''),
       paidTo: draft[m.userId]?.paidTo.trim() ?? '',
     }));
     if (
@@ -95,7 +96,11 @@ function Deposits({ me }: { me: Me }) {
   const mine = shares?.data.find((s) => s.userId === me.id);
 
   return (
-    <GharPage title={t('deposits.title')} intro={t('deposits.intro')}>
+    <GharPage
+      title={t('deposits.title')}
+      intro={t('deposits.intro')}
+      failed={unreadable ? () => void load() : undefined}
+    >
       {error ? <Notice tone="error">{t(error)}</Notice> : null}
       {saved && !error ? <Notice tone="info">{t('deposits.saved')}</Notice> : null}
       {shares === null && !error ? (
