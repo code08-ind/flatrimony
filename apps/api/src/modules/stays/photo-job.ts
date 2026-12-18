@@ -81,6 +81,12 @@ export function moveInPhotoJob(deps: {
         location: d.location,
       });
     } catch (err) {
+      // An earlier try already added this very photo (its key is unique) but did not get to
+      // report: it is done, and the stored photo stays (it is the item's).
+      if ((err as { code?: string }).code === '23505') {
+        await remove([row.uploadKey]);
+        return { status: 'done' };
+      }
       await remove([row.finalKey]);
       throw err;
     }

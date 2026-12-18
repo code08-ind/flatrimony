@@ -46,7 +46,11 @@ export interface MediaUploadsRepository {
    * only that listing's photos; without it only profile photos.
    */
   status(userId: string, id: string, listingId?: string): Promise<MediaUploadStatus | null>;
-  /** Queues a chat or move-in photo (position 0). A chat photo is queued once per message id. */
+  /**
+   * Queues a chat or move-in photo (position 0). A chat photo is queued once per message id; the
+   * same member's same upload answers the same id. Throws `UploadConflict` when the key or message
+   * id already belongs to another member's upload (or another message).
+   */
   queueScoped(
     userId: string,
     upload: { uploadKey: string; finalKey: string } & ScopedUpload,
@@ -91,15 +95,30 @@ export function pgMediaUploads(db: Database): MediaUploadsRepository {
         on conflict do nothing
         returning id`.execute(db);
       if (row.rows[0]) return row.rows[0].id;
-      // Already queued: the same message id (chat) or the same upload.
-      const found = await sql<{ id: string }>`
-        select id from private.media_uploads
-         where user_id = ${userId}
-           and (upload_key = ${upload.uploadKey}
-                or (${chat} and kind = 'chat_photo' and match_id = ${chat ? upload.matchId : null}::uuid
-                    and client_id = ${chat ? upload.clientId : null}::uuid))
+      // Already queued: the same message id (chat) or the same upload. Whose it is decides: the
+      // same member's same upload answers the same id; anything else is a clash, not a retry.
+      const found = await sql<{
+        id: string;
+        user_id: string;
+        client_id: string | null;
+        match_id: string | null;
+        move_in_log_id: string | null;
+      }>`
+        select id, user_id, client_id, match_id, move_in_log_id from private.media_uploads
+         where upload_key = ${upload.uploadKey}
+            or (${chat} and kind = 'chat_photo' and match_id = ${chat ? upload.matchId : null}::uuid
+                and client_id = ${chat ? upload.clientId : null}::uuid)
          limit 1`.execute(db);
-      return found.rows[0]!.id;
+      const hit = found.rows[0];
+      if (
+        !hit ||
+        hit.user_id !== userId ||
+        (chat
+          ? hit.match_id !== upload.matchId || hit.client_id !== upload.clientId
+          : hit.move_in_log_id !== upload.moveInLogId)
+      )
+        throw new UploadConflict();
+      return hit.id;
     },
     async scopedStatus(userId, id, scope) {
       const { rows } = await sql<StatusRow>`
@@ -129,6 +148,17 @@ const fromStatusRow = (r: StatusRow): MediaUploadStatus => ({
   errorCode: r.error_code,
   resultId: r.result_id,
 });
+
+/**
+ * A queued upload's key or (chat) message id already belongs to someone else's upload, or to
+ * another message: a clash the caller must refuse, never answer with that upload.
+ */
+export class UploadConflict extends Error {
+  constructor() {
+    super('upload key or client id already used');
+    this.name = 'UploadConflict';
+  }
+}
 
 /** A chat or move-in upload as the API answers it (`QueuedPhotoStatus`). */
 export const queuedStatus = (u: MediaUploadStatus) => ({
@@ -278,7 +308,16 @@ export function memoryMedia() {
             r.matchId === upload.matchId &&
             r.clientId === upload.clientId),
       );
-      if (existing) return existing.id;
+      if (existing) {
+        if (
+          existing.userId !== userId ||
+          (chat
+            ? existing.matchId !== upload.matchId || existing.clientId !== upload.clientId
+            : existing.moveInLogId !== upload.moveInLogId)
+        )
+          throw new UploadConflict();
+        return existing.id;
+      }
       const id = randomUUID();
       rows.set(id, {
         id,

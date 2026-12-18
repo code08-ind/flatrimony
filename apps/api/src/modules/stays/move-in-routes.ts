@@ -28,7 +28,7 @@ import {
 import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
 import { judgePhoto, type ImageModerator } from '../../lib/image-moderation.js';
 import type { MediaRunner } from '../../lib/media-runner.js';
-import { queuedStatus, type MediaUploadsRepository } from '../me/media-uploads.js';
+import { queuedStatus, UploadConflict, type MediaUploadsRepository } from '../me/media-uploads.js';
 import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MoveInLogRow, MoveInRepository, MoveInStop } from './move-in-repository.js';
@@ -65,6 +65,8 @@ function stop(o: MoveInStop): never {
     detail: 'Everyone signed it; it can no longer change.',
   });
 }
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
 const invalid = (path: string, code: string, message: string) =>
   new ApiError('validation.failed', {
@@ -179,7 +181,7 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       const userId = req.user!.id;
       const { storageKey, roomLabel, note, takenAt, location } = req.body;
       // Cheap checks first.
-      if (!storageKey.startsWith(`${logId}/uploads/${userId}/`) || storageKey.includes('..'))
+      if (!new RegExp(`^${logId}/uploads/${userId}/${UUID}$`).test(storageKey))
         throw invalid('body.storageKey', 'invalid_key', 'Use the key from upload-url');
       const taken = new Date(takenAt);
       if (
@@ -202,17 +204,25 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       if (opts.uploads && wantsAsync(req.headers.prefer)) {
         // Processed off the request path: 202, then GET …/photo-uploads/{id} (docs/05 §8.17).
         storage();
-        const id = await opts.uploads.queueScoped(userId, {
-          uploadKey: storageKey,
-          finalKey: `${logId}/${randomUUID()}.webp`,
-          moveInLogId: logId,
-          details: {
-            roomLabel,
-            note: note ?? null,
-            takenAt: taken.toISOString(),
-            location: location ?? null,
-          },
-        });
+        let id: string;
+        try {
+          id = await opts.uploads.queueScoped(userId, {
+            uploadKey: storageKey,
+            finalKey: `${logId}/${randomUUID()}.webp`,
+            moveInLogId: logId,
+            details: {
+              roomLabel,
+              note: note ?? null,
+              takenAt: taken.toISOString(),
+              location: location ?? null,
+            },
+          });
+        } catch (err) {
+          // Someone else's upload under that key: not a retry of this member's.
+          if (err instanceof UploadConflict)
+            throw invalid('body.storageKey', 'invalid_key', 'Use the key from upload-url');
+          throw err;
+        }
         opts.media?.kick();
         const queued = (await opts.uploads.scopedStatus(userId, id, { moveInLogId: logId }))!;
         req.log.info({ logId, uploadId: id }, 'move-in photo queued');

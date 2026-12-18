@@ -14,7 +14,11 @@ import {
   type MediaJob,
   type MediaUploadRow,
 } from '../../src/lib/media-runner.js';
-import { finalPhotoKey, pgMediaUploads } from '../../src/modules/me/media-uploads.js';
+import {
+  finalPhotoKey,
+  pgMediaUploads,
+  UploadConflict,
+} from '../../src/modules/me/media-uploads.js';
 
 const url = process.env.DATABASE_URL;
 
@@ -140,6 +144,103 @@ describe.skipIf(!url)('media runner (Postgres)', () => {
     expect(
       (await sql`select 1 from private.media_uploads where id = ${refused}`.execute(db)).rows,
     ).toHaveLength(0);
+  });
+
+  it('rows out of tries are not claimed again; housekeeping fails them; finishing clears details', async () => {
+    const user = await member();
+    const runs: string[] = [];
+    const runner = createMediaRunner({
+      db,
+      jobs: {
+        profile_photo: async (r) => {
+          runs.push(r.id);
+          return { status: 'done' };
+        },
+      },
+      log,
+      onlyUsers,
+    });
+    // An instance stopped during the last try: out of tries, lock stale, still processing.
+    const spent = await queue(user);
+    await sql`update private.media_uploads
+                 set attempts = ${MEDIA_LIMITS.maxAttempts}, locked_at = now() - interval '6 minutes'
+               where id = ${spent}`.execute(db);
+    await runner.housekeeping();
+    expect(await row(spent)).toMatchObject({
+      status: 'failed',
+      error_code: 'processing_failed',
+      locked_at: null,
+    });
+    // One out of tries but not yet swept (a lock released a moment ago) is never claimed.
+    const unswept = await queue(user);
+    await sql`update private.media_uploads set attempts = ${MEDIA_LIMITS.maxAttempts}
+               where id = ${unswept}`.execute(db);
+    await runner.runOnce();
+    expect(runs).not.toContain(unswept);
+    expect(await row(unswept)).toMatchObject({
+      status: 'processing',
+      attempts: MEDIA_LIMITS.maxAttempts,
+    });
+
+    // A move-in row keeps what the member typed only while processing.
+    const logId = randomUUID();
+    const stayId = randomUUID();
+    await sql`insert into public.stays (id, status, started_on, activated_at)
+               values (${stayId}, 'active', current_date, now())`.execute(db);
+    await sql`insert into public.move_in_logs (id, stay_id) values (${logId}, ${stayId})`.execute(
+      db,
+    );
+    const moveIn = await pgMediaUploads(db).queueScoped(user, {
+      uploadKey: `${logId}/uploads/${user}/${randomUUID()}`,
+      finalKey: `${logId}/${randomUUID()}.webp`,
+      moveInLogId: logId,
+      details: {
+        roomLabel: 'Kitchen',
+        note: 'x',
+        takenAt: new Date().toISOString(),
+        location: null,
+      },
+    });
+    const details = async () =>
+      (
+        await sql<{
+          details: unknown;
+        }>`select details from private.media_uploads where id = ${moveIn}`.execute(db)
+      ).rows[0]!.details;
+    expect(await details()).not.toBeNull();
+    await createMediaRunner({
+      db,
+      jobs: { move_in_photo: async () => ({ status: 'done' }) },
+      log,
+      onlyUsers,
+    }).runOnce();
+    expect(await row(moveIn)).toMatchObject({ status: 'done' });
+    expect(await details()).toBeNull();
+    await sql`delete from public.stays where id = ${stayId}`.execute(db);
+  });
+
+  it("queueScoped: another member's key or message id is a conflict, not their upload", async () => {
+    const [a, b] = [await member(), await member()];
+    const matchId = randomUUID();
+    const [x, y] = a < b ? [a, b] : [b, a];
+    await sql`insert into public.matches (id, user_a, user_b, kind, score, breakdown, status)
+      values (${matchId}, ${x}, ${y}, 'person', 80, '{}'::jsonb, 'chatting')`.execute(db);
+    const repo = pgMediaUploads(db);
+    const clientId = randomUUID();
+    const key = `${matchId}/uploads/${a}/${randomUUID()}`;
+    const up = (k: string, c: string) => ({
+      uploadKey: k,
+      finalKey: `${matchId}/${randomUUID()}.webp`,
+      matchId,
+      clientId: c,
+    });
+    const id = await repo.queueScoped(a, up(key, clientId));
+    expect(await repo.queueScoped(a, up(key, clientId))).toBe(id);
+    await expect(
+      repo.queueScoped(b, up(`${matchId}/uploads/${b}/${randomUUID()}`, clientId)),
+    ).rejects.toBeInstanceOf(UploadConflict);
+    await expect(repo.queueScoped(a, up(key, randomUUID()))).rejects.toBeInstanceOf(UploadConflict);
+    await sql`delete from public.matches where id = ${matchId}`.execute(db);
   });
 
   it('a runner leaves kinds it cannot process for one that can', async () => {

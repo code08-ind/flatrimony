@@ -8,6 +8,7 @@
  *     stopped (a lock older than 5 minutes is released).
  *   * A job that throws is tried again after 10 s, then 20 s; after 3 tries it fails as
  *     `processing_failed`. A job returning `failed` (the image itself is the problem) ends at once.
+ *   * A row that ran out of tries (an instance stopped during the last one) is failed by the sweep.
  *   * Finished rows are deleted a day later (the app polls for seconds, not days).
  *
  * The worker's 5-minute tick would leave a member waiting minutes for their photo; that is why the
@@ -70,7 +71,7 @@ export interface MediaRunner {
   kick(): void;
   /** One pass: claims and runs what is ready, until nothing is. Returns how many ran. */
   runOnce(): Promise<number>;
-  /** Releases locks of stopped instances and deletes rows finished over a day ago. */
+  /** Releases locks of stopped instances, fails rows out of tries and deletes rows finished over a day ago. */
   housekeeping(): Promise<void>;
   start(): void;
   stop(): Promise<void>;
@@ -117,6 +118,7 @@ export function createMediaRunner(opts: {
        where u.id in (
          select id from private.media_uploads
           where status = 'processing' and locked_at is null and run_after <= now()
+            and attempts < ${MEDIA_LIMITS.maxAttempts}
             and kind = any(${kinds}::text[])
             ${users ? sql`and user_id = any(${users}::uuid[])` : sql``}
           order by run_after
@@ -145,7 +147,7 @@ export function createMediaRunner(opts: {
            set status = ${outcome.status},
                error_code = ${outcome.status === 'failed' ? outcome.code : null},
                result_id = ${outcome.status === 'done' ? (outcome.resultId ?? null) : null},
-               finished_at = now(), locked_at = null
+               details = null, finished_at = now(), locked_at = null
          where id = ${id} and status = 'processing'`.execute(db);
 
   async function runOne(row: MediaUploadRow) {
@@ -197,9 +199,16 @@ export function createMediaRunner(opts: {
   }
 
   async function housekeeping() {
+    // A row whose instance stopped mid-try: the lock is released, unless it was the last try.
     await sql`update private.media_uploads set locked_at = null
                where locked_at < now() - make_interval(mins => ${MEDIA_LIMITS.staleLockMinutes})
                  and status = 'processing'`.execute(db);
+    // Out of tries (an instance stopped during the last one): failed, not left processing forever.
+    await sql`update private.media_uploads
+                 set status = 'failed', error_code = 'processing_failed', details = null,
+                     finished_at = now(), locked_at = null
+               where status = 'processing' and locked_at is null
+                 and attempts >= ${MEDIA_LIMITS.maxAttempts}`.execute(db);
     await sql`delete from private.media_uploads
                where finished_at < now() - make_interval(hours => ${MEDIA_LIMITS.keepFinishedHours})`.execute(
       db,

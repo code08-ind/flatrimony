@@ -94,6 +94,8 @@ export interface ChatRepository {
   markDelivered(matchId: string, callerId: string): Promise<void>;
   /** The match's message with the sender app's id, if one was sent (an image retry). */
   messageByClientId(matchId: string, clientId: string): Promise<MessageRow | null>;
+  /** One message of the match by its id, or null. */
+  messageById(matchId: string, messageId: string): Promise<MessageRow | null>;
   /** Marks the other member's messages up to and including that one as read; how many changed. */
   markRead(matchId: string, callerId: string, upToMessageId: string): Promise<number | null>;
   send(
@@ -435,6 +437,16 @@ export function pgChatRepository(db: Database): ChatRepository {
         .select([...messageColumns, exact('created_at').as('cursor_at')])
         .where('match_id', '=', matchId)
         .where('client_id', '=', clientId)
+        .executeTakeFirst();
+      return row ? toMessage(row as MessageRecord) : null;
+    },
+
+    async messageById(matchId, messageId) {
+      const row = await db
+        .selectFrom('messages')
+        .select([...messageColumns, exact('created_at').as('cursor_at')])
+        .where('match_id', '=', matchId)
+        .where('id', '=', messageId)
         .executeTakeFirst();
       return row ? toMessage(row as MessageRecord) : null;
     },

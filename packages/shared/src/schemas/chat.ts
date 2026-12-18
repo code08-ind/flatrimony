@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { MatchStatus, MessageKind } from '../enums.js';
 import { IsoDateTime, Uuid } from '../primitives.js';
+import { QueuedPhotoStatus } from './me.js';
 import { RishtaReport } from './rishta.js';
 
 /** A message as a member of its match sees it. */
@@ -32,6 +33,13 @@ export const Message = z
   })
   .strict();
 export type Message = z.infer<typeof Message>;
+
+/**
+ * `GET /matches/{matchId}/photo-uploads/{uploadId}`: a queued chat photo (`QueuedPhotoStatus`) and,
+ * once it is done, the message it became (as the sender sees it), so the app needs no second read.
+ */
+export const ChatPhotoStatus = QueuedPhotoStatus.extend({ message: Message.nullable() }).strict();
+export type ChatPhotoStatus = z.infer<typeof ChatPhotoStatus>;
 
 export const MessagePage = z.object({
   data: z.array(Message),

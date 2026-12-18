@@ -1,7 +1,8 @@
 /**
  * Daily sweep of abandoned photo uploads (T2.10 launch gate; docs/05 §8.3, §8.6). An original (EXIF
  * and GPS included) lands at `<user id>/uploads/<uuid>` in `profile-photos`, or at
- * `<listing id>/uploads/<uuid>` in `listing-photos` (T3.6), through a 2-hour signed URL, and is
+ * `<listing id>/uploads/<uuid>` in `listing-photos` (T3.6), and a chat or move-in photo at
+ * `<match or log id>/uploads/<member id>/<uuid>` in `chat-images` or `move-in-logs`, through a 2-hour signed URL, and is
  * re-encoded and deleted when the app confirms it. If the app never confirms (closed, offline, the
  * listing deleted meanwhile), the API only cleans up on the next upload URL for that user or
  * listing; this task removes the rest. Deletes go through the Storage API so the file and its row
@@ -14,8 +15,25 @@ import type { Task } from '../runner.js';
 
 export const PHOTO_BUCKET = 'profile-photos';
 export const LISTING_PHOTO_BUCKET = 'listing-photos';
-/** Buckets whose `<uuid>/uploads/` originals are swept. */
-export const SWEPT_BUCKETS = [PHOTO_BUCKET, LISTING_PHOTO_BUCKET] as const;
+/** Chat photos (`<match>/uploads/<sender>/<uuid>`), staged in the sender's own folder. */
+export const CHAT_IMAGE_BUCKET = 'chat-images';
+/** Move-in log photos (`<log>/uploads/<member>/<uuid>`), staged in the member's own folder. */
+export const MOVE_IN_BUCKET = 'move-in-logs';
+/** Buckets whose staged originals are swept. */
+export const SWEPT_BUCKETS = [
+  PHOTO_BUCKET,
+  LISTING_PHOTO_BUCKET,
+  CHAT_IMAGE_BUCKET,
+  MOVE_IN_BUCKET,
+] as const;
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** Where staged originals sit: the match's or the log's folder has one more level (the member's). */
+const STAGED_NAME: Record<string, string> = {
+  [CHAT_IMAGE_BUCKET]: `^${UUID}/uploads/${UUID}/[^/]+$`,
+  [MOVE_IN_BUCKET]: `^${UUID}/uploads/${UUID}/[^/]+$`,
+};
+const DEFAULT_STAGED_NAME = '^[0-9a-f-]{36}/uploads/[^/]+$';
 /** Supabase signed upload URLs last 2 hours: an older staged upload can never be confirmed. */
 export const UPLOAD_TTL_MINUTES = 120;
 /** Per run; anything left is taken the next day. */
@@ -35,7 +53,7 @@ export async function staleUploads(
   const { rows } = await sql<{ name: string }>`
     select name from storage.objects
      where bucket_id = ${bucket}
-       and name ~ '^[0-9a-f-]{36}/uploads/[^/]+$'
+       and name ~ ${STAGED_NAME[bucket] ?? DEFAULT_STAGED_NAME}
        and created_at < now() - make_interval(mins => ${UPLOAD_TTL_MINUTES})
      order by created_at
      limit ${limit}`.execute(db);
