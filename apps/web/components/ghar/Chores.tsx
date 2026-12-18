@@ -45,7 +45,7 @@ interface Draft {
  */
 function Chores({ me }: { me: Me }) {
   const { t } = useT();
-  const { stay, load: loadStay, living, canWrite } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable, living, canWrite } = useStayFor(me.id);
   const [chores, setChores] = useState<Chore[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
@@ -132,7 +132,11 @@ function Chores({ me }: { me: Me }) {
   const firstMine = chores?.find((x) => x.assignee.userId === me.id)?.id;
 
   return (
-    <GharPage title={t('chores.title')} intro={t('chores.intro')}>
+    <GharPage
+      title={t('chores.title')}
+      intro={t('chores.intro')}
+      failed={unreadable ? () => void load() : undefined}
+    >
       {dialog}
       {notice ? <Notice tone={notice.tone}>{t(notice.key)}</Notice> : null}
       {chores === null && !notice ? (

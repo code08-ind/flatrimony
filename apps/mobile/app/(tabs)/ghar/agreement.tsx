@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { wholeNumberTyped } from '@flatrimony/client';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
@@ -68,7 +69,7 @@ export default function AgreementScreen() {
     if (!stay || !draft || busy) return;
     const terms = AgreementTerms.safeParse({
       ...draft,
-      noticeDays: Number(draft.noticeDays.replace(/[^0-9]/g, '') || NaN),
+      noticeDays: wholeNumberTyped(draft.noticeDays),
     });
     if (!terms.success) return setNotice({ tone: 'error', key: 'agreement.invalid' });
     setBusy(true);

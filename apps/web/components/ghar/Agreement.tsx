@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { wholeNumberTyped } from '@flatrimony/client';
 import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
 import {
   AGREEMENT_LIMITS,
@@ -32,7 +33,7 @@ const names = (people: { displayName: string }[]) => people.map((p) => p.display
  */
 function Agreement({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load: loadStay, canWrite } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable, canWrite } = useStayFor(me.id);
   const [versions, setVersions] = useState<HouseAgreement[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
@@ -64,7 +65,7 @@ function Agreement({ me }: { me: Me }) {
     if (!stay || !draft || busy) return;
     const terms = AgreementTerms.safeParse({
       ...draft,
-      noticeDays: Number(draft.noticeDays.replace(/[^0-9]/g, '') || NaN),
+      noticeDays: wholeNumberTyped(draft.noticeDays),
     });
     if (!terms.success) return setNotice({ tone: 'error', key: 'agreement.invalid' });
     setBusy(true);
@@ -99,7 +100,11 @@ function Agreement({ me }: { me: Me }) {
   const mustSign = !!latest?.waitingFor.some((w) => w.userId === me.id);
 
   return (
-    <GharPage title={t('agreement.title')} intro={t('agreement.intro')}>
+    <GharPage
+      title={t('agreement.title')}
+      intro={t('agreement.intro')}
+      failed={unreadable ? () => void load() : undefined}
+    >
       {notice ? <Notice tone={notice.tone}>{t(notice.key)}</Notice> : null}
       {versions === null && !notice ? (
         <p className="muted" role="status">

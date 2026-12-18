@@ -40,7 +40,7 @@ const ERRORS: Record<string, MessageKey> = {
  */
 function MoveIn({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load: loadStay } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable } = useStayFor(me.id);
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
   const [room, setRoom] = useState('');
   const [note, setNote] = useState('');
@@ -63,7 +63,11 @@ function MoveIn({ me }: { me: Me }) {
     }, [load]),
   );
 
+  // One change at a time: a second tap while one is under way is ignored (state updates too late).
+  const working = useRef(false);
   const run = async (work: () => Promise<StayResult<MoveInLog>>) => {
+    if (working.current) return false;
+    working.current = true;
     setBusy(true);
     try {
       const res = await work();
@@ -75,11 +79,13 @@ function MoveIn({ me }: { me: Me }) {
       setError(ERRORS[res.code] ?? 'moveIn.error');
       return false;
     } finally {
+      working.current = false;
       setBusy(false);
     }
   };
 
   const pick = () => {
+    if (working.current) return;
     if (!room.trim()) return setError('moveIn.roomNeeded');
     file.current?.click();
   };
@@ -112,7 +118,11 @@ function MoveIn({ me }: { me: Me }) {
   const iSigned = !!log?.signatures.some((s) => s.userId === me.id);
 
   return (
-    <GharPage title={t('moveIn.title')} intro={t('moveIn.intro')}>
+    <GharPage
+      title={t('moveIn.title')}
+      intro={t('moveIn.intro')}
+      failed={unreadable ? () => void load() : undefined}
+    >
       {dialog}
       {error ? <Notice tone="error">{t(error)}</Notice> : null}
       {log === undefined && !error ? (

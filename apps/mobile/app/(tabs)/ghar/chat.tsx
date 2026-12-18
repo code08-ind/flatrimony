@@ -51,12 +51,19 @@ export default function HomeChatScreen() {
   );
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const focused = useRef(false);
+  const paged = useRef(false);
 
   const refresh = useCallback(async (stayId: string) => {
     const res = await fetchHomeChat(stayId);
     if (!res.ok) return setProblem('homeChat.loadError');
+    setProblem((p) => (p === 'homeChat.loadError' ? null : p));
     setMessages((m) => merge(m, res.data.data));
-    setOlder((o) => o ?? res.data.page.nextCursor);
+    // The cursor to earlier messages comes from the first page only: later polls never bring the
+    // "earlier messages" button back once it reached the start.
+    if (!paged.current) {
+      paged.current = true;
+      setOlder(res.data.page.nextCursor);
+    }
   }, []);
 
   useFocusEffect(

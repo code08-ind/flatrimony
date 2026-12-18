@@ -112,10 +112,10 @@ export function pgMediaUploads(db: Database): MediaUploadsRepository {
       const hit = found.rows[0];
       if (
         !hit ||
-        hit.user_id !== userId ||
+        !sameId(hit.user_id, userId) ||
         (chat
-          ? hit.match_id !== upload.matchId || hit.client_id !== upload.clientId
-          : hit.move_in_log_id !== upload.moveInLogId)
+          ? !sameId(hit.match_id, upload.matchId) || !sameId(hit.client_id, upload.clientId)
+          : !sameId(hit.move_in_log_id, upload.moveInLogId))
       )
         throw new UploadConflict();
       return hit.id;
@@ -148,6 +148,13 @@ const fromStatusRow = (r: StatusRow): MediaUploadStatus => ({
   errorCode: r.error_code,
   resultId: r.result_id,
 });
+
+/**
+ * UUIDs compared as Postgres does: "ABC…" and "abc…" are the same id (a client may send either).
+ * Two missing ids match; one missing and one present never do.
+ */
+const sameId = (a: string | null | undefined, b: string | null | undefined) =>
+  a == null || b == null ? a == null && b == null : a.toLowerCase() === b.toLowerCase();
 
 /**
  * A queued upload's key or (chat) message id already belongs to someone else's upload, or to
@@ -305,15 +312,16 @@ export function memoryMedia() {
           r.uploadKey === upload.uploadKey ||
           (chat &&
             r.kind === 'chat_photo' &&
-            r.matchId === upload.matchId &&
-            r.clientId === upload.clientId),
+            sameId(r.matchId, upload.matchId) &&
+            sameId(r.clientId, upload.clientId)),
       );
       if (existing) {
         if (
-          existing.userId !== userId ||
+          !sameId(existing.userId, userId) ||
           (chat
-            ? existing.matchId !== upload.matchId || existing.clientId !== upload.clientId
-            : existing.moveInLogId !== upload.moveInLogId)
+            ? !sameId(existing.matchId, upload.matchId) ||
+              !sameId(existing.clientId, upload.clientId)
+            : !sameId(existing.moveInLogId, upload.moveInLogId))
         )
           throw new UploadConflict();
         return existing.id;

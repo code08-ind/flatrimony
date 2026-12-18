@@ -59,7 +59,7 @@ export function StayScreen({ matchId }: { matchId?: string }) {
  */
 function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
   const { t, locale } = useT();
-  const { stay, setStay, load } = useStayFor(me.id);
+  const { stay, setStay, load, unreadable } = useStayFor(me.id);
   const [otherName, setOtherName] = useState('');
   const [round, setRound] = useState<ReviewRound | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -69,19 +69,18 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
   const today = istToday();
   const [picked, setPicked] = useState(today);
 
-  useOnOpen(
-    useCallback(() => {
-      void (async () => {
-        const r = await fetchReviewRound(locale);
-        if (r.ok) setRound(r.data);
-        await load();
-        if (matchId) {
-          const m = await fetchMatch(matchId, locale);
-          if (m.ok) setOtherName(m.data.other.displayName);
-        }
-      })();
-    }, [load, locale, matchId]),
-  );
+  const open = useCallback(() => {
+    void (async () => {
+      const r = await fetchReviewRound(locale);
+      if (r.ok) setRound(r.data);
+      await load();
+      if (matchId) {
+        const m = await fetchMatch(matchId, locale);
+        if (m.ok) setOtherName(m.data.other.displayName);
+      }
+    })();
+  }, [load, locale, matchId]);
+  useOnOpen(open);
 
   const run = async (work: () => Promise<StayResult<Stay | null>>) => {
     setBusy(true);
@@ -133,7 +132,7 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
   );
 
   return (
-    <GharPage title={t('stay.title')} back="home">
+    <GharPage title={t('stay.title')} back="home" failed={unreadable ? open : undefined}>
       {dialog}
       {error ? <Notice tone="error">{t(error)}</Notice> : null}
       {round && !round.submitted ? (
@@ -383,10 +382,14 @@ function Review() {
                     <div className="chips">
                       {(['confirmed', 'disputed'] as const).map((v) => (
                         <label key={v} className="chip">
+                          {/* One answer per habit; choosing the picked one again clears it (unanswered is fine). */}
                           <input
-                            type="checkbox"
+                            type="radio"
+                            name={key}
+                            value={v}
                             checked={verdicts[key] === v}
-                            onChange={() => toggle(key, v)}
+                            onChange={() => undefined}
+                            onClick={() => toggle(key, v)}
                           />
                           <span>{v === 'confirmed' ? t('review.yes') : t('review.no')}</span>
                         </label>
@@ -433,7 +436,7 @@ export function ReplacementScreen() {
  */
 function Replacement({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load: loadStay } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable } = useStayFor(me.id);
   const [request, setRequest] = useState<ReplacementRequest | null | undefined>(undefined);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -492,7 +495,12 @@ function Replacement({ me }: { me: Me }) {
   const staying = !!open && !leaving;
 
   return (
-    <GharPage title={t('replacement.title')} intro={t('replacement.intro')} back="profile/stay">
+    <GharPage
+      title={t('replacement.title')}
+      intro={t('replacement.intro')}
+      back="profile/stay"
+      failed={unreadable ? () => void load() : undefined}
+    >
       {dialog}
       {error ? <Notice tone="error">{t(error)}</Notice> : null}
       {request === undefined && !error ? (

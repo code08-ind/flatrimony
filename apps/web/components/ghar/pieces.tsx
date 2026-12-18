@@ -6,21 +6,24 @@ import { dayAsDate, stepDay } from '@flatrimony/client';
 import { formatDate } from '@flatrimony/i18n';
 import type { Stay } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
-import { refreshStay } from '../../lib/client/stay';
+import { refreshStay, STAY_UNREADABLE } from '../../lib/client/stay';
 import { ConfirmDialog } from '../listing/pieces';
-import { Stepper } from '../ui';
+import { Button, Notice, Stepper } from '../ui';
 
 /** A Ghar page: back to Ghar (or another page), the title and its explanation. */
 export function GharPage({
   title,
   intro,
   back = 'ghar',
+  failed,
   children,
 }: {
   title: string;
   intro?: string;
   /** The page "Back" goes to, under /{locale}/. */
   back?: string;
+  /** Set when the stay could not be read: the page says so and offers this retry instead. */
+  failed?: () => void;
   children: ReactNode;
 }) {
   const { t, locale } = useT();
@@ -32,25 +35,46 @@ export function GharPage({
       </Link>
       <h1>{title}</h1>
       {intro ? <p className="muted">{intro}</p> : null}
-      {children}
+      {failed ? <StayUnreadable onRetry={failed} /> : children}
+    </div>
+  );
+}
+
+/** The stay could not be read: said plainly, never shown as "no stay". */
+export function StayUnreadable({ onRetry }: { onRetry: () => void }) {
+  const { t } = useT();
+  return (
+    <div className="stack" data-testid="stay-unreadable">
+      <Notice tone="error">{t('stay.error.network')}</Notice>
+      <Button variant="secondary" onClick={onRetry} testId="stay-retry">
+        {t('state.retry')}
+      </Button>
     </div>
   );
 }
 
 /**
  * The member's stay for a Ghar page, read when the page opens: undefined while loading, null when
- * there is none. `canWrite`: the stay is active and the member still lives there.
+ * there is none. `unreadable`: the read failed (the page offers a retry rather than "no stay").
+ * `canWrite`: the stay is active and the member still lives there.
  */
 export function useStayFor(meId: string) {
   const [stay, setStay] = useState<Stay | null | undefined>(undefined);
+  const [unreadable, setUnreadable] = useState(false);
   const load = useCallback(async () => {
     const s = await refreshStay();
+    if (s === STAY_UNREADABLE) {
+      setUnreadable(true);
+      return undefined;
+    }
+    setUnreadable(false);
     setStay(s);
     return s;
   }, []);
   const living = stay?.members.filter((m) => !m.leftOn) ?? [];
   const canWrite = stay?.status === 'active' && living.some((m) => m.userId === meId);
-  return { stay, setStay, load, living, canWrite };
+  // Only before anything was read: a later failed re-read keeps the page (and any draft) showing.
+  return { stay, setStay, load, unreadable: unreadable && stay === undefined, living, canWrite };
 }
 
 /** Runs `effect` once when the page opens (the Android app's useFocusEffect). */

@@ -6,9 +6,15 @@ import { CHAT_POLL_MS, MESSAGE_MAX_CHARS, mergeHomeMessages } from '@flatrimony/
 import { formatTime, type MessageKey } from '@flatrimony/i18n';
 import type { HomeMessage, Me, Stay } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
-import { fetchHomeChat, refreshStay, sendHomeMessage } from '../../lib/client/stay';
+import {
+  fetchHomeChat,
+  refreshStay,
+  sendHomeMessage,
+  STAY_UNREADABLE,
+} from '../../lib/client/stay';
 import { MemberShell } from '../member/MemberShell';
 import { Notice } from '../ui';
+import { StayUnreadable } from './pieces';
 
 export function HomeChatScreen() {
   return <MemberShell>{(me) => <HomeChat me={me} />}</MemberShell>;
@@ -27,6 +33,10 @@ function HomeChat({ me }: { me: Me }) {
   const [stay, setStay] = useState<Stay | null | undefined>(undefined);
   const [messages, setMessages] = useState<HomeMessage[]>([]);
   const [older, setOlder] = useState<string | null>(null);
+  // The cursor to earlier messages comes from the first page only; later polls never bring it back
+  // once "Show earlier messages" reached the start.
+  const paged = useRef(false);
+  const [unreadable, setUnreadable] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState<Outgoing | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
@@ -36,16 +46,23 @@ function HomeChat({ me }: { me: Me }) {
   const refresh = useCallback(async (stayId: string) => {
     const res = await fetchHomeChat(stayId);
     if (!res.ok) return setProblem('homeChat.loadError');
+    setProblem((p) => (p === 'homeChat.loadError' ? null : p));
     setMessages((m) => mergeHomeMessages(m, res.data.data));
-    setOlder((o) => o ?? res.data.page.nextCursor);
+    if (!paged.current) {
+      paged.current = true;
+      setOlder(res.data.page.nextCursor);
+    }
   }, []);
 
-  useEffect(() => {
+  const open = useCallback(() => {
     void refreshStay().then((s) => {
+      if (s === STAY_UNREADABLE) return setUnreadable(true);
+      setUnreadable(false);
       setStay(s);
       if (s) void refresh(s.id);
     });
   }, [refresh]);
+  useEffect(open, [open]);
 
   useEffect(() => {
     if (!stay) return;
@@ -124,7 +141,7 @@ function HomeChat({ me }: { me: Me }) {
         }}
         data-testid="home-chat-list"
       >
-        {stay === undefined ? (
+        {stay === undefined && !unreadable ? (
           <li className="msg-note" role="status">
             {t('state.loading')}
           </li>
@@ -134,6 +151,18 @@ function HomeChat({ me }: { me: Me }) {
             <button type="button" className="btn btn-text" onClick={() => void loadOlder()}>
               {t('homeChat.older')}
             </button>
+          </li>
+        ) : null}
+        {unreadable && stay === undefined ? (
+          <li>
+            <StayUnreadable onRetry={open} />
+          </li>
+        ) : null}
+        {stay === null ? (
+          <li className="chat-empty">
+            <p className="muted" data-testid="home-chat-none">
+              {t('stay.empty')}
+            </p>
           </li>
         ) : null}
         {stay && ordered.length === 0 ? (

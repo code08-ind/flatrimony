@@ -324,24 +324,26 @@ export const sendHomeMessage = (
 let known: Stay | null = null;
 const listeners = new Set<(s: Stay | null) => void>();
 
-let reading: Promise<Stay | null> | null = null;
+/** The stay could not be read (offline, a server error): not the same as having none. */
+export const STAY_UNREADABLE = 'unreadable' as const;
+let reading: Promise<Stay | null | typeof STAY_UNREADABLE> | null = null;
 /** When the stay was last read; the navigation reuses a reading this recent instead of asking again. */
 let readAt = 0;
 const FRESH_MS = 60_000;
 
 /**
- * Reads the member's stay again and tells every page using it (null: none, or not reachable).
+ * Reads the member's stay again and tells every page using it (null: none; STAY_UNREADABLE: the
+ * read failed, and what was known is kept).
  * Calls made while one is under way share it (the navigation and the page both ask on opening).
  */
-export function refreshStay(): Promise<Stay | null> {
+export function refreshStay(): Promise<Stay | null | typeof STAY_UNREADABLE> {
   reading ??= fetchCurrentStay()
     .then((res) => {
-      if (res.ok) {
-        known = res.data;
-        readAt = Date.now();
-        for (const l of listeners) l(known);
-      }
-      return res.ok ? known : null;
+      if (!res.ok) return STAY_UNREADABLE;
+      known = res.data;
+      readAt = Date.now();
+      for (const l of listeners) l(known);
+      return known;
     })
     .finally(() => {
       reading = null;
@@ -356,6 +358,13 @@ export function forgetStay(): void {
   for (const l of listeners) l(null);
 }
 
+/** Reads the stay again unless the last reading is under a minute old; true when it reads. */
+export function refreshStayIfStale(): boolean {
+  if (Date.now() - readAt < FRESH_MS) return false;
+  void refreshStay();
+  return true;
+}
+
 /** The member's current stay (pending or active), kept fresh by `refreshStay`. */
 export function useCurrentStay(): Stay | null {
   const [stay, setStay] = useState<Stay | null>(known);
@@ -363,8 +372,7 @@ export function useCurrentStay(): Stay | null {
     listeners.add(setStay);
     // Every page opening mounts the navigation; one read a minute is enough for the Ghar link,
     // and the Ghar pages read the stay again themselves.
-    if (Date.now() - readAt >= FRESH_MS) void refreshStay();
-    else setStay(known);
+    if (!refreshStayIfStale()) setStay(known);
     return () => {
       listeners.delete(setStay);
     };

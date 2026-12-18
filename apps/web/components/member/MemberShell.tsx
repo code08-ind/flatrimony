@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -21,7 +22,7 @@ import { SafetyProvider } from '../../lib/client/safety';
 import { SafetyFrame } from '../safety/Safety';
 import '../../app/safety.css';
 import { fetchUnread } from '../../lib/client/notifications';
-import { useCurrentStay } from '../../lib/client/stay';
+import { refreshStay, refreshStayIfStale, useCurrentStay } from '../../lib/client/stay';
 import { SessionEnded } from '../SessionEnded';
 import { Button, Notice } from '../ui';
 
@@ -114,6 +115,27 @@ function SignedInNav(props: {
   t: (key: MessageKey, values?: Record<string, string | number>) => string;
 }) {
   const stay = useCurrentStay();
+  // A flatmate starting, confirming or ending the stay sends a notification: a new one re-reads
+  // the stay, and so does coming back to the tab after a while, so the Ghar link follows.
+  const { count } = useUnread();
+  const seen = useRef(count);
+  const counted = useRef(false);
+  useEffect(() => {
+    // The first count after the page opens is not news: the usual once-a-minute rule applies.
+    if (count > seen.current) {
+      if (counted.current) void refreshStay();
+      else refreshStayIfStale();
+    }
+    if (count !== seen.current) counted.current = true;
+    seen.current = count;
+  }, [count]);
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === 'visible') refreshStayIfStale();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
   return <MemberNav {...props} ghar={stay?.status === 'active'} />;
 }
 
