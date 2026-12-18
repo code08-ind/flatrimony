@@ -24,6 +24,7 @@ import {
 import { authConfigured, useConfig, useT } from '../lib/client/app-context';
 import { getDeviceId, webAuthClient } from '../lib/client/auth';
 import { resetDraft } from '../lib/client/onboarding';
+import { forgetStay } from '../lib/client/stay';
 import { Button, Frame, LegalConsent, Notice } from './ui';
 
 type Sent = { phone: string; sentAt: number };
@@ -70,6 +71,7 @@ export function SignIn() {
       verify={(code) => verifyOtp({ auth }, sent.phone, code)}
       onSignedIn={() => {
         resetDraft(); // a new session starts with no one else's unsaved answers
+        forgetStay(); // nor anyone else's stay (the Ghar link)
         router.replace(`/${locale}/onboarding`);
       }}
     />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRupees, rupeesText } from '../src/stay.js';
+import { parseRupees, rupeesText, wholeNumberTyped } from '../src/stay.js';
 
 describe('rupee amounts (FR-HOME-02)', () => {
   it('reads what a member types', () => {
@@ -17,5 +17,19 @@ describe('rupee amounts (FR-HOME-02)', () => {
   it('writes paise back for an input box', () => {
     expect(rupeesText(33_333)).toBe('333.33');
     expect(rupeesText(50_000)).toBe('500');
+  });
+});
+
+describe('wholeNumberTyped', () => {
+  it('keeps the whole part of a typed amount, never running the decimals into it', () => {
+    expect(wholeNumberTyped('12500.50')).toBe(12500);
+    expect(wholeNumberTyped('₹ 12,500')).toBe(12500);
+    expect(wholeNumberTyped('30')).toBe(30);
+    expect(wholeNumberTyped('7.5')).toBe(7);
+  });
+  it('is NaN when no digits are left', () => {
+    expect(wholeNumberTyped('')).toBeNaN();
+    expect(wholeNumberTyped('.50')).toBeNaN();
+    expect(wholeNumberTyped('abc')).toBeNaN();
   });
 });

@@ -22,7 +22,7 @@ import {
   fetchNudges,
 } from '../../lib/client/stay';
 import { MemberShell } from '../member/MemberShell';
-import { useOnOpen, useStayFor } from './pieces';
+import { StayUnreadable, useOnOpen, useStayFor } from './pieces';
 
 export function GharScreen() {
   return <MemberShell>{(me) => <Ghar me={me} />}</MemberShell>;
@@ -35,7 +35,7 @@ export function GharScreen() {
  */
 function Ghar({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load, living } = useStayFor(me.id);
+  const { stay, load, living, unreadable } = useStayFor(me.id);
   const [log, setLog] = useState<MoveInLog | null | undefined>(undefined);
   const [deposits, setDeposits] = useState<DepositShares | null>(null);
   const [agreement, setAgreement] = useState<HouseAgreement | null | undefined>(undefined);
@@ -43,29 +43,35 @@ function Ghar({ me }: { me: Me }) {
   const [bills, setBills] = useState<Bills | null>(null);
   const [nudges, setNudges] = useState<Nudges | null>(null);
 
-  useOnOpen(
-    useCallback(() => {
-      void (async () => {
-        const s = await load();
-        if (!s) return;
-        const [res, dep, agr, ch, bl, nd] = await Promise.all([
-          fetchMoveInLog(s.id),
-          fetchDeposits(s.id),
-          fetchAgreements(s.id),
-          fetchChores(s.id),
-          fetchBills(s.id),
-          fetchNudges(s.id),
-        ]);
-        if (nd.ok) setNudges(nd.data);
-        if (ch.ok) setChores(ch.data.data);
-        if (bl.ok) setBills(bl.data);
-        if (res.ok) setLog(res.data);
-        if (dep.ok) setDeposits(dep.data);
-        if (agr.ok) setAgreement(agr.data.data[0] ?? null);
-      })();
-    }, [load]),
-  );
+  const open = useCallback(() => {
+    void (async () => {
+      const s = await load();
+      if (!s) return;
+      const [res, dep, agr, ch, bl, nd] = await Promise.all([
+        fetchMoveInLog(s.id),
+        fetchDeposits(s.id),
+        fetchAgreements(s.id),
+        fetchChores(s.id),
+        fetchBills(s.id),
+        fetchNudges(s.id),
+      ]);
+      if (nd.ok) setNudges(nd.data);
+      if (ch.ok) setChores(ch.data.data);
+      if (bl.ok) setBills(bl.data);
+      if (res.ok) setLog(res.data);
+      if (dep.ok) setDeposits(dep.data);
+      if (agr.ok) setAgreement(agr.data.data[0] ?? null);
+    })();
+  }, [load]);
+  useOnOpen(open);
 
+  if (unreadable && stay === undefined)
+    return (
+      <div className="stack ghar">
+        <h1>{t('ghar.title')}</h1>
+        <StayUnreadable onRetry={open} />
+      </div>
+    );
   if (stay === undefined)
     return (
       <p className="muted" role="status">

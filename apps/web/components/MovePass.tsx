@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
 import type {
   Entitlements,
@@ -67,11 +67,19 @@ function MovePass({ listingId }: { listingId?: string }) {
     if (p.ok) setProduct(p.data.find((x) => x.code === code) ?? null);
     if (e.ok) setEnt(e.data);
     if (h.ok) setHistory(h.data);
-    if (!p.ok || !e.ok) setError('movePass.error');
+    setError(!p.ok || !e.ok ? 'movePass.error' : null);
   }, [locale, code]);
   useEffect(() => {
     void load();
   }, [load]);
+  // Polling after a payment stops once the member leaves the page.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const activeUntil = boost
     ? ent?.boosts.find((b) => b.listingId === listingId)?.validUntil
@@ -82,7 +90,14 @@ function MovePass({ listingId }: { listingId?: string }) {
   const buy = async () => {
     setBusy(true);
     setError(null);
+    setTimedOut(false);
     try {
+      // What is active now must be known first: only a change to it shows a payment arrived.
+      if (!ent) {
+        const e = await fetchEntitlements();
+        if (!e.ok) return setError('movePass.error');
+        setEnt(e.data);
+      }
       const res = await createOrder(
         boost ? { product: code, listingId: listingId! } : { product: code },
       );
@@ -108,7 +123,7 @@ function MovePass({ listingId }: { listingId?: string }) {
       if (outcome === 'failed') return setError('movePass.failed');
       setWaiting(true);
       let arrived = false;
-      for (let i = 0; i < 10 && !arrived; i += 1) {
+      for (let i = 0; i < 10 && !arrived && alive.current; i += 1) {
         const e = await fetchEntitlements();
         if (e.ok) {
           setEnt(e.data);
@@ -121,6 +136,7 @@ function MovePass({ listingId }: { listingId?: string }) {
         }
         if (!arrived) await new Promise((r) => setTimeout(r, 1000));
       }
+      if (!alive.current) return;
       setTimedOut(!arrived);
       const h = await fetchPurchases();
       if (h.ok) setHistory(h.data);

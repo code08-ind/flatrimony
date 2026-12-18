@@ -44,7 +44,7 @@ type Shown = { tone: 'info' | 'error'; key: MessageKey; params?: Record<string, 
  */
 function Bills({ me }: { me: Me }) {
   const { t, locale } = useT();
-  const { stay, load: loadStay, living, canWrite } = useStayFor(me.id);
+  const { stay, load: loadStay, unreadable, living, canWrite } = useStayFor(me.id);
   const [bills, setBills] = useState<Bill[] | null>(null);
   const [totals, setTotals] = useState({ owe: 0, owed: 0 });
   const [upi, setUpi] = useState<{ saved: string | null; text: string } | null>(null);
@@ -155,7 +155,11 @@ function Bills({ me }: { me: Me }) {
   )[0]?.id;
 
   return (
-    <GharPage title={t('bills.title')} intro={t('bills.intro')}>
+    <GharPage
+      title={t('bills.title')}
+      intro={t('bills.intro')}
+      failed={unreadable ? () => void load() : undefined}
+    >
       {notice ? <Notice tone={notice.tone}>{t(notice.key, notice.params)}</Notice> : null}
       {bills === null && !notice ? (
         <p className="muted" role="status">

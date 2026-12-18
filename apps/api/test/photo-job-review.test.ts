@@ -82,6 +82,8 @@ describe('in-memory queue: conflicts', () => {
     expect(
       await repo.queueScoped(a, chat(matchId, clientId, `${matchId}/uploads/${a}/${randomUUID()}`)),
     ).toBe(id);
+    // A client sending the message id in capitals is still retrying the same message.
+    expect(await repo.queueScoped(a, chat(matchId, clientId.toUpperCase(), key))).toBe(id);
     // Another member with that message id or that key.
     await expect(
       repo.queueScoped(b, chat(matchId, clientId, `${matchId}/uploads/${b}/${randomUUID()}`)),

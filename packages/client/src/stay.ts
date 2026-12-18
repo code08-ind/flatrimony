@@ -41,6 +41,16 @@ export function parseRupees(text: string): number | null {
   return paise > 0 ? paise : null;
 }
 
+/**
+ * A whole number typed by a member (a deposit in rupees, notice days): the part before any decimal
+ * point, with grouping commas, spaces and "₹" ignored. "12,500.50" → 12500, never 1250050. NaN when
+ * nothing is left, so a form's own check refuses it.
+ */
+export function wholeNumberTyped(text: string): number {
+  const digits = text.split('.')[0]!.replace(/[^0-9]/g, '');
+  return digits === '' ? NaN : Number(digits);
+}
+
 /** Paise as a plain rupee string for an input box: 33333 → "333.33", 50000 → "500". */
 export const rupeesText = (paise: number): string =>
   paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
