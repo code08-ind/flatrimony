@@ -12,8 +12,7 @@ const read = (page: string, locale: 'en' | 'hi') =>
 const KNOWN = new Set([
   'EFFECTIVE_DATE',
   'POLICY_VERSION',
-  'COMPANY_LEGAL_NAME',
-  'REGISTERED_ADDRESS',
+  'OPERATOR_NAMES',
   'GRIEVANCE_OFFICER_NAME',
   'GRIEVANCE_EMAIL',
   'JURISDICTION_CITY',
