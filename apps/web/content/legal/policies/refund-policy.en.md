@@ -26,8 +26,15 @@ Write to {{GRIEVANCE_EMAIL}} with the mobile number on your account, the purchas
 
 ## 4. How refunds are paid
 
-Approved refunds go back to the original payment method, usually within 5 to 7 working days depending on your bank. The refunded Move Pass or boost ends at once. If you paid through Google Play, Google Play's refund process applies and we will help where we can.
+Approved refunds go back to the original payment method, usually within 5 to 7 working days depending on your bank. The refunded Move Pass or boost ends at once. If you paid through an app store, that store's refund process applies and we will help where we can.
 
 ## 5. Complaints
 
 If you are not happy with our decision, contact our Grievance Officer (see [Grievance Redressal](/grievance)). Your rights under the Consumer Protection Act, 2019 are not affected.
+
+**Contact**
+{{OPERATOR_NAMES}}
+Address: {{POSTAL_ADDRESS}}
+Phone: {{CONTACT_PHONE}} (support hours: {{SUPPORT_HOURS}})
+Grievance Officer: {{GRIEVANCE_OFFICER_NAME}}
+Email: {{GRIEVANCE_EMAIL}}

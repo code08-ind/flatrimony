@@ -16,7 +16,7 @@ These tips help you share a home safely and fairly in Delhi NCR. They are genera
 A written agreement protects everyone. It should name everyone living there and cover rent and each person's share, the deposit, maintenance and utilities, the notice period and the house rules.
 
 - **Stamp duty:** agreements are stamped under the state's stamp law.
-- **Registration:** a lease of a year or more must be registered under the Registration Act, 1908. Many NCR agreements are for 11 months for this reason. Uttar Pradesh's tenancy law (2021) also needs new tenancies to be in writing and the Rent Authority to be informed.
+- **Registration:** leases of more than 11 months should be registered under the Registration Act, 1908. Many NCR agreements are for 11 months for this reason. Uttar Pradesh's tenancy law (2021) also needs new tenancies to be in writing and the Rent Authority to be informed.
 - **In the app:** the **house agreement** records what you agree on daily life (quiet hours, guests, cleaning, bills). It helps, but it does not replace a signed tenancy agreement.
 
 ## 3. Deposits
@@ -40,6 +40,6 @@ Give the notice you agreed, in writing. Do a walk-through and compare it with th
 ## 7. If there is a dispute
 
 - Try to settle it calmly, using your written agreement, move-in log and payment records.
-- In Uttar Pradesh, tenancy disputes go to the Rent Authority and Rent Court. In Delhi and Haryana, the rent control law and civil courts apply.
+- In Uttar Pradesh, tenancy disputes go to the Rent Authority and Rent Court. In Delhi and Haryana, the civil courts hear them, and in some cases the state rent law applies.
 - For fraud or threats, contact the police. **In an emergency, call 112.**
 - Report a member who broke our [Community Standards](/community-standards) from the app.

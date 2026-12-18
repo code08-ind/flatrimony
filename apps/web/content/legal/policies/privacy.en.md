@@ -10,7 +10,7 @@ Flatrimony is a personal project run by two individuals, {{OPERATOR_NAMES}} ("we
 
 ## 2. Who it is for
 
-Flatrimony is for adults (18 or older) looking for a flatmate or a room to share in Delhi NCR. We do not knowingly collect children's data. If an account belongs to someone under 18, we delete it.
+Flatrimony is for adults (18 or older) looking for a flatmate or a room to share in Delhi NCR. The adult check happens when you verify with DigiLocker; until you verify, you cannot chat. We do not knowingly collect children's data. If we find an account belongs to someone under 18, we delete it.
 
 ## 3. What we collect, and why
 
@@ -22,15 +22,15 @@ We collect only what each feature needs.
 - **Identity verification:** you verify only through **DigiLocker**, using a verification partner ({{DIGILOCKER_PARTNER}}). With your consent we receive your name, date of birth and gender as held in DigiLocker. We use them to confirm you are an adult, that your profile name matches, that there is one account per person, that a banned person cannot return and that women-only spaces are open only to verified women. We store the name encrypted and only a one-way fingerprint of your DigiLocker reference. We never ask for or store your Aadhaar number, any document copy or biometrics.
 - **Rooms you list:** details, rent, rules, photos, the walkthrough video and the exact address. Others see only the area and an approximate point; the exact address is shown to one Rishta only after you both agree. It is stored encrypted. Photos are re-encoded on upload, which removes hidden data such as GPS location.
 - **Rishtas, chats and meet-ups:** likes, matches, messages, photos you send and meet-up plans, to run your conversations. Your number or the flat's address is shown only if you choose to share it. Messages are scanned automatically for contact details and scam patterns; a person reads a conversation only if a member reports it.
-- **Safety features:** trusted contacts you add, and your live location only while a safety session or SOS is running, shared with those contacts. Location points are deleted within minutes of the session ending.
+- **Safety features:** up to 3 trusted contacts you add (add only people who agree). They get a text only when you share your live location or send an SOS. Their number is used only for this and is deleted when you remove them. Your live location is used only while a safety session or SOS is running, and is shared with those contacts. Location points are deleted within minutes of the session ending.
 - **Living together:** the stay, house agreement, chores, bills, move-in log with photos, deposit record, flatmate references and the home chat, to run those features.
-- **Payments:** real payments are not switched on yet. When they are, the payment provider (for example Razorpay) handles them, and we receive only the order, amount, status and a reference, never your card, UPI or bank details.
+- **Payments:** real payments are not switched on yet. When they are, a payment provider handles them, and we receive only the order, amount, status and a reference, never your card, UPI or bank details.
 - **Your device:** a random install ID, app version, platform and push token, for notifications and preventing abuse; technical logs including IP address, for security; crash reports (Sentry), which do not include your messages, number or address; and product analytics (PostHog) **only if you allow it** in the app's privacy settings.
 - **Reports, blocks and moderation decisions:** to keep the community safe and handle appeals.
 
 ## 4. Consent
 
-We use your data with your consent, which you give when you create your account and for specific features (for example DigiLocker, live location, analytics). You can withdraw consent at any time (section 7); this does not affect what we did before, and some features cannot work without the data they need. We may also use data without consent where the DPDP Act allows, for example to obey the law or a court order, or to deal with a threat to someone's life or safety.
+We use your data with your consent. When you sign in you agree to our Terms and this policy. Separately, you agree to DigiLocker verification when you start it, and you choose separately whether to allow analytics and news and offers (**Profile → Your data and account**). Live location and trusted contacts are used only when you start sharing or add a contact. You can withdraw consent at any time (section 7); this does not affect what we did before, and some features cannot work without the data they need. We may also use data without consent where the DPDP Act allows, for example to obey the law or a court order, or to deal with a threat to someone's life or safety.
 
 ## 5. Who sees your data
 
@@ -52,7 +52,7 @@ We use your data with your consent, which you give when you create your account 
 
 - **Authorities**, when the law requires, for example a valid court or police order.
 
-**We do not sell your data and do not share it with advertisers.** Our database and servers are in India. Some providers (crash reports, analytics, push notifications) may process limited data outside India, which the DPDP Act allows.
+**We do not sell your data and do not share it with advertisers.** Our main database and files are stored in India. Some service providers may process limited data elsewhere, unless the law restricts it.
 
 ## 6. How long we keep it
 
@@ -65,9 +65,10 @@ We use your data with your consent, which you give when you create your account 
 | Passes (people you swiped left on) | 90 days |
 | Move-in logs and their photos | 2 years after the stay ends |
 | Rate-limit counters with IP addresses | About 1 day |
-| Payment records (once payments start) | As long as the law requires |
-| A one-way fingerprint of a banned person's DigiLocker identity and number | Kept after deletion, to keep them off the platform |
-| Security and audit logs | As long as the law requires |
+| Reported or removed content and its records | As long as needed for investigations, as the law requires |
+| A one-way fingerprint of a banned person's DigiLocker identity, number and device, kept after account deletion to keep them off the platform | {{RETENTION_BAN_RECORDS}} |
+| Security and audit logs | {{RETENTION_AUDIT_LOGS}} |
+| Payment records (once payments start) | {{RETENTION_PAYMENT_RECORDS}} |
 
 When you delete your account, your profile is hidden at once, your chats close and your listings are removed. The rest is erased within 30 days, except what the table says we must keep.
 
@@ -78,22 +79,22 @@ Under the DPDP Act you can:
 - **Access** your data: **Profile → Your data and account → Download your data** gives you a copy.
 - **Correct or update** it: edit your Flat Biodata. For details from DigiLocker, contact us.
 - **Erase** it: **Profile → Your data and account → Delete my account**, or write to us.
-- **Withdraw consent** as easily as you gave it: analytics in the app's privacy settings; anything else by deleting your account or writing to us.
+- **Withdraw consent** as easily as you gave it: analytics and news and offers in the app, anything else by deleting your account or writing to us.
 - **Nominate** someone to use these rights if you die or cannot: write to us.
-- **Complain** to our Grievance Officer. If you are not satisfied, you can complain to the **Data Protection Board of India**.
+- **Complain** to our Grievance Officer, who also answers your data-protection questions. If you are not satisfied, you can complain to the **Data Protection Board of India** ({{DPB_WEBSITE}}).
 
-We reply within the time the law sets, and may need to confirm it is you first.
+We reply to data requests within 30 days, and may need to confirm it is you first.
 
 ## 8. Security
 
-We use encryption in transit, extra encryption for the most sensitive details (the flat's address, your verified name), one-way fingerprints instead of identifiers wherever possible, and access controls with audit logs. If there is a data breach, we will tell the Data Protection Board and the people affected as the law requires. No system is perfectly secure, so keep your phone locked; you can also turn on **App lock** in your Profile. Our website uses only the cookies needed to keep you signed in, and no advertising cookies.
+We use encryption in transit, extra encryption for the most sensitive details (the flat's address, your verified name), one-way fingerprints instead of identifiers wherever possible, and access controls with audit logs. If there is a data breach, we will tell the Data Protection Board and the people affected without delay, as the law requires. We will tell you what happened, the likely harm, what we have done, what you can do and who to contact. No system is perfectly secure, so keep your phone locked; you can also turn on **App lock** in your Profile. Our website uses only the cookies needed to keep you signed in, and no advertising cookies.
 
 ## 9. Grievance Officer
 
 **{{GRIEVANCE_OFFICER_NAME}}**, Grievance Officer
 Email: {{GRIEVANCE_EMAIL}}
 
-We acknowledge a grievance within 24 hours and resolve it within 15 days. See [Grievance Redressal](/grievance).
+The Grievance Officer also answers questions about your personal data. We acknowledge a grievance within 24 hours and resolve it within 7 days. See [Grievance Redressal](/grievance).
 
 ## 10. Changes
 

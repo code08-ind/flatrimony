@@ -14,8 +14,11 @@ If something on Flatrimony has gone wrong (a member, listing or message, a decis
 
 ## 2. Our Grievance Officer
 
-**{{GRIEVANCE_OFFICER_NAME}}**, Grievance Officer
-Flatrimony, run by {{OPERATOR_NAMES}}
+**Contact**
+{{OPERATOR_NAMES}}
+Address: {{POSTAL_ADDRESS}}
+Phone: {{CONTACT_PHONE}} (support hours: {{SUPPORT_HOURS}})
+Grievance Officer: {{GRIEVANCE_OFFICER_NAME}}
 Email: {{GRIEVANCE_EMAIL}}
 
 The Grievance Officer handles complaints about content, our service, payments and your personal data. Please send the mobile number on your account, what happened and when, links or screenshots if any, and what you would like us to do. We may need to confirm it is you first.
@@ -24,11 +27,12 @@ The Grievance Officer handles complaints about content, our service, payments an
 
 | Type of grievance | We acknowledge within | We resolve within |
 | --- | --- | --- |
-| Content or conduct on Flatrimony | 24 hours | 15 days |
-| Content that exposes someone's private parts, shows them in a sexual act, impersonates them, or uses morphed images of them | 24 hours | Removed or disabled within 24 hours |
-| Other content involving nudity or sexual material, or violating someone's privacy | 24 hours | 72 hours |
+| Content or conduct on Flatrimony | 24 hours | 7 days |
+| A request to remove content the IT Rules prohibit (copyright, trademark and ownership complaints: 7 days) | 24 hours | 36 hours |
+| Content that exposes someone's private parts, shows them in nudity or a sexual act, impersonates them, or uses morphed images of them | 24 hours | Removed or disabled within 2 hours |
 | Payments and our service | 48 hours | 1 month |
 | Your personal data | 24 hours | Within the time the DPDP Act and Rules allow |
+
 
 ## 4. If you are not satisfied
 

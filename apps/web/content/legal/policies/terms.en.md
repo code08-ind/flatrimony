@@ -25,7 +25,7 @@ Flatrimony helps people in Delhi NCR find a compatible flatmate or a room to sha
 
 ## 4. DigiLocker verification
 
-Chatting, sharing numbers or addresses, planning meet-ups and listing a room need verification with **DigiLocker**. Women-only spaces are visible only to DigiLocker-verified women. We never ask for your Aadhaar number or a copy of any document. We may refuse or end verification if the details do not match, you are under 18, or the identity is already used by another account or belongs to a banned person.
+Chatting, sharing numbers or addresses, planning meet-ups and listing a room need verification with **DigiLocker**. Women-only spaces are visible only to DigiLocker-verified women. Women-only homes are allowed so that women can feel safe. We never ask for your Aadhaar number or a copy of any document. We may refuse or end verification if the details do not match, you are under 18, or the identity is already used by another account or belongs to a banned person.
 
 ## 5. Listing a room
 
@@ -40,7 +40,17 @@ A listing stays live for 7 days at a time, until you confirm the room is still a
 
 ## 6. Your conduct
 
-Follow our [Community Standards](/community-standards). Be honest and respectful. No harassment, hate, explicit content, scams or spam. No brokers or landlords. Do not share other people's personal data without their consent, and do not misuse the service (scraping, fake or extra accounts, automated likes or messages).
+Follow our [Community Standards](/community-standards) and be honest and respectful. These are not allowed:
+
+- harassment, hate, threats, explicit content, scams or spam;
+- brokers or landlords;
+- sharing other people's personal data without their consent;
+- using other people's copyright or trademarks without permission;
+- fake or misleading information, and viruses or other harmful code;
+- anything that threatens India's security or public order;
+- misusing the service (scraping, fake or extra accounts, automated likes or messages).
+
+We remind members of these rules at least once a year and whenever they change.
 
 ## 7. Meeting and living together
 
@@ -58,7 +68,7 @@ Move Pass and listing boosts are optional paid features. Real payments are not s
 
 ## 10. Moderation and appeals
 
-If these terms or our Community Standards are broken, we may warn, remove content, pause, suspend or ban an account. We tell you what we did and why, unless the law or someone's safety stops us. You can appeal any decision from the app's notification, from the sign-in screen if you are banned ("Appeal the ban"), or through our Grievance Officer. We remove unlawful content when we learn of it, as Indian law requires.
+If these terms or our Community Standards are broken, we may warn, remove content, pause, suspend or ban an account. We tell you what we did and why, unless the law or someone's safety stops us. You can appeal any decision from the app's notification, from the sign-in screen if you are banned ("Appeal the ban"), or through our Grievance Officer (see [Grievance Redressal](/grievance) for how fast we reply). We remove unlawful content when we learn of it, as Indian law requires.
 
 ## 11. Our responsibility
 
@@ -74,7 +84,11 @@ These terms follow the laws of India. Please contact our Grievance Officer first
 
 ## 14. Contact
 
-**{{GRIEVANCE_OFFICER_NAME}}**, Grievance Officer
+**Contact**
+{{OPERATOR_NAMES}}
+Address: {{POSTAL_ADDRESS}}
+Phone: {{CONTACT_PHONE}} (support hours: {{SUPPORT_HOURS}})
+Grievance Officer: {{GRIEVANCE_OFFICER_NAME}}
 Email: {{GRIEVANCE_EMAIL}}
 
 See [Grievance Redressal](/grievance) for timelines and how to appeal.

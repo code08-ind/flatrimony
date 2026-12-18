@@ -13,8 +13,10 @@ It is plain-language text by the founder's choice, not legal advice. There is no
 
 `{{PLACEHOLDERS}}` mark details only the founder can give:
 
-- the names of the two people who run the app;
+- the names of the two people who run the app, a postal address, a phone number and the support hours;
 - the grievance officer's name and email;
+- the Data Protection Board of India's website;
+- how long banned-person fingerprints, audit logs and payment records are kept (the retention table in the Privacy Policy);
 - the city whose courts have jurisdiction;
 - the vendors not chosen yet (DigiLocker partner, SMS, email);
 - the effective date and the policy version.

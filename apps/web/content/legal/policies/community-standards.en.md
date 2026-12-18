@@ -21,11 +21,20 @@ Flatrimony works because members can trust each other. These simple rules apply 
 
 ## 3. Respect everyone
 
-Not allowed: harassment, threats, stalking or repeated messages after someone has said no; demeaning anyone for their caste, religion, region, language, gender, sexual orientation, disability or background; listing rules that shut people out on those grounds; and unwanted sexual messages or images. Rules about the home are fine, such as food, guests, pets, smoking or a women-only home. Flatrimony is not a dating app.
+Not allowed: harassment, threats, stalking or repeated messages after someone has said no; demeaning anyone for their caste, religion, region, language, gender, sexual orientation, disability or background; listing rules that shut people out on those grounds; and unwanted sexual messages or images. Rules about the home are fine, such as food, guests, pets, smoking or a women-only home. Women-only homes are allowed so that women can feel safe; only DigiLocker-verified women can see them. Flatrimony is not a dating app.
 
 ## 4. Keep it safe and legal
 
-No nudity or sexual content, nothing involving minors, no violence, weapons, drugs or anything illegal, no scams or fake payment requests, and no spam or advertising.
+Not allowed:
+
+- nudity or sexual content, or anything involving minors;
+- violence, weapons, drugs or anything illegal;
+- scams, fake payment requests, spam or advertising;
+- using other people's copyright or trademarks without permission;
+- fake or misleading information, and viruses or other harmful code;
+- anything that threatens India's security or public order.
+
+We remind members of these rules at least once a year and whenever they change.
 
 ## 5. Protect privacy
 
@@ -33,7 +42,7 @@ Share your number and the flat's address only through the app, when you are read
 
 ## 6. Meet safely
 
-Meet first in a public place and tell someone you trust. Use **trusted contacts**, **live location sharing** and **SOS** when you need them. Visit the room before paying and check the agreement before signing.
+Meet first in a public place and tell someone you trust. Use **trusted contacts** and **live location sharing** during visits. For **SOS**, hold the button for 2 seconds to alert your trusted contacts; the screen also shows a button to call 112. Visit the room before paying and check the agreement before signing.
 
 ## 7. Living together
 
@@ -42,7 +51,7 @@ Keep to your house agreement, pay your share of bills on time and do your chores
 ## 8. Reporting and blocking
 
 - **Block** anyone at any time.
-- **Report** a profile, listing or message from the app. Reports are confidential, and we review every one, safety reports first.
+- **Report** a profile, listing or message from the app. Reports are confidential, and we aim to review every report quickly, safety reports first.
 - Reporting someone in bad faith is itself a breach of these standards.
 
 ## 9. When the rules are broken
