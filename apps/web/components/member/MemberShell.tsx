@@ -119,8 +119,14 @@ function SignedInNav(props: {
   // the stay, and so does coming back to the tab after a while, so the Ghar link follows.
   const { count } = useUnread();
   const seen = useRef(count);
+  const counted = useRef(false);
   useEffect(() => {
-    if (count > seen.current) void refreshStay();
+    // The first count after the page opens is not news: the usual once-a-minute rule applies.
+    if (count > seen.current) {
+      if (counted.current) void refreshStay();
+      else refreshStayIfStale();
+    }
+    if (count !== seen.current) counted.current = true;
     seen.current = count;
   }, [count]);
   useEffect(() => {

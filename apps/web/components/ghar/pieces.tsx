@@ -73,7 +73,8 @@ export function useStayFor(meId: string) {
   }, []);
   const living = stay?.members.filter((m) => !m.leftOn) ?? [];
   const canWrite = stay?.status === 'active' && living.some((m) => m.userId === meId);
-  return { stay, setStay, load, unreadable, living, canWrite };
+  // Only before anything was read: a later failed re-read keeps the page (and any draft) showing.
+  return { stay, setStay, load, unreadable: unreadable && stay === undefined, living, canWrite };
 }
 
 /** Runs `effect` once when the page opens (the Android app's useFocusEffect). */

@@ -150,13 +150,16 @@ const fromStatusRow = (r: StatusRow): MediaUploadStatus => ({
 });
 
 /**
+ * UUIDs compared as Postgres does: "ABC…" and "abc…" are the same id (a client may send either).
+ * Two missing ids match; one missing and one present never do.
+ */
+const sameId = (a: string | null | undefined, b: string | null | undefined) =>
+  a == null || b == null ? a == null && b == null : a.toLowerCase() === b.toLowerCase();
+
+/**
  * A queued upload's key or (chat) message id already belongs to someone else's upload, or to
  * another message: a clash the caller must refuse, never answer with that upload.
  */
-/** UUIDs compared as Postgres does: "ABC…" and "abc…" are the same id (a client may send either). */
-const sameId = (a: string | null | undefined, b: string | null | undefined) =>
-  (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
-
 export class UploadConflict extends Error {
   constructor() {
     super('upload key or client id already used');
