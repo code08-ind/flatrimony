@@ -720,7 +720,7 @@ export interface PrivateMediaUploads {
   client_id: string | null;
   created_at: Generated<Timestamp>;
   /**
-   * A move-in photo's room, note, time taken and optional place, until the job adds it.
+   * A move-in photo's room, note, time taken and optional place, until the job finishes (then null).
    */
   details: Json | null;
   error_code: string | null;

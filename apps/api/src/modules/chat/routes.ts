@@ -37,6 +37,7 @@ import {
   MessagesQuery,
   PhotoUploadUrlRequest,
   PhotoUploadUrlResponse,
+  ChatPhotoStatus,
   QueuedPhotoStatus,
   RATE_LIMITS,
   ReadRequest,
@@ -50,10 +51,14 @@ import { localeOf } from '../../lib/locale.js';
 import { ImageError, processPhoto, withImageSlot } from '../../lib/image.js';
 import { judgePhoto, type ImageModerator } from '../../lib/image-moderation.js';
 import type { MediaRunner } from '../../lib/media-runner.js';
-import { queuedStatus, type MediaUploadsRepository } from '../me/media-uploads.js';
+import { queuedStatus, UploadConflict, type MediaUploadsRepository } from '../me/media-uploads.js';
 import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-storage.js';
 import { rishtaReport } from '../discovery/labels.js';
 import type { ChatRepository, MatchRow, MessageRow } from './repository.js';
+
+/** `<uuid>/uploads/<uuid>/<uuid>`: a fixed pattern, compared part by part (no regex built from input). */
+const STAGED_KEY =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface ChatRoutesOptions {
   repo: ChatRepository;
@@ -355,6 +360,12 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
     return opts.chatImages;
   }
 
+  /** The staging key `image-upload-url` gave: `<match>/uploads/<sender>/<uuid>`, nothing else. */
+  const isStagedKey = (key: string, matchId: string, callerId: string) => {
+    const m = STAGED_KEY.exec(key);
+    return m !== null && m[1] === matchId && m[2] === callerId;
+  };
+
   const invalidKey = (code: string, message: string) =>
     new ApiError('validation.failed', {
       title: 'Validation failed',
@@ -394,7 +405,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
     match: MatchRow,
     callerId: string,
   ) {
-    if (!storageKey.startsWith(`${match.id}/uploads/${callerId}/`) || storageKey.includes('..'))
+    if (!isStagedKey(storageKey, match.id, callerId))
       throw invalidKey('invalid_key', 'Use the key from image-upload-url');
     // A retried send whose upload the first try used: the message already sent.
     const sent = await repo.messageByClientId(match.id, clientId);
@@ -493,7 +504,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       if (req.body.kind === 'image' && opts.uploads && wantsAsync(req.headers.prefer)) {
         // Processed off the request path: 202, then GET …/photo-uploads/{id} (docs/05 §8.9).
         const { storageKey, clientId } = req.body;
-        if (!storageKey.startsWith(`${match.id}/uploads/${callerId}/`) || storageKey.includes('..'))
+        if (!isStagedKey(storageKey, match.id, callerId))
           throw invalidKey('invalid_key', 'Use the key from image-upload-url');
         const sent = await repo.messageByClientId(match.id, clientId);
         if (
@@ -505,12 +516,22 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
             detail: 'Send the new message with a new clientId.',
           });
         chatImages();
-        const id = await opts.uploads.queueScoped(callerId, {
-          uploadKey: storageKey,
-          finalKey: `${match.id}/${randomUUID()}.webp`,
-          matchId: match.id,
-          clientId,
-        });
+        let id: string;
+        try {
+          id = await opts.uploads.queueScoped(callerId, {
+            uploadKey: storageKey,
+            finalKey: `${match.id}/${randomUUID()}.webp`,
+            matchId: match.id,
+            clientId,
+          });
+        } catch (err) {
+          if (err instanceof UploadConflict)
+            throw new ApiError('idempotency.key_reused', {
+              title: 'This message id was already used',
+              detail: 'Send the new message with a new clientId.',
+            });
+          throw err;
+        }
         opts.media?.kick();
         const queued = (await opts.uploads.scopedStatus(callerId, id, { matchId: match.id }))!;
         req.log.info({ matchId: match.id, uploadId: id }, 'chat photo queued');
@@ -576,7 +597,7 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
       onRequest: app.requireUser,
       schema: {
         params: z.object({ matchId: z.uuid(), uploadId: z.uuid() }).strict(),
-        response: { 200: QueuedPhotoStatus },
+        response: { 200: ChatPhotoStatus },
       },
     },
     async (req) => {
@@ -586,7 +607,13 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
         matchId: req.params.matchId,
       });
       if (!found) throw new ApiError('not_found', { title: 'Upload not found' });
-      return queuedStatus(found);
+      // Done: the message it became, as the sender sees it (no second read for the app).
+      const row =
+        found.status === 'done' && found.resultId
+          ? await repo.messageById(req.params.matchId, found.resultId)
+          : null;
+      const message = row ? shown(row, callerId, await imageUrls([row])) : null;
+      return { ...queuedStatus(found), message };
     },
   );
 

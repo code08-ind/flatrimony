@@ -9,7 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from '../../src/db.js';
 import { createLogger } from '../../src/log.js';
 import {
+  CHAT_IMAGE_BUCKET,
   LISTING_PHOTO_BUCKET,
+  MOVE_IN_BUCKET,
   PHOTO_BUCKET,
   photoUploadSweep,
   staleUploads,
@@ -40,6 +42,10 @@ describe.skipIf(!URL)('photo upload sweep (Postgres)', () => {
     await sql`insert into storage.buckets (id, name) values (${LISTING_PHOTO_BUCKET}, ${LISTING_PHOTO_BUCKET}) on conflict do nothing`.execute(
       db,
     );
+    for (const id of [CHAT_IMAGE_BUCKET, MOVE_IN_BUCKET])
+      await sql`insert into storage.buckets (id, name) values (${id}, ${id}) on conflict do nothing`.execute(
+        db,
+      );
     const add = async (bucket: string, name: string, ageMinutes: number) => {
       names.push(name);
       await sql`insert into storage.objects (bucket_id, name, created_at)
@@ -55,6 +61,13 @@ describe.skipIf(!URL)('photo upload sweep (Postgres)', () => {
     // A listing's abandoned original (T3.6), and one of its confirmed photos.
     await add(LISTING_PHOTO_BUCKET, `${user}/uploads/listing-old`, 24 * 60);
     await add(LISTING_PHOTO_BUCKET, `${user}/listing-final.webp`, 24 * 60);
+    // Chat and move-in originals sit one level deeper (the member's folder).
+    await add(CHAT_IMAGE_BUCKET, `${user}/uploads/${user}/chat-old`, 24 * 60);
+    await add(CHAT_IMAGE_BUCKET, `${user}/uploads/${user}/chat-fresh`, 30);
+    await add(CHAT_IMAGE_BUCKET, `${user}/uploads/chat-misplaced`, 24 * 60); // not that shape
+    await add(CHAT_IMAGE_BUCKET, `${user}/chat-final.webp`, 24 * 60); // a sent photo
+    await add(MOVE_IN_BUCKET, `${user}/uploads/${user}/move-old`, 24 * 60);
+    await add(MOVE_IN_BUCKET, `${user}/move-final.webp`, 24 * 60);
   });
 
   afterAll(async () => {
@@ -89,7 +102,9 @@ describe.skipIf(!URL)('photo upload sweep (Postgres)', () => {
       keys.filter((k) => k.startsWith(user)).map((k) => `${bucket}:${k}`),
     );
     expect(ours.sort()).toEqual([
+      `${CHAT_IMAGE_BUCKET}:${user}/uploads/${user}/chat-old`,
       `${LISTING_PHOTO_BUCKET}:${user}/uploads/listing-old`,
+      `${MOVE_IN_BUCKET}:${user}/uploads/${user}/move-old`,
       `${PHOTO_BUCKET}:${user}/uploads/old-1`,
       `${PHOTO_BUCKET}:${user}/uploads/old-2`,
     ]);

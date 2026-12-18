@@ -13,7 +13,13 @@ import { sql } from 'kysely';
 import sharp from 'sharp';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Message, MessagePage, MoveInLog, QueuedPhotoStatus } from '@flatrimony/shared';
+import {
+  ChatPhotoStatus,
+  Message,
+  MessagePage,
+  MoveInLog,
+  QueuedPhotoStatus,
+} from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
@@ -147,11 +153,23 @@ describe.skipIf(!url)('chat and move-in photos in the background (Postgres)', ()
     });
     expect(QueuedPhotoStatus.parse(again.json()).id).toBe(upload.id);
 
+    const waiting = ChatPhotoStatus.parse(
+      (await call(asha, 'GET', `/matches/${m}/photo-uploads/${upload.id}`)).json(),
+    );
+    expect(waiting).toMatchObject({ status: 'processing', message: null });
+
     await media.drain();
-    const done = QueuedPhotoStatus.parse(
+    const done = ChatPhotoStatus.parse(
       (await call(asha, 'GET', `/matches/${m}/photo-uploads/${upload.id}`)).json(),
     );
     expect(done.status).toBe('done');
+    // The status carries the sent message, as its sender sees it.
+    expect(done.message).toMatchObject({
+      id: done.resultId,
+      kind: 'image',
+      clientId,
+      metadata: { url: expect.any(String), width: 640, height: 480 },
+    });
     const page = MessagePage.parse((await call(meera, 'GET', `/matches/${m}/messages`)).json());
     const image = page.data.find((x) => x.id === done.resultId);
     expect(image?.kind).toBe('image');
@@ -161,6 +179,33 @@ describe.skipIf(!url)('chat and move-in photos in the background (Postgres)', ()
     expect((await call(meera, 'GET', `/matches/${m}/photo-uploads/${upload.id}`)).statusCode).toBe(
       404,
     );
+  });
+
+  it('a staged key must be exactly the one given; a clashing message id or key is 409', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const m = await match(asha, meera);
+    const send = (user: string, storageKey: string, clientId = randomUUID()) =>
+      call(user, 'POST', `/matches/${m}/messages`, { clientId, kind: 'image', storageKey });
+    for (const bad of [
+      `${m}/uploads/${asha}/not-a-uuid`,
+      `${m}/uploads/${asha}/${randomUUID()}/extra`,
+      `${m}/uploads/${asha}/../${randomUUID()}`,
+      `${m}/uploads/${asha}/${randomUUID()}.webp`,
+    ]) {
+      const res = await send(asha, bad);
+      expect(res.statusCode, bad).toBe(422);
+      expect(res.json().errors[0].code).toBe('invalid_key');
+    }
+    const key = await chatUpload(asha, m, await jpeg());
+    const clientId = randomUUID();
+    expect((await send(asha, key, clientId)).statusCode).toBe(202);
+    // Another message on the same upload, and the other member on the same message id.
+    const reused = await send(asha, key);
+    expect(reused.statusCode).toBe(409);
+    expect(reused.json().code).toBe('idempotency.key_reused');
+    const theirs = await chatUpload(meera, m, await jpeg());
+    expect((await send(meera, theirs, clientId)).statusCode).toBe(409);
   });
 
   it('the photo check refuses an explicit photo: nothing is sent', async () => {
@@ -178,7 +223,7 @@ describe.skipIf(!url)('chat and move-in photos in the background (Postgres)', ()
       ).json(),
     );
     await media.drain();
-    const failed = QueuedPhotoStatus.parse(
+    const failed = ChatPhotoStatus.parse(
       (await call(asha, 'GET', `/matches/${m}/photo-uploads/${queued.id}`)).json(),
     );
     expect(failed).toMatchObject({ status: 'failed', error: 'explicit_content', resultId: null });
@@ -216,7 +261,7 @@ describe.skipIf(!url)('chat and move-in photos in the background (Postgres)', ()
       db,
     );
     await media.drain();
-    const failed = QueuedPhotoStatus.parse(
+    const failed = ChatPhotoStatus.parse(
       (await call(asha, 'GET', `/matches/${m}/photo-uploads/${queued.id}`)).json(),
     ).error;
     expect(failed).toBe('not_allowed');
@@ -236,6 +281,26 @@ describe.skipIf(!url)('chat and move-in photos in the background (Postgres)', ()
     );
     expect(sent.statusCode, sent.body).toBe(201);
     expect(Message.parse(sent.json()).kind).toBe('image');
+  });
+
+  it('a move-in photo key must be exactly the one given', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const s = await activeStay([asha, meera]);
+    const logId = MoveInLog.parse((await call(asha, 'POST', `/stays/${s}/move-in-log`)).json()).id;
+    for (const bad of [
+      `${logId}/uploads/${asha}/not-a-uuid`,
+      `${logId}/uploads/${asha}/${randomUUID()}/x`,
+      `${logId}/uploads/${asha}/../${randomUUID()}`,
+    ]) {
+      const res = await call(asha, 'POST', `/move-in-logs/${logId}/items`, {
+        storageKey: bad,
+        roomLabel: 'Kitchen',
+        takenAt: new Date(Date.now() - 3_600_000).toISOString(),
+      });
+      expect(res.statusCode, bad).toBe(422);
+      expect(res.json().errors[0].code).toBe('invalid_key');
+    }
   });
 
   it('a move-in photo is queued with its details and becomes the item', async () => {
