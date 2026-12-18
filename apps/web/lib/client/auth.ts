@@ -1,5 +1,6 @@
 import { fetchWithTimeout, type AuthClient, type AuthError } from '@flatrimony/client';
 import { resetDraft } from './onboarding';
+import { forgetStay } from './stay';
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -103,6 +104,7 @@ export function getDeviceId(): string {
 export async function signOut(scope: 'local' | 'global' = 'local'): Promise<boolean> {
   // The unsaved onboarding answers belong to this person: never to whoever signs in next.
   resetDraft();
+  forgetStay();
   try {
     const url = scope === 'global' ? '/api/session?scope=global' : '/api/session';
     const res = await fetch(url, { method: 'DELETE', credentials: 'same-origin' });

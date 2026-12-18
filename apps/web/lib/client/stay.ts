@@ -325,6 +325,9 @@ let known: Stay | null = null;
 const listeners = new Set<(s: Stay | null) => void>();
 
 let reading: Promise<Stay | null> | null = null;
+/** When the stay was last read; the navigation reuses a reading this recent instead of asking again. */
+let readAt = 0;
+const FRESH_MS = 60_000;
 
 /**
  * Reads the member's stay again and tells every page using it (null: none, or not reachable).
@@ -335,6 +338,7 @@ export function refreshStay(): Promise<Stay | null> {
     .then((res) => {
       if (res.ok) {
         known = res.data;
+        readAt = Date.now();
         for (const l of listeners) l(known);
       }
       return res.ok ? known : null;
@@ -345,12 +349,22 @@ export function refreshStay(): Promise<Stay | null> {
   return reading;
 }
 
+/** Forgets the stay read for this browser: on sign-out it belongs to whoever signed out. */
+export function forgetStay(): void {
+  known = null;
+  readAt = 0;
+  for (const l of listeners) l(null);
+}
+
 /** The member's current stay (pending or active), kept fresh by `refreshStay`. */
 export function useCurrentStay(): Stay | null {
   const [stay, setStay] = useState<Stay | null>(known);
   useEffect(() => {
     listeners.add(setStay);
-    void refreshStay();
+    // Every page opening mounts the navigation; one read a minute is enough for the Ghar link,
+    // and the Ghar pages read the stay again themselves.
+    if (Date.now() - readAt >= FRESH_MS) void refreshStay();
+    else setStay(known);
     return () => {
       listeners.delete(setStay);
     };
