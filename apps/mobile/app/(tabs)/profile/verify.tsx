@@ -45,6 +45,7 @@ import {
 } from '../../../src/ui/icons';
 import { Notice } from '../../../src/ui/Notice';
 import { Screen } from '../../../src/ui/Screen';
+import { SelfieCheck } from '../../../src/profile/SelfieCheck';
 
 const NAME = humanText(LIMITS.displayNameMaxChars);
 type Outcome = Exclude<VerifyOutcome, { kind: 'error' }>;
@@ -404,6 +405,7 @@ export default function VerifyScreen() {
             </View>
           </View>
         ) : null}
+        {verified ? <SelfieCheck /> : null}
         {copy.action === 'edit_name' ? (
           <View style={styles.card}>
             <Text style={[textStyle('label', locale), { color: theme.color.text.primary }]}>

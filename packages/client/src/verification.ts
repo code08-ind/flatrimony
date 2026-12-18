@@ -178,6 +178,13 @@ export function outcomeCopy(outcome: Exclude<VerifyOutcome, { kind: 'error' }>):
             title: 'verification.email.inUse.title',
             body: 'verification.email.inUse.body',
             action: 'none',
+          }; // Selfie check only (FR-VER-04; its card says these, selfieOutcomeKey); never DigiLocker's.
+        case 'not_live':
+        case 'face_mismatch':
+          return {
+            title: 'verification.failed.providerError.title',
+            body: 'verification.failed.providerError.body',
+            action: 'retry',
           };
       }
   }
@@ -190,4 +197,35 @@ export function startErrorKey(status: number | 'network', code?: string): Messag
   if (status === 429) return 'verification.errors.tooMany';
   if (status === 503) return 'verification.errors.notOpen';
   return 'verification.errors.generic';
+}
+
+/**
+ * The selfie liveness check (FR-VER-04): what its outcome says (the same polling as DigiLocker:
+ * `pollVerification`). Null while it may still finish.
+ */
+export function selfieOutcomeKey(outcome: VerifyOutcome): MessageKey | null {
+  switch (outcome.kind) {
+    case 'verified':
+      return 'verification.selfie.passed';
+    case 'expired':
+    case 'timeout':
+      return outcome.kind === 'expired' ? 'verification.selfie.expired' : null;
+    case 'error':
+      return 'verification.errors.status';
+    case 'failed':
+      return outcome.code === 'not_live'
+        ? 'verification.selfie.notLive'
+        : outcome.code === 'face_mismatch'
+          ? 'verification.selfie.faceMismatch'
+          : outcome.code === 'user_cancelled'
+            ? 'verification.selfie.cancelled'
+            : 'verification.errors.generic';
+  }
+}
+
+/** The message for a refused selfie start (docs/05 §8.4). */
+export function selfieStartErrorKey(status: number | 'network', code?: string): MessageKey {
+  if (code === 'selfie.photo_required') return 'verification.selfie.photoRequired';
+  if (code === 'verification.required') return 'verification.selfie.verifyFirst';
+  return startErrorKey(status, code);
 }

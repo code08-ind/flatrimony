@@ -49,6 +49,7 @@ export const ALLOWED_ROOTS = new Set([
   // and finding a replacement.
   'stays',
   'review-rounds',
+  // Your Flatmate Passport, and flagging an item on it (FR-PASS-06).
   'passport',
   'move-in-logs',
   'agreements',
@@ -63,10 +64,16 @@ export const ALLOWED_ROOTS = new Set([
 const EMAIL_CONFIRM = 'verifications/email/confirm';
 const SAFETY_VIEW = 'public/safety';
 
-/** The verification calls the website makes (email links and DigiLocker). */
+/** The verification calls the website makes (email links, DigiLocker and the selfie check). */
 export function verificationAllowed(method: string, path: string[]): boolean {
   const joined = path.join('/');
-  if (method === 'POST') return joined === EMAIL_CONFIRM || joined === 'verifications/digilocker';
+  if (method === 'POST')
+    return (
+      joined === EMAIL_CONFIRM ||
+      joined === 'verifications/digilocker' ||
+      // The selfie liveness check (FR-VER-04).
+      joined === 'verifications/selfie'
+    );
   if (method === 'GET')
     return path.length === 1 || (path.length === 2 && /^[0-9a-f-]{36}$/i.test(path[1]!));
   return false;
