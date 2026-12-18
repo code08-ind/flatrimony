@@ -44,12 +44,17 @@ export const ALLOWED_ROOTS = new Set([
   'safety',
   // The trusted contacts' page (T5.6): only POST public/safety (the token in the body).
   'public',
+  // Move Pass and listing boosts on the website (FR-PAY-01..04): products, orders and purchases;
+  // of dev, only the mock provider's test checkout (the API has it only with PAYMENTS_PROVIDER=mock,
+  // never in production).
+  'products',
+  'payments',
+  'dev',
   // Your stay and Ghar on the website (T6.8): the stay, reviews, the Passport, the move-in log,
   // deposits, the house agreement, chores, bills (UPI IDs are under me), nudges, the home chat
   // and finding a replacement.
   'stays',
   'review-rounds',
-  // Your Flatmate Passport, and flagging an item on it (FR-PASS-06).
   'passport',
   'move-in-logs',
   'agreements',
@@ -63,6 +68,8 @@ export const ALLOWED_ROOTS = new Set([
 /** The one verifications call the web app makes: the page an email link opens (T3.3). */
 const EMAIL_CONFIRM = 'verifications/email/confirm';
 const SAFETY_VIEW = 'public/safety';
+/** The mock payment provider's test checkout (local development only). */
+const TEST_CHECKOUT = 'dev/payments/pay';
 
 /** The verification calls the website makes (email links, DigiLocker and the selfie check). */
 export function verificationAllowed(method: string, path: string[]): boolean {
@@ -163,6 +170,8 @@ export function precheck(method: string, path: string[], headers: Headers): Prox
   if (path[0] === 'verifications' && !verificationAllowed(method, path))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'public' && !(method === 'POST' && path.join('/') === SAFETY_VIEW))
+    return problem(404, 'not_found', 'Not found');
+  if (path[0] === 'dev' && !(method === 'POST' && path.join('/') === TEST_CHECKOUT))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'waitlist' && !(method === 'POST' && path.length === 1))
     return problem(404, 'not_found', 'Not found');

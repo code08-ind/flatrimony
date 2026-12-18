@@ -587,7 +587,8 @@
       "upiScan": "Scan this with any UPI app on your phone to pay {name}.",
       "upiQr": "UPI payment code",
       "upiOpen": "Open a UPI app",
-      "close": "Close"
+      "close": "Close",
+      "superLiked": "Super like"
     }
   },
   "verification": {

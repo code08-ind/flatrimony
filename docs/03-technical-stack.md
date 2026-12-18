@@ -629,9 +629,10 @@ jobs:
 
 ```dockerfile
 # apps/api/Dockerfile — multi-stage, non-root, minimal
-FROM node:22-slim AS base   # keep the major version equal to the runtime image below
+FROM node:26-slim AS base   # keep the major version equal to the runtime image below
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
-RUN corepack enable
+# Node 25+ no longer ships corepack: install it (pinned), then pnpm comes from packageManager
+RUN npm install -g corepack@0.37.0 && corepack enable
 WORKDIR /repo
 
 FROM base AS deps
@@ -646,7 +647,7 @@ RUN pnpm turbo run build --filter=api
 RUN pnpm deploy --filter=api --prod /out
 
 # Use the distroless image whose Node major matches the build stage's Node LTS major
-FROM gcr.io/distroless/nodejs22-debian12 AS runtime
+FROM gcr.io/distroless/nodejs26-debian13 AS runtime
 WORKDIR /app
 COPY --from=build /out .
 USER nonroot
