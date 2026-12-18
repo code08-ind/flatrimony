@@ -100,6 +100,7 @@ export const SECTIONS: Section[] = [
       'is_identity_verified',
       'has_work_badge',
       'has_college_badge',
+      'has_selfie_badge',
       'is_paused',
       'hide_age',
       'biodata_completion',

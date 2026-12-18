@@ -24,6 +24,7 @@ import {
 import { api, NetworkError, problemCode } from '../lib/client/api';
 import { useT } from '../lib/client/app-context';
 import { useMe } from '../lib/client/me';
+import { SelfieCheck } from './SelfieCheck';
 import { saveMe } from '../lib/client/onboarding';
 import { MemberShell } from './member/MemberShell';
 import { Button, Notice } from './ui';
@@ -253,6 +254,7 @@ function Verify({ me }: { me: Me }) {
             </dl>
           </div>
         ) : null}
+        {verified ? <SelfieCheck me={me} /> : null}
         {copy.action === 'edit_name' ? (
           <label className="field">
             <span>{t('verification.failed.nameMismatch.label')}</span>

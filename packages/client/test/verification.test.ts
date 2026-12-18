@@ -8,6 +8,8 @@ import {
   pollVerification,
   RESUME_WINDOW_MS,
   resumeFrom,
+  selfieOutcomeKey,
+  selfieStartErrorKey,
   startErrorKey,
 } from '../src/index.js';
 
@@ -189,5 +191,36 @@ describe('what each outcome says', () => {
     expect(startErrorKey(429)).toBe('verification.errors.tooMany');
     expect(startErrorKey(503)).toBe('verification.errors.notOpen');
     expect(startErrorKey(500)).toBe('verification.errors.generic');
+  });
+});
+
+describe('the selfie check (FR-VER-04)', () => {
+  it('says what each outcome means', () => {
+    expect(selfieOutcomeKey({ kind: 'verified' })).toBe('verification.selfie.passed');
+    expect(selfieOutcomeKey({ kind: 'failed', code: 'not_live' })).toBe(
+      'verification.selfie.notLive',
+    );
+    expect(selfieOutcomeKey({ kind: 'failed', code: 'face_mismatch' })).toBe(
+      'verification.selfie.faceMismatch',
+    );
+    expect(selfieOutcomeKey({ kind: 'failed', code: 'user_cancelled' })).toBe(
+      'verification.selfie.cancelled',
+    );
+    expect(selfieOutcomeKey({ kind: 'failed', code: 'provider_error' })).toBe(
+      'verification.errors.generic',
+    );
+    expect(selfieOutcomeKey({ kind: 'expired' })).toBe('verification.selfie.expired');
+    expect(selfieOutcomeKey({ kind: 'timeout' })).toBeNull();
+    expect(selfieOutcomeKey({ kind: 'error' })).toBe('verification.errors.status');
+  });
+
+  it('explains a refused start', () => {
+    expect(selfieStartErrorKey(409, 'selfie.photo_required')).toBe(
+      'verification.selfie.photoRequired',
+    );
+    expect(selfieStartErrorKey(403, 'verification.required')).toBe(
+      'verification.selfie.verifyFirst',
+    );
+    expect(selfieStartErrorKey('network')).toBe('verification.errors.network');
   });
 });

@@ -719,7 +719,24 @@
         "sendFailed": "We couldn’t send the email. Try again in a moment."
       }
     },
-    "backToListing": "Back to your listing"
+    "backToListing": "Back to your listing",
+    "selfie": {
+      "title": "Selfie check",
+      "body": "Take a quick selfie so members know your photos are really you. It is compared with your profile photos. The selfie itself is not kept on your profile.",
+      "start": "Take the selfie check",
+      "waiting": "Finish the selfie check in the page that opened. This screen updates by itself.",
+      "badge": "Selfie checked",
+      "passed": "Your selfie matches your photos. The Selfie checked badge now shows on your Flat Biodata.",
+      "notLive": "The check could not see a live person. Use your camera in good light, not a photo of a photo, and try again.",
+      "faceMismatch": "Your selfie does not match your profile photos. Use recent photos of yourself, then try again.",
+      "cancelled": "The selfie check was cancelled.",
+      "expired": "The selfie check timed out. Start again.",
+      "photoRequired": "Add a profile photo first, and wait until it is approved: your selfie is compared with it.",
+      "verifyFirst": "Verify with DigiLocker first. The selfie check comes after it.",
+      "tryAgain": "Try again",
+      "row": "Selfie check",
+      "rowSub": "Show members your photos are really you"
+    }
   },
   "listing": {
     "video": {

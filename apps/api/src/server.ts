@@ -10,6 +10,7 @@ import { pgPhoneChangeRepository } from './modules/auth/phone-change.js';
 import { cachedSessionLookup, pgSessionLookup } from './modules/auth/sessions.js';
 import { pgMeRepository } from './modules/me/repository.js';
 import { pgVerificationRepository } from './modules/verification/repository.js';
+import { pgSelfieRepository } from './modules/verification/selfie.js';
 import { pgEmailVerificationRepository } from './modules/verification/email-repository.js';
 import { pgDiscoveryRepository } from './modules/discovery/repository.js';
 import { pgSwipeRepository } from './modules/discovery/swipes-repository.js';
@@ -64,6 +65,7 @@ const app = await buildApp({
         mediaRunner: (deps) => createMediaRunner({ db, ...deps }),
         verificationRepo: (deps) => pgVerificationRepository(db, deps),
         emailVerificationRepo: pgEmailVerificationRepository(db),
+        selfieRepo: pgSelfieRepository(db),
         discoveryRepo: pgDiscoveryRepository(db),
         swipeRepo: pgSwipeRepository(db),
         chatRepo: pgChatRepository(db),
