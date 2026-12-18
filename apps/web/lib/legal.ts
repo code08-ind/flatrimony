@@ -4,8 +4,8 @@
  * Policy and Grievance Redressal.
  *
  * The text uses a small Markdown subset: headings (#, ##, ###), paragraphs (a line break inside one
- * is kept), lists (- ), tables (| … |), **bold** and [links](/path). Company details nobody has
- * given yet are `{{PLACEHOLDERS}}` (the company's legal name, address, grievance officer, vendors):
+ * is kept), lists (- ), tables (| … |), **bold** and [links](/path). Details nobody has
+ * given yet are `{{PLACEHOLDERS}}` (the operators' names, grievance officer, vendors):
  * a page is published only once none remain (`placeholdersIn`), so the site never shows a
  * placeholder or an invented detail. LEGAL_PREVIEW=1 shows the drafts locally for review.
  */

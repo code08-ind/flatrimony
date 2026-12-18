@@ -2,156 +2,93 @@
 
 Effective from {{EFFECTIVE_DATE}} · Version {{POLICY_VERSION}}
 
-These terms are an agreement between you and {{COMPANY_LEGAL_NAME}}, {{REGISTERED_ADDRESS}} ("Flatrimony", "we", "us"). They apply to the Flatrimony Android app and website (the "service"). By creating an account you agree to them, to our [Privacy Policy](/privacy), [Community Standards](/community-standards) and [Refund Policy](/refund-policy). Please read them; if you do not agree, do not use Flatrimony.
+Flatrimony is a personal project run by two individuals, {{OPERATOR_NAMES}} ("we", "us"). It is not run by a company. These terms apply to the Flatrimony Android app and website. By creating an account you agree to them and to our [Privacy Policy](/privacy), [Community Standards](/community-standards) and [Refund Policy](/refund-policy). If you do not agree, please do not use Flatrimony.
 
-## 1. What Flatrimony is, and is not
+## 1. What Flatrimony is
 
-Flatrimony helps people in Delhi NCR find a compatible flatmate or a room to share. Members can:
+Flatrimony helps people in Delhi NCR find a compatible flatmate or a room to share. You can make a Flat Biodata, verify with DigiLocker, like other members, chat once you both like each other ("a Rishta"), plan a first meeting and manage life together after moving in.
 
-- create a Flat Biodata;
-- verify their identity with DigiLocker;
-- discover and like each other;
-- chat once both like each other ("a Rishta");
-- plan a first meeting;
-- manage life together once they move in.
+**We only connect members. We are not a party to any rent or flat-sharing arrangement between them.** We do not own, rent out or inspect any home, we do not collect rent or deposits, and we cannot promise anything about any member or room.
 
-Flatrimony is a platform that connects members. **We are not a party to any tenancy, rent or flat-sharing arrangement between members.**
+## 2. Who can use it
 
-- We do not own, rent out, inspect or manage any property.
-- We do not collect rent or deposits.
-- We do not guarantee any member, room or outcome.
-
-Flatrimony is not a dating service, matrimonial service, brokerage or property listing service for landlords.
-
-## 2. Who can use Flatrimony
-
-You may use Flatrimony only if:
-
-- you are **18 or older** and able to enter a binding contract under Indian law;
-- you are an individual, looking for a flatmate or a room for yourself, or a resident offering a room in a home you live in;
-- you are **not a landlord, broker, agent, property dealer or anyone acting for them**. Flatrimony has no landlords or brokers: rooms are listed by the people who live there, looking for flatmates;
-- you are not barred from Flatrimony, for example by an earlier ban;
-- you have one account. One person, one account.
+- You are **18 or older** and can make a binding contract under Indian law.
+- You are looking for a flatmate or room for yourself, or you live in a home and are offering a room in it.
+- You are **not a landlord, broker, agent or property dealer**, and you do not act for one. Flatrimony has none.
+- You have only one account, and you have not been banned before.
 
 ## 3. Your account
 
-- You sign in with your mobile number and a one-time code. Keep your phone and the codes private; you are responsible for what happens in your account.
-- Tell us at once if you think someone else has used your account.
-- Give true information. Your profile name must match your DigiLocker name, and your photos must be of you.
-- You can change your number in the app (with a code to both numbers) and delete your account at any time (**Profile → Your data and account**).
+- You sign in with your mobile number and a one-time code. Keep them private. You are responsible for what happens in your account.
+- Give true information. Your photos must be of you.
+- You can delete your account at any time in **Profile → Your data and account**.
 
 ## 4. DigiLocker verification
 
-Some features need you to verify your identity with **DigiLocker**: chatting, sharing numbers or addresses, planning meet-ups and listing a room. Women-only spaces are only for DigiLocker-verified women.
-
-- Verification is done only through DigiLocker. We never ask for your Aadhaar number or a copy of any document.
-- We may refuse or end verification if:
-  - the details do not match;
-  - you are under 18;
-  - the identity is already used by another account;
-  - the identity belongs to a banned person.
+Chatting, sharing numbers or addresses, planning meet-ups and listing a room need verification with **DigiLocker**. Women-only spaces are visible only to DigiLocker-verified women. Women-only homes are allowed so that women can feel safe. We never ask for your Aadhaar number or a copy of any document. We may refuse or end verification if the details do not match, you are under 18, or the identity is already used by another account or belongs to a banned person.
 
 ## 5. Listing a room
 
 If you list a room, you promise that:
 
-- you live in the home, or are about to, and have the right to share the room, for example under your own tenancy;
-- the details, rent and all regular costs (maintenance, utilities, cook, Wi-Fi and so on) are true and complete. Flatrimony shows the **true monthly cost** to seekers;
-- the photos are of the actual home and the walkthrough video is recorded in the app, of the actual home;
-- you will not ask for or take any **brokerage, commission or "token money"** before a member has visited, and no brokerage at all;
-- you will share the exact address only through the app's address sharing, once both sides agree.
+- you live there (or are about to) and have the right to share the room;
+- the rent and all regular costs are true and complete, and the photos and walkthrough video show the real home;
+- you will not ask for or take any brokerage, commission or "token money";
+- you will share the exact address only through the app, once both sides agree.
 
-Listings stay live for 7 days at a time; you confirm the room is still available to keep it live. We may hold a listing for review, or remove it, if our automatic checks or a report suggest it breaks these terms. Examples: a duplicate photo, contact details in the text, signs of brokerage, or a price far from similar rooms.
+A listing stays live for 7 days at a time, until you confirm the room is still available. We may hold or remove a listing if an automatic check or a report suggests it breaks these terms.
 
 ## 6. Your conduct
 
-You agree to follow our [Community Standards](/community-standards). In short:
+Follow our [Community Standards](/community-standards) and be honest and respectful. These are not allowed:
 
-- be honest and respectful;
-- no harassment, threats, hate, discrimination, explicit content, scams or spam;
-- no brokers or landlords;
-- no sharing other people's personal data without their consent;
-- do not misuse the service. That includes:
-  - scraping it;
-  - reverse-engineering it;
-  - interfering with its security;
-  - creating fake or multiple accounts;
-  - using automated tools to like or message.
+- harassment, hate, threats, explicit content, scams or spam;
+- brokers or landlords;
+- sharing other people's personal data without their consent;
+- using other people's copyright or trademarks without permission;
+- fake or misleading information, and viruses or other harmful code;
+- anything that threatens India's security or public order;
+- misusing the service (scraping, fake or extra accounts, automated likes or messages).
 
-## 7. Meeting people and living together
+We remind members of these rules at least once a year and whenever they change.
 
-- Meet for the first time in a public place, and tell someone you trust. Use the app's safety features (trusted contacts, live location sharing, SOS).
-- **In an emergency, call 112.**
+## 7. Meeting and living together
+
+- Meet in a public place first and tell someone you trust. Use the app's safety features. **In an emergency, call 112.**
 - Never pay a token, deposit or rent before you have visited the home and checked the agreement.
-- Any agreement you make with another member is between you and them. Our [Tenancy Guidelines](/tenancy-guidelines) explain good practice, such as written agreements, registration and police verification.
-- The house agreement, bills, deposit record and move-in log features help you keep track. They are records you make together; they are not a legal contract unless you sign one separately.
+- Any agreement with another member is between you and them. Our [Tenancy Guidelines](/tenancy-guidelines) explain good practice. The house agreement, bills, deposit record and move-in log in the app are records you keep together, not a legal contract unless you sign one separately.
 
 ## 8. Your content
 
-You keep ownership of what you post: photos, videos, text and messages. You give Flatrimony a non-exclusive, royalty-free licence to host, store, process, show and transmit it, only to run and improve the service as described in our Privacy Policy. This licence ends when your content is deleted, except where the law requires us to keep it.
-
-You are responsible for your content. Do not post anything you do not have the right to share, or anything that breaks the law or these terms.
+You keep ownership of what you post. You allow us to store, process and show it only to run the service as our Privacy Policy describes. This ends when you delete it, unless the law requires us to keep it. Do not post anything you have no right to share.
 
 ## 9. Paid features
 
-Move Pass and listing boosts are optional paid features.
+Move Pass and listing boosts are optional paid features. Real payments are not switched on yet: for now the app only has a test checkout and no money is charged. When payments start, the price will be shown before you pay, nothing renews automatically, and refunds follow our [Refund Policy](/refund-policy).
 
-- Prices are shown before you pay, and include applicable taxes as shown.
-- Payment is through Razorpay, or Google Play where Play's billing applies.
-- A Move Pass lasts 30 days and a boost 7 days from purchase. Neither renews automatically.
-- Refunds follow our [Refund Policy](/refund-policy).
+## 10. Moderation and appeals
 
-## 10. Moderation, suspension and bans
+If these terms or our Community Standards are broken, we may warn, remove content, pause, suspend or ban an account. We tell you what we did and why, unless the law or someone's safety stops us. You can appeal any decision from the app's notification, from the sign-in screen if you are banned ("Appeal the ban"), or through our Grievance Officer (see [Grievance Redressal](/grievance) for how fast we reply). We remove unlawful content when we learn of it, as Indian law requires.
 
-To keep members safe we may, with a reason, do any of the following to an account or its content:
+## 11. Our responsibility
 
-- warn the account;
-- remove content;
-- hide or pause an account pending review (for example, for signs of broker activity);
-- suspend it for a period;
-- ban it permanently.
+We run Flatrimony with reasonable care, but **"as is"**. It may not always be available, and we cannot promise you will find a flatmate or room. We cannot guarantee any member's behaviour or any room's condition, so use your own judgement. We are not responsible for what members post or agree between themselves, except as the law provides. To the extent the law allows, our liability to you is limited to what you paid us in the 12 months before the claim. Nothing here limits your rights as a consumer under Indian law.
 
-We tell you about any action on your account and the reason, unless the law or a member's safety prevents it.
+## 12. Changes and ending
 
-**You can appeal any decision:**
+You can stop using Flatrimony at any time. We may change these terms; if the change is significant, the app asks you to accept the new version, and if you do not, you can delete your account.
 
-- from the app's notification about it;
-- if you are banned, from the sign-in screen ("Appeal the ban");
-- through our Grievance Officer.
+## 13. Law and disputes
 
-A person banned for serious harm (for example threats, violence, sexual misconduct or fraud) may not return. Their DigiLocker identity and number are kept blocked as our Privacy Policy explains.
+These terms follow the laws of India. Please contact our Grievance Officer first: most problems are solved that way. Otherwise the courts at {{JURISDICTION_CITY}} have jurisdiction, without affecting your right to approach a consumer commission where you live.
 
-We remove unlawful content when we become aware of it, as the Information Technology Act, 2000 and the IT Rules, 2021 require. Anyone can report content to our Grievance Officer.
+## 14. Contact
 
-## 11. Our role and responsibility
-
-- We provide Flatrimony with reasonable skill and care, but **"as is"**. We do not promise that it will always be available, error-free, or that you will find a flatmate or room.
-- We verify identity through DigiLocker and run automatic checks, but **we cannot guarantee any member's behaviour or any room's condition**. Use your own judgement, and the safety features.
-- As an intermediary, we are not responsible for what members post or agree among themselves, except as the law provides.
-- To the extent the law allows, our total liability to you for any claim about the service is limited to the amount you paid us in the 12 months before the claim. **Nothing in these terms limits:**
-  - your rights as a consumer under the Consumer Protection Act, 2019;
-  - liability that cannot be limited by law.
-
-## 12. Indemnity
-
-If you break these terms or the law and someone makes a claim against us because of it, you agree to cover our reasonable losses and costs from that claim, to the extent the law allows.
-
-## 13. Ending the agreement
-
-You can stop using Flatrimony and delete your account at any time. We may end or suspend your access as section 10 explains. Sections 8 (as needed to keep content the law requires), 11, 12 and 15 continue after the agreement ends.
-
-## 14. Changes
-
-We may change these terms, for example for new features or new laws. We update the version and date above. If a change is significant, the app asks you to accept the new terms before you continue. If you do not accept them, you can delete your account.
-
-## 15. Law and disputes
-
-These terms are governed by the laws of India. Please first contact our Grievance Officer: most problems are solved quickly that way. Otherwise, the courts at {{JURISDICTION_CITY}} have jurisdiction, without affecting your right as a consumer to approach a consumer commission where you live.
-
-## 16. Contact and grievances
-
-**{{GRIEVANCE_OFFICER_NAME}}**, Grievance Officer
-{{COMPANY_LEGAL_NAME}}, {{REGISTERED_ADDRESS}}
+**Contact**
+{{OPERATOR_NAMES}}
+Address: {{POSTAL_ADDRESS}}
+Phone: {{CONTACT_PHONE}} (support hours: {{SUPPORT_HOURS}})
+Grievance Officer: {{GRIEVANCE_OFFICER_NAME}}
 Email: {{GRIEVANCE_EMAIL}}
 
 See [Grievance Redressal](/grievance) for timelines and how to appeal.
