@@ -56,6 +56,10 @@ import { UPLOAD_URL_TTL_SECONDS, type PhotoStorage } from '../../lib/photo-stora
 import { rishtaReport } from '../discovery/labels.js';
 import type { ChatRepository, MatchRow, MessageRow } from './repository.js';
 
+/** `<uuid>/uploads/<uuid>/<uuid>`: a fixed pattern, compared part by part (no regex built from input). */
+const STAGED_KEY =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 export interface ChatRoutesOptions {
   repo: ChatRepository;
   /** Profile photos (signed URLs for the list); without it photos are left out. */
@@ -356,10 +360,11 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
     return opts.chatImages;
   }
 
-  const UUID_PATTERN = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
   /** The staging key `image-upload-url` gave: `<match>/uploads/<sender>/<uuid>`, nothing else. */
-  const isStagedKey = (key: string, matchId: string, callerId: string) =>
-    new RegExp(`^${matchId}/uploads/${callerId}/${UUID_PATTERN}$`).test(key);
+  const isStagedKey = (key: string, matchId: string, callerId: string) => {
+    const m = STAGED_KEY.exec(key);
+    return m !== null && m[1] === matchId && m[2] === callerId;
+  };
 
   const invalidKey = (code: string, message: string) =>
     new ApiError('validation.failed', {

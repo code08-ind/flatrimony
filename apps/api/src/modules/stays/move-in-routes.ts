@@ -66,7 +66,13 @@ function stop(o: MoveInStop): never {
   });
 }
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** `<log>/uploads/<member>/<uuid>`: a fixed pattern, compared part by part (no regex built from input). */
+const STAGED_KEY =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/uploads\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const isStagedKey = (key: string, logId: string, userId: string) => {
+  const m = STAGED_KEY.exec(key);
+  return m !== null && m[1] === logId && m[2] === userId;
+};
 
 const invalid = (path: string, code: string, message: string) =>
   new ApiError('validation.failed', {
@@ -181,7 +187,7 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       const userId = req.user!.id;
       const { storageKey, roomLabel, note, takenAt, location } = req.body;
       // Cheap checks first.
-      if (!new RegExp(`^${logId}/uploads/${userId}/${UUID}$`).test(storageKey))
+      if (!isStagedKey(storageKey, logId, userId))
         throw invalid('body.storageKey', 'invalid_key', 'Use the key from upload-url');
       const taken = new Date(takenAt);
       if (
