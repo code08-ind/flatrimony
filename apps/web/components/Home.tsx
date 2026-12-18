@@ -74,6 +74,26 @@ function Account({ me }: { me: Me }) {
       ) : null}
       <ul className="rows" aria-label={t('tabs.profile')}>
         <li>
+          <Link className="row" href={`/${locale}/profile/passport`} data-testid="account-passport">
+            <span className="row-text">
+              <strong>{t('passport.row')}</strong>
+              <span className="muted small">{t('passport.rowSub')}</span>
+            </span>
+          </Link>
+        </li>
+        <li>
+          <Link
+            className="row"
+            href={`/${locale}/profile/biodata-card`}
+            data-testid="account-biodata-card"
+          >
+            <span className="row-text">
+              <strong>{t('biodataCard.share')}</strong>
+              <span className="muted small">{t('biodataCard.shareSub')}</span>
+            </span>
+          </Link>
+        </li>
+        <li>
           <Link className="row" href={`/${locale}/profile/safety`} data-testid="account-safety">
             <span className="row-text">
               <strong>{t('safety.contacts.title')}</strong>

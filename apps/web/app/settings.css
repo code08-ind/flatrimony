@@ -36,3 +36,39 @@
   color: var(--color-brand-primary);
   font-weight: var(--font-weight-semibold);
 }
+
+/* The phone number change, the Passport and the Flat Biodata card (FR-AUTH-03, FR-PASS-05, FR-BIO-10). */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.biodata-card .card-preview {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-2);
+  align-self: center;
+}
+
+.stack textarea {
+  font: inherit;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: var(--border-width-default) solid var(--color-border-default);
+  background: var(--color-bg-app);
+  color: var(--color-text-primary);
+}
