@@ -606,6 +606,60 @@
   color: var(--color-text-primary);
 }
 
+/* Rishtas: people who liked you (Move Pass shows who; FR-PAY-01). The likes colour is for likes only. */
+.likes-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--elevation-1);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.likes-banner:hover {
+  box-shadow: var(--elevation-2);
+}
+
+.likes-heart {
+  color: var(--semantic-match-like);
+  font-size: 24px;
+}
+
+.likes .super {
+  color: var(--color-brand-primary);
+}
+
+.note-quote {
+  font-style: italic;
+}
+
+.move-pass .ticks li::before {
+  color: var(--semantic-status-verified-fg);
+}
+
+.move-pass .done {
+  color: var(--semantic-status-verified-fg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.move-pass .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.move-pass .plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .inbox-row {
   width: 100%;
   border: 0;

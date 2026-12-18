@@ -25,7 +25,7 @@ session in browser storage, while the website keeps it in HttpOnly cookies (docs
 | FR-PASS-01 Flatmate Passport (v1.0 part) | The API returns it (verified, badges, member since); the profile detail screen does not show it | Done ([#110](https://github.com/code08-ind/flatrimony/pull/110)), with every badge and the v1.1 parts reading "None yet" |
 | FR-PRIV-04 (P1) Hide age, hide employer badge details | Pausing the profile exists; hiding age and badge details does not | Built: hide age ([#111](https://github.com/code08-ind/flatrimony/pull/111)); badges never name the employer, so nothing more to hide |
 | FR-CHAT-09 (P1) Icebreakers and a house-rules quiz in chat | Not built | Done ([#113](https://github.com/code08-ind/flatrimony/pull/113)) |
-| FR-VER-04 (P1: v1.0 if budget allows, else v1.1) Selfie liveness check | Not built; needs a liveness vendor | **Blocked** (founder: vendor) |
+| FR-VER-04 (P1: v1.0 if budget allows, else v1.1) Selfie liveness check | Built against a test provider (API, Android and the website, after DigiLocker); the real vendor is not chosen | **Blocked** (founder: vendor); works with the mock locally |
 | FR-SAFE-05 (P1, v1.1) Suggested public meeting spots, "check in" | Check-in built (the meet-up card's "I'm here", from 30 minutes before to 3 hours after; the other member is told). Suggested spots need a places search near the flat | Check-in done; spots **Blocked** (maps key, T2.8) |
 | FR-BIO-10 (P2) Shareable Flat Biodata card | Not built | Done (Android app): Profile → "Share my Flat Biodata" previews the card and opens the share sheet (`GET /v1/me/biodata-card.png`, docs/05; [#146](https://github.com/code08-ind/flatrimony/pull/146)) |
 | FR-CHAT-10 (P2) Group chat for 3+ | Not built | Done (Android app): Ghar → "Home chat" for everyone living in a stay (`/stays/{stayId}/chat`, docs/05 §8.20; migration 0053) |
@@ -52,6 +52,7 @@ an area is on the website, the page says to use the Android app for that step.
 | Privacy: data export, consents | FR-PRIV-01, 03 | Done (`/profile/privacy`): request a copy of your data and download it when ready, the optional permissions (marketing, analytics), the link to the deletion page, and changing the phone number (a code to the current number, then to the new one; `/api/phone` asks Supabase Auth for the second code, as the browser holds no session token) |
 | Blocked members | FR-CHAT-06 | Done (`/profile/blocked`): who and since when, unblock after asking |
 | Flatmate Passport and the shareable Flat Biodata card | FR-PASS-05, 06, FR-BIO-10 | Done (`/profile/passport`, `/profile/biodata-card`): what past flatmates confirmed and wrote, each flaggable as unfair or abusive; the card's preview, shared through the browser's share sheet where it can share pictures (phones), else downloaded |
+| Move Pass, who liked you, listing boosts (v1.1) | FR-PAY-01–04 | Done (`/profile/move-pass`, `/likes`): the offer and purchases, the test checkout until Razorpay (**Blocked**, T14.3), how many liked you on Rishtas, who liked you with super-like notes, and a 7-day boost from My Flat |
 
 Order of work: Discover (done), Rishtas and chat with sharing (done), meet-ups and the house-rules quiz (done), DigiLocker verification (done), profile editing (done), then DigiLocker
 verification, profile editing, notifications, privacy and blocked members, safety, then Ghar

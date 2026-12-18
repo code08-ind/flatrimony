@@ -21,6 +21,7 @@ export function passportFacts(p: PassportSummary, t: T) {
       ...(has('female_verified') ? [t('discover.detail.passport.femaleVerified')] : []),
       ...(has('work_verified') ? [t('verification.email.verified.work')] : []),
       ...(has('student_verified') ? [t('verification.email.verified.college')] : []),
+      ...(has('selfie_verified') ? [t('verification.selfie.badge')] : []),
     ],
     habits: p.habitConfirmations
       .filter((h) => h.confirmedBy > 0)

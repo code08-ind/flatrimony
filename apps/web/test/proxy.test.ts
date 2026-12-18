@@ -84,11 +84,23 @@ describe('what may pass the proxy at all', () => {
     expect(precheck('GET', ['waitlist'], headers({}))?.status).toBe(404);
   });
 
+  it('of dev, only the mock test checkout (POST); payments and products pass', () => {
+    const post = (path: string[]) =>
+      precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));
+    expect(post(['dev', 'payments', 'pay'])).toBeNull();
+    expect(post(['dev', 'sms-outbox', 'latest'])?.status).toBe(404);
+    expect(post(['dev', 'payments'])?.status).toBe(404);
+    expect(precheck('GET', ['dev', 'payments', 'pay'], headers({}))?.status).toBe(404);
+    expect(post(['payments', 'orders'])).toBeNull();
+    expect(precheck('GET', ['products'], headers({}))).toBeNull();
+  });
+
   it('of verifications: the email link confirm, and DigiLocker (start, list, one status)', () => {
     const post = (path: string[]) =>
       precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));
     expect(post(['verifications', 'email', 'confirm'])).toBeNull();
     expect(post(['verifications', 'digilocker'])).toBeNull();
+    expect(post(['verifications', 'selfie'])).toBeNull();
     expect(post(['verifications', 'email'])?.status).toBe(404);
     expect(precheck('GET', ['verifications'], headers({}))).toBeNull();
     expect(

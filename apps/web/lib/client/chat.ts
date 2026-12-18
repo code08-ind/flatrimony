@@ -25,6 +25,7 @@ import {
   Message,
   MessagePage,
   PhotoUploadUrlResponse,
+  ChatPhotoStatus,
   QueuedPhotoStatus,
   SharingState,
   type CreateReportInput,
@@ -96,22 +97,23 @@ export async function sendMessage(
   }
 }
 
-/** A queued chat photo: waits until it is the message (or why not), then reads that message. */
+/** A queued chat photo: waits until it is the message (or why not); the status carries the message. */
 async function photoSent(matchId: string, queuedBody: unknown): Promise<SendResult> {
   const queued = QueuedPhotoStatus.safeParse(queuedBody);
   if (!queued.success) return { ok: false, problem: sendProblem(500) };
   const path = `/matches/${encodeURIComponent(matchId)}/photo-uploads/${queued.data.id}`;
   const done = await pollUpload(async () => {
     const r = await api(path);
-    const p = QueuedPhotoStatus.safeParse(r.body);
+    const p = ChatPhotoStatus.safeParse(r.body);
     return r.status === 200 && p.success ? p.data : null;
   });
   if (done === 'timeout') return { ok: false, problem: queuedPhotoProblem('timeout') };
   if (done.status !== 'done' || !done.resultId)
     return { ok: false, problem: queuedPhotoProblem(done.error) };
-  const page = await fetchMessages(matchId);
-  const message = page.ok ? page.data.data.find((m) => m.id === done.resultId) : undefined;
-  return message ? { ok: true, message } : { ok: false, problem: sendProblem(500) };
+  // The status carries the message it became: no second read of the chat.
+  return done.message
+    ? { ok: true, message: done.message }
+    : { ok: false, problem: sendProblem(500) };
 }
 
 /** Read receipts up to and including that message (the other member's). Best effort. */
