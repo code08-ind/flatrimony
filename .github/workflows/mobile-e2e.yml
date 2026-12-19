@@ -37,11 +37,13 @@ jobs:
     steps:
       # The Gradle build, the Supabase images and the emulator system image do not fit on a
       # standard runner's disk next to the preinstalled toolchains this job never uses.
+      # /usr/local/lib/node_modules stays: it holds the runner's npm, which pnpm/action-setup runs
+      # to install pnpm before setup-node (removing it failed every run from 17 Dec 2026).
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
             /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell \
-            /usr/local/lib/node_modules /opt/microsoft
+            /opt/microsoft
           docker image prune -af > /dev/null
           df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
