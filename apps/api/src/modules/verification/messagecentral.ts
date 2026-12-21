@@ -22,11 +22,11 @@
  * in the sandbox, console → Developers Guide → Sandbox): the exact response field names (parsed
  * tolerantly by `find()` below, in ONE place each), whether the consent URL arrives under
  * `consent_url`/`url`, and whether a stable DigiLocker user id is returned. Without one, the
- * identity key is a fingerprint of name, date of birth and gender (see `identityKey`).
+ * identity key is a fingerprint of name, date of birth and gender (see `identityKey`, the one place to swap once a stable id is confirmed).
  */
 import { createHash } from 'node:crypto';
 import type { VerifiedGender } from '@flatrimony/shared';
-import { isCalendarDate } from './outcome.js';
+import { isCalendarDate, looksLikeAadhaar } from './outcome.js';
 import {
   DigiLockerUnavailable,
   type DigiLockerIdentity,
@@ -107,18 +107,24 @@ function normaliseGender(raw: string): VerifiedGender | null {
  * The stable key the one-account rule and bans hash. A DigiLocker user id when the answer has one;
  * otherwise a fingerprint of name, date of birth and gender (never an Aadhaar or document number).
  */
-function identityKey(doc: unknown, name: string, dob: string, gender: string): string {
+function identityKey(doc: unknown, name: string, dob: string, gender: string): string | null {
   const id = find(doc, ['digilocker_id', 'digilockerId', 'digilocker_user_id']);
-  if (id && /^[A-Za-z0-9-]{4,64}$/.test(id)) return `dl-${id}`;
+  if (id) {
+    // Never Aadhaar-shaped or a bare number: a prefix must not get one past the repository's guard.
+    if (looksLikeAadhaar(id) || /^\d{10,}$/.test(id) || !/^[A-Za-z0-9-]{4,64}$/.test(id))
+      return null;
+    return `dl-${id}`;
+  }
+  // Every script's letters and marks, so a Devanagari name keeps its identity.
   const words = name
-    .normalize('NFKD')
-    .toLowerCase()
-    .match(/[a-z]+/g);
-  const fingerprint = createHash('sha256')
-    .update(`${(words ?? []).join(' ')}|${dob}|${gender}`)
-    .digest('hex')
-    .slice(0, 40);
-  return `mcfp-${fingerprint}`;
+    .normalize('NFKC')
+    .toLocaleLowerCase('en-IN')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+  if (!/\p{L}/u.test(words)) return null;
+  const fingerprint = createHash('sha256').update(`${words}|${dob}|${gender}`).digest('hex');
+  return `mcfp-${fingerprint.slice(0, 40)}`;
 }
 
 /** The consent page and the one result per session, with Message Central's calls behind them. */
@@ -135,6 +141,10 @@ export function messageCentralDigiLockerProvider(
   const recent = new Map<string, { at: number; result: ProviderResult }>();
   /** One get-document call at a time per session (it may be billed). */
   const inflight = new Map<string, Promise<ProviderResult>>();
+  /** Consecutive unknown status answers per session. */
+  const unknown = new Map<string, number>();
+  /** Recent failures to reach the vendor, so an outage is not hit on every poll. */
+  const recentErrors = new Map<string, { at: number; error: DigiLockerUnavailable }>();
 
   const call = async (method: 'GET' | 'POST', path: string, headers: Record<string, string>) => {
     let res: Response;
@@ -161,8 +171,14 @@ export function messageCentralDigiLockerProvider(
     const state = (find(status, ['status', 'url_status', 'digilocker_status']) ?? '').toUpperCase();
     if (state === 'PENDING' || state === 'EXPIRED') return { state: 'pending' }; // expiry: ours
     if (state === 'DENIED') return { state: 'failed', reason: 'user_cancelled' };
-    if (state !== 'AUTHENTICATED')
-      throw new DigiLockerUnavailable('message central answered an unknown status');
+    if (state !== 'AUTHENTICATED') {
+      // Only the status name is logged (letters, bounded). Repeated, the attempt ends.
+      const label = state.replace(/[^A-Z_]/g, '').slice(0, 24) || 'EMPTY';
+      unknown.set(ref.id, (unknown.get(ref.id) ?? 0) + 1);
+      if ((unknown.get(ref.id) ?? 0) >= 3) return { state: 'failed', reason: 'provider_error' };
+      throw new DigiLockerUnavailable(`message central answered unknown status ${label}`);
+    }
+    unknown.delete(ref.id);
 
     const doc = await call('GET', '/aadhaar/get-document', input);
     const name = find(doc, ['name', 'full_name']);
@@ -174,12 +190,9 @@ export function messageCentralDigiLockerProvider(
     // server error that the app would wait on.
     if (!name || name.length > 120 || !dateOfBirth || !gender)
       return { state: 'failed', reason: 'provider_error' };
-    const identity: DigiLockerIdentity = {
-      name,
-      dateOfBirth,
-      gender,
-      digilockerId: identityKey(doc, name, dateOfBirth, gender),
-    };
+    const digilockerId = identityKey(doc, name, dateOfBirth, gender);
+    if (!digilockerId) return { state: 'failed', reason: 'provider_error' };
+    const identity: DigiLockerIdentity = { name, dateOfBirth, gender, digilockerId };
     return { state: 'consented', identity };
   };
 
@@ -214,14 +227,22 @@ export function messageCentralDigiLockerProvider(
       if (!ref) return null;
       const t = now();
       for (const [k, v] of recent) if (t - v.at > 60_000) recent.delete(k);
+      for (const [k, v] of recentErrors) if (t - v.at > 60_000) recentErrors.delete(k);
       const cached = recent.get(providerRef);
       if (cached && t - cached.at < minPollMs) return cached.result;
+      const failed = recentErrors.get(providerRef);
+      if (failed && t - failed.at < minPollMs) throw failed.error;
       let run = inflight.get(providerRef);
       if (!run) {
         run = fetchResult(ref)
           .then((result) => {
             recent.set(providerRef, { at: now(), result });
             return result;
+          })
+          .catch((err: unknown) => {
+            if (err instanceof DigiLockerUnavailable)
+              recentErrors.set(providerRef, { at: now(), error: err });
+            throw err;
           })
           .finally(() => inflight.delete(providerRef));
         inflight.set(providerRef, run);

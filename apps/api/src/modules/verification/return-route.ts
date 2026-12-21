@@ -13,6 +13,11 @@ const HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 
 export const digilockerReturnRoutes: FastifyPluginAsync = async (app) => {
   app.get('/digilocker/return', { config: { rateLimit: false } }, async (_req, reply) =>
-    reply.header('cache-control', 'no-store').type('text/html; charset=utf-8').send(HTML),
+    reply
+      .header('cache-control', 'no-store')
+      .header('x-content-type-options', 'nosniff')
+      .header('referrer-policy', 'no-referrer')
+      .type('text/html; charset=utf-8')
+      .send(HTML),
   );
 };

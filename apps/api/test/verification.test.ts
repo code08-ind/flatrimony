@@ -739,6 +739,8 @@ describe('a provider without a webhook (Message Central): the status poll asks i
     expect(page.statusCode).toBe(200);
     expect(page.headers['content-type']).toContain('text/html');
     expect(page.body).not.toContain('<script>');
+    expect(page.headers['x-content-type-options']).toBe('nosniff');
+    expect(page.headers['referrer-policy']).toBe('no-referrer');
     await s2.app.close();
   });
 });

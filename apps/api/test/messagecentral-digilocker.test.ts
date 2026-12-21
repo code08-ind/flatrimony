@@ -194,6 +194,46 @@ describe('messageCentralDigiLockerProvider', () => {
   });
 });
 
+describe('review follow-ups', () => {
+  const run = async (over: object) => {
+    const f = fakeFetch(json(SESSION), status('AUTHENTICATED'), json(doc(over)));
+    const p = make(f.impl);
+    const { providerRef } = await p.start({ verificationId: 'v' });
+    return p.result(providerRef);
+  };
+  it('keeps non-Latin names apart and refuses a name with no letters', async () => {
+    const a = await run({ name: 'आशा शर्मा' });
+    const b = await run({ name: 'राहुल वर्मा' });
+    if (a?.state !== 'consented' || b?.state !== 'consented') throw new Error('x');
+    expect(a.identity.digilockerId).not.toBe(b.identity.digilockerId);
+    expect(await run({ name: '... 123' })).toEqual({ state: 'failed', reason: 'provider_error' });
+  });
+  it('refuses Aadhaar-shaped or numeric ids even though a prefix would hide them', async () => {
+    for (const id of ['1234 5678 9012', '123456789012', '1234567890', 'bad id!'])
+      expect(await run({ digilocker_id: id })).toEqual({
+        state: 'failed',
+        reason: 'provider_error',
+      });
+  });
+  it('caches an outage for the throttle window', async () => {
+    const f = fakeFetch(json(SESSION), json({}, 500));
+    const p = make(f.impl);
+    const { providerRef } = await p.start({ verificationId: 'v' });
+    await expect(p.result(providerRef)).rejects.toThrow(DigiLockerUnavailable);
+    await expect(p.result(providerRef)).rejects.toThrow(DigiLockerUnavailable);
+    expect(f.calls.length).toBe(2);
+  });
+  it('ends the attempt when an unknown status repeats, logging only its name', async () => {
+    const f = fakeFetch(json(SESSION), status('Odd 9999999999'), status('ODD'), status('ODD'));
+    const p = make(f.impl, { minPollMs: 0 });
+    const { providerRef } = await p.start({ verificationId: 'v' });
+    const err = await p.result(providerRef).catch((e: Error) => e);
+    expect((err as Error).message).toBe('message central answered unknown status ODD');
+    await expect(p.result(providerRef)).rejects.toThrow(DigiLockerUnavailable);
+    expect(await p.result(providerRef)).toEqual({ state: 'failed', reason: 'provider_error' });
+  });
+});
+
 describe('normaliseDob', () => {
   it('accepts DD-MM-YYYY, DD/MM/YYYY and YYYY-MM-DD; refuses impossible dates', () => {
     expect(normaliseDob('15-08-1998')).toBe('1998-08-15');
