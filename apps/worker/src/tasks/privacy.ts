@@ -345,7 +345,7 @@ export const SECTIONS: Section[] = [
     name: 'videoTours',
     table: 'public.video_tours',
     keep: ['id', 'match_id', 'started_at', 'expires_at', 'ended_at'],
-    omit: ['started_by', 'ended_by', 'provider', 'room_ref'],
+    omit: ['started_by', 'ended_by', 'provider', 'room_ref', 'room_closed_at'],
     where: ownMatch,
   },
   {

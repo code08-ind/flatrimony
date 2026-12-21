@@ -89,7 +89,10 @@ export const EnvSchema = z.object({
   /** The 100ms template for tour rooms: no recording, one role for the two members. */
   HMS_TEMPLATE_ID: z.string().min(1).optional(),
   /** The Prebuilt subdomain: `<HMS_SUBDOMAIN>.app.100ms.live`. */
-  HMS_SUBDOMAIN: z.string().min(1).optional(),
+  HMS_SUBDOMAIN: z
+    .string()
+    .regex(/^[A-Za-z0-9-]+$/, 'letters, digits and hyphens only')
+    .optional(),
   /** The template role the two members join as (default `guest`). */
   HMS_ROLE: z.string().min(1).optional(),
   /**

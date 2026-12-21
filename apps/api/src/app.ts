@@ -117,7 +117,8 @@ import {
   type VideoProvider,
   type VideoTourRepository,
 } from './modules/video-tours/routes.js';
-import { hmsConfig, hmsVideoProvider } from './modules/video-tours/hms.js';
+import { hmsConfig } from '@flatrimony/video-hms';
+import { hmsVideoProvider } from './modules/video-tours/hms.js';
 import type { SharingRepository } from './modules/chat/sharing-repository.js';
 import { sharingRoutes } from './modules/chat/sharing-routes.js';
 import type { MeetupsRepository } from './modules/chat/meetups-repository.js';

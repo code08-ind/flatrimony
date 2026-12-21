@@ -82,6 +82,12 @@ variable "web_app_url" {
   default     = ""
 }
 
+variable "video_provider" {
+  description = "Live video tours (T16.4): \"hms\" gives the worker the 100ms settings so it closes the rooms of tours that ran out of time (needs the four HMS_* secrets to have a value). Empty: the worker skips that sweep."
+  type        = string
+  default     = ""
+}
+
 # --- Cloudflare Access for the admin app (T6.3; cloudflare.tf) ---------------------------------
 variable "cloudflare_account_id" {
   description = "Cloudflare account id. Empty: no Access application yet, and the admin app refuses every request."

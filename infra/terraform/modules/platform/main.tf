@@ -135,7 +135,11 @@ resource "google_secret_manager_secret" "secrets" {
 locals {
   # Least privilege (docs/03 §4): the worker reads only the secrets it uses.
   # FIELD_ENCRYPTION_KEY: retrying texts to trusted contacts (T5.6) decrypts their numbers and links.
-  worker_secret_ids = ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"]
+  # HMS_*: closing the rooms of 100ms video tours that ran out of time (T16.4), only with video_provider = "hms".
+  worker_secret_ids = concat(
+    ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"],
+    var.video_provider == "hms" ? ["HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN"] : [],
+  )
   # The web app's server holds no database or service-role access, only the proxy secret.
   web_secret_ids = ["WEB_PROXY_SECRET"]
   secret_access = concat(
@@ -362,6 +366,26 @@ resource "google_cloud_run_v2_job" "worker" {
             secret_key_ref {
               secret  = google_secret_manager_secret.secrets["FIELD_ENCRYPTION_KEY"].secret_id
               version = "latest"
+            }
+          }
+        }
+        # Closing the rooms of video tours that ran out of time (T16.4).
+        dynamic "env" {
+          for_each = var.video_provider == "hms" ? ["hms"] : []
+          content {
+            name  = "VIDEO_PROVIDER"
+            value = env.value
+          }
+        }
+        dynamic "env" {
+          for_each = var.video_provider == "hms" ? ["HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN"] : []
+          content {
+            name = env.value
+            value_source {
+              secret_key_ref {
+                secret  = google_secret_manager_secret.secrets[env.value].secret_id
+                version = "latest"
+              }
             }
           }
         }

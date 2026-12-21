@@ -1141,6 +1141,7 @@ export interface VideoTours {
   id: Generated<string>;
   match_id: string;
   provider: string;
+  room_closed_at: Timestamp | null;
   room_ref: string;
   started_at: Generated<Timestamp>;
   started_by: string | null;
