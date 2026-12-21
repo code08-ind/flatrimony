@@ -57,7 +57,7 @@ const WebhookBody = z
             entity: z
               .object({
                 id: z.string(),
-                order_id: z.string(),
+                order_id: z.string().nullish(),
                 amount: z.number().int(),
                 currency: z.string(),
               })
@@ -208,8 +208,9 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
       if (!fresh) return reply.code(200).send({ ok: true });
       const payment = body.payload.payment?.entity;
       let outcome = 'ignored';
+      // Events for payments not made through one of our orders carry no order id: nothing to do.
       if (
-        payment &&
+        payment?.order_id &&
         (body.event === 'payment.captured' ||
           body.event === 'order.paid' ||
           body.event === 'payment.failed')

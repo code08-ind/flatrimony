@@ -140,6 +140,7 @@ import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
 import { paymentsRoutes } from './modules/payments/routes.js';
 import { mockPaymentProvider } from './modules/payments/provider.js';
+import { razorpayPaymentProvider } from './modules/payments/razorpay.js';
 import { staysRoutes } from './modules/stays/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
@@ -755,11 +756,16 @@ export async function buildApp({
   const paymentsSecret =
     env.RAZORPAY_WEBHOOK_SECRET ??
     (env.APP_ENV === 'local' ? 'local-razorpay-webhook-secret' : undefined);
+  // PAYMENTS_PROVIDER=razorpay (T16.7) uses the real API; env.ts has checked its three values.
+  const paymentProvider =
+    env.PAYMENTS_PROVIDER === 'razorpay' && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET
+      ? razorpayPaymentProvider({ keyId: env.RAZORPAY_KEY_ID, keySecret: env.RAZORPAY_KEY_SECRET })
+      : mockPaymentProvider();
   if (paymentsRepo && paymentsSecret)
     await app.register(paymentsRoutes, {
       prefix: '/v1',
       repo: paymentsRepo,
-      provider: mockPaymentProvider(),
+      provider: paymentProvider,
       webhookSecret: paymentsSecret,
       mockCheckout: env.APP_ENV === 'local' && env.PAYMENTS_PROVIDER === 'mock',
     });
@@ -808,7 +814,7 @@ export async function buildApp({
     await app.register(adminRoutes, {
       prefix: '/v1',
       repo: adminRepo({ hasher, cipher }),
-      payments: mockPaymentProvider(),
+      payments: paymentProvider,
       ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
       ...(now ? { now } : {}),
     });

@@ -12,6 +12,8 @@ export function proxy(request: NextRequest) {
   const nonce = newNonce();
   const policy = contentSecurityPolicy(nonce, webConfig(), {
     dev: process.env.NODE_ENV === 'development',
+    // Razorpay Checkout is allowed on the Move Pass page only.
+    razorpay: /^\/(en|hi)\/profile\/move-pass\/?$/.test(request.nextUrl.pathname),
   });
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);

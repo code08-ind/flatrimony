@@ -73,10 +73,13 @@ export const EnvSchema = z.object({
    */
   DIGILOCKER_PROVIDER: z.enum(['mock']).default('mock'),
   /**
-   * Payments (v1.1, FR-PAY). Only `mock` exists until the founder's Razorpay account (T0.9) and the
-   * Play Billing decision (OQ-04); refused in production.
+   * Payments (v1.1, FR-PAY). `razorpay` (T16.7: the website; needs RAZORPAY_KEY_ID,
+   * RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET) or `mock`, which production refuses.
    */
-  PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  PAYMENTS_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
+  /** Razorpay's public key id (sent to Checkout) and its secret (orders, refunds, signatures). */
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   /**
    * The video provider for live video tours in chat (FR-SAFE-06). Only `mock` exists until the
    * founder picks a vendor (Blocked); refused in production, where tours are then not offered.
@@ -233,6 +236,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.IMAGE_MODERATION_PROVIDER === 'mock') {
     throw new Error('IMAGE_MODERATION_PROVIDER=mock is not allowed in production');
+  }
+  if (
+    env.PAYMENTS_PROVIDER === 'razorpay' &&
+    !(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET)
+  ) {
+    throw new Error(
+      'PAYMENTS_PROVIDER=razorpay needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET',
+    );
   }
   if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
     throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');

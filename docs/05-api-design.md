@@ -1199,7 +1199,12 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 - **Mock provider:**
   - `PAYMENTS_PROVIDER=mock` is refused in production. Without a webhook secret, the payment routes are off outside local.
   - `POST /dev/payments/pay { orderId, outcome }` (local only) plays Razorpay Checkout for the caller's own waiting order and delivers a signed webhook.
-  - Real Razorpay Checkout, and Play Billing for Android (OQ-04), wait for the founder's accounts.
+  - Play Billing for Android (OQ-04) waits for the founder's account.
+- **Razorpay on the website (T16.7):**
+  - `PAYMENTS_PROVIDER=razorpay` with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` (all three, else the API refuses to start). `POST /payments/orders` then makes a Razorpay Order (`POST https://api.razorpay.com/v1/orders`: paise from the admin-set price, `INR`, `receipt` = the Idempotency-Key, notes without personal data) and returns `provider: "razorpay"`, the Razorpay order id and the public key id.
+  - The website loads `checkout.js` from Razorpay's CDN only on the Move Pass page (its hosts are in the CSP only there) and opens Checkout (UPI and cards, nothing prefilled). The success callback grants nothing: the page polls `/me/entitlements` until the signed webhook has arrived. The Android app has no Razorpay checkout (Play policy).
+  - Webhook events `payment.captured`, `order.paid`, `payment.failed` are applied; `refund.*` and others are stored and ignored (the admin refund already ended the entitlement). An event for a payment without one of our orders gets `200`. A capture after an earlier failed attempt on the same order still pays it (Razorpay lets the member retry on one order).
+  - The admin refund (`POST /admin/purchases/:id/refund`) calls `POST /v1/payments/:id/refund` (full amount, `speed: normal`, `X-Refund-Idempotency`), then ends the entitlement; a vendor failure is `502 payment.provider_error` and changes nothing.
 - **What Move Pass unlocks now:**
   - **API:** no daily like limit, and super likes with a note (contact details hidden, `403 entitlement.required` without Move Pass).
   - **App (T14.2):**

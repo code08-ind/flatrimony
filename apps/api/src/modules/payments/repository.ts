@@ -215,7 +215,10 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
             from public.purchases pu where provider_order_id = ${p.orderId}
             for update`.execute(tx);
         const pu = rows[0];
-        if (!pu || pu.status !== 'created') return 'ignored' as const;
+        // Razorpay lets a member retry a failed attempt on the same order, so a capture still
+        // pays an order an earlier failed attempt marked `failed`.
+        if (!pu || !(pu.status === 'created' || (p.captured && pu.status === 'failed')))
+          return 'ignored' as const;
         if (!p.captured) {
           await sql`update public.purchases set status = 'failed' where id = ${pu.id}`.execute(tx);
           return 'failed' as const;

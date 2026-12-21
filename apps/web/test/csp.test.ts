@@ -31,6 +31,18 @@ describe('content security policy', () => {
     expect(local).not.toContain('upgrade-insecure-requests');
   });
 
+  it('lets Razorpay Checkout in only when asked (the Move Pass page)', () => {
+    const d = (csp: string) =>
+      Object.fromEntries(csp.split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
+    const off = d(contentSecurityPolicy('n', config));
+    expect(off['frame-src']).toBeUndefined();
+    expect(JSON.stringify(off)).not.toContain('razorpay');
+    const on = d(contentSecurityPolicy('n', config, { razorpay: true }));
+    expect(on['frame-src']).toContain('https://api.razorpay.com');
+    expect(on['connect-src']).toContain('https://lumberjack.razorpay.com');
+    expect(on['script-src']).toEqual(["'self'", "'nonce-n'", "'strict-dynamic'"]);
+  });
+
   it('skips a missing or malformed origin', () => {
     const csp = contentSecurityPolicy('n', { ...config, supabaseUrl: '' });
     expect(csp).toContain("connect-src 'self' https://api.flatrimony.test;");
