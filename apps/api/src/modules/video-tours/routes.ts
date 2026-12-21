@@ -10,9 +10,8 @@
  * without travelling. One tour at a time per chat, at most 30 minutes. Nothing of the call is
  * stored or logged here (migration 0061).
  *
- * The vendor is **Blocked** on the founder (100ms, Agora, Daily, LiveKit…). Until then
- * `VIDEO_PROVIDER=mock` (local development; refused in production) serves a test room page at
- * /dev/video/:ref instead of a real call; elsewhere the tour is not offered.
+ * `VIDEO_PROVIDER=hms` runs real calls on 100ms (./hms.ts). `mock` (local development; refused in
+ * production) serves a test room page at /dev/video/:ref instead of a call; `none` offers no tour.
  */
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
@@ -26,7 +25,7 @@ import { ApiError } from '../../plugins/errors.js';
 export interface VideoProvider {
   name: string;
   /** A new room for at most `minutes`. */
-  createRoom(minutes: number): Promise<{ roomRef: string }>;
+  createRoom(minutes: number, signal?: AbortSignal): Promise<{ roomRef: string }>;
   /** A member's own link into the room (a real vendor signs a token per participant). */
   joinUrl(roomRef: string, userId: string): Promise<string>;
   /** Closes the room early (best effort). */

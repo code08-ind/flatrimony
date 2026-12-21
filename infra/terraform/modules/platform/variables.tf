@@ -71,6 +71,11 @@ variable "secret_ids" {
     "HASH_PEPPER",
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
+    # 100ms live video tours (T16.4); VIDEO_PROVIDER=hms needs all four.
+    "HMS_ACCESS_KEY",
+    "HMS_APP_SECRET",
+    "HMS_TEMPLATE_ID",
+    "HMS_SUBDOMAIN",
     # Shared by the web app's server and the API: the API rate-limits web users by their own IP.
     "WEB_PROXY_SECRET",
     # Standard Webhooks secret(s) the DigiLocker provider signs its webhooks with (T3.1).

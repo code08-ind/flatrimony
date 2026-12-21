@@ -78,11 +78,20 @@ export const EnvSchema = z.object({
    */
   PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
   /**
-   * The video provider for live video tours in chat (FR-SAFE-06). Only `mock` exists until the
-   * founder picks a vendor (Blocked); refused in production, where tours are then not offered.
-   * Unset: `mock` in local development, `none` elsewhere.
+   * The video provider for live video tours in chat (FR-SAFE-06): `hms` (100ms, T16.4; needs the
+   * HMS_* settings) or `mock` (refused in production). Unset: `mock` in local development,
+   * `none` elsewhere (no tours offered).
    */
-  VIDEO_PROVIDER: z.enum(['none', 'mock']).optional(),
+  VIDEO_PROVIDER: z.enum(['none', 'mock', 'hms']).optional(),
+  /** 100ms app access key and secret (dashboard > Developer; they sign the management token). */
+  HMS_ACCESS_KEY: z.string().min(1).optional(),
+  HMS_APP_SECRET: z.string().min(1).optional(),
+  /** The 100ms template for tour rooms: no recording, one role for the two members. */
+  HMS_TEMPLATE_ID: z.string().min(1).optional(),
+  /** The Prebuilt subdomain: `<HMS_SUBDOMAIN>.app.100ms.live`. */
+  HMS_SUBDOMAIN: z.string().min(1).optional(),
+  /** The template role the two members join as (default `guest`). */
+  HMS_ROLE: z.string().min(1).optional(),
   /**
    * The selfie liveness provider (FR-VER-04). Only `mock` exists until the founder picks a vendor
    * (Blocked); refused in production, where the selfie check is then not offered. Unset: `mock`
@@ -224,6 +233,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (
+    env.VIDEO_PROVIDER === 'hms' &&
+    !(env.HMS_ACCESS_KEY && env.HMS_APP_SECRET && env.HMS_TEMPLATE_ID && env.HMS_SUBDOMAIN)
+  ) {
+    throw new Error(
+      'VIDEO_PROVIDER=hms needs HMS_ACCESS_KEY, HMS_APP_SECRET, HMS_TEMPLATE_ID and HMS_SUBDOMAIN',
+    );
   }
   if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER === 'mock') {
     throw new Error('VIDEO_PROVIDER=mock is not allowed in production');
