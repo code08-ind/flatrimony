@@ -20,6 +20,7 @@ import type { MockSmsProvider, SmsProvider } from '../../lib/sms.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import type { SendSmsGate } from '../auth/otp-guard.js';
 import type { PhoneChangeGate } from '../auth/phone-change.js';
+import type { OtpChannelPrefs } from '../auth/otp-channel.js';
 
 // Supabase sends a 6-digit OTP (Auth's SMS OTP length, default 6). If that setting ever changes,
 // change this pattern with it, or every hook call fails and nobody can sign in.
@@ -46,6 +47,11 @@ export { normaliseIndianMobile } from '../../lib/phone.js';
 export interface SendSmsHookOptions {
   keys: readonly Buffer[];
   provider: SmsProvider;
+  /**
+   * WhatsApp or SMS for this code (T16.1). The hook payload has no channel, so the app says it to
+   * otp-guard first. Without an entry: WhatsApp, then SMS.
+   */
+  channels?: OtpChannelPrefs;
   nowSeconds?: () => number;
   /** Abort the provider call after this long (leaves room for one Auth retry within 5 s). */
   providerTimeoutMs?: number;
@@ -87,7 +93,8 @@ function hookError(reply: FastifyReply, httpCode: number, message: string, retry
 
 export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookOptions) {
   const nowSeconds = opts.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
-  const timeoutMs = opts.providerTimeoutMs ?? 2_000;
+  // Auth gives the hook 5 s: WhatsApp gets ~1.5 s, then the SMS fallback the rest.
+  const timeoutMs = opts.providerTimeoutMs ?? 4_000;
   const maxFailures = opts.maxFailuresPerMinute ?? 30;
 
   // webhook-id → state. 'in_flight' blocks a concurrent duplicate; 'done' makes a replay a no-op.
@@ -236,7 +243,10 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
       const timer = setTimeout(() => abort.abort(new Error('sms_provider_timeout')), timeoutMs);
       try {
         await Promise.race([
-          opts.provider.sendOtp({ phone, otp: payload.sms.otp }, abort.signal),
+          opts.provider.sendOtp(
+            { phone, otp: payload.sms.otp, ...opts.channels?.get(phone) },
+            abort.signal,
+          ),
           new Promise<never>((_resolve, reject) => {
             abort.signal.addEventListener('abort', () => reject(abort.signal.reason), {
               once: true,

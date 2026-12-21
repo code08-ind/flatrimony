@@ -50,7 +50,11 @@ export function SignIn() {
     appVersion: config.appVersion,
     platform: 'web' as const,
   };
-  const request = (phone: string) => requestOtp({ ...deps, deviceId: getDeviceId() }, phone);
+  const request = (phone: string, channel?: 'whatsapp' | 'sms') =>
+    requestOtp({ ...deps, deviceId: getDeviceId() }, phone, {
+      language: locale,
+      ...(channel ? { channel } : {}),
+    });
   const rateMessage = (r: Extract<RequestOtpResult, { ok: false }>) =>
     r.reason === 'rate_limited'
       ? t('auth.errors.rateLimited', { minutes: Math.ceil(r.retryAfterSeconds / 60) })
@@ -63,8 +67,8 @@ export function SignIn() {
         setLastSent(sent);
         setSent(null);
       }}
-      resend={async () => {
-        const r = await request(sent.phone);
+      resend={async (channel) => {
+        const r = await request(sent.phone, channel);
         if (r.ok) setSent({ phone: sent.phone, sentAt: Date.now() });
         return r.ok ? null : rateMessage(r);
       }}
@@ -96,7 +100,7 @@ function PhoneStep({
   configured: boolean;
   lastSent: Sent | null;
   onSent: (s: Sent) => void;
-  request: (phone: string) => Promise<RequestOtpResult>;
+  request: (phone: string, channel?: 'whatsapp' | 'sms') => Promise<RequestOtpResult>;
   message: (r: Extract<RequestOtpResult, { ok: false }>) => string;
 }) {
   const { t, locale } = useT();
@@ -213,7 +217,7 @@ function CodeStep({
 }: {
   sent: Sent;
   onChangeNumber: () => void;
-  resend: () => Promise<string | null>;
+  resend: (channel?: 'whatsapp' | 'sms') => Promise<string | null>;
   verify: (code: string) => ReturnType<typeof verifyOtp>;
   onSignedIn: () => void;
 }) {
@@ -261,15 +265,20 @@ function CodeStep({
     }
   };
 
-  const again = async () => {
+  const again = async (channel?: 'whatsapp' | 'sms') => {
     if (left > 0 || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setMessage(null);
     try {
-      const error = await resend();
+      const error = await resend(channel);
       setMessage(
-        error ? { tone: 'error', text: error } : { tone: 'info', text: t('auth.otp.resent') },
+        error
+          ? { tone: 'error', text: error }
+          : {
+              tone: 'info',
+              text: t(channel === 'sms' ? 'auth.otp.resentBySms' : 'auth.otp.resent'),
+            },
       );
       if (!error) setCode('');
     } catch {
@@ -293,6 +302,7 @@ function CodeStep({
         <header className="step-header">
           <p className="overline">{t('auth.otp.overline')}</p>
           <h1>{t('auth.otp.title')}</h1>
+          <p className="muted">{t('auth.otp.checkWhatsApp')}</p>
           <p className="subtitle">
             {t('auth.otp.sentTo', { phone: displayE164(sent.phone) })}{' '}
             <button type="button" className="link" onClick={onChangeNumber}>
@@ -325,9 +335,20 @@ function CodeStep({
           {left > 0 ? (
             t('auth.otp.resendIn', { time: formatCountdown(left) })
           ) : (
-            <button type="button" className="link" disabled={busy} onClick={() => void again()}>
-              {t('auth.otp.resend')}
-            </button>
+            <>
+              <button type="button" className="link" disabled={busy} onClick={() => void again()}>
+                {t('auth.otp.resend')}
+              </button>{' '}
+              <button
+                type="button"
+                className="link"
+                data-testid="send-by-sms"
+                disabled={busy}
+                onClick={() => void again('sms')}
+              >
+                {t('auth.otp.sendBySms')}
+              </button>
+            </>
           )}
         </p>
         <Button type="submit" busy={busy} disabled={code.length !== 6} testId="verify">

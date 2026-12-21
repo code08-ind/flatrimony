@@ -27,10 +27,10 @@ import { genReqId } from './plugins/request-id.js';
 import { healthRoutes, v1SystemRoutes } from './modules/system/routes.js';
 import { devSmsOutboxRoutes, sendSmsHookRoutes } from './modules/auth-hooks/routes.js';
 import {
+  createSafetyTexter,
   createSmsProvider,
   isMockSafetyTexter,
   isMockSmsProvider,
-  mockSafetyTexter,
   type SafetyTexter,
   type SmsProvider,
 } from './lib/sms.js';
@@ -50,6 +50,7 @@ import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
 import { memoryBansRepository, type BansRepository } from './modules/auth/bans.js';
 import { createSendSmsGate, otpGuardRoutes } from './modules/auth/otp-guard.js';
+import { memoryOtpChannelPrefs } from './modules/auth/otp-channel.js';
 import {
   createPhoneChangeGate,
   memoryPhoneChangeRepository,
@@ -475,11 +476,14 @@ export async function buildApp({
   const bans = bansRepo ?? memoryBansRepository();
   const otpCounters = otpStore ?? memorySlidingWindowStore();
   const phoneChanges = phoneChangeRepo ?? memoryPhoneChangeRepository();
+  // Where the next code should go (WhatsApp or SMS): said to the guard, read by the Send SMS hook.
+  const otpChannels = memoryOtpChannelPrefs({ hasher, ...(now ? { now } : {}) });
   await app.register(otpGuardRoutes, {
     prefix: '/v1',
     hasher,
     bans,
     store: otpCounters,
+    channels: otpChannels,
     ...(now ? { now } : {}),
   });
 
@@ -775,7 +779,12 @@ export async function buildApp({
 
   // Safety: trusted contacts, live location sharing, SOS and the contacts' page (T5.6).
   if (safetyRepo) {
-    const texter = safetyTexter ?? mockSafetyTexter();
+    const texter =
+      safetyTexter ??
+      createSafetyTexter(env, {
+        onFallback: (error) =>
+          app.log.warn({ error }, 'WhatsApp safety text failed; sending by SMS'),
+      });
     await app.register(safetyRoutes, {
       prefix: '/v1',
       repo: safetyRepo({ cipher }),
@@ -861,7 +870,11 @@ export async function buildApp({
   });
 
   // Supabase Auth Send SMS hook (only when its secret is configured; required outside local).
-  const sms = smsProvider ?? createSmsProvider(env.SMS_PROVIDER);
+  const sms =
+    smsProvider ??
+    createSmsProvider(env, {
+      onFallback: (error) => app.log.warn({ error }, 'WhatsApp code failed; sending by SMS'),
+    });
   // A banned member's appeal from the sign-in screen (docs/07 S5): a code to the banned number.
   if (banAppealsRepo)
     await app.register(banAppealRoutes, { prefix: '/v1', repo: banAppealsRepo, hasher, sms });
@@ -870,6 +883,7 @@ export async function buildApp({
     await app.register(sendSmsHookRoutes, {
       keys,
       provider: sms,
+      channels: otpChannels,
       gate: createSendSmsGate({ hasher, bans, store: otpCounters, ...(now ? { now } : {}) }),
       phoneChange: createPhoneChangeGate({
         repo: phoneChanges,

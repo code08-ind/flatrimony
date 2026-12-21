@@ -1,10 +1,17 @@
 /**
- * SMS delivery for OTPs (FR-AUTH-01). The real provider needs DLT registration (sender ID and
- * template), which is a founder task (T0.6 / OQ-03), so only the mock exists for now. The mock is
- * refused in production at startup.
+ * Delivery of sign-in codes (FR-AUTH-01) and safety texts: a mock for local and CI, WhatsApp
+ * (Meta Cloud API, lib/whatsapp.ts) and Message Central SMS (lib/message-central.ts, the
+ * fallback; it sends under its own DLT registration). The mock is refused in production at startup.
  *
  * Never log phone numbers or OTPs (docs/03 §13.1).
  */
+import {
+  messageCentralOtpProvider,
+  messageCentralSafetyTexter,
+  type MessageCentralConfig,
+} from './message-central.js';
+import { whatsappOtpProvider, whatsappSafetyTexter, type WhatsAppConfig } from './whatsapp.js';
+
 export interface SmsProvider {
   readonly name: string;
   /**
@@ -12,7 +19,18 @@ export interface SmsProvider {
    * after the hook has already told Auth to retry. Errors must not carry the phone number or OTP in
    * `name`; the hook logs only `err.name`.
    */
-  sendOtp(message: { phone: string; otp: string }, signal?: AbortSignal): Promise<void>;
+  sendOtp(message: OtpMessage, signal?: AbortSignal): Promise<void>;
+}
+
+export type OtpChannel = 'whatsapp' | 'sms';
+
+export interface OtpMessage {
+  phone: string;
+  otp: string;
+  /** Where the member asked for it (default WhatsApp, then SMS if that fails at once). */
+  channel?: OtpChannel;
+  /** The member's language, for the WhatsApp template. */
+  language?: 'en' | 'hi';
 }
 
 /** In-memory outbox for local development and tests. Keeps only the latest OTP per phone, briefly. */
@@ -50,21 +68,159 @@ export function isMockSmsProvider(p: SmsProvider): p is MockSmsProvider {
   return p.name === 'mock' && typeof (p as Partial<MockSmsProvider>).latest === 'function';
 }
 
-/** Picks the provider named by SMS_PROVIDER. Only the mock exists until DLT registration (T0.6). */
-export function createSmsProvider(name: 'mock'): SmsProvider {
-  switch (name) {
-    case 'mock':
-      return mockSmsProvider();
-  }
+const isAbort = (err: unknown) =>
+  (err as { name?: string } | null)?.name === 'AbortError' ||
+  (err as { name?: string } | null)?.name === 'TimeoutError';
+
+/**
+ * WhatsApp first (unless the member asked for SMS); when WhatsApp fails at once (not on the
+ * caller's own abort), the same code goes by SMS. `onFallback` receives the error name only.
+ */
+export function routedSmsProvider(opts: {
+  whatsapp?: SmsProvider;
+  sms?: SmsProvider;
+  onFallback?: (errorName: string) => void;
+}): SmsProvider {
+  const { whatsapp, sms } = opts;
+  return {
+    name: whatsapp && sms ? 'whatsapp+sms' : ((whatsapp ?? sms)?.name ?? 'none'),
+    async sendOtp(message, signal) {
+      const wantSms = message.channel === 'sms';
+      if (whatsapp && !wantSms) {
+        try {
+          return await whatsapp.sendOtp(message, signal);
+        } catch (err) {
+          if (!sms || signal?.aborted || isAbort(err)) throw err;
+          opts.onFallback?.((err as Error).name);
+        }
+      }
+      const route = sms ?? whatsapp;
+      if (!route) throw Object.assign(new Error('no route'), { name: 'NoSmsRoute' });
+      return route.sendOtp(message, signal);
+    },
+  };
+}
+
+/** The settings the real providers read (a subset of Env). */
+export interface SmsSettings {
+  SMS_PROVIDER: 'mock' | 'whatsapp' | 'message_central';
+  WHATSAPP_ACCESS_TOKEN?: string | undefined;
+  WHATSAPP_PHONE_NUMBER_ID?: string | undefined;
+  WHATSAPP_OTP_TEMPLATE?: string | undefined;
+  WHATSAPP_TEMPLATE_LANGUAGE?: string | undefined;
+  WHATSAPP_SAFETY_VISIT_TEMPLATE?: string | undefined;
+  WHATSAPP_SAFETY_SOS_TEMPLATE?: string | undefined;
+  WHATSAPP_API_VERSION?: string | undefined;
+  MESSAGE_CENTRAL_CUSTOMER_ID?: string | undefined;
+  MESSAGE_CENTRAL_KEY?: string | undefined;
+  MESSAGE_CENTRAL_SENDER_ID?: string | undefined;
+  MESSAGE_CENTRAL_TEMPLATE_ID?: string | undefined;
+  MESSAGE_CENTRAL_ENTITY_ID?: string | undefined;
+  MESSAGE_CENTRAL_OTP_MESSAGE?: string | undefined;
+}
+
+function whatsappConfig(s: SmsSettings, fetchImpl?: typeof fetch): WhatsAppConfig | undefined {
+  if (s.SMS_PROVIDER !== 'whatsapp') return undefined;
+  if (!s.WHATSAPP_ACCESS_TOKEN || !s.WHATSAPP_PHONE_NUMBER_ID || !s.WHATSAPP_OTP_TEMPLATE)
+    throw new Error('WhatsApp settings are incomplete');
+  return {
+    accessToken: s.WHATSAPP_ACCESS_TOKEN,
+    phoneNumberId: s.WHATSAPP_PHONE_NUMBER_ID,
+    otpTemplate: s.WHATSAPP_OTP_TEMPLATE,
+    ...(s.WHATSAPP_TEMPLATE_LANGUAGE ? { defaultLanguage: s.WHATSAPP_TEMPLATE_LANGUAGE } : {}),
+    ...(s.WHATSAPP_SAFETY_VISIT_TEMPLATE
+      ? { visitTemplate: s.WHATSAPP_SAFETY_VISIT_TEMPLATE }
+      : {}),
+    ...(s.WHATSAPP_SAFETY_SOS_TEMPLATE ? { sosTemplate: s.WHATSAPP_SAFETY_SOS_TEMPLATE } : {}),
+    ...(s.WHATSAPP_API_VERSION ? { apiVersion: s.WHATSAPP_API_VERSION } : {}),
+    ...(fetchImpl ? { fetchImpl } : {}),
+  };
+}
+
+function messageCentralConfig(
+  s: SmsSettings,
+  fetchImpl?: typeof fetch,
+): MessageCentralConfig | undefined {
+  if (
+    !s.MESSAGE_CENTRAL_CUSTOMER_ID ||
+    !s.MESSAGE_CENTRAL_KEY ||
+    !s.MESSAGE_CENTRAL_SENDER_ID ||
+    !s.MESSAGE_CENTRAL_OTP_MESSAGE
+  )
+    return undefined;
+  return {
+    customerId: s.MESSAGE_CENTRAL_CUSTOMER_ID,
+    key: s.MESSAGE_CENTRAL_KEY,
+    senderId: s.MESSAGE_CENTRAL_SENDER_ID,
+    otpMessage: s.MESSAGE_CENTRAL_OTP_MESSAGE,
+    ...(s.MESSAGE_CENTRAL_TEMPLATE_ID && s.MESSAGE_CENTRAL_ENTITY_ID
+      ? { templateId: s.MESSAGE_CENTRAL_TEMPLATE_ID, entityId: s.MESSAGE_CENTRAL_ENTITY_ID }
+      : {}),
+    ...(fetchImpl ? { fetchImpl } : {}),
+  };
+}
+
+/** Picks the provider named by SMS_PROVIDER. */
+export function createSmsProvider(
+  settings: SmsSettings | 'mock',
+  hooks: { onFallback?: (errorName: string) => void; fetchImpl?: typeof fetch } = {},
+): SmsProvider {
+  if (settings === 'mock' || settings.SMS_PROVIDER === 'mock') return mockSmsProvider();
+  const wa = whatsappConfig(settings, hooks.fetchImpl);
+  const mc = messageCentralConfig(settings, hooks.fetchImpl);
+  return routedSmsProvider({
+    ...(wa ? { whatsapp: whatsappOtpProvider(wa) } : {}),
+    ...(mc ? { sms: messageCentralOtpProvider(mc) } : {}),
+    ...(hooks.onFallback ? { onFallback: hooks.onFallback } : {}),
+  });
+}
+
+/** The texter for trusted contacts and SOS, from the same settings. */
+export function createSafetyTexter(
+  settings: SmsSettings,
+  hooks: { onFallback?: (errorName: string) => void; fetchImpl?: typeof fetch } = {},
+): SafetyTexter {
+  if (settings.SMS_PROVIDER === 'mock') return mockSafetyTexter();
+  const wa = whatsappConfig(settings, hooks.fetchImpl);
+  const mc = messageCentralConfig(settings, hooks.fetchImpl);
+  const whatsapp = wa ? whatsappSafetyTexter(wa) : undefined;
+  const sms = mc ? messageCentralSafetyTexter(mc) : undefined;
+  return {
+    name: whatsapp && sms ? 'whatsapp+sms' : ((whatsapp ?? sms)?.name ?? 'none'),
+    async send(message, signal) {
+      if (whatsapp) {
+        try {
+          return await whatsapp.send(message, signal);
+        } catch (err) {
+          if (!sms || signal?.aborted || isAbort(err)) throw err;
+          hooks.onFallback?.((err as Error).name);
+        }
+      }
+      const route = sms ?? whatsapp;
+      if (!route) throw Object.assign(new Error('no route'), { name: 'NoSmsRoute' });
+      return route.send(message, signal);
+    },
+  };
 }
 
 /**
- * Texts to trusted contacts (FR-SAFE-02, 03): the safety link, or an SOS. Same DLT dependency as
- * OTPs (T0.6), so only the mock exists. Never log the number or the text (the link is a secret).
+ * Texts to trusted contacts (FR-SAFE-02, 03): the safety link, or an SOS. WhatsApp utility
+ * templates first, SMS after. Never log the number or the text (the link is a secret).
  */
 export interface SafetyTexter {
   readonly name: string;
-  send(message: { phone: string; text: string }, signal?: AbortSignal): Promise<void>;
+  send(message: SafetyMessage, signal?: AbortSignal): Promise<void>;
+}
+
+export interface SafetyMessage {
+  phone: string;
+  /** The full text, for SMS. */
+  text: string;
+  /** What it is and its parts, for the WhatsApp utility template ({{1}} name, {{2}} link). */
+  kind?: 'visit' | 'sos';
+  name?: string;
+  url?: string;
+  locale?: 'en' | 'hi';
 }
 
 /** Keeps the latest text per number, briefly, for local development and tests. */

@@ -76,5 +76,9 @@ export const OtpGuardRequest = z.object({
   phone: IndianPhone,
   deviceId: z.string().min(8).max(200),
   integrityToken: z.string().min(1).max(20_000).optional(),
+  /** Where the code should go: WhatsApp (default) or SMS (T16.1). Used by the Send SMS hook. */
+  channel: z.enum(['whatsapp', 'sms']).optional(),
+  /** The member's language, for the WhatsApp message (default en). */
+  language: z.enum(['en', 'hi']).optional(),
 });
 export const OtpGuardResponse = z.object({ allowed: z.literal(true) });

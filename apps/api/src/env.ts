@@ -134,8 +134,34 @@ export const EnvSchema = z.object({
   DIGILOCKER_MOCK_CONSENT_PAGE: z.enum(['true', 'false']).optional(),
   /** Pepper for HMAC lookup hashes of phones, devices, DigiLocker ids (docs/04 §13). Never rotate casually: bans and uniqueness depend on it. */
   HASH_PEPPER: z.string().min(32).optional(),
-  /** OTP SMS provider. Only 'mock' exists until DLT registration (T0.6); refused in production. */
-  SMS_PROVIDER: z.enum(['mock']).default('mock'),
+  /**
+   * Sign-in codes and safety texts (T16.1). `mock` keeps them in memory (local, CI; refused in
+   * production). `whatsapp` sends through Meta's WhatsApp Cloud API and falls back to Message
+   * Central SMS when that is configured. `message_central` sends SMS only.
+   */
+  SMS_PROVIDER: z.enum(['mock', 'whatsapp', 'message_central']).default('mock'),
+  /** WhatsApp Cloud API (SMS_PROVIDER=whatsapp). The token is a Secret Manager secret. */
+  WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
+  /** Name of the approved AUTHENTICATION template (copy-code button). */
+  WHATSAPP_OTP_TEMPLATE: z.string().min(1).optional(),
+  /** Template language when the member's language has no translation of it (default en). */
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().min(1).default('en'),
+  /** Approved UTILITY templates for trusted-contact texts: body variables are {{1}} name, {{2}} link. */
+  WHATSAPP_SAFETY_VISIT_TEMPLATE: z.string().min(1).optional(),
+  WHATSAPP_SAFETY_SOS_TEMPLATE: z.string().min(1).optional(),
+  /** Graph API version, for example v25.0. */
+  WHATSAPP_API_VERSION: z.string().min(1).default('v25.0'),
+  /** Message Central SMS (the fallback, or the only route with SMS_PROVIDER=message_central). */
+  MESSAGE_CENTRAL_CUSTOMER_ID: z.string().min(1).optional(),
+  /** The account password, already Base64-encoded as Message Central's token call wants it. */
+  MESSAGE_CENTRAL_KEY: z.string().min(1).optional(),
+  MESSAGE_CENTRAL_SENDER_ID: z.string().min(1).optional(),
+  /** DLT template and entity ids; only when the text is not registered with Message Central. Both or neither. */
+  MESSAGE_CENTRAL_TEMPLATE_ID: z.string().min(1).optional(),
+  MESSAGE_CENTRAL_ENTITY_ID: z.string().min(1).optional(),
+  /** The registered code text; `{otp}` is replaced by the code. */
+  MESSAGE_CENTRAL_OTP_MESSAGE: z.string().min(1).optional(),
   /**
    * Proxies in front of the API whose X-Forwarded-For entries are trusted. Default 0: nothing is
    * trusted, so a client cannot pick its own IP (QA T2.3 D3). Cloud Run sets 1 (its front end;
@@ -256,6 +282,30 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.SMS_PROVIDER === 'mock') {
     throw new Error('SMS_PROVIDER=mock is not allowed in production');
+  }
+  if (env.SMS_PROVIDER === 'whatsapp') {
+    if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_OTP_TEMPLATE) {
+      throw new Error(
+        'SMS_PROVIDER=whatsapp needs WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE',
+      );
+    }
+  }
+  const mcSet = [
+    env.MESSAGE_CENTRAL_CUSTOMER_ID,
+    env.MESSAGE_CENTRAL_KEY,
+    env.MESSAGE_CENTRAL_SENDER_ID,
+    env.MESSAGE_CENTRAL_OTP_MESSAGE,
+  ];
+  if (env.SMS_PROVIDER === 'message_central' && mcSet.some((v) => !v)) {
+    throw new Error(
+      'SMS_PROVIDER=message_central needs MESSAGE_CENTRAL_CUSTOMER_ID, MESSAGE_CENTRAL_KEY, MESSAGE_CENTRAL_SENDER_ID and MESSAGE_CENTRAL_OTP_MESSAGE',
+    );
+  }
+  if (env.SMS_PROVIDER !== 'mock' && mcSet.some(Boolean) && mcSet.some((v) => !v)) {
+    throw new Error('MESSAGE_CENTRAL_* settings are incomplete');
+  }
+  if (!env.MESSAGE_CENTRAL_TEMPLATE_ID !== !env.MESSAGE_CENTRAL_ENTITY_ID) {
+    throw new Error('MESSAGE_CENTRAL_TEMPLATE_ID and MESSAGE_CENTRAL_ENTITY_ID go together');
   }
   if (env.APP_ENV !== 'local') {
     if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required outside local development');

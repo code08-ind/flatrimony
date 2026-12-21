@@ -92,12 +92,13 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
     log: FastifyBaseLogger,
     outgoing: Outgoing[],
     text: string,
+    parts: { kind: 'visit' | 'sos'; name: string; url: string; locale: 'en' | 'hi' },
   ): Promise<Map<string, 'sent' | 'pending'>> {
     const results = new Map<string, 'sent' | 'pending'>();
     await Promise.all(
       outgoing.map(async (o) => {
         try {
-          await texter.send({ phone: o.phone, text }, AbortSignal.timeout(timeoutMs));
+          await texter.send({ phone: o.phone, text, ...parts }, AbortSignal.timeout(timeoutMs));
           await repo.markSent(o.alertId);
           results.set(o.alertId, 'sent');
         } catch (err) {
@@ -214,11 +215,13 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
         return view(out.session);
       }
       const url = shareUrl(webAppUrl, locale, out.token);
-      const results = await sendAll(
-        req.log,
-        out.outgoing,
-        alertText(locale, 'visit', await firstName(userId), url),
-      );
+      const name = await firstName(userId);
+      const results = await sendAll(req.log, out.outgoing, alertText(locale, 'visit', name, url), {
+        kind: 'visit',
+        name,
+        url,
+        locale,
+      });
       req.log.info(
         {
           sessionId: out.session.id,
@@ -276,11 +279,13 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
       const locale = localeOf(req.headers['accept-language']);
       const out = await repo.sos(userId, req.body, locale);
       const url = shareUrl(webAppUrl, locale, out.token);
-      const results = await sendAll(
-        req.log,
-        out.outgoing,
-        alertText(locale, 'sos', await firstName(userId), url),
-      );
+      const name = await firstName(userId);
+      const results = await sendAll(req.log, out.outgoing, alertText(locale, 'sos', name, url), {
+        kind: 'sos',
+        name,
+        url,
+        locale,
+      });
       // Ops are told at once (the alert policy watches this event); ids only.
       req.log.error(
         {
