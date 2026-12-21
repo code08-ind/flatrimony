@@ -184,10 +184,15 @@ export const EnvSchema = z.object({
    */
   PLAY_INTEGRITY_PROVIDER: z.enum(['mock']).default('mock'),
   /**
-   * Transactional email for work/college email links (T3.3). Only `mock` exists until the founder
-   * picks a vendor and sets up the sending domain (docs/07 T3.3, Blocked); refused in production.
+   * Transactional email for work/college email links (T3.3). `mock` (default) keeps messages in
+   * memory and is refused in production; `resend` (T16.6) needs RESEND_API_KEY and EMAIL_FROM and a
+   * verified sending domain (docs/runbooks/email-resend.md).
    */
-  EMAIL_PROVIDER: z.enum(['mock']).default('mock'),
+  EMAIL_PROVIDER: z.enum(['mock', 'resend']).default('mock'),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  /** Sender, e.g. `Flatrimony <no-reply@flatrimony.in>`. Its domain must be verified in Resend. */
+  EMAIL_FROM: z.string().min(3).optional(),
+  EMAIL_REPLY_TO: z.string().min(3).optional(),
   /**
    * The web app's public origin: email links open its confirm page (`/{locale}/verify-email`).
    * Required outside local; local default http://localhost:3000.
@@ -247,6 +252,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(
       'R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required in production',
     );
+  }
+  if (env.EMAIL_PROVIDER === 'resend' && !(env.RESEND_API_KEY && env.EMAIL_FROM)) {
+    throw new Error('EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM');
   }
   if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'mock') {
     throw new Error('EMAIL_PROVIDER=mock is not allowed in production');
