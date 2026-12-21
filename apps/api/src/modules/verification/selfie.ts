@@ -48,6 +48,11 @@ export interface LivenessProvider {
   }>;
   /** null when the provider does not know the reference. */
   result(providerRef: string): Promise<LivenessResult | null>;
+  /**
+   * True when the provider sends no webhook: the page that ran the check tells the API it is done
+   * (POST /v1/liveness/complete) and the API asks the provider for the result.
+   */
+  clientCompletes?: boolean;
 }
 
 /** The provider could not be reached: try again later (503). */
@@ -123,6 +128,11 @@ export interface SelfieRepository {
   start(userId: string, write: StartWrite): Promise<void>;
   /** The pending, unexpired selfie attempt a provider reference belongs to. */
   findPending(provider: string, providerRef: string): Promise<{ id: string } | null>;
+  /**
+   * The storage paths of the approved profile photos of the member a pending attempt belongs to
+   * (at most 3, first photo first): what the selfie is compared with.
+   */
+  approvedPhotoPaths(provider: string, providerRef: string): Promise<string[]>;
   /** Decides the attempt: verified (the badge is set) or failed with a code. */
   finish(id: string, outcome: 'verified' | VerificationFailureCode): Promise<boolean>;
 }
@@ -165,6 +175,15 @@ export function pgSelfieRepository(db: Database): SelfieRepository {
          where type = 'selfie' and provider = ${provider} and provider_ref = ${providerRef}
            and status = 'pending' and (expires_at is null or expires_at > now())`.execute(db);
       return r.rows[0] ?? null;
+    },
+    async approvedPhotoPaths(provider, providerRef) {
+      const r = await sql<{ storage_path: string }>`select ph.storage_path
+          from public.verifications v
+          join public.profile_photos ph on ph.user_id = v.user_id and ph.moderation_status = 'approved'
+         where v.type = 'selfie' and v.provider = ${provider} and v.provider_ref = ${providerRef}
+           and v.status = 'pending'
+         order by ph.position limit 3`.execute(db);
+      return r.rows.map((x) => x.storage_path);
     },
     async finish(id, outcome) {
       return db.transaction().execute(async (tx) => {
@@ -329,26 +348,69 @@ export const livenessWebhookRoutes: FastifyPluginAsync<{
       parsed = null;
     }
     if (!parsed?.success) return reply.code(400).send({ error: 'bad request' });
-    const attempt = await opts.repo.findPending(opts.provider.name, parsed.data.providerRef);
-    if (!attempt) return { received: true };
-    let result;
-    try {
-      result = await opts.provider.result(parsed.data.providerRef);
-    } catch (err) {
-      if (err instanceof LivenessUnavailable) return reply.code(503).send({ error: 'try again' });
-      throw err;
-    }
-    if (!result || result.state === 'pending') return { received: true };
-    const outcome =
-      result.state === 'failed'
-        ? result.reason
-        : !result.live
-          ? ('not_live' as const)
-          : !result.matchesPhotos
-            ? ('face_mismatch' as const)
-            : ('verified' as const);
-    await opts.repo.finish(attempt.id, outcome);
-    req.log.info({ verificationId: attempt.id, outcome }, 'selfie check finished');
+    const settled = await settleSelfie(opts.repo, opts.provider, parsed.data.providerRef, req.log);
+    if (settled === 'unavailable') return reply.code(503).send({ error: 'try again' });
     return { received: true };
   });
+};
+
+/**
+ * Asks the provider how a pending selfie attempt went and decides the attempt. Nothing happens for
+ * an unknown or already decided reference, or while the provider is still waiting for the member.
+ */
+export async function settleSelfie(
+  repo: SelfieRepository,
+  provider: LivenessProvider,
+  providerRef: string,
+  log: { info(obj: object, msg: string): void },
+): Promise<'ok' | 'unavailable'> {
+  const attempt = await repo.findPending(provider.name, providerRef);
+  if (!attempt) return 'ok';
+  let result;
+  try {
+    result = await provider.result(providerRef);
+  } catch (err) {
+    if (err instanceof LivenessUnavailable) return 'unavailable';
+    throw err;
+  }
+  if (!result || result.state === 'pending') return 'ok';
+  const outcome =
+    result.state === 'failed'
+      ? result.reason
+      : !result.live
+        ? ('not_live' as const)
+        : !result.matchesPhotos
+          ? ('face_mismatch' as const)
+          : ('verified' as const);
+  await repo.finish(attempt.id, outcome);
+  log.info({ verificationId: attempt.id, outcome }, 'selfie check finished');
+  return 'ok';
+}
+
+/**
+ * POST /v1/liveness/complete { sessionId }: for a provider without webhooks (AWS Rekognition) the
+ * check page says the member finished. Public, because the Android app opens the page in a browser
+ * without the member's session. It cannot forge an outcome: it only makes the API fetch the
+ * result from the provider, for a pending attempt whose unguessable session id the caller holds.
+ */
+export const livenessCompleteRoutes: FastifyPluginAsyncZod<{
+  repo: SelfieRepository;
+  provider: LivenessProvider;
+}> = async (app, opts) => {
+  app.post(
+    '/liveness/complete',
+    {
+      config: { rateLimit: { bucket: 'liveness-complete', limit: 30, windowMs: 60_000 } },
+      schema: { body: z.object({ sessionId: z.string().min(8).max(200) }) },
+    },
+    async (req) => {
+      const settled = await settleSelfie(opts.repo, opts.provider, req.body.sessionId, req.log);
+      if (settled === 'unavailable')
+        throw new ApiError('upstream.unavailable', {
+          title: 'The selfie check is not available',
+          detail: 'Try again in a moment.',
+        });
+      return { received: true };
+    },
+  );
 };
