@@ -55,6 +55,11 @@ export interface VerificationRepository {
     provider: string,
     providerRef: string,
   ): Promise<{ id: string; userId: string } | null>;
+  /** The caller's own pending, unexpired attempt with its provider reference, or null. */
+  findPendingOf(
+    userId: string,
+    id: string,
+  ): Promise<{ id: string; userId: string; providerRef: string } | null>;
   fail(id: string, code: VerificationFailureCode): Promise<boolean>;
   complete(
     id: string,
@@ -231,6 +236,21 @@ export function pgVerificationRepository(
         )
         .executeTakeFirst();
       return row ? { id: row.id, userId: row.user_id } : null;
+    },
+
+    async findPendingOf(userId, id) {
+      const row = await db
+        .selectFrom('verifications')
+        .select(['id', 'user_id', 'provider_ref'])
+        .where('id', '=', id)
+        .where('user_id', '=', userId)
+        .where('status', '=', 'pending')
+        .where('provider_ref', 'is not', null)
+        .where((eb) =>
+          eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', sql<Date>`now()`)]),
+        )
+        .executeTakeFirst();
+      return row ? { id: row.id, userId: row.user_id, providerRef: row.provider_ref! } : null;
     },
 
     fail: markFailed,
