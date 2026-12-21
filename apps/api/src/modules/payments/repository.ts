@@ -74,7 +74,16 @@ export interface PaymentsRepository {
     paymentId: string;
     amountPaise: number;
     captured: boolean;
-  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch'>;
+  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch' | 'duplicate'>;
+  /**
+   * A refund processed by the provider outside the app (Razorpay dashboard): a full refund of a
+   * paid purchase ends it, as the admin refund does; already refunded (an admin refund and its
+   * webhook) or not ours is `ignored`; a refund of less than the amount is `partial` (not applied).
+   */
+  applyProviderRefund(r: {
+    paymentId: string;
+    amountPaise: number;
+  }): Promise<'refunded' | 'partial' | 'ignored'>;
   /** For a mock checkout: the order's amount, if it is the caller's and still waiting. */
   pendingOrder(userId: string, orderId: string): Promise<{ amountPaise: number } | null>;
 }
@@ -217,6 +226,8 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
         const pu = rows[0];
         // Razorpay lets a member retry a failed attempt on the same order, so a capture still
         // pays an order an earlier failed attempt marked `failed`.
+        // `payment.captured` and `order.paid` both arrive for one payment: the second is a repeat.
+        if (pu && (pu.status === 'paid' || pu.status === 'refunded')) return 'duplicate' as const;
         if (!pu || !(pu.status === 'created' || (p.captured && pu.status === 'failed')))
           return 'ignored' as const;
         if (!p.captured) {
@@ -247,6 +258,33 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
             tx,
           );
         return 'paid' as const;
+      });
+    },
+
+    async applyProviderRefund(r) {
+      return db.transaction().execute(async (tx) => {
+        const { rows } = await sql<{
+          id: string;
+          status: string;
+          amount_paise: string | number;
+          product: string;
+          listing_id: string | null;
+        }>`select id, status::text as status, amount_paise, product::text as product, listing_id
+             from public.purchases where provider_payment_id = ${r.paymentId} for update`.execute(
+          tx,
+        );
+        const pu = rows[0];
+        if (!pu || pu.status !== 'paid') return 'ignored' as const;
+        if (r.amountPaise < Number(pu.amount_paise)) return 'partial' as const;
+        await sql`update public.purchases set status = 'refunded', refunded_at = now(),
+                     refund_reason = 'Refunded at the payment provider'
+                   where id = ${pu.id}`.execute(tx);
+        if (pu.product === 'listing_boost_7d' && pu.listing_id)
+          await sql`update public.listings set boost_until = (
+                      select max(valid_until) from public.purchases
+                       where listing_id = ${pu.listing_id} and product = 'listing_boost_7d' and status = 'paid')
+                     where id = ${pu.listing_id}`.execute(tx);
+        return 'refunded' as const;
       });
     },
 

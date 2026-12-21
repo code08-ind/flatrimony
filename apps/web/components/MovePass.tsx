@@ -56,6 +56,7 @@ function MovePass({ listingId }: { listingId?: string }) {
   const [order, setOrder] = useState<OrderCreated | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -92,6 +93,7 @@ function MovePass({ listingId }: { listingId?: string }) {
     setBusy(true);
     setError(null);
     setTimedOut(false);
+    setPending(false);
     try {
       // What is active now must be known first: only a change to it shows a payment arrived.
       if (!ent) {
@@ -119,17 +121,19 @@ function MovePass({ listingId }: { listingId?: string }) {
       }
       if (result === 'failed') return setError('movePass.failed');
       if (result === 'paid') await waitForEntitlement(before);
+      // Closed without a result: a UPI payment can still be pending. Look once more, then say so.
+      if (result === 'dismissed' && !(await waitForEntitlement(before, 2))) setPending(true);
     } finally {
       setBusy(false);
     }
   };
 
   /** The webhook arrives on its own; the page checks a few times for the entitlement. */
-  const waitForEntitlement = async (before: string | undefined) => {
+  const waitForEntitlement = async (before: string | undefined, tries = 10): Promise<boolean> => {
     setWaiting(true);
     try {
       let arrived = false;
-      for (let i = 0; i < 10 && !arrived && alive.current; i += 1) {
+      for (let i = 0; i < tries && !arrived && alive.current; i += 1) {
         const e = await fetchEntitlements();
         if (e.ok) {
           setEnt(e.data);
@@ -142,12 +146,13 @@ function MovePass({ listingId }: { listingId?: string }) {
         }
         if (!arrived) await new Promise((r) => setTimeout(r, 1000));
       }
-      if (!alive.current) return;
-      setTimedOut(!arrived);
+      if (!alive.current) return arrived;
+      setTimedOut(!arrived && tries === 10);
       const h = await fetchPurchases();
       if (h.ok) setHistory(h.data);
       // The profile carries the entitlements (Discover's undo and super like, who liked you).
       void refresh();
+      return arrived;
     } finally {
       setWaiting(false);
     }
@@ -248,6 +253,7 @@ function MovePass({ listingId }: { listingId?: string }) {
           </div>
         </section>
       ) : null}
+      {pending ? <Notice tone="info">{t('movePass.pending')}</Notice> : null}
       {waiting || timedOut ? (
         <p className="muted" role="status">
           {t('movePass.waiting')}
