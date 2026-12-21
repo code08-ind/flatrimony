@@ -1150,7 +1150,20 @@
       "rooms": "Rooms",
       "people": "People",
       "switchLabel": "Show",
+      "map": "Map",
       "viewLabel": "Show cards as"
+    },
+    "map": {
+      "label": "Map of rooms",
+      "note": "Pins show the neighbourhood, not the exact flat.",
+      "empty": "No rooms in this part of the map. Move the map or zoom out.",
+      "error": "Could not load the rooms on the map.",
+      "retry": "Try again",
+      "group": "{count} rooms here",
+      "row": "{rent} a month, {score}% match",
+      "pin": "Room in {rent} a month",
+      "loading": "Loading the map",
+      "unavailable": "The map is not available right now. Use the list instead."
     },
     "card": {
       "match": "{score}% match",

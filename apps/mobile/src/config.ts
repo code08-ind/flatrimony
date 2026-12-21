@@ -10,6 +10,8 @@ export interface AppConfig {
   webUrl: string;
   /** Google Cloud project number for Play Integrity (public; empty until the Play Console exists). */
   playIntegrityCloudProject: string;
+  /** True in Android builds made with GOOGLE_MAPS_ANDROID_API_KEY: Discover's Map toggle shows. */
+  mapEnabled: boolean;
 }
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Partial<AppConfig>;
@@ -22,6 +24,7 @@ export const config: AppConfig = {
   appVersion: Constants.expoConfig?.version ?? '0.0.0',
   webUrl: extra.webUrl ?? 'http://localhost:3000',
   playIntegrityCloudProject: extra.playIntegrityCloudProject ?? '',
+  mapEnabled: extra.mapEnabled === true,
 };
 
 /** Legal pages live on the web app (drafts pending legal review, T0.15). */

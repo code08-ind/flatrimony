@@ -400,9 +400,10 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       const peopleBefore = (await deck(viewer, 'people')).data.map((c) => c.person.id);
       expect(peopleBefore).toEqual(expect.arrayContaining([blocker, pauser]));
       const box = '/discover/map?mode=rooms&bbox=76.9,28.3,77.3,28.7';
-      expect(MapPins.parse((await get(viewer, box)).json()).pins.map((p) => p.listingId)).toContain(
-        theirRoom,
-      );
+      const pinned = MapPins.parse((await get(viewer, box)).json()).pins;
+      expect(pinned.map((p) => p.listingId)).toContain(theirRoom);
+      // A pin names the owner, so the app opens the same profile as a card.
+      expect(pinned.find((p) => p.listingId === theirRoom)?.ownerId).toBe(switcher);
 
       // Within the 10 minutes the deck stays cached.
       await sql`update public.profiles set category = 'women_only' where id = ${switcher}`.execute(

@@ -23,12 +23,22 @@ const origin = (url: string): string | null => {
 
 export function contentSecurityPolicy(
   nonce: string,
-  config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'>,
+  config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'> & { webMapKey?: string },
   { dev = false }: { dev?: boolean } = {},
 ): string {
   const api = origin(config.apiUrl);
   const supabase = origin(config.supabaseUrl);
   const remote = [api, supabase].filter((o): o is string => !!o && o !== 'null');
+  // Google Maps JavaScript API (Discover's map, only when the founder turned it on): its tiles and
+  // glyphs, its requests, and its stylesheet and font. Nothing else is opened up.
+  const map = config.webMapKey
+    ? {
+        img: ['https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://*.ggpht.com'],
+        connect: ['https://maps.googleapis.com'],
+        style: ['https://fonts.googleapis.com'],
+        font: ['https://fonts.gstatic.com'],
+      }
+    : { img: [], connect: [], style: [], font: [] };
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
     // 'strict-dynamic': scripts the nonced ones load are trusted too; hosts are then ignored.
@@ -38,11 +48,11 @@ export function contentSecurityPolicy(
       ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
     ],
     // Next.js and React set inline style attributes; styles cannot run code.
-    ['style-src', ["'self'", "'unsafe-inline'"]],
+    ['style-src', ["'self'", "'unsafe-inline'", ...map.style]],
     // Signed photo URLs from Storage; blob: and data: for previews of photos being added.
-    ['img-src', ["'self'", 'blob:', 'data:', ...remote]],
-    ['font-src', ["'self'"]],
-    ['connect-src', ["'self'", ...remote]],
+    ['img-src', ["'self'", 'blob:', 'data:', ...remote, ...map.img]],
+    ['font-src', ["'self'", ...map.font]],
+    ['connect-src', ["'self'", ...remote, ...map.connect]],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     ['form-action', ["'self'"]],

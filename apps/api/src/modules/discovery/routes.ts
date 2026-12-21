@@ -191,6 +191,7 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
         if (lng < minLng || lng > maxLng || lat < minLat || lat > maxLat) continue;
         pins.push({
           listingId: room.id,
+          ownerId: room.ownerId,
           approxLocation: room.approxLocation,
           rentPerPersonInr: room.rentPerPersonInr,
           score: i.score,
