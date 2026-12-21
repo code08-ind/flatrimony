@@ -140,6 +140,12 @@ import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
 import { paymentsRoutes } from './modules/payments/routes.js';
 import { mockPaymentProvider } from './modules/payments/provider.js';
+import {
+  googlePlayClient,
+  mockPlayClient,
+  type PlayBillingClient,
+} from './modules/payments/play-client.js';
+import { playBillingRoutes } from './modules/payments/play-routes.js';
 import { staysRoutes } from './modules/stays/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
@@ -222,6 +228,8 @@ export interface BuildOptions {
   homeChatRepo?: HomeChatRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
+  /** Google Play Developer API client (T16.8); built from env when not given. */
+  playBillingClient?: PlayBillingClient;
   /** Move-in log photos (bucket `move-in-logs`). */
   moveInStorage?: PhotoStorage;
   /** Photos sent in chats (FR-CHAT-02; the chat-images bucket). */
@@ -344,6 +352,7 @@ export async function buildApp({
   homeChatRepo,
   replacementsRepo,
   paymentsRepo,
+  playBillingClient,
   moveInStorage,
   chatImageStorage,
   imageModerator,
@@ -763,6 +772,27 @@ export async function buildApp({
       webhookSecret: paymentsSecret,
       mockCheckout: env.APP_ENV === 'local' && env.PAYMENTS_PROVIDER === 'mock',
     });
+  // Google Play Billing for the Android app (T16.8): its own order and verify routes.
+  if (paymentsRepo) {
+    if (env.PLAY_BILLING_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
+      throw new Error('PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
+    await app.register(playBillingRoutes, {
+      prefix: '/v1',
+      repo: paymentsRepo,
+      client:
+        playBillingClient ??
+        (env.PLAY_BILLING_PROVIDER === 'google'
+          ? googlePlayClient({
+              packageName: env.GOOGLE_PLAY_PACKAGE_NAME!,
+              serviceAccountJson: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
+            })
+          : mockPlayClient()),
+      skus: {
+        move_pass_30d: env.PLAY_SKU_MOVE_PASS_30D,
+        listing_boost_7d: env.PLAY_SKU_LISTING_BOOST_7D,
+      },
+    });
+  }
   if (moveInRepo)
     await app.register(moveInRoutes, {
       prefix: '/v1',

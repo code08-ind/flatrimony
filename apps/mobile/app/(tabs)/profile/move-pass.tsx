@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
 import type { Entitlements, OrderCreated, ReferenceData, Purchase } from '@flatrimony/shared';
@@ -7,11 +7,13 @@ import type { Entitlements, OrderCreated, ReferenceData, Purchase } from '@flatr
 type Product = ReferenceData['products'][number];
 import {
   createOrder,
+  createPlayOrder,
   fetchEntitlements,
   fetchProducts,
   fetchPurchases,
   mockPay,
 } from '../../../src/payments/api';
+import { buyOnPlay, recoverPlayPurchases } from '../../../src/payments/play';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../../src/ui/buttons';
@@ -21,9 +23,13 @@ import { Screen } from '../../../src/ui/Screen';
 /**
  * Move Pass and listing boosts (v1.1; FR-PAY-01..04; docs/05 §8.19). With `?listingId=` it offers a
  * boost for that listing; otherwise Move Pass. The entitlement starts only once the payment
- * provider confirms the payment to the API (the app waits for it). Payments are mocked until the
- * Razorpay account exists: a test checkout stands in for Razorpay Checkout.
+ * provider confirms the payment to the API (the app waits for it). On Android the purchase is
+ * Google Play Billing (T16.8: Play's checkout and price, the API checks the token with Google);
+ * the website's checkout is never linked from here. Elsewhere (the browser preview) payments are
+ * mocked until the Razorpay account exists: a test checkout stands in for Razorpay Checkout.
  */
+const PLAY = Platform.OS === 'android';
+
 export default function MovePassScreen() {
   const { t, locale } = useT();
   const params = useLocalSearchParams<{ listingId?: string }>();
@@ -36,6 +42,7 @@ export default function MovePassScreen() {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [playPending, setPlayPending] = useState(false);
 
   const load = useCallback(async () => {
     const [p, e, h] = await Promise.all([
@@ -48,10 +55,19 @@ export default function MovePassScreen() {
     if (h.ok) setHistory(h.data);
     if (!p.ok || !e.ok) setError('movePass.error');
   }, [locale, code]);
+  /** A purchase Play still holds (paid, but the app closed first) is finished on the next visit. */
+  const recover = useCallback(async () => {
+    if (!PLAY) return;
+    if ((await recoverPlayPurchases()) > 0) {
+      const [e, h] = await Promise.all([fetchEntitlements(), fetchPurchases()]);
+      if (e.ok) setEnt(e.data);
+      if (h.ok) setHistory(h.data);
+    }
+  }, []);
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      void load().then(recover);
+    }, [load, recover]),
   );
 
   const activeUntil = boost
@@ -60,7 +76,30 @@ export default function MovePassScreen() {
       ? ent.movePass.validUntil
       : undefined;
 
+  /** Android: our order, then Play's checkout; the API starts the entitlement once Google confirms. */
+  const buyOnAndroid = async () => {
+    setBusy(true);
+    setError(null);
+    setPlayPending(false);
+    try {
+      const res = await createPlayOrder(
+        boost ? { product: code, listingId: params.listingId! } : { product: code },
+      );
+      if (!res.ok) return setError('movePass.error');
+      const out = await buyOnPlay(res.data);
+      if (out === 'failed') return setError('movePass.playUnavailable');
+      if (out === 'pending') return setPlayPending(true);
+      if (out === 'cancelled') return;
+      const [e, h] = await Promise.all([fetchEntitlements(), fetchPurchases()]);
+      if (e.ok) setEnt(e.data);
+      if (h.ok) setHistory(h.data);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const buy = async () => {
+    if (PLAY) return buyOnAndroid();
     setBusy(true);
     setError(null);
     try {
@@ -160,10 +199,12 @@ export default function MovePassScreen() {
       {product && !order ? (
         <View style={styles.card} testID="move-pass-offer">
           <Text style={[textStyle('h2', locale), styles.primary]}>
-            {t('movePass.price', {
-              price: formatINR(product.pricePaise / 100, locale),
-              days: product.durationDays,
-            })}
+            {PLAY
+              ? t('movePass.playPrice', { days: product.durationDays })
+              : t('movePass.price', {
+                  price: formatINR(product.pricePaise / 100, locale),
+                  days: product.durationDays,
+                })}
           </Text>
           <Text style={[textStyle('caption', locale), styles.secondary]}>
             {t('movePass.refund')}
@@ -207,6 +248,11 @@ export default function MovePassScreen() {
             testID="test-checkout-fail"
           />
         </View>
+      ) : null}
+      {playPending ? (
+        <Text style={[textStyle('body', locale), styles.secondary]} testID="play-pending">
+          {t('movePass.playPending')}
+        </Text>
       ) : null}
       {waiting ? (
         <Text style={[textStyle('body', locale), styles.secondary]}>{t('movePass.waiting')}</Text>

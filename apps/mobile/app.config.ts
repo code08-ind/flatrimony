@@ -65,6 +65,9 @@ const config: ExpoConfig = {
     'expo-font',
     'expo-localization',
     'expo-secure-store',
+    // Google Play Billing for Move Pass and boosts bought in the app (T16.8). Play requires its own
+    // billing for digital features unlocked in the app; the API verifies every purchase.
+    'expo-iap',
     // The move-in log's PDF goes to the system share sheet (FR-MOVE-04).
     'expo-sharing',
     // Photos come from the system photo picker (no storage permission on Android 13+); the picker

@@ -7,6 +7,8 @@ import { randomUUID } from 'expo-crypto';
 import {
   Entitlements,
   OrderCreated,
+  PlayOrderCreated,
+  PlayVerifyResult,
   ProductList,
   PurchaseList,
   type CreateOrderRequest,
@@ -52,3 +54,18 @@ export const createOrder = (body: CreateOrderRequest, key = randomUUID()) =>
 /** The mock provider's test checkout (local development only). */
 export const mockPay = (orderId: string, outcome: 'paid' | 'failed') =>
   call('/dev/payments/pay', { method: 'POST', body: { orderId, outcome } }, () => true as const);
+
+/** Android: our pending order for a Play purchase (T16.8). One order per tap, like `createOrder`. */
+export const createPlayOrder = (body: CreateOrderRequest, key = randomUUID()) =>
+  call(
+    '/payments/play/orders',
+    { method: 'POST', body, idempotencyKey: key },
+    parsed(PlayOrderCreated),
+  );
+/** Android: the API checks the purchase token with Google and only then starts the entitlement. */
+export const verifyPlayPurchase = (orderId: string, purchaseToken: string) =>
+  call(
+    '/payments/play/verify',
+    { method: 'POST', body: { orderId, purchaseToken } },
+    parsed(PlayVerifyResult),
+  );

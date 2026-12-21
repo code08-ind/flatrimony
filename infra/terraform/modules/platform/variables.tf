@@ -71,6 +71,8 @@ variable "secret_ids" {
     "HASH_PEPPER",
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
+    # Service account key for checking Google Play purchases (T16.8); optional, Cloud Run's own account works too.
+    "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON",
     # Shared by the web app's server and the API: the API rate-limits web users by their own IP.
     "WEB_PROXY_SECRET",
     # Standard Webhooks secret(s) the DigiLocker provider signs its webhooks with (T3.1).

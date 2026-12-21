@@ -77,6 +77,20 @@ export interface PaymentsRepository {
   }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch'>;
   /** For a mock checkout: the order's amount, if it is the caller's and still waiting. */
   pendingOrder(userId: string, orderId: string): Promise<{ amountPaise: number } | null>;
+  /** A Play Billing order of this user, by our order id or purchase id (T16.8). */
+  playOrder(userId: string, orderId: string): Promise<PlayOrderRow | null>;
+  /** Whether a provider payment id (Google's order id) is already on another purchase. */
+  paymentIdTaken(paymentId: string, exceptPurchaseId: string): Promise<boolean>;
+}
+
+export interface PlayOrderRow {
+  id: string;
+  providerOrderId: string;
+  product: ProductCode;
+  listingId: string | null;
+  amountPaise: number;
+  status: PurchaseRow['status'];
+  providerPaymentId: string | null;
 }
 
 type PurchaseRecord = {
@@ -255,6 +269,39 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
         db,
       );
       return rows[0] ? { amountPaise: Number(rows[0].amount_paise) } : null;
+    },
+
+    async playOrder(userId, orderId) {
+      const { rows } = await sql<{
+        id: string;
+        provider_order_id: string;
+        product: ProductCode;
+        listing_id: string | null;
+        amount_paise: string | number;
+        status: PurchaseRow['status'];
+        provider_payment_id: string | null;
+      }>`select id, provider_order_id, product, listing_id, amount_paise, status, provider_payment_id
+           from public.purchases
+          where (provider_order_id = ${orderId} or id::text = ${orderId}) and user_id = ${userId}
+            and provider = 'play_billing'`.execute(db);
+      const r = rows[0];
+      return r
+        ? {
+            id: r.id,
+            providerOrderId: r.provider_order_id,
+            product: r.product,
+            listingId: r.listing_id,
+            amountPaise: Number(r.amount_paise),
+            status: r.status,
+            providerPaymentId: r.provider_payment_id,
+          }
+        : null;
+    },
+
+    async paymentIdTaken(paymentId, exceptPurchaseId) {
+      const { rows } = await sql`select 1 from public.purchases
+        where provider_payment_id = ${paymentId} and id <> ${exceptPurchaseId}`.execute(db);
+      return rows.length > 0;
     },
   };
 }
