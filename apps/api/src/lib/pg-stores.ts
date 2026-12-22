@@ -9,6 +9,7 @@
  */
 import { sql } from 'kysely';
 import type { FieldCipher } from '@flatrimony/field-crypto';
+import { IDEMPOTENCY_IN_FLIGHT_MS } from '@flatrimony/shared';
 import type { Database } from './db.js';
 import {
   memoryRateLimitStore,
@@ -72,8 +73,13 @@ export function pgIdempotencyStore(
 ): IdempotencyStore {
   const context = (scope: string) => `idempotency:${scope}`;
 
+  /** The claim made at `claimedAt`, not a later one that took the key over. */
+  const isClaim = (claimedAt: number) =>
+    sql`round(extract(epoch from created_at) * 1000) = ${claimedAt}::bigint`;
+
   async function claim(userId: string, key: string, requestHash: string, now: number) {
-    // A new key, or one whose earlier use is past the TTL (the purge may not have run yet).
+    // A new key; one whose earlier use is past the TTL (the purge may not have run yet); or the same
+    // request again, long after a first try that never finished (the server crashed under it).
     const { rows } = await sql<{ claimed: number }>`
       insert into private.idempotency_keys (user_id, key, request_hash, created_at)
       values (${userId}::uuid, ${key}::uuid, ${requestHash},
@@ -83,6 +89,11 @@ export function pgIdempotencyStore(
             status_code = null, content_type = null, body_enc = null
         where private.idempotency_keys.created_at
               <= excluded.created_at - make_interval(secs => ${deps.ttlMs / 1000}::double precision)
+           or (private.idempotency_keys.status_code is null
+               and private.idempotency_keys.request_hash = excluded.request_hash
+               and private.idempotency_keys.created_at
+                   <= excluded.created_at
+                      - make_interval(secs => ${IDEMPOTENCY_IN_FLIGHT_MS / 1000}::double precision))
       returning 1 as claimed`.execute(db);
     return rows.length > 0;
   }
@@ -130,24 +141,22 @@ export function pgIdempotencyStore(
       }
       throw new Error('The idempotency key could not be claimed or read');
     },
-    async complete(scope, response) {
+    async complete(scope, claimedAt, response) {
       const { userId, key } = splitScope(scope);
       await sql`
         update private.idempotency_keys
            set status_code = ${response.statusCode},
                content_type = ${response.contentType ?? null},
                body_enc = ${deps.cipher.encrypt(response.body, context(scope))}
-         where user_id = ${userId}::uuid and key = ${key}::uuid and status_code is null`.execute(
-        db,
-      );
+         where user_id = ${userId}::uuid and key = ${key}::uuid and status_code is null
+           and ${isClaim(claimedAt)}`.execute(db);
     },
-    async release(scope) {
+    async release(scope, claimedAt) {
       const { userId, key } = splitScope(scope);
       await sql`
         delete from private.idempotency_keys
-         where user_id = ${userId}::uuid and key = ${key}::uuid and status_code is null`.execute(
-        db,
-      );
+         where user_id = ${userId}::uuid and key = ${key}::uuid and status_code is null
+           and ${isClaim(claimedAt)}`.execute(db);
     },
   };
 }

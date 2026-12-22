@@ -24,7 +24,7 @@ We collect only what each feature needs.
 - **Rishtas, chats and meet-ups:** likes, matches, messages, photos you send and meet-up plans, to run your conversations. Your number or the flat's address is shown only if you choose to share it. Messages are scanned automatically for contact details and scam patterns; a person reads a conversation only if a member reports it.
 - **Safety features:** up to 3 trusted contacts you add (add only people who agree). They get a text only when you share your live location or send an SOS. Their number is used only for this and is deleted when you remove them. Your live location is used only while a safety session or SOS is running, and is shared with those contacts. Location points are deleted within minutes of the session ending.
 - **Living together:** the stay, house agreement, chores, bills, move-in log with photos, deposit record, flatmate references and the home chat, to run those features.
-- **Payments:** real payments are not switched on yet. When they are, a payment provider handles them, and we receive only the order, amount, status and a reference, never your card, UPI or bank details.
+- **Payments:** real payments are not switched on yet. When they are, a payment provider handles them. We keep only the order, amount, status and a reference, never your card, UPI or bank details. The provider may tell us a little more about a payment, such as part of a card number; we do not save it.
 - **Your device:** a random install ID, app version, platform and push token, for notifications and preventing abuse; technical logs including IP address, for security; crash reports (Sentry), which do not include your messages, number or address; and product analytics (PostHog) **only if you allow it** in the app's privacy settings.
 - **Reports, blocks and moderation decisions:** to keep the community safe and handle appeals.
 
@@ -68,7 +68,7 @@ We use your data with your consent. When you sign in you agree to our Terms and 
 | Reported or removed content and its records                                                                                                  | As long as needed for investigations, as the law requires           |
 | A one-way fingerprint of a banned person's DigiLocker identity, number and device, kept after account deletion to keep them off the platform | {{RETENTION_BAN_RECORDS}}                                           |
 | Security and audit logs                                                                                                                      | {{RETENTION_AUDIT_LOGS}}                                            |
-| Payment records (once payments start)                                                                                                        | {{RETENTION_PAYMENT_RECORDS}}                                       |
+| Payment records (once payments start)                                                                                                        | 8 years after the financial year of the payment                                       |
 
 When you delete your account, your profile is hidden at once, your chats close and your listings are removed. The rest is erased within 30 days, except what the table says we must keep.
 

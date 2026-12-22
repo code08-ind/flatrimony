@@ -87,6 +87,22 @@ const Env = z
     PLAY_BILLING_PROVIDER: z.enum(['none', 'mock', 'google']).optional(),
     GOOGLE_PLAY_PACKAGE_NAME: z.string().min(1).optional(),
     GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().min(1).optional(),
+    /**
+     * Usage events for PostHog (PRD §11; docs/runbooks/analytics.md), only of members who allowed
+     * them. The project key ("phc_…"); empty or unset: nothing is sent.
+     */
+    POSTHOG_KEY: z
+      .string()
+      .trim()
+      .transform((v) => v || undefined)
+      .pipe(
+        z
+          .string()
+          .regex(/^phc_[A-Za-z0-9]+$/)
+          .optional(),
+      )
+      .optional(),
+    POSTHOG_HOST: z.url({ protocol: /^https$/ }).default('https://eu.i.posthog.com'),
     /** Cloud Run sets these for jobs; they name the worker in job locks. */
     CLOUD_RUN_EXECUTION: z.string().optional(),
     CLOUD_RUN_TASK_INDEX: z.string().optional(),

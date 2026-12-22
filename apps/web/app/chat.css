@@ -43,7 +43,8 @@
   box-shadow: var(--elevation-1);
 }
 
-.row:hover {
+a.row:hover,
+button.row:hover {
   background: var(--color-brand-primary-subtle);
 }
 

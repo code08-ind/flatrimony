@@ -3,7 +3,7 @@ import { withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * Env-driven Expo config (docs/03 §3). Only public values reach the bundle (docs/03 §5.1):
- * API base URL, Supabase anon key, Sentry DSN, PostHog key. Never put secrets here.
+ * API base URL, Supabase anon key, Sentry DSN. Never put secrets here.
  *
  * The Android package id `in.flatrimony.app` follows the app's name, Flatrimony (T0.3, decided
  * 16 Dec 2026). It cannot change once the app is on Play.
@@ -158,7 +158,6 @@ const config: ExpoConfig = {
     supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '',
     sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
-    posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '',
     // Play Integrity standard requests (T3.6/T3.7); empty until the Play Console project exists.
     playIntegrityCloudProject: process.env.EXPO_PUBLIC_PLAY_INTEGRITY_CLOUD_PROJECT ?? '',
     // Discover's map view exists only in builds made with a Maps key (the key itself is not here).

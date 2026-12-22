@@ -143,6 +143,14 @@ function Account({ me }: { me: Me }) {
             </span>
           </Link>
         </li>
+        <li>
+          <Link className="row" href={`/${locale}/profile/reports`} data-testid="account-reports">
+            <span className="row-text">
+              <strong>{t('moderation.reports.title')}</strong>
+              <span className="muted small">{t('moderation.reports.sub')}</span>
+            </span>
+          </Link>
+        </li>
       </ul>
       <nav className="help-links" aria-label={t('landing.footer.legal')}>
         {(['grievance', 'community-standards', 'privacy', 'terms', 'refund-policy'] as const).map(

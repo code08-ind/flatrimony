@@ -112,6 +112,18 @@ export const EMAIL_LINK_TTL_MS = 24 * 60 * 60_000;
 
 /** Stored idempotent responses expire after 24 hours (docs/05 §6.1). */
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60_000;
+/**
+ * A key whose request never finished (the server crashed or was stopped mid-request) can be used
+ * again after this long. Longer than any idempotent request runs: database statements stop at 15 s.
+ */
+export const IDEMPOTENCY_IN_FLIGHT_MS = 60_000;
+/**
+ * Payment records are kept for this many years after the financial year (April to March, India) of
+ * the payment, then deleted: the Privacy Policy, section 6, promises it.
+ */
+export const PAYMENT_RECORD_YEARS = 8;
+/** Raw payment events are never deleted sooner: providers repeat them, and disputes come late. */
+export const PAYMENT_EVENT_MIN_DAYS = 90;
 
 /** OTP request limits (docs/05 §6.3; FR-AUTH-02). Initial values; remote-configurable later. */
 export const OTP_LIMITS = {

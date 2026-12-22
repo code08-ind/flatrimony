@@ -16,6 +16,7 @@ is switched on with settings. Do **staging first**, check it, then production.
 | Google Maps | Place search and the Discover map | [google-maps.md](google-maps.md) | `PLACES_PROVIDER=google` and two map keys |
 | Sentry | Errors and crashes of every part, without personal data | [monitoring.md](monitoring.md#sentry-errors-and-crashes) | `SENTRY_DSN`, `EXPO_PUBLIC_SENTRY_DSN` |
 | Cloudflare R2 | Walkthrough videos | [r2-walkthroughs.md](r2-walkthroughs.md) | the `R2_*` settings |
+| PostHog | Usage numbers, only for members who allow it | [analytics.md](analytics.md) | `POSTHOG_KEY` |
 
 Every setting is listed in docs/03 §5.2. Before paying for anything, get the written confirmations
 in docs/launch/lean-launch-plan.md, step 3.

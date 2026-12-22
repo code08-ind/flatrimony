@@ -36,5 +36,7 @@ Razorpay sells Move Pass and boosts on the **website only**. The Android app use
 4. The API's logs show no `captured payment did not grant` and no `payment webhook rejected` (the
    second means the two webhook secrets differ).
 
-Still open: raw webhook events are kept with no automatic deletion until the accountant confirms how
-long records must be kept (docs/04 §12).
+Payment records are kept for 8 years after the financial year of the payment (founder's decision,
+22 Dec 2026; the Privacy Policy says so). Webhook events hold references, amounts and statuses only,
+and are kept as long, unless `payments.event_retention_days` says sooner. The worker deletes both
+once their time is over (docs/04 §12).

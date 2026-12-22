@@ -10,6 +10,11 @@ export type Database = Kysely<DB>;
 // `--date-parser string` setting used to generate @flatrimony/db-types.
 pg.types.setTypeParser(pg.types.builtins.DATE, (value: string) => value);
 
+/**
+ * Statements stop after 15 seconds: a setting of the database role (migration 0068), not of this
+ * pool, because the transaction-mode pooler does not keep a client's own settings. A stopped
+ * statement (57014) is answered as any other database error: 500, reported, its transaction undone.
+ */
 export function createDatabase(url: string, opts: { max?: number } = {}): Database {
   const pool = new pg.Pool({
     connectionString: url,

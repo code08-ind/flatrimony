@@ -65,6 +65,10 @@ export const SETTINGS: Record<string, { name: string; help: string }> = {
     name: 'Broker score that pauses an account',
     help: 'An account that reaches this score is paused until a moderator reviews it. Empty turns automatic pauses off.',
   },
+  'payments.event_retention_days': {
+    name: 'Days payment events are kept',
+    help: 'Payment messages from Razorpay older than this are deleted every night (at least 90 days). Empty keeps them for 8 years after the financial year, like the purchases.',
+  },
   min_supported_app_version: {
     name: 'Oldest app version allowed',
     help: 'Older Android apps show an "update the app" screen and cannot be used. Raise it only once the new version is live on Google Play.',

@@ -49,7 +49,7 @@
 | Schema                        | Exposed via Supabase Data API?               | Contents                                                                                                                                             |
 | ----------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `public`                      | Yes (but writes revoked from client roles)   | Core product tables; a subset readable by `authenticated` through RLS for realtime (matches, messages, meetups, notifications, and own profile data) |
-| `private`                     | **No**                                       | Identity records, contact data, bans, audit log, jobs, rate limits, broker signals, payments raw payloads                                            |
+| `private`                     | **No**                                       | Identity records, contact data, bans, audit log, jobs, rate limits, broker signals, payment events                                            |
 | `ref`                         | Yes (read-only for `anon` + `authenticated`) | Reference data: areas, habit tags, scenario questions, products, app config (public flags only)                                                      |
 | `auth`, `storage`, `realtime` | Managed by Supabase                          | Do not modify except through Supabase features                                                                                                       |
 
@@ -1347,7 +1347,8 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Expired email verification tokens                                            | 7 days                                                                                                | Daily job                                                                    |
 | Move-in logs and photos                                                      | 2 years after stay ends                                                                               | Daily job                                                                    |
 | Deleted accounts                                                             | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job                                                          |
-| Payment events                                                               | As required for tax/accounting (confirm with CA)                                                      | Manual policy                                                                |
+| Purchases (`public.purchases`) | 8 years after the financial year of the payment, or of its refund (Privacy Policy, section 6); the first are due in April 2035 | Daily job `payments.purge-records` |
+| Payment events (`private.payment_events`) | The same 8 years; sooner once handled if the setting `payments.event_retention_days` is given (at least 90) | Daily jobs `payments.purge-records`, `payments.purge-events` |
 | Audit log                                                                    | As legally advised (confirm CERT-In and other obligations)                                            | —                                                                            |
 
 **Account deletion flow:** mark `profiles.deleted_at`, hide immediately (all queries filter `deleted_at is null`), close matches with reason `account_deleted`, enqueue `account.purge` with `run_after = now() + 30 days` (grace period for mistaken deletions only if the user asks to restore), then delete the auth user (cascades) and storage objects.
@@ -1733,7 +1734,7 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - a boost names its listing; amounts are above zero; currency is INR.
   - `provider` may be `mock`, used until the Razorpay account exists.
 - **`user_id`:** set null when an account is purged, so purchase records are kept.
-- **Webhook events:** one row per provider event id (idempotency); the payload is kept for audit. It is Razorpay's raw body, so it can hold masked card or UPI details and contact details: API-only, never logged; retention is the "Payment events" row of §12 (no purge job yet).
+- **Webhook events:** one row per provider event id (idempotency), with the event's references, amount, currency and status for audit. The payer's contact, card and UPI details that Razorpay also sends are not saved (the Privacy Policy says so). Retention: §12.
 - **Access:** API-only.
 - **Products:** `ref.products` stays empty until an admin sets a price (FR-PAY-01; prices are the founder's, nothing is seeded).
 - **Entitlements:**
@@ -1889,3 +1890,10 @@ Two members can match as people (`kind = 'person'`), not through a room; an owne
 - **`private.refund_purchase(purchase, reason, by)`** ends a paid purchase once: the admin refund, Razorpay's `refund.processed` and Google Play's voided purchases all use it. Passes or boosts bought on top start that much earlier.
 
 Both tables are for the API and worker only (RLS on, no client grants). The data export holds a member's own answers, and that they voted and when, never whom about.
+
+### 15.53 Statement time limit, payment event retention, usage events (migration file 0068)
+
+- **Time limit:** `statement_timeout = 15s` on the role that runs the migrations (the one the API signs in as), in this database only. It is a role setting because the API uses the transaction-mode pooler, which does not keep a client's own settings. The worker's direct connection asks for 5 minutes. **A later migration with a slow statement must start with `set statement_timeout = 0;`.** If the API is ever given a role of its own, set the limit on that role too.
+- **`payments.event_retention_days`** in `ref.app_config`: null keeps events as long as the purchases (§12); a number deletes handled ones sooner. The admin panel's settings page changes it.
+- **`purchases.paid_at`:** when the payment was confirmed, stamped by a trigger. Null for purchases paid before 0068.
+- **`private.analytics_cursor`:** one row, up to when usage events were sent (PRD §11, docs/runbooks/analytics.md). Server only.

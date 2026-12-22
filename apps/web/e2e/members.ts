@@ -51,6 +51,8 @@ export async function seed(statements: [string, unknown[]][]) {
 
 /** No serious or critical WCAG 2.1 A/AA problems on the page (docs/03 §8.1). */
 export async function accessible(page: Page) {
+  // After moving between pages the title arrives a moment after the content.
+  await expect(page).toHaveTitle(/\S/);
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();

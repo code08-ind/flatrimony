@@ -63,6 +63,7 @@ const WebhookBody = z
                 order_id: z.string().nullish(),
                 amount: z.number().int(),
                 currency: z.string(),
+                status: z.string().nullish(),
               })
               .loose(),
           })
@@ -71,7 +72,12 @@ const WebhookBody = z
         refund: z
           .object({
             entity: z
-              .object({ id: z.string(), payment_id: z.string(), amount: z.number().int() })
+              .object({
+                id: z.string(),
+                payment_id: z.string(),
+                amount: z.number().int(),
+                status: z.string().nullish(),
+              })
               .loose(),
           })
           .loose()
@@ -80,6 +86,36 @@ const WebhookBody = z
       .loose(),
   })
   .loose();
+
+/**
+ * What is saved of a webhook: references, amounts and statuses. Razorpay also sends the payer's
+ * email, phone and part of their card number or UPI ID; the Privacy Policy says we do not keep
+ * them, so a field is saved only when it is named here.
+ */
+export function savedEvent(body: z.infer<typeof WebhookBody>) {
+  const payment = body.payload.payment?.entity;
+  const refund = body.payload.refund?.entity;
+  return {
+    event: body.event,
+    ...(payment && {
+      payment: {
+        id: payment.id,
+        orderId: payment.order_id ?? null,
+        amount: payment.amount,
+        currency: payment.currency,
+        status: payment.status ?? null,
+      },
+    }),
+    ...(refund && {
+      refund: {
+        id: refund.id,
+        paymentId: refund.payment_id,
+        amount: refund.amount,
+        status: refund.status ?? null,
+      },
+    }),
+  };
+}
 
 export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = async (app, opts) => {
   const { repo, provider } = opts;
@@ -220,7 +256,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
         typeof headerId === 'string' && headerId
           ? headerId
           : `${body.event}:${body.payload.payment?.entity.id ?? randomUUID()}`;
-      const fresh = await repo.recordEvent('razorpay', eventId, body.event, body);
+      const fresh = await repo.recordEvent('razorpay', eventId, body.event, savedEvent(body));
       if (!fresh) return reply.code(200).send({ ok: true });
       const payment = body.payload.payment?.entity;
       const refund = body.payload.refund?.entity;

@@ -7,8 +7,11 @@ import {
   BlockList,
   ConsentsResponse,
   DataExportList,
+  MyReportList,
+  reportProgress,
   type BlockedMember,
   type DataExport,
+  type MyReport,
 } from '@flatrimony/shared';
 import { api } from '../lib/client/api';
 import { useT } from '../lib/client/app-context';
@@ -271,6 +274,80 @@ function Blocked() {
         onConfirm={() => asking && void unblock(asking)}
         onCancel={() => setAsking(null)}
       />
+    </div>
+  );
+}
+
+export function ReportsScreen() {
+  return <MemberShell>{() => <Reports />}</MemberShell>;
+}
+
+/**
+ * The member's own reports (docs/05 §8.13), as on Android: what kind of thing, why, when, and where
+ * it stands. Never who, nor what was done to them.
+ */
+function Reports() {
+  const { t, locale } = useT();
+  const [list, setList] = useState<MyReport[] | null>(null);
+  const [error, setError] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api('/me/reports');
+      const parsed = MyReportList.safeParse(res.body);
+      if (res.status !== 200 || !parsed.success) throw new Error('reports');
+      setError(false);
+      setList(parsed.data.data);
+    } catch {
+      setError(true);
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <div className="stack">
+      <Link className="back-link" href={`/${locale}/home`}>
+        <span aria-hidden="true">←</span>
+        {t('common.back')}
+      </Link>
+      <h1>{t('moderation.reports.title')}</h1>
+      <p className="muted">{t('moderation.reports.intro')}</p>
+      {error ? (
+        <>
+          <Notice tone="error">{t('state.genericError')}</Notice>
+          <Button variant="secondary" onClick={() => void load()} testId="reports-retry">
+            {t('state.retry')}
+          </Button>
+        </>
+      ) : null}
+      {list === null && !error ? (
+        <p className="muted" role="status">
+          {t('state.loading')}
+        </p>
+      ) : null}
+      {!error && list?.length === 0 ? (
+        <p className="muted">{t('moderation.reports.empty')}</p>
+      ) : null}
+      {list?.length ? (
+        <ul className="rows" data-testid="reports-list">
+          {list.map((r) => (
+            <li key={r.id} className="row" data-testid={`report-${r.id}`}>
+              <span className="row-text">
+                <strong>
+                  {t(`moderation.reports.target.${r.targetType}`)} ·{' '}
+                  {t(`moderation.reasons.${r.reason}`)}
+                </strong>
+                <span>{t(`moderation.reports.status.${reportProgress(r)}`)}</span>
+                <span className="muted small">
+                  {t('moderation.reports.sentOn', { date: formatDate(r.createdAt, locale) })}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

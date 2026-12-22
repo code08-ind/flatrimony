@@ -183,6 +183,8 @@ The full list of `code` values is in section 13. Messages are localised by `Acce
 
 `Idempotency-Key: <uuid>` is **required** on: `POST /swipes`, `POST /matches/{id}/messages`, `POST /matches/{id}/decision`, `POST /payments/orders`, `POST /reports`, and accepted (never required) on `POST /safety/sos`, so an SOS from a client that forgot it still goes through. The API stores the key with the response for 24 hours (per user); a retry with the same key returns the original response with header `Idempotent-Replayed: true`. Reusing a key with a different body returns `409 idempotency.key_reused`. Keys and responses live in Postgres (`private.idempotency_keys`, docs/04 §15.42; the body encrypted), so a retry that reaches another API instance is replayed too.
 
+While the first request runs, a repeat gets `409 conflict`. If it never finished (the server crashed or was stopped), the same request can run again a minute later (an SOS after 15 seconds, as long as the apps wait for an answer); a late answer from the first one no longer counts. The first request may have done its work before the crash, so every handler with a key must also be safe to repeat: a message has its `clientId`, a swipe is one per member and room, a report is one open per target, a meet-up is one active proposal per match, and a second SOS replaces the first (the contacts may get a second text).
+
 ### 6.2 Optimistic concurrency
 
 Mutable singletons (`/me`, `/me/preferences`, `/listings/{id}`) return an `ETag`. Clients send `If-Match` on `PATCH`/`PUT`; mismatch returns `412`.
@@ -978,7 +980,7 @@ Implementation notes (T5.6):
 | Method | Path               | Auth | Description                                                                                                        | FR                    |
 | ------ | ------------------ | ---- | ------------------------------------------------------------------------------------------------------------------ | --------------------- |
 | POST   | `/reports`         | user | `{ targetType, targetId, reason, details? }` → `201 { reportId }`. `harassment` and `threat_safety` set priority 1 | FR-CHAT-06, FR-ADM-05 |
-| GET    | `/me/reports`      | user | Own reports with status (no details about the action taken against others beyond "We took action")                 | FR-NOTIF-01           |
+| GET    | `/me/reports`      | user | Own reports with status (no details about the action taken against others beyond "We took action"). Shown at Profile → Your reports (`/profile/reports`, website and app) | FR-NOTIF-01           |
 | POST   | `/blocks`          | user | `{ userId }` → hides both users from each other and closes any match (`closed_reason: blocked`)                    | FR-CHAT-06            |
 | DELETE | `/blocks/{userId}` | user | Unblock (does not restore the match)                                                                               | FR-CHAT-06            |
 | GET    | `/me/blocks`       | user | Blocked users list                                                                                                 | FR-CHAT-06            |
@@ -1228,7 +1230,7 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
   - A capture that does not grant (amount or currency not matching, an unknown order, or no order id) is logged at `error` with the event type, outcome and Razorpay order id only; only `INR` captures grant. `payment.captured` followed by `order.paid` is one grant (the second is a quiet repeat).
   - `refund.processed` (a refund made in the Razorpay dashboard) for one of our paid purchases ends the entitlement like the admin refund (reason "Refunded at the payment provider", no staff member). Only a **full** refund is applied; a partial refund is logged at `warn` and left as is, because the model has no partial entitlements (an admin can then refund it in full). An admin refund followed by its own `refund.processed` is a no-op. `refund.created` is not acted on (it can still fail); `refund.failed` is ignored.
   - The Move Pass page, when Checkout is closed without a result (UPI can still be pending), checks entitlements once more and shows "payment pending, do not pay again".
-  - `private.payment_events` keeps each webhook's raw payload (masked card or UPI details and possibly contact details); API-only access, and no retention job yet (see docs/07 T16.7).
+  - `private.payment_events` keeps each webhook's references, amount, currency and status, never the payer's contact, card or UPI details; API-only access. The worker deletes them with the purchases, or sooner if `payments.event_retention_days` is set (docs/04 §12).
   - The admin refund (`POST /admin/purchases/:id/refund`) calls `POST /v1/payments/:id/refund` (full amount, `speed: normal`, `X-Refund-Idempotency`), then ends the entitlement, and a pass bought on top of the refunded one starts that much earlier; a vendor failure is `502 payment.provider_error` and changes nothing.
 - **What Move Pass unlocks now:**
   - **API:** no daily like limit, and super likes with a note (contact details hidden, `403 entitlement.required` without Move Pass).

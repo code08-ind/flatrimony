@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { ENUMS, LifestyleAttribute, ListingStatus, ReportReason, ReportTarget } from '../enums.js';
+import { PAYMENT_EVENT_MIN_DAYS } from '../constants.js';
 import { humanText, IsoDate, IsoDateTime, Uuid } from '../primitives.js';
 
 export const StaffRole = z.enum(['moderator', 'admin']);
@@ -415,13 +416,20 @@ export const ConfigUpdate = z.object({ value: ConfigValue, reason: Reason }).str
 const ConsentVersion = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/);
 /**
  * What each known setting may hold (FR-ADM-07). A key not listed keeps its kind of value. The broker
- * threshold can be set back to null (automatic pauses off).
+ * threshold can be set back to null (automatic pauses off), and so can the days payment events are
+ * kept (nothing is deleted).
  */
 export const CONFIG_RULES: Record<string, z.ZodType> = {
   daily_like_limit: z.number().int().min(1).max(1000),
   new_account_daily_conversations: z.number().int().min(1).max(100),
   listing_confirm_days: z.number().int().min(1).max(30),
   'broker_risk.pause_threshold': z.number().int().min(1).max(100_000).nullable(),
+  'payments.event_retention_days': z
+    .number()
+    .int()
+    .min(PAYMENT_EVENT_MIN_DAYS)
+    .max(3650)
+    .nullable(),
   min_supported_app_version: z.string().regex(/^\d{1,3}\.\d{1,3}\.\d{1,3}$/),
   'legal.versions': z.record(z.string(), ConsentVersion),
   'feature.house_agreement': z.boolean(),
