@@ -68,10 +68,15 @@ export const EnvSchema = z.object({
       }
     }),
   /**
-   * DigiLocker identity provider (T3.1). Only `mock` exists until the founder picks a licensed
-   * provider (T0.7, OQ-02); refused in production.
+   * DigiLocker identity provider (T3.1, T16.2): `mock` (default; refused in production) or
+   * `messagecentral` (Message Central eKYCNow; needs MESSAGE_CENTRAL_EKYC_API_KEY and
+   * MESSAGE_CENTRAL_EKYC_CUSTOMER_ID).
    */
-  DIGILOCKER_PROVIDER: z.enum(['mock']).default('mock'),
+  DIGILOCKER_PROVIDER: z.enum(['mock', 'messagecentral']).default('mock'),
+  /** eKYCNow API key (console → Developers Guide → API Key), without the "Bearer " prefix. */
+  MESSAGE_CENTRAL_EKYC_API_KEY: z.string().min(1).optional(),
+  /** eKYCNow Customer ID (console → Settings). */
+  MESSAGE_CENTRAL_EKYC_CUSTOMER_ID: z.string().min(1).optional(),
   /**
    * Payments (v1.1, FR-PAY). Only `mock` exists until the founder's Razorpay account (T0.9) and the
    * Play Billing decision (OQ-04); refused in production.
@@ -227,6 +232,17 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.PLACES_PROVIDER === 'mock') {
     throw new Error('PLACES_PROVIDER=mock is not allowed in production');
   }
+  if (
+    env.DIGILOCKER_PROVIDER === 'messagecentral' &&
+    (!env.MESSAGE_CENTRAL_EKYC_API_KEY || !env.MESSAGE_CENTRAL_EKYC_CUSTOMER_ID)
+  ) {
+    throw new Error(
+      'DIGILOCKER_PROVIDER=messagecentral needs MESSAGE_CENTRAL_EKYC_API_KEY and MESSAGE_CENTRAL_EKYC_CUSTOMER_ID',
+    );
+  }
+  if (env.DIGILOCKER_PROVIDER === 'messagecentral' && !env.PUBLIC_API_URL) {
+    throw new Error('DIGILOCKER_PROVIDER=messagecentral needs PUBLIC_API_URL (the return page)');
+  }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
   }
@@ -280,7 +296,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error('FIELD_ENCRYPTION_KEY is required outside local development');
     if (!env.PUBLIC_API_URL)
       throw new Error('PUBLIC_API_URL is required outside local development');
-    if (!env.DIGILOCKER_WEBHOOK_SECRETS)
+    // Message Central sends no webhook (its result is polled), so it has no secret to set.
+    if (!env.DIGILOCKER_WEBHOOK_SECRETS && env.DIGILOCKER_PROVIDER !== 'messagecentral')
       throw new Error('DIGILOCKER_WEBHOOK_SECRETS is required outside local development');
     // Work/college email links open the web app (T3.3).
     if (!env.WEB_APP_URL) throw new Error('WEB_APP_URL is required outside local development');
