@@ -18,6 +18,8 @@ import {
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
+import { ImageModerationUnavailable } from '../../src/lib/image-moderation-aws.js';
+import { mockImageModerator } from '../../src/lib/image-moderation.js';
 import { memoryPhotoStorage } from '../../src/lib/photo-storage.js';
 import { pgAdminRepository } from '../../src/modules/admin/repository.js';
 import { pgChatRepository } from '../../src/modules/chat/repository.js';
@@ -47,6 +49,8 @@ describe.skipIf(!url)('photos in chats (Postgres)', () => {
   let db: Database;
   let app: FastifyInstance;
   const store = memoryPhotoStorage();
+  const mock = mockImageModerator();
+  let vendorDown = false;
   const users: string[] = [];
 
   async function member(name: string, verified = true): Promise<string> {
@@ -94,6 +98,13 @@ describe.skipIf(!url)('photos in chats (Postgres)', () => {
       chatRepo: pgChatRepository(db),
       adminRepo: (deps) => pgAdminRepository(db, deps),
       chatImageStorage: store,
+      imageModerator: {
+        ...mock,
+        check: async (image) => {
+          if (vendorDown) throw new ImageModerationUnavailable('ThrottlingException');
+          return mock.check(image);
+        },
+      },
     });
   });
   afterAll(async () => {
@@ -174,6 +185,22 @@ describe.skipIf(!url)('photos in chats (Postgres)', () => {
     expect(await view()).toMatchObject({ deleted: true, imageUrl: expect.any(String) });
     await sql`delete from public.reports where id = ${report}`.execute(db);
     await sql`delete from private.staff_roles where user_id = ${mod}`.execute(db);
+  });
+
+  it('a photo that cannot be checked right now says so, and the same upload can be sent again', async () => {
+    const asha = await member('Asha');
+    const m = await match(asha, await member('Meera'));
+    const { storageKey } = PhotoUploadUrlResponse.parse((await uploadUrl(asha, m)).json());
+    await store.upload(storageKey, await cameraPhoto(), 'image/jpeg');
+    const clientId = randomUUID();
+    vendorDown = true;
+    const refused = await sendImage(asha, m, storageKey, clientId);
+    vendorDown = false;
+    expect(refused.statusCode, refused.body).toBe(503);
+    expect(refused.json().code).toBe('upstream.unavailable');
+    const sent = await sendImage(asha, m, storageKey, clientId);
+    expect(sent.statusCode, sent.body).toBe(201);
+    expect(store.objects.has(storageKey)).toBe(false);
   });
 
   it('outsiders, unverified members, other keys and missing uploads are refused', async () => {

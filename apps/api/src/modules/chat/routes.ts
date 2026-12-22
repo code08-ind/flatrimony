@@ -420,17 +420,21 @@ export const chatRoutes: FastifyPluginAsyncZod<ChatRoutesOptions> = async (app, 
     const store = chatImages();
     const original = await store.download(storageKey);
     if (!original) throw invalidKey('upload_missing', 'Upload the photo first');
-    // The original (with its EXIF/GPS) goes at once, whatever happens next.
-    await store.remove([storageKey]).catch(() => undefined);
+    // The original (with its EXIF/GPS) goes at once, whatever happens next; only a photo that could
+    // not be checked right now stays, for the member's retry (the upload sweep removes it after).
+    let retryable = false;
     let processed;
     try {
       processed = await withImageSlot(() => processPhoto(original));
+      if ((await judgePhoto(opts.moderator ?? null, processed)).refused)
+        throw invalidKey('explicit_content', 'This photo cannot be sent');
     } catch (err) {
       if (err instanceof ImageError) throw invalidKey(err.reason, 'Send a JPEG or WebP photo');
+      retryable = err instanceof ApiError && err.code === 'upstream.unavailable';
       throw err;
+    } finally {
+      if (!retryable) await store.remove([storageKey]).catch(() => undefined);
     }
-    if ((await judgePhoto(opts.moderator ?? null, processed)).refused)
-      throw invalidKey('explicit_content', 'This photo cannot be sent');
     const key = `${match.id}/${randomUUID()}.webp`;
     await store.upload(key, processed.webp, 'image/webp');
     let outcome;

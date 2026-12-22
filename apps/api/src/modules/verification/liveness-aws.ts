@@ -13,7 +13,7 @@
  *  4. face match: CompareFaces (https://docs.aws.amazon.com/rekognition/latest/APIReference/API_CompareFaces.html)
  *     of the reference image with the member's approved profile photos (first match wins) at
  *     FACE_MATCH_MIN_SIMILARITY. No face data or image is stored or logged here.
- * Errors carry only the AWS error name. A session AWS no longer knows is "unknown" (null).
+ * Errors carry only the AWS error name. A session AWS no longer knows has expired: failed.
  */
 import {
   CompareFacesCommand,
@@ -29,8 +29,11 @@ import {
 import { LivenessUnavailable, type LivenessProvider, type LivenessResult } from './selfie.js';
 
 export const AWS_LIVENESS_NAME = 'aws_rekognition_liveness';
-/** How long the member has to take the selfie before the attempt expires. */
-export const AWS_LIVENESS_TTL_MS = 10 * 60_000;
+/**
+ * When the attempt expires. AWS drops a session, with its result, 3 minutes after making it; the
+ * extra half minute lets a check finished at the very end still be decided.
+ */
+export const AWS_LIVENESS_TTL_MS = 3.5 * 60_000;
 /** At most this many profile photos are compared (the first that matches wins). */
 const MAX_PHOTOS = 3;
 
@@ -60,7 +63,7 @@ export function awsLivenessProvider(opts: AwsLivenessOptions): LivenessProvider 
   return {
     name: AWS_LIVENESS_NAME,
     clientCompletes: true,
-    async start({ verificationId }) {
+    async start({ verificationId, locale = 'en' }) {
       let out;
       try {
         out = (await send(
@@ -76,7 +79,7 @@ export function awsLivenessProvider(opts: AwsLivenessOptions): LivenessProvider 
       if (!out.SessionId) throw new LivenessUnavailable('NoSessionId');
       return {
         providerRef: out.SessionId,
-        redirectUrl: `${base}/en/liveness/${encodeURIComponent(out.SessionId)}`,
+        redirectUrl: `${base}/${locale}/liveness/${encodeURIComponent(out.SessionId)}`,
         expiresAt: new Date(now() + ttlMs),
       };
     },
@@ -92,7 +95,9 @@ export function awsLivenessProvider(opts: AwsLivenessOptions): LivenessProvider 
           new GetFaceLivenessSessionResultsCommand({ SessionId: providerRef }),
         )) as typeof out;
       } catch (err) {
-        if (awsErrorName(err) === 'SessionNotFoundException') return null;
+        // Gone after its 3 minutes: decided now, so the member can start again at once.
+        if (awsErrorName(err) === 'SessionNotFoundException')
+          return { state: 'failed', reason: 'provider_error' };
         throw unavailable(err);
       }
       if (out.Status === 'CREATED' || out.Status === 'IN_PROGRESS') return { state: 'pending' };

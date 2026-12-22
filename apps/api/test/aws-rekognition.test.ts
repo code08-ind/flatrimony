@@ -11,6 +11,7 @@ import {
 import { loadEnv } from '../src/env.js';
 import type { RekognitionLike } from '../src/lib/aws-rekognition.js';
 import { awsImageModerator, ImageModerationUnavailable } from '../src/lib/image-moderation-aws.js';
+import { errorsPlugin } from '../src/plugins/errors.js';
 import { awsLivenessProvider } from '../src/modules/verification/liveness-aws.js';
 import {
   livenessCompleteRoutes,
@@ -87,6 +88,17 @@ describe('the AWS photo check', () => {
     const err = await run(() => awsError('ThrottlingException')).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ImageModerationUnavailable);
     expect((err as Error).message).toBe('image moderation unavailable: ThrottlingException');
+    // A route that checks a photo while the member waits answers 503 "try again", not 500.
+    const app = Fastify();
+    await app.register(errorsPlugin);
+    app.get('/', async () => {
+      throw err;
+    });
+    const res = await app.inject('/');
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('upstream.unavailable');
+    expect(res.body).not.toContain('Throttling');
+    await app.close();
   });
 });
 
@@ -116,8 +128,10 @@ describe('the AWS liveness provider', () => {
     expect(s).toEqual({
       providerRef: 'abc-123-session',
       redirectUrl: 'https://flatrimony.in/en/liveness/abc-123-session',
-      expiresAt: new Date(NOW + 10 * 60_000),
+      expiresAt: new Date(NOW + 3.5 * 60_000),
     });
+    const hindi = await provider.start({ verificationId: 'v1', locale: 'hi' });
+    expect(hindi.redirectUrl).toBe('https://flatrimony.in/hi/liveness/abc-123-session');
     const cmd = client.sent[0] as CreateFaceLivenessSessionCommand;
     expect(cmd.input).toMatchObject({
       ClientRequestToken: 'v1',
@@ -143,7 +157,11 @@ describe('the AWS liveness provider', () => {
     expect(await r('IN_PROGRESS')).toEqual({ state: 'pending' });
     expect(await r('FAILED')).toEqual({ state: 'failed', reason: 'provider_error' });
     expect(await r('EXPIRED')).toEqual({ state: 'failed', reason: 'provider_error' });
-    expect(await make(() => awsError('SessionNotFoundException')).provider.result('s')).toBeNull();
+    // AWS forgets a session after 3 minutes.
+    expect(await make(() => awsError('SessionNotFoundException')).provider.result('s')).toEqual({
+      state: 'failed',
+      reason: 'provider_error',
+    });
     await expect(make(() => awsError('ThrottlingException')).provider.result('s')).rejects.toThrow(
       'ThrottlingException',
     );

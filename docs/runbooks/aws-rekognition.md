@@ -60,6 +60,11 @@ and Face Liveness (AWS "Amazon Rekognition endpoints and quotas").
 * Liveness 80 and face match 90 are starting points: AWS leaves the thresholds to the application
   (higher for higher-risk uses). Tune them on real selfies in the first weeks.
 
+## Timing
+
+AWS drops a Face Liveness session, with its result, 3 minutes after the API creates it
+(CreateFaceLivenessSession reference). The attempt expires at 3.5 minutes, and the member starts again.
+
 ## Privacy
 
 Audit images are off and nothing is written to S3. The API sends the reference image and a profile
@@ -75,8 +80,6 @@ USD 0.016 (liveness) plus CompareFaces.
 
 ## Not yet confirmed (check on the first real session)
 
-* Face Liveness session lifetime on AWS's side (the API gives the member 10 minutes before the
-  attempt expires; AWS may expire the session sooner).
 * The CDN and WebSocket hosts the browser detector needs: the page's Content Security Policy
   allows `cdn.liveness.rekognition.amazonaws.com`, `cognito-identity.<region>`, `rekognition.<region>`
   and `wss://streaming-rekognition.<region>.amazonaws.com`. If the page shows a CSP error in the

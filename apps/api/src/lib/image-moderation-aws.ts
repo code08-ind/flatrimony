@@ -14,6 +14,7 @@
 import sharp from 'sharp';
 import { DetectFacesCommand, DetectModerationLabelsCommand } from '@aws-sdk/client-rekognition';
 import type { ImageModerator } from './image-moderation.js';
+import { ApiError } from '../plugins/errors.js';
 import { awsErrorName, REKOGNITION_TIMEOUT_MS, type RekognitionLike } from './aws-rekognition.js';
 
 /** Labels are requested from this confidence up; only EXPLICIT_MIN_CONFIDENCE ones refuse a photo. */
@@ -31,10 +32,17 @@ interface ModerationLabel {
   Confidence?: number;
 }
 
-/** The vendor could not be reached or refused the call (the photo job retries). */
-export class ImageModerationUnavailable extends Error {
+/**
+ * The vendor could not be reached or refused the call. The photo job retries; a photo sent straight
+ * to a route (a chat, the move-in log) answers "try again" (503), not a server error.
+ */
+export class ImageModerationUnavailable extends ApiError {
   constructor(code: string) {
-    super(`image moderation unavailable: ${code}`);
+    super('upstream.unavailable', {
+      title: 'Photos cannot be checked right now',
+      detail: 'Send the photo again in a moment.',
+    });
+    this.message = `image moderation unavailable: ${code}`;
     this.name = 'ImageModerationUnavailable';
   }
 }

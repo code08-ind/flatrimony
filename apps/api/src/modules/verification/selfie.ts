@@ -26,7 +26,9 @@ import {
   StartDigiLockerResponse,
   type VerificationFailureCode,
 } from '@flatrimony/shared';
+import type { Locale } from '@flatrimony/i18n';
 import type { Database } from '../../lib/db.js';
+import { localeOf } from '../../lib/locale.js';
 import { verifyWebhook } from '../../lib/standard-webhooks.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MeRepository } from '../me/repository.js';
@@ -41,7 +43,8 @@ export type LivenessResult =
 export interface LivenessProvider {
   /** Stored in verifications.provider. */
   name: string;
-  start(opts: { verificationId: string }): Promise<{
+  /** `locale`: the language of the provider's page, where it has one. */
+  start(opts: { verificationId: string; locale?: Locale }): Promise<{
     providerRef: string;
     redirectUrl: string;
     expiresAt: Date;
@@ -285,7 +288,10 @@ export const selfieRoutes: FastifyPluginAsyncZod<SelfieRoutesOptions> = async (a
       const id = randomUUID();
       let session;
       try {
-        session = await provider.start({ verificationId: id });
+        session = await provider.start({
+          verificationId: id,
+          locale: localeOf(req.headers['accept-language']),
+        });
       } catch (err) {
         if (err instanceof LivenessUnavailable) {
           req.log.warn({ err: err.message }, 'liveness start failed');
