@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '../theme';
+import { KeyboardSpace } from './KeyboardSpace';
 
 interface ScreenProps {
   children: ReactNode;
@@ -22,15 +23,17 @@ export function Screen({ children, footer, scrollKey }: ScreenProps) {
   }, [scrollKey]);
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ScrollView
-        ref={scroll}
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, footer ? styles.contentWithFooter : null]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {children}
-      </ScrollView>
-      {footer ? <View style={styles.footer}>{footer}</View> : null}
+      <KeyboardSpace>
+        <ScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, footer ? styles.contentWithFooter : null]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </KeyboardSpace>
     </SafeAreaView>
   );
 }

@@ -23,7 +23,9 @@ import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { routeFor } from '@flatrimony/client';
+import type { NotificationCategory } from '@flatrimony/shared';
 import { useSession } from '../auth/session';
+import { useT } from '../useT';
 import { config } from '../config';
 import { fetchUnread, markRead, putDevice } from './api';
 
@@ -31,6 +33,8 @@ export interface NotificationsState {
   unread: number;
   /** Whether this phone can get pushes (an EAS project exists and permission was given). */
   pushReady: boolean;
+  /** The member said no to notifications: only the phone's settings can change that. */
+  pushRefused: boolean;
   refreshUnread(): Promise<void>;
   setUnread(n: number): void;
 }
@@ -47,41 +51,38 @@ const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string }
   ?.projectId;
 
 /** Android channels, one per category (docs/05 §10); safety is high importance. */
-async function channels() {
-  const def = [
-    ['matches', 'Rishtas'],
-    ['messages', 'Messages'],
-    ['meetups', 'Pehli Mulaqat'],
-    ['listings', 'Listings'],
-    ['account', 'Account'],
-  ] as const;
-  for (const [id, name] of def)
+type ChannelName = (id: NotificationCategory | 'safety') => string;
+
+async function channels(name: ChannelName) {
+  const def = ['matches', 'messages', 'meetups', 'listings', 'account'] as const;
+  for (const id of def)
     await Notifications.setNotificationChannelAsync(id, {
-      name,
+      name: name(id),
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   await Notifications.setNotificationChannelAsync('safety', {
-    name: 'Safety',
+    name: name('safety'),
     importance: Notifications.AndroidImportance.MAX,
     bypassDnd: true,
   });
 }
 
 /** Asks for permission (Android 13+) and registers this phone's push token; false if none. */
-async function registerPush(): Promise<boolean> {
+async function registerPush(name: ChannelName): Promise<{ ready: boolean; refused: boolean }> {
+  const no = { ready: false, refused: false };
   // Staging and production builds only: local builds (the Android E2E runs too) have no Firebase
   // config to get a token with, and the permission dialog would stop the journeys.
-  if (Platform.OS !== 'android' || !projectId || config.appEnv === 'local') return false;
+  if (Platform.OS !== 'android' || !projectId || config.appEnv === 'local') return no;
   try {
-    await channels();
+    await channels(name);
     const current = await Notifications.getPermissionsAsync();
     const perm = current.granted ? current : await Notifications.requestPermissionsAsync();
-    if (!perm.granted) return false;
+    if (!perm.granted) return { ready: false, refused: true };
     const token = await Notifications.getExpoPushTokenAsync({ projectId });
     const r = await putDevice(token.data);
-    return r.ok;
+    return { ready: r.ok, refused: false };
   } catch {
-    return false;
+    return no;
   }
 }
 
@@ -91,7 +92,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id ?? null;
   const signedIn = !!userId;
   const [unread, setUnread] = useState(0);
-  const [pushReady, setPushReady] = useState(false);
+  const [push, setPush] = useState({ ready: false, refused: false });
+  const { t } = useT();
+
+  const refused = useRef(false);
+  refused.current = push.refused;
 
   const refreshUnread = useCallback(async () => {
     if (!signedIn) return;
@@ -102,22 +107,32 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!signedIn) {
       setUnread(0);
-      setPushReady(false);
+      setPush({ ready: false, refused: false });
       return;
     }
     void refreshUnread();
-    void registerPush().then(setPushReady);
+    // The channels' names show in the phone's own settings: in the member's language.
+    const register = () =>
+      void registerPush((id) =>
+        t(
+          id === 'safety' ? 'notificationSettings.safety' : `notificationSettings.categories.${id}`,
+        ),
+      ).then(setPush);
+    register();
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void refreshUnread();
     }, 60_000);
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void refreshUnread();
+      if (s !== 'active') return;
+      void refreshUnread();
+      // Back from the phone's settings, where notifications may have been allowed.
+      if (refused.current) register();
     });
     return () => {
       clearInterval(timer);
       sub.remove();
     };
-  }, [userId, signedIn, refreshUnread]);
+  }, [userId, signedIn, refreshUnread, t]);
 
   // A tapped push: mark it read and open its screen, once signed in. A tap that launched the app
   // is read back once the session is there (the listener may be too late for it).
@@ -145,8 +160,14 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [signedIn]);
 
   const value = useMemo(
-    () => ({ unread, pushReady, refreshUnread, setUnread }),
-    [unread, pushReady, refreshUnread],
+    () => ({
+      unread,
+      pushReady: push.ready,
+      pushRefused: push.refused,
+      refreshUnread,
+      setUnread,
+    }),
+    [unread, push, refreshUnread],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

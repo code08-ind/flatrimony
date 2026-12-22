@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getMessage, t as format, type Locale, type MessageKey } from '@flatrimony/i18n';
 
@@ -8,10 +9,13 @@ import { getMessage, t as format, type Locale, type MessageKey } from '@flatrimo
 export function useT() {
   const { i18n } = useTranslation();
   const locale: Locale = i18n.language === 'hi' ? 'hi' : 'en';
-  return {
-    locale,
-    t: (key: MessageKey, values?: Record<string, string | number>) => format(locale, key, values),
-    /** The untouched message, for strings with rich-text tags (rendered by parseRich). */
-    raw: (key: MessageKey) => getMessage(locale, key),
-  };
+  // The same functions until the language changes, as on the website: effects and callbacks may
+  // depend on them without running again on every render.
+  const t = useCallback(
+    (key: MessageKey, values?: Record<string, string | number>) => format(locale, key, values),
+    [locale],
+  );
+  /** The untouched message, for strings with rich-text tags (rendered by parseRich). */
+  const raw = useCallback((key: MessageKey) => getMessage(locale, key), [locale]);
+  return { locale, t, raw };
 }

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
-import { LIST_POLL_MS, previewOf, rishtaSections } from '@flatrimony/client';
+import { lastMessageTime, LIST_POLL_MS, previewOf, rishtaSections } from '@flatrimony/client';
 import { formatDate, formatTime } from '@flatrimony/i18n';
 import type { MatchSummary, Meetup } from '@flatrimony/shared';
 import { fetchMatches, fetchUpcomingMeetups } from '../../src/chat/api';
@@ -281,7 +281,7 @@ function ChatRow({ match, me, onPress }: { match: MatchSummary; me: string; onPr
           </View>
           {match.lastMessageAt ? (
             <Text style={[textStyle('caption', locale), styles.muted]}>
-              {formatTime(match.lastMessageAt, locale)}
+              {lastMessageTime(match.lastMessageAt, locale)}
             </Text>
           ) : null}
         </View>

@@ -1,5 +1,7 @@
 // First: Intl gaps on Android (Hermes has no Intl.PluralRules), before anything formats text.
 import '../src/intl';
+// Second: crash reports, so that a crash while the rest loads is reported too.
+import { reportCrash } from '../src/crashReports';
 import { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -26,9 +28,21 @@ import { NotificationsProvider } from '../src/notifications/NotificationsProvide
 import { SafetyFrame } from '../src/safety/SafetyOverlay';
 import { SafetyProvider } from '../src/safety/SafetyProvider';
 import { theme } from '../src/theme';
+import { UpdateGate } from '../src/update/UpdateGate';
+import { ErrorScreen } from '../src/ui/ErrorScreen';
 
 initI18n();
 void SplashScreen.preventAutoHideAsync();
+
+/** Expo Router shows this instead of a screen that failed while rendering. */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => {
+    reportCrash(error);
+    // The failure may have come before the first screen: the launch screen would stay for good.
+    void SplashScreen.hideAsync();
+  }, [error]);
+  return <ErrorScreen onRetry={() => void retry()} />;
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -67,12 +81,14 @@ export default function RootLayout() {
               <StatusBar style="dark" />
               {/* Safety sharing's banner and SOS button around every screen (T5.6). */}
               <SafetyFrame>
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: theme.color.bg.app },
-                  }}
-                />
+                <UpdateGate>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: theme.color.bg.app },
+                    }}
+                  />
+                </UpdateGate>
               </SafetyFrame>
             </SafetyProvider>
           </NotificationsProvider>

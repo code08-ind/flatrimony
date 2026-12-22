@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   primary: { color: theme.color.text.primary },
   secondary: { color: theme.color.text.secondary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.space['3'] },
-  link: { minHeight: 44, justifyContent: 'center' },
+  link: { minHeight: 48, justifyContent: 'center' },
   linkText: { color: theme.color.brand.primary },
   list: { gap: theme.space['2'] },
   row: {

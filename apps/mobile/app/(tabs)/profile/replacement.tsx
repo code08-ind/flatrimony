@@ -179,6 +179,17 @@ export default function ReplacementScreen() {
                 ? t('replacement.listingLive')
                 : t('replacement.listingDraft')}
           </Text>
+          {!open.listingId ? (
+            <SecondaryButton
+              label={t('replacement.createListing')}
+              onPress={() =>
+                router.push({ pathname: '/listings/edit', params: { replacement: open.id } })
+              }
+              locale={locale}
+              trailingArrow={false}
+              testID="replacement-create-listing"
+            />
+          ) : null}
           {open.listingId && open.listingStatus !== 'active' ? (
             <SecondaryButton
               label={t('replacement.finishListing')}
@@ -276,7 +287,7 @@ const styles = StyleSheet.create({
     padding: theme.space['4'],
   },
   row: { gap: theme.space['2'] },
-  link: { minHeight: 44, justifyContent: 'center' },
+  link: { minHeight: 48, justifyContent: 'center' },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',

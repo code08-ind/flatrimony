@@ -35,6 +35,17 @@ const withLocalCleartext: ConfigPlugin = (cfg) =>
  */
 const MAPS_ANDROID_API_KEY = (process.env.GOOGLE_MAPS_ANDROID_API_KEY ?? '').trim();
 
+/**
+ * Builds that upload their source maps to Sentry, so crash reports show our code rather than the
+ * shrunk one. Only where all three are set (EAS builds and updates): without the token the upload
+ * fails the build. Set or unset them everywhere at once: the plugin is part of the fingerprint
+ * (runtimeVersion), so an update made without it never reaches builds made with it.
+ */
+const SENTRY_UPLOAD =
+  process.env.SENTRY_ORG && process.env.SENTRY_PROJECT && process.env.SENTRY_AUTH_TOKEN
+    ? { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }
+    : null;
+
 const config: ExpoConfig = {
   name: APP_ENV === 'production' ? 'Flatrimony' : `Flatrimony (${APP_ENV})`,
   slug: 'flatrimony',
@@ -54,6 +65,13 @@ const config: ExpoConfig = {
       monochromeImage: './assets/brand/monochrome-icon.png',
       backgroundColor: '#4A2FBD',
     },
+    // Permissions a library may ask for and the app never uses: no sound recording, no drawing over
+    // other apps, no location in the background.
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+    ],
     package: APP_ENV === 'production' ? 'in.flatrimony.app' : `in.flatrimony.app.${APP_ENV}`,
     // Firebase's client config for push (FCM, T5.7). It holds a Google API key, so it never goes
     // in the repo: EAS builds get it from the GOOGLE_SERVICES_JSON file variable (`eas env`).
@@ -128,6 +146,9 @@ const config: ExpoConfig = {
         },
       },
     ],
+    ...(SENTRY_UPLOAD
+      ? [['@sentry/react-native/expo', SENTRY_UPLOAD] as [string, typeof SENTRY_UPLOAD]]
+      : []),
   ],
   experiments: { typedRoutes: true },
   extra: {

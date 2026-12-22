@@ -3,14 +3,13 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardSpace } from '../../src/ui/KeyboardSpace';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -35,7 +34,7 @@ import {
   shareRoom,
 } from '../../src/chat/api';
 import { DecisionCard, MeetupCard, MeetupPlanner } from '../../src/chat/Meetups';
-import { ChatActions } from '../../src/moderation/ChatActions';
+import { ChatActions, ReportSheet } from '../../src/moderation/ChatActions';
 import { fetchContacts } from '../../src/safety/api';
 import { useSafety } from '../../src/safety/SafetyProvider';
 import { ShareBar } from '../../src/chat/ShareBar';
@@ -78,6 +77,7 @@ const ICEBREAKERS = [
 
 export default function ChatScreen() {
   const { t, locale } = useT();
+  const [reported, setReported] = useState<string | null>(null);
   const { matchId } = useLocalSearchParams<{ matchId: string }>();
   const { me } = useMe();
   const myId = me?.id ?? '';
@@ -313,10 +313,7 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardSpace>
         <View style={styles.header}>
           <BackButton label={t('chat.back')} onPress={close} />
           {match ? (
@@ -325,7 +322,10 @@ export default function ChatScreen() {
               // The name inside is the screen's heading; the row opens the profile.
               accessible={false}
               onPress={() =>
-                router.push({ pathname: '/profiles/[id]', params: { id: match.other.id } })
+                router.push({
+                  pathname: '/profiles/[id]',
+                  params: { id: match.other.id, match: match.id },
+                })
               }
               testID="chat-header"
             >
@@ -333,7 +333,10 @@ export default function ChatScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('chat.viewProfile', { name: match.other.displayName })}
                 onPress={() =>
-                  router.push({ pathname: '/profiles/[id]', params: { id: match.other.id } })
+                  router.push({
+                    pathname: '/profiles/[id]',
+                    params: { id: match.other.id, match: match.id },
+                  })
                 }
                 hitSlop={4}
               >
@@ -380,6 +383,17 @@ export default function ChatScreen() {
             />
           ) : null}
         </View>
+        {match ? (
+          <ReportSheet
+            open={reported !== null}
+            name={match.other.displayName}
+            matchId={match.id}
+            otherId={match.other.id}
+            target={{ type: 'message', id: reported ?? '' }}
+            onClose={() => setReported(null)}
+            onBlocked={() => router.replace('/rishtas')}
+          />
+        ) : null}
 
         {secure.firstTime ? (
           <Pressable
@@ -440,6 +454,7 @@ export default function ChatScreen() {
                 message={item.message}
                 me={myId}
                 otherName={match?.other.displayName ?? ''}
+                onReport={setReported}
               />
             ) : (
               <PendingBubble
@@ -620,7 +635,7 @@ export default function ChatScreen() {
             </>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
       <MeetupPlanner
         key={planKey}
         open={planning}
@@ -735,7 +750,7 @@ const styles = StyleSheet.create({
     maxHeight: 140,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     paddingVertical: theme.space['2'],
     color: theme.color.text.primary,

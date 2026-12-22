@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   secondary: {
     backgroundColor: theme.semantic.action.secondary.bg,
     borderWidth: theme.borderWidth.default,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
   },
   secondaryText: { color: theme.semantic.action.secondary.fg, flexShrink: 1, textAlign: 'center' },
   disabled: { opacity: 0.5 },

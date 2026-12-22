@@ -139,10 +139,18 @@ test('Profile settings: the language switches and is kept; "Hide my age" saves',
     localStorage.setItem('flatrimony.auth', value);
     if (!localStorage.getItem('flatrimony.locale')) localStorage.setItem('flatrimony.locale', 'en');
   }, JSON.stringify(session));
+  // A settled screen is quiet: an effect that runs on every render would ask again and again.
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'GET' && r.url().includes('/v1/')) asked.push(new URL(r.url()).pathname);
+  });
   await page.goto('/profile');
   const row = page.getByTestId('language-row');
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText(messages.en.language.title);
+  await page.waitForTimeout(1_500);
+  for (const path of new Set(asked))
+    expect(asked.filter((p) => p === path).length, path).toBeLessThanOrEqual(5);
   expect(await savedLocale()).toBe('en');
 
   await row.getByRole('radio', { name: messages.en.language.hindi }).click();

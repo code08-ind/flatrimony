@@ -323,11 +323,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.space['2'],
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: theme.space['4'],
     borderRadius: theme.radius.full,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     backgroundColor: theme.color.bg.surface,
   },
   chipSelected: {

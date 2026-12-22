@@ -21,6 +21,7 @@ import { useT } from '../useT';
 import { PrimaryButton } from '../ui/buttons';
 import { confirmAction } from '../ui/confirm';
 import { DotsThreeVertical, Flag, Prohibit, UserMinus } from '../ui/icons';
+import { KeyboardSpace } from '../ui/KeyboardSpace';
 import { Notice } from '../ui/Notice';
 import { blockMember, sendReport, unmatch } from './api';
 
@@ -29,16 +30,28 @@ const SENT_SHOWN_MS = 3000;
 
 type Reason = (typeof ENUMS.report_reason)[number];
 
+/** What a report is about: the member, one of their rooms or one of their messages. */
+export type ReportTarget = { type: 'user' | 'listing' | 'message'; id: string };
+const REPORT_TITLE = {
+  user: 'moderation.reportTitle',
+  listing: 'moderation.reportRoomTitle',
+  message: 'moderation.reportMessageTitle',
+} as const;
+
 export function ChatActions({
   matchId,
   otherId,
   name,
   open,
+  listingId,
   onEnded,
 }: {
-  matchId: string;
+  /** Absent on a profile that is not a match. */
+  matchId?: string | undefined;
   otherId: string;
   name: string;
+  /** Their room on this screen, which can be reported by itself. */
+  listingId?: string | undefined;
   /** The chat is open (unmatch is offered only then). */
   open: boolean;
   /** The chat ended (blocked or unmatched): leave the screen. */
@@ -46,7 +59,7 @@ export function ChatActions({
 }) {
   const { t, locale } = useT();
   const [menu, setMenu] = useState(false);
-  const [reporting, setReporting] = useState(false);
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
   const [error, setError] = useState(false);
 
   const block = async () => {
@@ -71,7 +84,7 @@ export function ChatActions({
       cancelLabel: t('common.cancel'),
     });
     if (!yes) return;
-    if (await unmatch(matchId)) onEnded();
+    if (matchId && (await unmatch(matchId))) onEnded();
     else setError(true);
   };
 
@@ -107,9 +120,20 @@ export function ChatActions({
                 label={t('moderation.report', { name })}
                 onPress={() => {
                   setMenu(false);
-                  setReporting(true);
+                  setReporting({ type: 'user', id: otherId });
                 }}
               />
+              {listingId && (
+                <Action
+                  testID="report-room"
+                  icon={<Flag size={22} color={theme.semantic.status.error.fg} />}
+                  label={t('moderation.reportRoom')}
+                  onPress={() => {
+                    setMenu(false);
+                    setReporting({ type: 'listing', id: listingId });
+                  }}
+                />
+              )}
               <Action
                 testID="chat-block"
                 icon={<Prohibit size={22} color={theme.semantic.status.error.fg} />}
@@ -135,13 +159,14 @@ export function ChatActions({
       </Modal>
 
       <ReportSheet
-        open={reporting}
+        open={reporting !== null}
+        {...(reporting ? { target: reporting } : {})}
         name={name}
         matchId={matchId}
         otherId={otherId}
-        onClose={() => setReporting(false)}
+        onClose={() => setReporting(null)}
         onBlocked={() => {
-          setReporting(false);
+          setReporting(null);
           onEnded();
         }}
       />
@@ -174,18 +199,20 @@ function Action({
   );
 }
 
-function ReportSheet({
+export function ReportSheet({
   open,
   name,
   matchId,
   otherId,
+  target = { type: 'user', id: otherId },
   onClose,
   onBlocked,
 }: {
   open: boolean;
   name: string;
-  matchId: string;
+  matchId?: string | undefined;
   otherId: string;
+  target?: ReportTarget;
   onClose: () => void;
   onBlocked: () => void;
 }) {
@@ -217,11 +244,11 @@ function ReportSheet({
     setBusy(true);
     const sent = await sendReport(
       {
-        targetType: 'user',
-        targetId: otherId,
+        targetType: target.type,
+        targetId: target.id,
         reason,
         ...(details.trim() ? { details: details.trim() } : {}),
-        matchId,
+        ...(matchId ? { matchId } : {}),
       },
       key,
     );
@@ -256,131 +283,135 @@ function ReportSheet({
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={() => close(false)}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet} testID="report-sheet" accessibilityViewIsModal>
-          <ScrollView
-            contentContainerStyle={styles.sheetContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
-              {t('moderation.reportTitle', { name })}
-            </Text>
-            {state === 'sent' ? (
-              <Notice tone="info" message={t('moderation.sent')} locale={locale} />
-            ) : state === 'blockFailed' ? (
-              <>
+      <KeyboardSpace>
+        <View style={styles.backdrop}>
+          <View style={styles.sheet} testID="report-sheet" accessibilityViewIsModal>
+            <ScrollView
+              contentContainerStyle={styles.sheetContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
+                {t(REPORT_TITLE[target.type], { name })}
+              </Text>
+              {state === 'sent' ? (
                 <Notice tone="info" message={t('moderation.sent')} locale={locale} />
-                <Notice
-                  tone="error"
-                  message={t('moderation.blockFailed', { name })}
-                  locale={locale}
-                />
-                <PrimaryButton
-                  testID="report-retry-block"
-                  label={t('moderation.block', { name })}
-                  onPress={() => void retryBlock()}
-                  busy={busy}
-                  locale={locale}
-                  trailingArrow={false}
-                />
-                <Pressable
-                  testID="report-done"
-                  accessibilityRole="button"
-                  onPress={() => close(false)}
-                  style={styles.cancel}
-                >
-                  <Text style={[textStyle('label', locale), styles.link]}>
-                    {t('moderation.close')}
-                  </Text>
-                </Pressable>
-              </>
-            ) : (
-              <>
-                <Text style={[textStyle('body', locale), styles.muted]}>
-                  {t('moderation.reportIntro', { name })}
-                </Text>
-                <View accessibilityRole="radiogroup" style={styles.reasons}>
-                  {ENUMS.report_reason.map((r) => (
-                    <Pressable
-                      key={r}
-                      testID={`reason-${r}`}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: reason === r }}
-                      onPress={() => {
-                        edited();
-                        setReason(r);
-                        setState('form');
-                      }}
-                      style={[styles.reason, reason === r && styles.reasonOn]}
-                    >
-                      <View style={[styles.radio, reason === r && styles.radioOn]} />
-                      <Text style={[textStyle('body', locale), styles.primary]}>
-                        {t(`moderation.reasons.${r}`)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-                {safety && <Notice tone="error" message={t('moderation.danger')} locale={locale} />}
-                <Text style={[textStyle('label', locale), styles.primary]}>
-                  {t('moderation.details')}
-                </Text>
-                <TextInput
-                  testID="report-details"
-                  value={details}
-                  onChangeText={(v) => {
-                    edited();
-                    setDetails(v);
-                  }}
-                  maxLength={1000}
-                  multiline
-                  accessibilityLabel={t('moderation.details')}
-                  style={[textStyle('body', locale), styles.input]}
-                />
-                <View style={styles.switchRow}>
-                  <Text style={[textStyle('body', locale), styles.primary, styles.flex]}>
-                    {t('moderation.alsoBlock', { name })}
-                  </Text>
-                  <Switch
-                    testID="report-also-block"
-                    accessibilityLabel={t('moderation.alsoBlock', { name })}
-                    value={alsoBlock}
-                    onValueChange={setAlsoBlock}
-                    trackColor={{
-                      true: theme.color.brand.primary,
-                      false: theme.color.border.default,
-                    }}
-                    thumbColor={theme.color.white}
+              ) : state === 'blockFailed' ? (
+                <>
+                  <Notice tone="info" message={t('moderation.sent')} locale={locale} />
+                  <Notice
+                    tone="error"
+                    message={t('moderation.blockFailed', { name })}
+                    locale={locale}
                   />
-                </View>
-                {state === 'pick' && (
-                  <Notice tone="error" message={t('moderation.pickReason')} locale={locale} />
-                )}
-                {state === 'error' && (
-                  <Notice tone="error" message={t('moderation.error')} locale={locale} />
-                )}
-                <PrimaryButton
-                  testID="report-send"
-                  label={t('moderation.send')}
-                  onPress={() => void send()}
-                  busy={busy}
-                  locale={locale}
-                  trailingArrow={false}
-                />
-                <Pressable
-                  testID="report-cancel"
-                  accessibilityRole="button"
-                  onPress={() => close(false)}
-                  style={styles.cancel}
-                >
-                  <Text style={[textStyle('label', locale), styles.link]}>
-                    {t('common.cancel')}
+                  <PrimaryButton
+                    testID="report-retry-block"
+                    label={t('moderation.block', { name })}
+                    onPress={() => void retryBlock()}
+                    busy={busy}
+                    locale={locale}
+                    trailingArrow={false}
+                  />
+                  <Pressable
+                    testID="report-done"
+                    accessibilityRole="button"
+                    onPress={() => close(false)}
+                    style={styles.cancel}
+                  >
+                    <Text style={[textStyle('label', locale), styles.link]}>
+                      {t('moderation.close')}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text style={[textStyle('body', locale), styles.muted]}>
+                    {t('moderation.reportIntro', { name })}
                   </Text>
-                </Pressable>
-              </>
-            )}
-          </ScrollView>
+                  <View accessibilityRole="radiogroup" style={styles.reasons}>
+                    {ENUMS.report_reason.map((r) => (
+                      <Pressable
+                        key={r}
+                        testID={`reason-${r}`}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: reason === r }}
+                        onPress={() => {
+                          edited();
+                          setReason(r);
+                          setState('form');
+                        }}
+                        style={[styles.reason, reason === r && styles.reasonOn]}
+                      >
+                        <View style={[styles.radio, reason === r && styles.radioOn]} />
+                        <Text style={[textStyle('body', locale), styles.primary]}>
+                          {t(`moderation.reasons.${r}`)}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {safety && (
+                    <Notice tone="error" message={t('moderation.danger')} locale={locale} />
+                  )}
+                  <Text style={[textStyle('label', locale), styles.primary]}>
+                    {t('moderation.details')}
+                  </Text>
+                  <TextInput
+                    testID="report-details"
+                    value={details}
+                    onChangeText={(v) => {
+                      edited();
+                      setDetails(v);
+                    }}
+                    maxLength={1000}
+                    multiline
+                    accessibilityLabel={t('moderation.details')}
+                    style={[textStyle('body', locale), styles.input]}
+                  />
+                  <View style={styles.switchRow}>
+                    <Text style={[textStyle('body', locale), styles.primary, styles.flex]}>
+                      {t('moderation.alsoBlock', { name })}
+                    </Text>
+                    <Switch
+                      testID="report-also-block"
+                      accessibilityLabel={t('moderation.alsoBlock', { name })}
+                      value={alsoBlock}
+                      onValueChange={setAlsoBlock}
+                      trackColor={{
+                        true: theme.color.brand.primary,
+                        false: theme.color.border.strong,
+                      }}
+                      thumbColor={theme.color.white}
+                    />
+                  </View>
+                  {state === 'pick' && (
+                    <Notice tone="error" message={t('moderation.pickReason')} locale={locale} />
+                  )}
+                  {state === 'error' && (
+                    <Notice tone="error" message={t('moderation.error')} locale={locale} />
+                  )}
+                  <PrimaryButton
+                    testID="report-send"
+                    label={t('moderation.send')}
+                    onPress={() => void send()}
+                    busy={busy}
+                    locale={locale}
+                    trailingArrow={false}
+                  />
+                  <Pressable
+                    testID="report-cancel"
+                    accessibilityRole="button"
+                    onPress={() => close(false)}
+                    style={styles.cancel}
+                  >
+                    <Text style={[textStyle('label', locale), styles.link]}>
+                      {t('common.cancel')}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+            </ScrollView>
+          </View>
         </View>
-      </View>
+      </KeyboardSpace>
     </Modal>
   );
 }
@@ -390,7 +421,7 @@ const styles = StyleSheet.create({
   muted: { color: theme.color.text.secondary },
   link: { color: theme.color.brand.primary },
   flex: { flex: 1 },
-  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  more: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   errorFloat: { position: 'absolute', top: 64, left: 16, right: 16, zIndex: 5 },
   backdrop: { flex: 1, backgroundColor: 'rgba(23,19,31,0.55)', justifyContent: 'flex-end' },
   sheet: {
@@ -432,7 +463,7 @@ const styles = StyleSheet.create({
     minHeight: 88,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     padding: theme.space['3'],
     backgroundColor: theme.color.bg.app,
     color: theme.color.text.primary,

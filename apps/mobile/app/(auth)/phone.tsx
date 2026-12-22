@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { ShieldCheck, X } from '../../src/ui/icons';
 import { authConfigured, config, legalUrl } from '../../src/config';
@@ -95,6 +95,10 @@ export default function PhoneScreen() {
     }
   };
 
+  // Short phones: the number must stay in view above the keypad, so the extra lines go.
+  // A banned number too: the message and the appeal need the room.
+  const banned = !!error && !error.ok && error.reason === 'banned';
+  const compact = useWindowDimensions().height <= 740 || banned;
   const errorMessage = error && !error.ok ? messageFor(error) : null;
   function messageFor(e: Exclude<typeof error, null>): string {
     if (e.ok) return '';
@@ -115,7 +119,7 @@ export default function PhoneScreen() {
               locale={locale}
               message={showInvalid ? t('auth.phone.startDigit') : errorMessage!}
             />
-          ) : (
+          ) : compact ? null : (
             <View style={styles.note}>
               <ShieldCheck size={20} color={theme.color.brand.primary} />
               <Text
@@ -128,8 +132,9 @@ export default function PhoneScreen() {
               </Text>
             </View>
           )}
-          {/* A banned number may appeal (docs/07 S5): a code to it proves it is theirs. */}
-          {error && !error.ok && error.reason === 'banned' && (
+          {/* A banned number may appeal (docs/07 S5): a code to it proves it is theirs. Asking for a
+              sign-in code again could only be refused; changing the number brings Send back. */}
+          {banned ? (
             <SecondaryButton
               testID="ban-appeal"
               locale={locale}
@@ -140,22 +145,25 @@ export default function PhoneScreen() {
                 router.push('/ban-appeal');
               }}
             />
+          ) : (
+            <>
+              <PrimaryButton
+                testID="send-code"
+                locale={locale}
+                label={t('auth.phone.sendCode')}
+                onPress={() => void send()}
+                disabled={!valid || blocked}
+                busy={busy}
+              />
+              {/* Right under Send: the agreement is visible when the user taps it. */}
+              <LegalConsent
+                text={raw('legal.consent')}
+                locale={locale}
+                termsUrl={legalUrl('terms', locale)}
+                privacyUrl={legalUrl('privacy', locale)}
+              />
+            </>
           )}
-          <PrimaryButton
-            testID="send-code"
-            locale={locale}
-            label={t('auth.phone.sendCode')}
-            onPress={() => void send()}
-            disabled={!valid || blocked}
-            busy={busy}
-          />
-          {/* Right under Send: the agreement is visible when the user taps it. */}
-          <LegalConsent
-            text={raw('legal.consent')}
-            locale={locale}
-            termsUrl={legalUrl('terms', locale)}
-            privacyUrl={legalUrl('privacy', locale)}
-          />
           <Keypad
             deleteLabel={t('common.delete')}
             onKey={(key) => {
@@ -178,12 +186,14 @@ export default function PhoneScreen() {
       />
 
       <View style={styles.titles}>
-        <Text style={textStyle('display', locale)} accessibilityRole="header">
+        <Text style={textStyle(compact ? 'h2' : 'display', locale)} accessibilityRole="header">
           {t('auth.phone.title')}
         </Text>
-        <Text style={[textStyle('body', locale), { color: theme.color.text.secondary }]}>
-          {t('auth.phone.subtitle')}
-        </Text>
+        {compact ? null : (
+          <Text style={[textStyle('body', locale), { color: theme.color.text.secondary }]}>
+            {t('auth.phone.subtitle')}
+          </Text>
+        )}
       </View>
 
       <View
@@ -207,7 +217,10 @@ export default function PhoneScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('auth.phone.clear')}
-            onPress={() => setDigits('')}
+            onPress={() => {
+              if (!blocked) setError(null);
+              setDigits('');
+            }}
             style={styles.clear}
             hitSlop={8}
           >

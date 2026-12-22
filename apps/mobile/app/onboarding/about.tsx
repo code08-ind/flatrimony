@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['4'],
     color: theme.color.text.primary,
     backgroundColor: theme.color.bg.app,

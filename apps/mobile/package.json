@@ -24,6 +24,7 @@
     "@flatrimony/design-tokens": "workspace:*",
     "@flatrimony/i18n": "workspace:*",
     "@flatrimony/shared": "workspace:*",
+    "@sentry/react-native": "~8.28.1",
     "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.0.23",
     "expo-build-properties": "~58.0.12",

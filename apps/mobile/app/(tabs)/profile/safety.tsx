@@ -9,7 +9,7 @@ import { useSafety } from '../../../src/safety/SafetyProvider';
 import { SosButton } from '../../../src/safety/SosButton';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
-import { BackButton, PrimaryButton } from '../../../src/ui/buttons';
+import { BackButton, PrimaryButton, SecondaryButton } from '../../../src/ui/buttons';
 import { confirmAction } from '../../../src/ui/confirm';
 import { Trash, UserPlus } from '../../../src/ui/icons';
 import { Notice } from '../../../src/ui/Notice';
@@ -31,13 +31,12 @@ export default function SafetyScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = useCallback(async () => {
     const r = await fetchContacts();
     if (r.ok) setContacts(r.data.data);
-    else {
-      setContacts((c) => c ?? []);
-      setError(r.problem === 'safety.contacts.invalidPhone' ? 'safety.contacts.error' : r.problem);
-    }
+    setLoadFailed(!r.ok);
   }, []);
   useEffect(() => {
     void load();
@@ -102,6 +101,18 @@ export default function SafetyScreen() {
       </Text>
 
       {error && <Notice tone="error" message={t(error)} locale={locale} />}
+
+      {loadFailed && !contacts && (
+        <>
+          <Notice tone="error" message={t('safety.contacts.loadError')} locale={locale} />
+          <SecondaryButton
+            label={t('common.retry')}
+            onPress={() => void load()}
+            locale={locale}
+            trailingArrow={false}
+          />
+        </>
+      )}
 
       <View style={styles.list} testID="trusted-contacts">
         {contacts?.length === 0 && (
@@ -235,7 +246,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     backgroundColor: theme.color.bg.app,
     color: theme.color.text.primary,

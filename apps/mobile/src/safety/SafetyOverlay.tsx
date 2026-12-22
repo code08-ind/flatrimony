@@ -54,6 +54,14 @@ export function SafetyFrame({ children }: { children: ReactNode }) {
               </Text>
             </View>
           ))}
+          {safety.endFailed && (
+            <View style={styles.warn} accessibilityRole="alert">
+              <WarningCircle size={18} color={theme.semantic.status.error.fg} weight="fill" />
+              <Text style={[textStyle('caption', locale), styles.warnText]}>
+                {t('safety.share.endError')}
+              </Text>
+            </View>
+          )}
           {safety.locationOff && (
             <View style={styles.warn} accessibilityRole="alert">
               <WarningCircle size={18} color={theme.semantic.status.error.fg} weight="fill" />
@@ -82,7 +90,7 @@ export function SafetyFrame({ children }: { children: ReactNode }) {
         <View style={styles.frame}>{children}</View>
       </SafeAreaInsetsContext.Provider>
 
-      {s && !safety.sosResult && (
+      {s && !safety.sosResult && !safety.sosSending && (
         <View
           pointerEvents="box-none"
           style={[styles.fab, { bottom: insets.bottom + theme.size.dock + theme.space['4'] }]}
@@ -101,14 +109,16 @@ function SosResult() {
   const { t, locale } = useT();
   const safety = useSafety();
   const result = safety.sosResult;
-  if (!result) return null;
-  const sent = result.response ? alertOutcome(result.response.session) : null;
+  if (!result && !safety.sosSending) return null;
+  const sent = result?.response ? alertOutcome(result.response.session) : null;
   const names = sent ? [...sent.reached, ...sent.trying] : [];
-  const message = !result.response
-    ? t('safety.sos.failed')
-    : result.response.session.alerts.length === 0
-      ? t('safety.sos.noContacts')
-      : t('safety.sos.sentTo', { names: joinNames(names, locale) });
+  const message = !result
+    ? t('safety.sos.sending')
+    : !result.response
+      ? t('safety.sos.failed')
+      : result.response.session.alerts.length === 0
+        ? t('safety.sos.noContacts')
+        : t('safety.sos.sentTo', { names: joinNames(names, locale) });
   return (
     <Modal visible animationType="fade" onRequestClose={safety.dismissSos}>
       <View style={styles.result} testID="sos-result">
@@ -131,14 +141,18 @@ function SosResult() {
           <Phone size={28} color={theme.color.white} weight="fill" />
           <Text style={[textStyle('h2', locale), styles.callText]}>{t('safety.sos.call')}</Text>
         </Pressable>
-        <Pressable
-          testID="sos-done"
-          accessibilityRole="button"
-          onPress={safety.dismissSos}
-          style={styles.done}
-        >
-          <Text style={[textStyle('label', locale), styles.doneText]}>{t('safety.sos.done')}</Text>
-        </Pressable>
+        {!result ? null : (
+          <Pressable
+            testID="sos-done"
+            accessibilityRole="button"
+            onPress={safety.dismissSos}
+            style={styles.done}
+          >
+            <Text style={[textStyle('label', locale), styles.doneText]}>
+              {t('safety.sos.done')}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </Modal>
   );
@@ -167,7 +181,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.white,
     borderRadius: theme.radius.full,
     paddingHorizontal: theme.space['4'],
-    minHeight: 44,
+    minHeight: 48,
     justifyContent: 'center',
   },
   safeText: { color: theme.color.brand.primary },
@@ -176,7 +190,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.space['2'],
     backgroundColor: theme.semantic.status.error.bg,
-    borderRadius: theme.radius.full,
+    borderRadius: theme.radius.lg,
     paddingHorizontal: theme.space['4'],
     paddingVertical: theme.space['2'],
   },
@@ -189,7 +203,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.bg.surface,
     borderRadius: theme.radius.full,
     paddingHorizontal: theme.space['4'],
-    minHeight: 44,
+    minHeight: 48,
   },
   linkText: { color: theme.color.brand.primary },
   fab: { position: 'absolute', right: theme.space['5'], zIndex: 10 },

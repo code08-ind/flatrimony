@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+  Linking,
+} from 'react-native';
 import { router } from 'expo-router';
 import { stepClock } from '@flatrimony/client';
 import { formatTimeOfDay } from '@flatrimony/i18n';
@@ -23,7 +31,7 @@ import { Screen } from '../../../src/ui/Screen';
  */
 export default function NotificationSettingsScreen() {
   const { t, locale } = useT();
-  const { pushReady } = useNotifications();
+  const { pushReady, pushRefused } = useNotifications();
   const [s, setS] = useState<NotificationSettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; key: 'saved' | 'error' } | null>(
@@ -92,9 +100,20 @@ export default function NotificationSettingsScreen() {
       <Text style={[textStyle('body', locale), styles.secondary]}>
         {t('notificationSettings.intro')}
       </Text>
-      {!pushReady && (
+      {pushRefused ? (
+        <>
+          <Notice tone="info" message={t('notificationSettings.pushRefused')} locale={locale} />
+          <SecondaryButton
+            label={t('notificationSettings.openSettings')}
+            onPress={() => void Linking.openSettings().catch(() => {})}
+            locale={locale}
+            trailingArrow={false}
+            testID="notification-open-settings"
+          />
+        </>
+      ) : !pushReady ? (
         <Notice tone="info" message={t('notificationSettings.pushOff')} locale={locale} />
-      )}
+      ) : null}
       {message && (
         <Notice
           tone={message.tone}
@@ -133,7 +152,7 @@ export default function NotificationSettingsScreen() {
                     onValueChange={(on) => toggle(c, on)}
                     trackColor={{
                       true: theme.color.brand.primary,
-                      false: theme.color.border.default,
+                      false: theme.color.border.strong,
                     }}
                     thumbColor={theme.color.white}
                   />
@@ -154,7 +173,7 @@ export default function NotificationSettingsScreen() {
                 accessibilityLabel={t('notificationSettings.safety')}
                 value
                 disabled
-                trackColor={{ true: theme.color.brand.primary, false: theme.color.border.default }}
+                trackColor={{ true: theme.color.brand.primary, false: theme.color.border.strong }}
                 thumbColor={theme.color.white}
               />
             </View>
@@ -170,7 +189,7 @@ export default function NotificationSettingsScreen() {
                 accessibilityLabel={t('notificationSettings.quietHours')}
                 value={s.quietHours}
                 onValueChange={(on) => change({ ...s, quietHours: on })}
-                trackColor={{ true: theme.color.brand.primary, false: theme.color.border.default }}
+                trackColor={{ true: theme.color.brand.primary, false: theme.color.border.strong }}
                 thumbColor={theme.color.white}
               />
             </View>

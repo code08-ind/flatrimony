@@ -99,3 +99,19 @@ describe('app.config: the shrunk release build', () => {
     expect(rules).toContain('extends androidx.work.InputMerger { <init>(); }');
   });
 });
+
+describe('app.config: source maps for Sentry', () => {
+  const hasSentry = (config: ExpoConfig) => JSON.stringify(config.plugins).includes('sentry');
+
+  it('are uploaded only by builds that have the organisation, the project and the token', async () => {
+    expect(hasSentry(await configFor('production'))).toBe(false);
+    vi.stubEnv('SENTRY_ORG', 'org');
+    vi.stubEnv('SENTRY_PROJECT', 'app');
+    expect(hasSentry(await configFor('production'))).toBe(false);
+    vi.stubEnv('SENTRY_AUTH_TOKEN', 'token-value');
+    const config = await configFor('production');
+    expect(hasSentry(config)).toBe(true);
+    // The token is read from the environment by the upload; it must never enter the app's config.
+    expect(JSON.stringify(config)).not.toContain('token-value');
+  });
+});

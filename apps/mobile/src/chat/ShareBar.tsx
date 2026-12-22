@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.space['2'],
     borderRadius: theme.radius.full,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     backgroundColor: theme.color.bg.surface,
     maxWidth: '100%',
   },

@@ -12,6 +12,8 @@ export interface AppConfig {
   playIntegrityCloudProject: string;
   /** True in Android builds made with GOOGLE_MAPS_ANDROID_API_KEY: Discover's Map toggle shows. */
   mapEnabled: boolean;
+  /** Crash reports (src/crashReports.ts); public by design. Empty: nothing is sent. */
+  sentryDsn: string;
 }
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Partial<AppConfig>;
@@ -25,6 +27,7 @@ export const config: AppConfig = {
   webUrl: extra.webUrl ?? 'http://localhost:3000',
   playIntegrityCloudProject: extra.playIntegrityCloudProject ?? '',
   mapEnabled: extra.mapEnabled === true,
+  sentryDsn: extra.sentryDsn ?? '',
 };
 
 /** Legal pages live on the web app (drafts pending legal review, T0.15). */

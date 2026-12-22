@@ -193,7 +193,7 @@ export default function PrivacyScreen() {
                 accessibilityLabel={t(`privacy.consents.${p}`)}
                 value={granted(p)}
                 onValueChange={(on) => void toggleConsent(p, on)}
-                trackColor={{ true: theme.color.brand.primary, false: theme.color.border.default }}
+                trackColor={{ true: theme.color.brand.primary, false: theme.color.border.strong }}
                 thumbColor={theme.color.white}
               />
             </View>
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     backgroundColor: theme.color.bg.app,
     color: theme.color.text.primary,

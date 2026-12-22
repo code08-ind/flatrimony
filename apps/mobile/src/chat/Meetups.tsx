@@ -23,6 +23,7 @@ import {
 import { formatDate, formatTime, type MessageKey } from '@flatrimony/i18n';
 import type { Meetup } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
+import { KeyboardSpace } from '../ui/KeyboardSpace';
 import { useT } from '../useT';
 import { PrimaryButton, SecondaryButton } from '../ui/buttons';
 import {
@@ -70,125 +71,134 @@ export function MeetupPlanner({
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet} testID="meetup-planner" accessibilityViewIsModal>
-          <ScrollView
-            contentContainerStyle={styles.sheetContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
-              {t('meetup.planTitle')}
-            </Text>
-
-            <Text style={[textStyle('label', locale), styles.muted]}>{t('meetup.day')}</Text>
+      <KeyboardSpace>
+        <View style={styles.backdrop}>
+          <View style={styles.sheet} testID="meetup-planner" accessibilityViewIsModal>
             <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.row}
+              contentContainerStyle={styles.sheetContent}
+              keyboardShouldPersistTaps="handled"
             >
-              {days.map((d) => (
-                <ChoiceChip
-                  key={d.toISOString()}
-                  label={formatDate(d, locale)}
-                  selected={sameIstDay(d, start)}
-                  onPress={() => setStart(onDay(d, start))}
-                  locale={locale}
-                />
-              ))}
-            </ScrollView>
-
-            <Text style={[textStyle('label', locale), styles.muted]}>{t('meetup.time')}</Text>
-            <View style={styles.stepper}>
-              <Pressable
-                style={styles.stepButton}
-                onPress={() => setStart(stepTime(start, -1))}
-                // At the day's edge the time does not move: say so to screen readers.
-                disabled={stepTime(start, -1) === start}
-                accessibilityState={{ disabled: stepTime(start, -1) === start }}
-                accessibilityRole="button"
-                accessibilityLabel={t('meetup.earlier')}
-                testID="meetup-earlier"
-              >
-                <Minus size={22} color={theme.color.text.primary} />
-              </Pressable>
-              <Text
-                style={[textStyle('h2', locale), styles.primary]}
-                accessibilityLiveRegion="polite"
-                testID="meetup-time"
-              >
-                {formatTime(start, locale)}
+              <Text style={[textStyle('h2', locale), styles.primary]} accessibilityRole="header">
+                {t('meetup.planTitle')}
               </Text>
-              <Pressable
-                style={styles.stepButton}
-                onPress={() => setStart(stepTime(start, 1))}
-                // At the day's edge the time does not move: say so to screen readers.
-                disabled={stepTime(start, 1) === start}
-                accessibilityState={{ disabled: stepTime(start, 1) === start }}
-                accessibilityRole="button"
-                accessibilityLabel={t('meetup.later')}
-                testID="meetup-later"
-              >
-                <Plus size={22} color={theme.color.text.primary} />
-              </Pressable>
-            </View>
 
-            {roomMatch ? (
-              <View style={styles.toggle}>
-                <Text style={[textStyle('body', locale), styles.primary, styles.flex]}>
-                  {t('meetup.flatToggle')}
+              <Text style={[textStyle('label', locale), styles.muted]}>{t('meetup.day')}</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.row}
+              >
+                {days.map((d) => (
+                  <ChoiceChip
+                    key={d.toISOString()}
+                    label={formatDate(d, locale)}
+                    selected={sameIstDay(d, start)}
+                    onPress={() => setStart(onDay(d, start))}
+                    locale={locale}
+                  />
+                ))}
+              </ScrollView>
+
+              <Text style={[textStyle('label', locale), styles.muted]}>{t('meetup.time')}</Text>
+              <View style={styles.stepper}>
+                <Pressable
+                  style={styles.stepButton}
+                  onPress={() => setStart(stepTime(start, -1))}
+                  // At the day's edge the time does not move: say so to screen readers.
+                  disabled={stepTime(start, -1) === start}
+                  accessibilityState={{ disabled: stepTime(start, -1) === start }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('meetup.earlier')}
+                  testID="meetup-earlier"
+                >
+                  <Minus size={22} color={theme.color.text.primary} />
+                </Pressable>
+                <Text
+                  style={[textStyle('h2', locale), styles.primary]}
+                  accessibilityLiveRegion="polite"
+                  testID="meetup-time"
+                >
+                  {formatTime(start, locale)}
                 </Text>
-                <Switch
-                  value={flat}
-                  onValueChange={setFlat}
-                  accessibilityLabel={t('meetup.flatToggle')}
-                  testID="meetup-flat"
-                />
+                <Pressable
+                  style={styles.stepButton}
+                  onPress={() => setStart(stepTime(start, 1))}
+                  // At the day's edge the time does not move: say so to screen readers.
+                  disabled={stepTime(start, 1) === start}
+                  accessibilityState={{ disabled: stepTime(start, 1) === start }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('meetup.later')}
+                  testID="meetup-later"
+                >
+                  <Plus size={22} color={theme.color.text.primary} />
+                </Pressable>
               </View>
-            ) : null}
-            {!flat ? (
-              <>
-                <Text style={[textStyle('label', locale), styles.muted]}>{t('meetup.place')}</Text>
-                <TextInput
-                  style={[textStyle('bodyLg', locale), styles.input]}
-                  value={place}
-                  onChangeText={setPlace}
-                  placeholder={t('meetup.placePlaceholder')}
-                  placeholderTextColor={theme.color.text.secondary}
-                  maxLength={120}
-                  accessibilityLabel={t('meetup.place')}
-                  testID="meetup-place"
-                />
-              </>
-            ) : null}
 
-            <View style={styles.safety}>
-              <ShieldCheck size={18} color={theme.semantic.status.pending.fg} weight="fill" />
-              <Text style={[textStyle('caption', locale), styles.safetyText]}>
-                {t('meetup.safety')}
-              </Text>
-            </View>
-            {shownProblem ? (
-              <Notice tone="error" locale={locale} message={t(shownProblem)} />
-            ) : null}
-            <PrimaryButton
-              label={t('meetup.propose')}
-              onPress={() =>
-                onPropose({ startsAt: start.toISOString(), placeName, isFlatVisit: flat })
-              }
-              disabled={busy || !!timeProblem || !placeName}
-              busy={busy}
-              locale={locale}
-              testID="meetup-propose"
-            />
-            <SecondaryButton
-              label={t('meetup.cancelPlan')}
-              onPress={onClose}
-              locale={locale}
-              trailingArrow={false}
-            />
-          </ScrollView>
+              {roomMatch ? (
+                <View style={styles.toggle}>
+                  <Text style={[textStyle('body', locale), styles.primary, styles.flex]}>
+                    {t('meetup.flatToggle')}
+                  </Text>
+                  <Switch
+                    value={flat}
+                    onValueChange={setFlat}
+                    trackColor={{
+                      true: theme.color.brand.primary,
+                      false: theme.color.border.strong,
+                    }}
+                    thumbColor={theme.color.white}
+                    accessibilityLabel={t('meetup.flatToggle')}
+                    testID="meetup-flat"
+                  />
+                </View>
+              ) : null}
+              {!flat ? (
+                <>
+                  <Text style={[textStyle('label', locale), styles.muted]}>
+                    {t('meetup.place')}
+                  </Text>
+                  <TextInput
+                    style={[textStyle('bodyLg', locale), styles.input]}
+                    value={place}
+                    onChangeText={setPlace}
+                    placeholder={t('meetup.placePlaceholder')}
+                    placeholderTextColor={theme.color.text.secondary}
+                    maxLength={120}
+                    accessibilityLabel={t('meetup.place')}
+                    testID="meetup-place"
+                  />
+                </>
+              ) : null}
+
+              <View style={styles.safety}>
+                <ShieldCheck size={18} color={theme.semantic.status.pending.fg} weight="fill" />
+                <Text style={[textStyle('caption', locale), styles.safetyText]}>
+                  {t('meetup.safety')}
+                </Text>
+              </View>
+              {shownProblem ? (
+                <Notice tone="error" locale={locale} message={t(shownProblem)} />
+              ) : null}
+              <PrimaryButton
+                label={t('meetup.propose')}
+                onPress={() =>
+                  onPropose({ startsAt: start.toISOString(), placeName, isFlatVisit: flat })
+                }
+                disabled={busy || !!timeProblem || !placeName}
+                busy={busy}
+                locale={locale}
+                testID="meetup-propose"
+              />
+              <SecondaryButton
+                label={t('meetup.cancelPlan')}
+                onPress={onClose}
+                locale={locale}
+                trailingArrow={false}
+              />
+            </ScrollView>
+          </View>
         </View>
-      </View>
+      </KeyboardSpace>
     </Modal>
   );
 }
@@ -441,7 +451,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     color: theme.color.text.primary,
     backgroundColor: theme.color.bg.app,
