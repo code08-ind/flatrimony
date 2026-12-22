@@ -107,7 +107,11 @@ import {
 } from './modules/places/provider.js';
 import { placesRoutes } from './modules/places/routes.js';
 import type { ListingRepository } from './modules/listings/repository.js';
-import { mockIntegrityVerifier, type IntegrityVerifier } from './lib/integrity.js';
+import {
+  googleIntegrityVerifier,
+  mockIntegrityVerifier,
+  type IntegrityVerifier,
+} from './lib/integrity.js';
 import { s3VideoStorage, type VideoStorage } from './lib/video-storage.js';
 import { listingRoutes } from './modules/listings/routes.js';
 import { createEmailProvider, isMockEmailProvider, type EmailProvider } from './lib/email.js';
@@ -342,6 +346,7 @@ const REDACT = [
   'body.email',
   'body.contact',
   'body.token',
+  'body.integrityToken',
   'body.device.deviceId',
   'body.device.pushToken',
   'body.device.integrityToken',
@@ -967,6 +972,8 @@ export async function buildApp({
             bucket: env.R2_BUCKET,
           })
         : undefined);
+    if (env.PLAY_INTEGRITY_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
+      throw new Error('PLAY_INTEGRITY_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
     await app.register(listingRoutes, {
       prefix: '/v1',
       repo: listings,
@@ -974,8 +981,16 @@ export async function buildApp({
       ...(mediaUploadsRepo ? { uploads: mediaUploadsRepo } : {}),
       ...(media ? { media } : {}),
       ...(videos ? { videos } : {}),
-      // Only the mock exists until the Play Console project (env.ts refuses it in production).
-      integrity: integrity ?? mockIntegrityVerifier(now),
+      integrity:
+        integrity ??
+        (env.PLAY_INTEGRITY_PROVIDER === 'google'
+          ? googleIntegrityVerifier({
+              packageName: env.GOOGLE_PLAY_PACKAGE_NAME!,
+              serviceAccountJson: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
+              allowTestResponses: env.APP_ENV !== 'production',
+              now,
+            })
+          : mockIntegrityVerifier(now)),
       ...(now ? { now } : {}),
     });
   }

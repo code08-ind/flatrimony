@@ -12,6 +12,7 @@ is switched on with settings. Do **staging first**, check it, then production.
 | Resend | Work and college email links | [email-resend.md](email-resend.md) | `EMAIL_PROVIDER=resend` |
 | Razorpay | Payments on the website | [razorpay.md](razorpay.md) | `PAYMENTS_PROVIDER=razorpay` |
 | Google Play Billing | Payments in the Android app | [play-billing.md](play-billing.md) | `PLAY_BILLING_PROVIDER=google` |
+| Google Play Integrity | Checks walkthrough videos come from our app on a genuine phone | [play-billing.md](play-billing.md#play-integrity-walkthrough-videos-t36) | `PLAY_INTEGRITY_PROVIDER=google` |
 | Google Maps | Place search and the Discover map | [google-maps.md](google-maps.md) | `PLACES_PROVIDER=google` and two map keys |
 | Cloudflare R2 | Walkthrough videos | [r2-walkthroughs.md](r2-walkthroughs.md) | the `R2_*` settings |
 
@@ -21,13 +22,13 @@ in docs/launch/lean-launch-plan.md, step 3.
 ## Which of these production needs before it can start
 
 The production API refuses to start while any of these is still the test provider: `SMS_PROVIDER`,
-`DIGILOCKER_PROVIDER`, `PAYMENTS_PROVIDER`, `EMAIL_PROVIDER`, `PLACES_PROVIDER`. It also needs the
-three `R2_*` values. Video tours, the selfie check, the automatic photo check, Play Billing and the
-maps can stay off: leave their settings unset, never `mock`.
+`DIGILOCKER_PROVIDER`, `PAYMENTS_PROVIDER`, `EMAIL_PROVIDER`, `PLACES_PROVIDER`,
+`PLAY_INTEGRITY_PROVIDER`. It also needs the three `R2_*` values. Video tours, the selfie check, the
+automatic photo check, Play Billing and the maps can stay off: leave their settings unset, never
+`mock`.
 
-**Open blocker:** `PLAY_INTEGRITY_PROVIDER` accepts only `mock`, and production refuses `mock`, so
-today the production API cannot start whatever is configured here. The Google verifier has to be
-built first (docs/07 T3.6).
+`PLAY_INTEGRITY_PROVIDER=google` needs `GOOGLE_PLAY_PACKAGE_NAME`. The API starts with these two before
+the Play Console project exists, but walkthrough video uploads are refused until it does.
 
 ## How to add a value
 
