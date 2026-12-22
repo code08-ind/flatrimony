@@ -6,6 +6,45 @@ billing_account_id = ""   # e.g. 0X0X0X-0X0X0X-0X0X0X
 # Supabase project URL for the worker (photo upload sweep, a launch gate); required outside local.
 supabase_url = "https://<project-ref>.supabase.co"
 
+# The API's settings (every name: apps/api/src/env.ts). Terraform owns them: anything set with
+# gcloud is removed by the next apply. Names of secrets are refused in api_env; their values go in
+# Secret Manager, and api_secrets mounts them. Add a name there only once its secret has a value.
+# Without the settings below the API image refuses to start.
+# api_env = {
+#   PUBLIC_API_URL       = "https://api.staging.<domain>"
+#   WEB_APP_URL          = "https://staging.<domain>"
+#   CORS_ALLOWED_ORIGINS = "https://staging.<domain>"
+#   SUPABASE_URL         = "https://<project-ref>.supabase.co"
+#   SUPABASE_JWT_ISSUER  = "https://<project-ref>.supabase.co/auth/v1"
+#   SUPABASE_JWKS_URL    = "https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json"
+#   # One line or more per provider, for example Resend:
+#   EMAIL_PROVIDER = "resend"
+#   EMAIL_FROM     = "Flatrimony <no-reply@<domain>>"
+# }
+# api_secrets = [
+#   "DATABASE_URL",
+#   "SUPABASE_SERVICE_ROLE_KEY",
+#   "FIELD_ENCRYPTION_KEY",
+#   "HASH_PEPPER",
+#   "SEND_SMS_HOOK_SECRETS",
+#   "DIGILOCKER_WEBHOOK_SECRETS", # not needed with DIGILOCKER_PROVIDER = "messagecentral"
+#   "WEB_PROXY_SECRET",
+#   "RESEND_API_KEY", # with EMAIL_PROVIDER = "resend"
+# ]
+
+# The web app's settings (apps/web/lib/server/config.ts). The Supabase anon key is public.
+# web_env = {
+#   API_URL           = "https://api.staging.<domain>"
+#   SUPABASE_URL      = "https://<project-ref>.supabase.co"
+#   SUPABASE_ANON_KEY = "<anon key>"
+# }
+# web_secrets = ["WEB_PROXY_SECRET"]
+
+# Push notifications from the worker (T5.7). push_access_token mounts EXPO_ACCESS_TOKEN: add its
+# value to Secret Manager first; needed when the Expo project enforces push security.
+# push_provider     = "expo"
+# push_access_token = true
+
 # Cloudflare Access for the admin app (T6.3). The API token goes in CLOUDFLARE_API_TOKEN, not here.
 # cloudflare_account_id  = ""
 # cloudflare_team_domain = "<team>.cloudflareaccess.com"

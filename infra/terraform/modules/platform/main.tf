@@ -141,16 +141,21 @@ locals {
     lookup(var.texting_env, "SMS_PROVIDER", "") == "whatsapp" ? ["WHATSAPP_ACCESS_TOKEN"] : [],
     contains(keys(var.texting_env), "MESSAGE_CENTRAL_CUSTOMER_ID") ? ["MESSAGE_CENTRAL_KEY"] : [],
   )
-  hms_secret_ids = var.video_provider == "hms" ? ["HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN"] : []
+  # push_secret_ids: Expo's token (T5.7), only with push_access_token = true.
+  push_secret_ids = var.push_provider == "expo" && var.push_access_token ? ["EXPO_ACCESS_TOKEN"] : []
+  hms_secret_ids  = var.video_provider == "hms" ? ["HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN"] : []
   worker_secret_ids = concat(
     ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"],
     local.hms_secret_ids,
     local.texting_secret_ids,
+    local.push_secret_ids,
   )
+  # Secrets the API never reads, so it gets no access to them.
+  worker_only_secret_ids = ["EXPO_ACCESS_TOKEN"]
   # The web app's server holds no database or service-role access, only the proxy secret.
   web_secret_ids = ["WEB_PROXY_SECRET"]
   secret_access = concat(
-    [for id in var.secret_ids : [id, "api"]],
+    [for id in var.secret_ids : [id, "api"] if !contains(local.worker_only_secret_ids, id)],
     [for id in local.worker_secret_ids : [id, "worker"] if contains(var.secret_ids, id)],
     [for id in local.web_secret_ids : [id, "web"] if contains(var.secret_ids, id)],
   )
@@ -175,6 +180,10 @@ locals {
     web   = { sa = "web", min = 0, max = 5, cpu = "1", memory = "512Mi", public = true }
     admin = { sa = "web", min = 0, max = 2, cpu = "1", memory = "512Mi", public = true }
   }
+
+  # Settings from terraform.tfvars: plain values, and the secrets to mount under their own names.
+  service_env     = { api = var.api_env, web = var.web_env }
+  service_secrets = { api = var.api_secrets, web = var.web_secrets }
 }
 
 resource "google_cloud_run_v2_service" "svc" {
@@ -231,6 +240,27 @@ resource "google_cloud_run_v2_service" "svc" {
           value = env.value
         }
       }
+      # Provider settings (api_env, web_env). Terraform owns the whole list: anything added with
+      # gcloud is removed by the next apply.
+      dynamic "env" {
+        for_each = lookup(local.service_env, each.key, {})
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        for_each = lookup(local.service_secrets, each.key, [])
+        content {
+          name = env.value
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.secrets[env.value].secret_id
+              version = "latest"
+            }
+          }
+        }
+      }
     }
   }
 
@@ -247,7 +277,7 @@ resource "google_cloud_run_v2_service" "svc" {
     ]
   }
 
-  depends_on = [google_project_service.apis]
+  depends_on = [google_project_service.apis, google_secret_manager_secret_iam_member.runtime_access]
 }
 
 resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
@@ -392,8 +422,16 @@ resource "google_cloud_run_v2_job" "worker" {
             value = env.value
           }
         }
+        # Push notifications (T5.7): without this the worker's pushes are mocked.
         dynamic "env" {
-          for_each = concat(local.hms_secret_ids, local.texting_secret_ids)
+          for_each = var.push_provider != "" ? [var.push_provider] : []
+          content {
+            name  = "PUSH_PROVIDER"
+            value = env.value
+          }
+        }
+        dynamic "env" {
+          for_each = concat(local.hms_secret_ids, local.texting_secret_ids, local.push_secret_ids)
           content {
             name = env.value
             value_source {
