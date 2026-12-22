@@ -196,6 +196,38 @@ variable "web_secrets" {
   }
 }
 
+variable "admin_env" {
+  description = "The admin app's plain settings (apps/admin/lib/server/config.ts): API_URL, SUPABASE_URL and the public SUPABASE_ANON_KEY. No secrets. APP_ENV, TRUST_PROXY_HOPS and CF_ACCESS_* are set by the module."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.admin_env), ["APP_ENV", "TRUST_PROXY_HOPS", "CF_ACCESS_TEAM_DOMAIN", "CF_ACCESS_AUD", "PORT"])) == 0
+    error_message = "APP_ENV, TRUST_PROXY_HOPS and CF_ACCESS_* are set by the module, and PORT by Cloud Run: remove them from admin_env."
+  }
+
+  # The key allowed here is public by design: the browser receives it.
+  validation {
+    condition = alltrue([
+      for name in keys(var.admin_env) :
+      name == "SUPABASE_ANON_KEY" ||
+      (!contains(var.secret_ids, name) && !can(regex("(SECRETS?|KEY|TOKEN|PASSWORD|PEPPER)$", name)))
+    ])
+    error_message = "admin_env holds a secret's name: WEB_PROXY_SECRET goes in Secret Manager and admin_secrets; the admin app gets no other secret."
+  }
+}
+
+variable "admin_secrets" {
+  description = "Secret Manager secrets the admin app mounts: only WEB_PROXY_SECRET, once it has a value (mount it on the API too)."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = length(setsubtract(var.admin_secrets, setintersection(var.secret_ids, ["WEB_PROXY_SECRET"]))) == 0
+    error_message = "admin_secrets may hold only WEB_PROXY_SECRET (and it must be in secret_ids): the admin app reads no other secret."
+  }
+}
+
 variable "push_provider" {
   description = "Push notifications from the worker (T5.7): \"expo\" sends them through Expo Push. Empty: they are mocked and nobody receives any."
   type        = string

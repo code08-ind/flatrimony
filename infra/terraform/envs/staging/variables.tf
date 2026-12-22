@@ -135,6 +135,18 @@ variable "web_secrets" {
   default     = []
 }
 
+variable "admin_env" {
+  description = "The admin app's plain settings (apps/admin/lib/server/config.ts): API_URL, SUPABASE_URL and the public SUPABASE_ANON_KEY. No secrets. APP_ENV, TRUST_PROXY_HOPS and CF_ACCESS_* are set by the module."
+  type        = map(string)
+  default     = {}
+}
+
+variable "admin_secrets" {
+  description = "Secret Manager secrets the admin app mounts: only WEB_PROXY_SECRET, once it has a value (mount it on the API too)."
+  type        = set(string)
+  default     = []
+}
+
 variable "push_provider" {
   description = "Push notifications from the worker (T5.7): \"expo\" sends them through Expo Push. Empty: they are mocked and nobody receives any."
   type        = string

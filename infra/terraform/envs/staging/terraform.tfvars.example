@@ -40,6 +40,14 @@ supabase_url = "https://<project-ref>.supabase.co"
 # }
 # web_secrets = ["WEB_PROXY_SECRET"]
 
+# The admin app's settings (apps/admin/lib/server/config.ts); Cloudflare Access's come from below.
+# admin_env = {
+#   API_URL           = "https://api.staging.<domain>"
+#   SUPABASE_URL      = "https://<project-ref>.supabase.co"
+#   SUPABASE_ANON_KEY = "<anon key>"
+# }
+# admin_secrets = ["WEB_PROXY_SECRET"]
+
 # Push notifications from the worker (T5.7). push_access_token mounts EXPO_ACCESS_TOKEN: add its
 # value to Secret Manager first; needed when the Expo project enforces push security.
 # push_provider     = "expo"

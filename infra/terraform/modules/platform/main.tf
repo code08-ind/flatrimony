@@ -152,7 +152,7 @@ locals {
   )
   # Secrets the API never reads, so it gets no access to them.
   worker_only_secret_ids = ["EXPO_ACCESS_TOKEN"]
-  # The web app's server holds no database or service-role access, only the proxy secret.
+  # The web and admin apps' servers (one service account) hold no database or service-role access, only the proxy secret.
   web_secret_ids = ["WEB_PROXY_SECRET"]
   secret_access = concat(
     [for id in var.secret_ids : [id, "api"] if !contains(local.worker_only_secret_ids, id)],
@@ -182,8 +182,8 @@ locals {
   }
 
   # Settings from terraform.tfvars: plain values, and the secrets to mount under their own names.
-  service_env     = { api = var.api_env, web = var.web_env }
-  service_secrets = { api = var.api_secrets, web = var.web_secrets }
+  service_env     = { api = var.api_env, web = var.web_env, admin = var.admin_env }
+  service_secrets = { api = var.api_secrets, web = var.web_secrets, admin = var.admin_secrets }
 }
 
 resource "google_cloud_run_v2_service" "svc" {
@@ -240,7 +240,7 @@ resource "google_cloud_run_v2_service" "svc" {
           value = env.value
         }
       }
-      # Provider settings (api_env, web_env). Terraform owns the whole list: anything added with
+      # Settings from api_env, web_env and admin_env. Terraform owns the whole list: anything added with
       # gcloud is removed by the next apply.
       dynamic "env" {
         for_each = lookup(local.service_env, each.key, {})

@@ -23,6 +23,8 @@ module "platform" {
   api_secrets              = var.api_secrets
   web_env                  = var.web_env
   web_secrets              = var.web_secrets
+  admin_env                = var.admin_env
+  admin_secrets            = var.admin_secrets
   push_provider            = var.push_provider
   push_access_token        = var.push_access_token
   cloudflare_account_id    = var.cloudflare_account_id

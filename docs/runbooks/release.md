@@ -27,8 +27,8 @@ The GitHub and Terraform steps below that are not done yet are tracked as S7–S
    the lock file (it pins only the Google provider so far; Cloudflare is added by that command).
    Review the plan, then `terraform apply`. Add the secret values in Secret Manager (one version
    each; names in `secret_ids`).
-   Then fill in `api_env`, `api_secrets`, `web_env` and `web_secrets` in `terraform.tfvars` and apply
-   again, before the first release: the API refuses to start without its settings
+   Then fill in `api_env`, `web_env`, `admin_env` and their `*_secrets` lists in `terraform.tfvars`
+   and apply again, before the first release: the API refuses to start without its settings
    (infra/terraform/README.md).
 
 2. In GitHub → Settings → Environments, create `production`:
