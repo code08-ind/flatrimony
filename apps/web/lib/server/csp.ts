@@ -21,10 +21,20 @@ const origin = (url: string): string | null => {
   }
 };
 
+/**
+ * What Razorpay Checkout (checkout.js and its payment frame) needs, only on the Move Pass page
+ * (T16.7). From Razorpay's Checkout CSP guidance (hosts not re-confirmed against the live docs).
+ */
+const RAZORPAY = {
+  frame: ['https://api.razorpay.com', 'https://checkout.razorpay.com'],
+  connect: ['https://api.razorpay.com', 'https://lumberjack.razorpay.com'],
+  img: ['https://*.razorpay.com'],
+};
+
 export function contentSecurityPolicy(
   nonce: string,
   config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'>,
-  { dev = false }: { dev?: boolean } = {},
+  { dev = false, razorpay = false }: { dev?: boolean; razorpay?: boolean } = {},
 ): string {
   const api = origin(config.apiUrl);
   const supabase = origin(config.supabaseUrl);
@@ -40,12 +50,13 @@ export function contentSecurityPolicy(
     // Next.js and React set inline style attributes; styles cannot run code.
     ['style-src', ["'self'", "'unsafe-inline'"]],
     // Signed photo URLs from Storage; blob: and data: for previews of photos being added.
-    ['img-src', ["'self'", 'blob:', 'data:', ...remote]],
+    ['img-src', ["'self'", 'blob:', 'data:', ...remote, ...(razorpay ? RAZORPAY.img : [])]],
     ['font-src', ["'self'"]],
-    ['connect-src', ["'self'", ...remote]],
+    ['connect-src', ["'self'", ...remote, ...(razorpay ? RAZORPAY.connect : [])]],
+    ...(razorpay ? ([['frame-src', ["'self'", ...RAZORPAY.frame]]] as [string, string[]][]) : []),
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
-    ['form-action', ["'self'"]],
+    ['form-action', ["'self'", ...(razorpay ? RAZORPAY.frame.slice(0, 1) : [])]],
     ['frame-ancestors', ["'none'"]],
     ['manifest-src', ["'self'"]],
     ['worker-src', ["'self'", 'blob:']],

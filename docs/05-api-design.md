@@ -1200,7 +1200,16 @@ Client opens Razorpay Checkout with `razorpayOrderId`. Entitlements are granted 
 - **Mock provider:**
   - `PAYMENTS_PROVIDER=mock` is refused in production. Without a webhook secret, the payment routes are off outside local.
   - `POST /dev/payments/pay { orderId, outcome }` (local only) plays Razorpay Checkout for the caller's own waiting order and delivers a signed webhook.
-  - Real Razorpay Checkout, and Play Billing for Android (OQ-04), wait for the founder's accounts.
+  - Play Billing for Android (OQ-04) waits for the founder's account.
+- **Razorpay on the website (T16.7):**
+  - `PAYMENTS_PROVIDER=razorpay` with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` (all three, else the API refuses to start). `POST /payments/orders` then makes a Razorpay Order (`POST https://api.razorpay.com/v1/orders`: paise from the admin-set price, `INR`, `receipt` = the Idempotency-Key, notes without personal data) and returns `provider: "razorpay"`, the Razorpay order id and the public key id.
+  - The website loads `checkout.js` from Razorpay's CDN only on the Move Pass page (its hosts are in the CSP only there) and opens Checkout (UPI and cards, nothing prefilled). The success callback grants nothing: the page polls `/me/entitlements` until the signed webhook has arrived. The Android app has no Razorpay checkout (Play policy).
+  - Webhook events `payment.captured`, `order.paid`, `payment.failed` are applied; `refund.*` and others are stored and ignored (the admin refund already ended the entitlement). An event for a payment without one of our orders gets `200`. A capture after an earlier failed attempt on the same order still pays it (Razorpay lets the member retry on one order).
+  - A capture that does not grant (amount or currency not matching, an unknown order, or no order id) is logged at `error` with the event type, outcome and Razorpay order id only; only `INR` captures grant. `payment.captured` followed by `order.paid` is one grant (the second is a quiet repeat).
+  - `refund.processed` (a refund made in the Razorpay dashboard) for one of our paid purchases ends the entitlement like the admin refund (reason "Refunded at the payment provider", no staff member). Only a **full** refund is applied; a partial refund is logged at `warn` and left as is, because the model has no partial entitlements (an admin can then refund it in full). An admin refund followed by its own `refund.processed` is a no-op. `refund.created` is not acted on (it can still fail); `refund.failed` is ignored.
+  - The Move Pass page, when Checkout is closed without a result (UPI can still be pending), checks entitlements once more and shows "payment pending, do not pay again".
+  - `private.payment_events` keeps each webhook's raw payload (masked card or UPI details and possibly contact details); API-only access, and no retention job yet (see docs/07 T16.7).
+  - The admin refund (`POST /admin/purchases/:id/refund`) calls `POST /v1/payments/:id/refund` (full amount, `speed: normal`, `X-Refund-Idempotency`), then ends the entitlement; a vendor failure is `502 payment.provider_error` and changes nothing.
 - **What Move Pass unlocks now:**
   - **API:** no daily like limit, and super likes with a note (contact details hidden, `403 entitlement.required` without Move Pass).
   - **App (T14.2):**
