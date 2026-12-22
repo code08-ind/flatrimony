@@ -57,10 +57,18 @@ const WebhookBody = z
             entity: z
               .object({
                 id: z.string(),
-                order_id: z.string(),
+                order_id: z.string().nullish(),
                 amount: z.number().int(),
                 currency: z.string(),
               })
+              .loose(),
+          })
+          .loose()
+          .optional(),
+        refund: z
+          .object({
+            entity: z
+              .object({ id: z.string(), payment_id: z.string(), amount: z.number().int() })
               .loose(),
           })
           .loose()
@@ -207,12 +215,15 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
       const fresh = await repo.recordEvent('razorpay', eventId, body.event, body);
       if (!fresh) return reply.code(200).send({ ok: true });
       const payment = body.payload.payment?.entity;
+      const refund = body.payload.refund?.entity;
+      const grants = body.event === 'payment.captured' || body.event === 'order.paid';
       let outcome = 'ignored';
+      // Events for payments not made through one of our orders carry no order id: nothing to do
+      // (unless a capture, which is logged below).
       if (
-        payment &&
-        (body.event === 'payment.captured' ||
-          body.event === 'order.paid' ||
-          body.event === 'payment.failed')
+        payment?.order_id &&
+        (grants || body.event === 'payment.failed') &&
+        (!grants || payment.currency === 'INR')
       )
         outcome = await repo.applyPayment({
           orderId: payment.order_id,
@@ -220,6 +231,24 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
           amountPaise: payment.amount,
           captured: body.event !== 'payment.failed',
         });
+      // A refund made outside the app (Razorpay dashboard): a full one ends the entitlement.
+      else if (body.event === 'refund.processed' && refund)
+        outcome = await repo.applyProviderRefund({
+          paymentId: refund.payment_id,
+          amountPaise: refund.amount,
+        });
+      // Money taken but nothing granted must be seen: ids and reasons only, no personal data.
+      if (grants && outcome !== 'paid' && outcome !== 'duplicate')
+        req.log.error(
+          {
+            event: body.event,
+            outcome: payment?.order_id ? outcome : 'no_order',
+            orderId: payment?.order_id ?? null,
+          },
+          'captured payment did not grant',
+        );
+      else if (body.event === 'refund.processed' && outcome === 'partial')
+        req.log.warn({ event: body.event, outcome }, 'partial refund at the provider not applied');
       await repo.markProcessed(eventId);
       req.log.info({ event: body.event, outcome }, 'payment webhook');
       return reply.code(200).send({ ok: true });

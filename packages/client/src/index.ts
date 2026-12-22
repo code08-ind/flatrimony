@@ -23,3 +23,4 @@ export * from './passport.js';
 export * from './house-rules.js';
 export * from './profile.js';
 export * from './stay.js';
+export * from './map.js';

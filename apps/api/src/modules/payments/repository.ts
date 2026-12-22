@@ -74,9 +74,32 @@ export interface PaymentsRepository {
     paymentId: string;
     amountPaise: number;
     captured: boolean;
-  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch'>;
+  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch' | 'duplicate'>;
+  /**
+   * A refund processed by the provider outside the app (Razorpay dashboard): a full refund of a
+   * paid purchase ends it, as the admin refund does; already refunded (an admin refund and its
+   * webhook) or not ours is `ignored`; a refund of less than the amount is `partial` (not applied).
+   */
+  applyProviderRefund(r: {
+    paymentId: string;
+    amountPaise: number;
+  }): Promise<'refunded' | 'partial' | 'ignored'>;
   /** For a mock checkout: the order's amount, if it is the caller's and still waiting. */
   pendingOrder(userId: string, orderId: string): Promise<{ amountPaise: number } | null>;
+  /** A Play Billing order of this user, by our order id or purchase id (T16.8). */
+  playOrder(userId: string, orderId: string): Promise<PlayOrderRow | null>;
+  /** Whether a provider payment id (Google's order id) is already on another purchase. */
+  paymentIdTaken(paymentId: string, exceptPurchaseId: string): Promise<boolean>;
+}
+
+export interface PlayOrderRow {
+  id: string;
+  providerOrderId: string;
+  product: ProductCode;
+  listingId: string | null;
+  amountPaise: number;
+  status: PurchaseRow['status'];
+  providerPaymentId: string | null;
 }
 
 type PurchaseRecord = {
@@ -215,7 +238,12 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
             from public.purchases pu where provider_order_id = ${p.orderId}
             for update`.execute(tx);
         const pu = rows[0];
-        if (!pu || pu.status !== 'created') return 'ignored' as const;
+        // Razorpay lets a member retry a failed attempt on the same order, so a capture still
+        // pays an order an earlier failed attempt marked `failed`.
+        // `payment.captured` and `order.paid` both arrive for one payment: the second is a repeat.
+        if (pu && (pu.status === 'paid' || pu.status === 'refunded')) return 'duplicate' as const;
+        if (!pu || !(pu.status === 'created' || (p.captured && pu.status === 'failed')))
+          return 'ignored' as const;
         if (!p.captured) {
           await sql`update public.purchases set status = 'failed' where id = ${pu.id}`.execute(tx);
           return 'failed' as const;
@@ -247,6 +275,33 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
       });
     },
 
+    async applyProviderRefund(r) {
+      return db.transaction().execute(async (tx) => {
+        const { rows } = await sql<{
+          id: string;
+          status: string;
+          amount_paise: string | number;
+          product: string;
+          listing_id: string | null;
+        }>`select id, status::text as status, amount_paise, product::text as product, listing_id
+             from public.purchases where provider_payment_id = ${r.paymentId} for update`.execute(
+          tx,
+        );
+        const pu = rows[0];
+        if (!pu || pu.status !== 'paid') return 'ignored' as const;
+        if (r.amountPaise < Number(pu.amount_paise)) return 'partial' as const;
+        await sql`update public.purchases set status = 'refunded', refunded_at = now(),
+                     refund_reason = 'Refunded at the payment provider'
+                   where id = ${pu.id}`.execute(tx);
+        if (pu.product === 'listing_boost_7d' && pu.listing_id)
+          await sql`update public.listings set boost_until = (
+                      select max(valid_until) from public.purchases
+                       where listing_id = ${pu.listing_id} and product = 'listing_boost_7d' and status = 'paid')
+                     where id = ${pu.listing_id}`.execute(tx);
+        return 'refunded' as const;
+      });
+    },
+
     async pendingOrder(userId, orderId) {
       const { rows } = await sql<{
         amount_paise: string | number;
@@ -255,6 +310,39 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
         db,
       );
       return rows[0] ? { amountPaise: Number(rows[0].amount_paise) } : null;
+    },
+
+    async playOrder(userId, orderId) {
+      const { rows } = await sql<{
+        id: string;
+        provider_order_id: string;
+        product: ProductCode;
+        listing_id: string | null;
+        amount_paise: string | number;
+        status: PurchaseRow['status'];
+        provider_payment_id: string | null;
+      }>`select id, provider_order_id, product, listing_id, amount_paise, status, provider_payment_id
+           from public.purchases
+          where (provider_order_id = ${orderId} or id::text = ${orderId}) and user_id = ${userId}
+            and provider = 'play_billing'`.execute(db);
+      const r = rows[0];
+      return r
+        ? {
+            id: r.id,
+            providerOrderId: r.provider_order_id,
+            product: r.product,
+            listingId: r.listing_id,
+            amountPaise: Number(r.amount_paise),
+            status: r.status,
+            providerPaymentId: r.provider_payment_id,
+          }
+        : null;
+    },
+
+    async paymentIdTaken(paymentId, exceptPurchaseId) {
+      const { rows } = await sql`select 1 from public.purchases
+        where provider_payment_id = ${paymentId} and id <> ${exceptPurchaseId}`.execute(db);
+      return rows.length > 0;
     },
   };
 }

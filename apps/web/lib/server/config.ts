@@ -22,6 +22,14 @@ export interface WebConfig {
   trustProxyHops: number;
   /** Secure cookies everywhere except plain-http local development (APP_ENV=local). */
   secureCookies: boolean;
+  /**
+   * Discover's map on the website (T16.5; FR-DISC-01). Off unless WEB_MAP_ENABLED=true and a
+   * browser key is set: every web map load is billed by Google (the Android app's map is free),
+   * so the founder turns it on deliberately (docs/launch/lean-launch-plan.md). The key is public
+   * by design (it is in the page): restrict it to this site's referrers and to the Maps JavaScript
+   * API in Google Cloud.
+   */
+  webMapKey: string;
 }
 
 /** What the browser needs: no secrets. */
@@ -30,6 +38,8 @@ export interface PublicConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
   appVersion: string;
+  /** The Maps JavaScript API key; empty when the website's map is off (the toggle is hidden). */
+  webMapKey: string;
 }
 
 export function webConfig(env: Record<string, string | undefined> = process.env): WebConfig {
@@ -45,6 +55,10 @@ export function webConfig(env: Record<string, string | undefined> = process.env)
     trustProxyHops: Number.isInteger(hops) && hops >= 0 && hops <= 5 ? hops : 0,
     // Secure unless explicitly local (http://localhost); a missing APP_ENV is never "local".
     secureCookies: env.APP_ENV !== 'local',
+    webMapKey:
+      env.WEB_MAP_ENABLED === 'true' && (env.GOOGLE_MAPS_WEB_API_KEY ?? '').trim() !== ''
+        ? (env.GOOGLE_MAPS_WEB_API_KEY ?? '').trim()
+        : '',
   };
 }
 
@@ -54,5 +68,6 @@ export function publicConfig(config: WebConfig): PublicConfig {
     supabaseUrl: config.supabaseUrl,
     supabaseAnonKey: config.supabaseAnonKey,
     appVersion: WEB_APP_VERSION,
+    webMapKey: config.webMapKey,
   };
 }

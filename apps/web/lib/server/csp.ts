@@ -21,34 +21,94 @@ const origin = (url: string): string | null => {
   }
 };
 
+/**
+ * What Razorpay Checkout (checkout.js and its payment frame) needs, only on the Move Pass page
+ * (T16.7). From Razorpay's Checkout CSP guidance (hosts not re-confirmed against the live docs).
+ */
+const RAZORPAY = {
+  frame: ['https://api.razorpay.com', 'https://checkout.razorpay.com'],
+  connect: ['https://api.razorpay.com', 'https://lumberjack.razorpay.com'],
+  img: ['https://*.razorpay.com'],
+};
+
 export function contentSecurityPolicy(
   nonce: string,
-  config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'>,
-  { dev = false }: { dev?: boolean } = {},
+  config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'> & { webMapKey?: string },
+  {
+    dev = false,
+    razorpay = false,
+    liveness,
+  }: {
+    dev?: boolean;
+    razorpay?: boolean;
+    /** The selfie check page only (T16.3): what AWS's Face Liveness detector talks to. */
+    liveness?: { region: string };
+  } = {},
 ): string {
   const api = origin(config.apiUrl);
   const supabase = origin(config.supabaseUrl);
   const remote = [api, supabase].filter((o): o is string => !!o && o !== 'null');
+  // Google Maps JavaScript API (Discover's map, only when the founder turned it on): its tiles and
+  // glyphs, its requests, and its stylesheet and font. Nothing else is opened up.
+  const map = config.webMapKey
+    ? {
+        img: ['https://maps.googleapis.com', 'https://maps.gstatic.com', 'https://*.ggpht.com'],
+        connect: ['https://maps.googleapis.com'],
+        style: ['https://fonts.googleapis.com'],
+        font: ['https://fonts.gstatic.com'],
+      }
+    : { img: [], connect: [], style: [], font: [] };
   const directives: [string, string[]][] = [
     ['default-src', ["'self'"]],
     // 'strict-dynamic': scripts the nonced ones load are trusted too; hosts are then ignored.
     // Development only: React's dev build needs eval for its tooling.
     [
       'script-src',
-      ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
+      [
+        "'self'",
+        `'nonce-${nonce}'`,
+        "'strict-dynamic'",
+        ...(dev ? ["'unsafe-eval'"] : []),
+        // The face-detection model runs as WebAssembly (selfie check page only).
+        ...(liveness ? ["'wasm-unsafe-eval'"] : []),
+      ],
     ],
     // Next.js and React set inline style attributes; styles cannot run code.
-    ['style-src', ["'self'", "'unsafe-inline'"]],
+    ['style-src', ["'self'", "'unsafe-inline'", ...map.style]],
     // Signed photo URLs from Storage; blob: and data: for previews of photos being added.
-    ['img-src', ["'self'", 'blob:', 'data:', ...remote]],
-    ['font-src', ["'self'"]],
-    ['connect-src', ["'self'", ...remote]],
+    [
+      'img-src',
+      ["'self'", 'blob:', 'data:', ...remote, ...map.img, ...(razorpay ? RAZORPAY.img : [])],
+    ],
+    ['font-src', ["'self'", ...map.font]],
+    // The selfie check page also reaches Cognito (credentials), Rekognition (the liveness stream)
+    // and AWS's CDN (face-detection model and WebAssembly).
+    [
+      'connect-src',
+      [
+        "'self'",
+        ...remote,
+        ...map.connect,
+        ...(razorpay ? RAZORPAY.connect : []),
+        ...(liveness
+          ? [
+              `https://cognito-identity.${liveness.region}.amazonaws.com`,
+              `https://rekognition.${liveness.region}.amazonaws.com`,
+              `wss://streaming-rekognition.${liveness.region}.amazonaws.com`,
+              'https://cdn.liveness.rekognition.amazonaws.com',
+            ]
+          : []),
+      ],
+    ],
+    ...(razorpay ? ([['frame-src', ["'self'", ...RAZORPAY.frame]]] as [string, string[]][]) : []),
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
-    ['form-action', ["'self'"]],
+    ['form-action', ["'self'", ...(razorpay ? RAZORPAY.frame.slice(0, 1) : [])]],
     ['frame-ancestors', ["'none'"]],
     ['manifest-src', ["'self'"]],
     ['worker-src', ["'self'", 'blob:']],
+    // The camera's video and recorded chunks (selfie check page only).
+    ...(liveness ? ([['media-src', ["'self'", 'blob:']]] as [string, string[]][]) : []),
   ];
   const policy = directives.map(([k, v]) => `${k} ${[...new Set(v)].join(' ')}`);
   // Plain http only locally.

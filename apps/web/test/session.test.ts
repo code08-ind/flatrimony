@@ -35,6 +35,7 @@ describe('web config', () => {
       supabaseUrl: 'https://auth.test',
       supabaseAnonKey: 'anon',
       appVersion: '0.1.0',
+      webMapKey: '',
     });
   });
   it('secure cookies unless explicitly local; a short proxy secret is refused', () => {

@@ -135,13 +135,16 @@ resource "google_secret_manager_secret" "secrets" {
 locals {
   # Least privilege (docs/03 §4): the worker reads only the secrets it uses.
   # FIELD_ENCRYPTION_KEY: retrying texts to trusted contacts (T5.6) decrypts their numbers and links.
-  # The senders' secrets (T16.1): the same retries, only for the providers texting_env turns on.
+  # HMS_*: closing the rooms of 100ms video tours that ran out of time (T16.4), only with video_provider = "hms".
+  # texting_secret_ids: the senders' secrets for those retries (T16.1), only for the providers texting_env turns on.
   texting_secret_ids = concat(
     lookup(var.texting_env, "SMS_PROVIDER", "") == "whatsapp" ? ["WHATSAPP_ACCESS_TOKEN"] : [],
     contains(keys(var.texting_env), "MESSAGE_CENTRAL_CUSTOMER_ID") ? ["MESSAGE_CENTRAL_KEY"] : [],
   )
+  hms_secret_ids = var.video_provider == "hms" ? ["HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN"] : []
   worker_secret_ids = concat(
     ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"],
+    local.hms_secret_ids,
     local.texting_secret_ids,
   )
   # The web app's server holds no database or service-role access, only the proxy secret.
@@ -373,7 +376,15 @@ resource "google_cloud_run_v2_job" "worker" {
             }
           }
         }
-        # Who sends those retries (T16.1): WhatsApp, with Message Central SMS as the fallback.
+        # Closing the rooms of video tours that ran out of time (T16.4).
+        dynamic "env" {
+          for_each = var.video_provider == "hms" ? ["hms"] : []
+          content {
+            name  = "VIDEO_PROVIDER"
+            value = env.value
+          }
+        }
+        # Who sends the safety text retries (T16.1): WhatsApp, with Message Central SMS as the fallback.
         dynamic "env" {
           for_each = var.texting_env
           content {
@@ -382,7 +393,7 @@ resource "google_cloud_run_v2_job" "worker" {
           }
         }
         dynamic "env" {
-          for_each = local.texting_secret_ids
+          for_each = concat(local.hms_secret_ids, local.texting_secret_ids)
           content {
             name = env.value
             value_source {

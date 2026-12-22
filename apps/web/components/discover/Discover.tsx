@@ -7,6 +7,7 @@ import {
   defaultMode,
   hintAction,
   modesFor,
+  showMapToggle,
   type SwipeProblem,
   type SwipeTarget,
 } from '@flatrimony/client';
@@ -18,7 +19,7 @@ import type {
   Me,
   SwipeResponse,
 } from '@flatrimony/shared';
-import { useT } from '../../lib/client/app-context';
+import { useConfig, useT } from '../../lib/client/app-context';
 import {
   commuteZoneStatus,
   dailyLikeLimit,
@@ -32,9 +33,10 @@ import { useDeck } from '../../lib/client/useDeck';
 import { MemberShell } from '../member/MemberShell';
 import { Button, Notice } from '../ui';
 import { DeckCard, profileHref } from './DeckCard';
+import { DiscoverMap } from './DiscoverMap';
 import { EmptyDeck, LimitDialog, MatchDialog, SuperLikeDialog } from './Dialogs';
 
-type ViewKind = 'deck' | 'list';
+type ViewKind = 'deck' | 'list' | 'map';
 
 /** The Discover page: the member's pages frame around Discover. */
 export function DiscoverScreen() {
@@ -52,7 +54,11 @@ export function Discover({ me }: { me: Me }) {
   const router = useRouter();
   const modes = modesFor(me.intent);
   const [mode, setMode] = useState<DiscoveryMode>(defaultMode(me.intent));
-  const [view, setView] = useState<ViewKind>('deck');
+  const { webMapKey } = useConfig();
+  const [chosenView, setView] = useState<ViewKind>('deck');
+  // The map is off unless the founder set a key (WEB_MAP_ENABLED) and is for rooms only.
+  const mapOn = showMapToggle(webMapKey !== '', mode);
+  const view: ViewKind = chosenView === 'map' && !mapOn ? 'deck' : chosenView;
   const [matched, setMatched] = useState<{ card: SwipeTarget; answer: SwipeResponse } | null>(null);
   const [likeLimit, setLikeLimit] = useState<number | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
@@ -174,7 +180,8 @@ export function Discover({ me }: { me: Me }) {
   };
 
   let body: React.ReactNode;
-  if (deck.status === 'loading' && deck.cards.length === 0)
+  if (view === 'map') body = <DiscoverMap />;
+  else if (deck.status === 'loading' && deck.cards.length === 0)
     body = (
       <p className="muted" role="status">
         {t('state.loading')}
@@ -283,6 +290,7 @@ export function Discover({ me }: { me: Me }) {
           options={[
             { value: 'deck', label: t('discover.views.deck') },
             { value: 'list', label: t('discover.views.list') },
+            ...(mapOn ? [{ value: 'map' as const, label: t('discover.views.map') }] : []),
           ]}
         />
       </div>

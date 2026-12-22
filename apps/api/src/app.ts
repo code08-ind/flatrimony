@@ -65,6 +65,9 @@ import { listingPhotoJob } from './modules/listings/photo-job.js';
 import { chatPhotoJob } from './modules/chat/photo-job.js';
 import { moveInPhotoJob } from './modules/stays/photo-job.js';
 import { mockImageModerator, type ImageModerator } from './lib/image-moderation.js';
+import { AWS_LIVENESS_NAME, awsLivenessProvider } from './modules/verification/liveness-aws.js';
+import { awsImageModerator } from './lib/image-moderation-aws.js';
+import { createRekognitionClient } from './lib/aws-rekognition.js';
 import type { MediaJob, MediaKind, MediaRunner } from './lib/media-runner.js';
 import {
   createFieldCipher,
@@ -78,6 +81,7 @@ import { messageCentralDigiLockerProvider } from './modules/verification/message
 import { digilockerReturnRoutes } from './modules/verification/return-route.js';
 import { devLivenessRoutes } from './modules/verification/selfie-dev-routes.js';
 import {
+  livenessCompleteRoutes,
   livenessWebhookRoutes,
   mockLivenessProvider,
   selfieRoutes,
@@ -120,6 +124,8 @@ import {
   type VideoProvider,
   type VideoTourRepository,
 } from './modules/video-tours/routes.js';
+import { hmsConfig } from '@flatrimony/video-hms';
+import { hmsVideoProvider } from './modules/video-tours/hms.js';
 import type { SharingRepository } from './modules/chat/sharing-repository.js';
 import { sharingRoutes } from './modules/chat/sharing-routes.js';
 import type { MeetupsRepository } from './modules/chat/meetups-repository.js';
@@ -143,6 +149,13 @@ import { replacementsRoutes } from './modules/stays/replacements-routes.js';
 import type { PaymentsRepository } from './modules/payments/repository.js';
 import { paymentsRoutes } from './modules/payments/routes.js';
 import { mockPaymentProvider } from './modules/payments/provider.js';
+import {
+  googlePlayClient,
+  mockPlayClient,
+  type PlayBillingClient,
+} from './modules/payments/play-client.js';
+import { playBillingRoutes } from './modules/payments/play-routes.js';
+import { razorpayPaymentProvider } from './modules/payments/razorpay.js';
 import { staysRoutes } from './modules/stays/routes.js';
 import { swipeRoutes } from './modules/discovery/swipes-routes.js';
 import type { EmailVerificationRepository } from './modules/verification/email-repository.js';
@@ -227,6 +240,8 @@ export interface BuildOptions {
   homeChatRepo?: HomeChatRepository;
   replacementsRepo?: ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
+  /** Google Play Developer API client (T16.8); built from env when not given. */
+  playBillingClient?: PlayBillingClient;
   /** Move-in log photos (bucket `move-in-logs`). */
   moveInStorage?: PhotoStorage;
   /** Photos sent in chats (FR-CHAT-02; the chat-images bucket). */
@@ -368,6 +383,7 @@ export async function buildApp({
   homeChatRepo,
   replacementsRepo,
   paymentsRepo,
+  playBillingClient,
   moveInStorage,
   chatImageStorage,
   imageModerator,
@@ -531,6 +547,14 @@ export async function buildApp({
   // Photos processed in the background (T1.14): the runner lives as long as the app. Each kind
   // runs where its storage is configured (profile photos, listing photos).
   const listings = listingRepo ? listingRepo({ cipher }) : undefined;
+  // One Rekognition client for photo moderation and the selfie check (T16.3), made when used.
+  let rekognitionClient: ReturnType<typeof createRekognitionClient> | undefined;
+  const rekognition = () =>
+    (rekognitionClient ??= createRekognitionClient({
+      region: env.AWS_REGION,
+      accessKeyId: env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+    }));
   // The automatic photo check (FR-BIO-07): none until a vendor is chosen (Blocked); the mock
   // stands in for tests (refused in production).
   const moderator =
@@ -538,7 +562,9 @@ export async function buildApp({
       ? imageModerator
       : env.IMAGE_MODERATION_PROVIDER === 'mock'
         ? mockImageModerator()
-        : null;
+        : env.IMAGE_MODERATION_PROVIDER === 'aws'
+          ? awsImageModerator(rekognition())
+          : null;
   const mediaJobs: Partial<Record<MediaKind, MediaJob>> = {
     ...(meRepo && photoStorage
       ? {
@@ -648,16 +674,35 @@ export async function buildApp({
 
   // The selfie liveness check (FR-VER-04): only with a provider (the vendor is Blocked; the mock
   // stands in locally and on test environments, never in production).
+  // AWS Rekognition Face Liveness (T16.3): the selfie is compared with the member's approved photos.
+  const awsLiveness = (): LivenessProvider => {
+    if (!photoStorage || !selfieRepo)
+      throw new Error('LIVENESS_PROVIDER=aws needs photo storage and the selfie repository');
+    return awsLivenessProvider({
+      client: rekognition(),
+      webAppUrl: env.WEB_APP_URL ?? 'http://localhost:3000',
+      minConfidence: env.LIVENESS_MIN_CONFIDENCE,
+      minSimilarity: env.FACE_MATCH_MIN_SIMILARITY,
+      loadPhotos: async (ref) => {
+        const paths = await selfieRepo.approvedPhotoPaths(AWS_LIVENESS_NAME, ref);
+        const files = await Promise.all(paths.map((path) => photoStorage.download(path)));
+        return files.filter((f): f is Buffer => f !== null);
+      },
+      ...(now ? { now } : {}),
+    });
+  };
   const liveness: LivenessProvider | null =
     livenessProvider !== undefined
       ? livenessProvider
       : (env.LIVENESS_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
         ? mockLivenessProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
-        : null;
+        : env.LIVENESS_PROVIDER === 'aws'
+          ? awsLiveness()
+          : null;
   if (meRepo && selfieRepo && liveness) {
     // A real provider signs its webhooks with a configured secret: without one every webhook
     // would be refused, so the API does not start. The mock signs with a throwaway key.
-    if (!env.LIVENESS_WEBHOOK_SECRETS && !isMockLiveness(liveness))
+    if (!env.LIVENESS_WEBHOOK_SECRETS && !isMockLiveness(liveness) && !liveness.clientCompletes)
       throw new Error('LIVENESS_WEBHOOK_SECRETS is required for a real liveness provider');
     const keys = env.LIVENESS_WEBHOOK_SECRETS
       ? parseWebhookSecrets(env.LIVENESS_WEBHOOK_SECRETS)
@@ -668,12 +713,20 @@ export async function buildApp({
       me: meRepo,
       provider: liveness,
     });
-    await app.register(livenessWebhookRoutes, {
-      repo: selfieRepo,
-      provider: liveness,
-      keys,
-      ...(now ? { now } : {}),
-    });
+    if (liveness.clientCompletes)
+      // No webhooks (AWS Rekognition): the check page reports it is done.
+      await app.register(livenessCompleteRoutes, {
+        prefix: '/v1',
+        repo: selfieRepo,
+        provider: liveness,
+      });
+    else
+      await app.register(livenessWebhookRoutes, {
+        repo: selfieRepo,
+        provider: liveness,
+        keys,
+        ...(now ? { now } : {}),
+      });
     if (isMockLiveness(liveness) && env.APP_ENV !== 'production')
       await app.register(devLivenessRoutes, {
         mock: liveness,
@@ -737,15 +790,18 @@ export async function buildApp({
       ...(now ? { now } : {}),
     });
 
-  // Live video tours in chat (FR-SAFE-06): only with a video provider (the vendor is Blocked; the
-  // mock stands in locally, never in production).
+  // Live video tours in chat (FR-SAFE-06): only with a video provider (100ms; the mock stands in
+  // locally, never in production).
   if (videoTourRepo) {
+    const videoKind = env.VIDEO_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none');
     const video =
       videoProvider !== undefined
         ? videoProvider
-        : (env.VIDEO_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
+        : videoKind === 'mock'
           ? mockVideoProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
-          : null;
+          : videoKind === 'hms'
+            ? hmsVideoProvider(hmsConfig(env))
+            : null;
     if (video) {
       await app.register(videoTourRoutes, {
         prefix: '/v1',
@@ -793,14 +849,41 @@ export async function buildApp({
   const paymentsSecret =
     env.RAZORPAY_WEBHOOK_SECRET ??
     (env.APP_ENV === 'local' ? 'local-razorpay-webhook-secret' : undefined);
+  // PAYMENTS_PROVIDER=razorpay (T16.7) uses the real API; env.ts has checked its three values.
+  const paymentProvider =
+    env.PAYMENTS_PROVIDER === 'razorpay' && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET
+      ? razorpayPaymentProvider({ keyId: env.RAZORPAY_KEY_ID, keySecret: env.RAZORPAY_KEY_SECRET })
+      : mockPaymentProvider();
   if (paymentsRepo && paymentsSecret)
     await app.register(paymentsRoutes, {
       prefix: '/v1',
       repo: paymentsRepo,
-      provider: mockPaymentProvider(),
+      provider: paymentProvider,
       webhookSecret: paymentsSecret,
       mockCheckout: env.APP_ENV === 'local' && env.PAYMENTS_PROVIDER === 'mock',
     });
+  // Google Play Billing for the Android app (T16.8): its own order and verify routes.
+  const playProvider = env.PLAY_BILLING_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none');
+  if (paymentsRepo && (playBillingClient || playProvider !== 'none')) {
+    if (playProvider === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
+      throw new Error('PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
+    await app.register(playBillingRoutes, {
+      prefix: '/v1',
+      repo: paymentsRepo,
+      client:
+        playBillingClient ??
+        (playProvider === 'google'
+          ? googlePlayClient({
+              packageName: env.GOOGLE_PLAY_PACKAGE_NAME!,
+              serviceAccountJson: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
+            })
+          : mockPlayClient()),
+      skus: {
+        move_pass_30d: env.PLAY_SKU_MOVE_PASS_30D,
+        listing_boost_7d: env.PLAY_SKU_LISTING_BOOST_7D,
+      },
+    });
+  }
   if (moveInRepo)
     await app.register(moveInRoutes, {
       prefix: '/v1',
@@ -851,7 +934,7 @@ export async function buildApp({
     await app.register(adminRoutes, {
       prefix: '/v1',
       repo: adminRepo({ hasher, cipher }),
-      payments: mockPaymentProvider(),
+      payments: paymentProvider,
       ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
       ...(now ? { now } : {}),
     });

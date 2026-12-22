@@ -22,9 +22,11 @@
     "perf:load": "tsx --env-file-if-exists=.env.local perf/load.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-rekognition": "^3.1189.0",
     "@fastify/cors": "^11.4.1",
     "@flatrimony/db-types": "workspace:*",
     "@flatrimony/field-crypto": "workspace:*",
+    "@flatrimony/video-hms": "workspace:*",
     "@flatrimony/i18n": "workspace:*",
     "@flatrimony/matching": "workspace:*",
     "@flatrimony/routing": "workspace:*",
