@@ -14,29 +14,41 @@ const URL = process.env.DATABASE_URL;
 describe.skipIf(!URL)('video room sweep (Postgres)', () => {
   let db: Database;
   const a = randomUUID();
-  const b = randomUUID();
-  const matches: string[] = [];
+  const users: string[] = [];
   const ctx = () => ({
     db,
     log: createLogger('error', () => {}),
     signal: new AbortController().signal,
   });
 
+  async function member(id: string): Promise<string> {
+    users.push(id);
+    const phone = `9198${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
+    await sql`insert into auth.users (id, aud, role, phone) values (${id}, 'authenticated', 'authenticated', ${phone})`.execute(
+      db,
+    );
+    await sql`insert into public.profiles (id, display_name, intent) values (${id}, 'T', 'need_room')`.execute(
+      db,
+    );
+    return id;
+  }
+
+  /** Each tour is with someone new: two members have at most one match (matches_person_pair_key). */
   async function tour(
     provider: string,
     room: string,
     state: 'expired' | 'ended' | 'live',
   ): Promise<string> {
     const match = randomUUID();
-    matches.push(match);
+    const b = await member(randomUUID());
     const [x, y] = a < b ? [a, b] : [b, a];
     await sql`insert into public.matches (id, user_a, user_b, kind, score, breakdown)
       values (${match}, ${x}, ${y}, 'person', 80, '{}'::jsonb)`.execute(db);
     const r = await sql<{ id: string }>`insert into public.video_tours
         (match_id, started_by, provider, room_ref, started_at, expires_at, ended_at)
       values (${match}, ${a}, ${provider}, ${room},
-        now() - interval '40 minutes',
-        ${state === 'live' ? sql`now() + interval '5 minutes'` : sql`now() - interval '10 minutes'`},
+        ${state === 'live' ? sql`now() - interval '5 minutes'` : sql`now() - interval '40 minutes'`},
+        ${state === 'live' ? sql`now() + interval '25 minutes'` : sql`now() - interval '10 minutes'`},
         ${state === 'ended' ? sql`now() - interval '20 minutes'` : null})
       returning id`.execute(db);
     return r.rows[0]!.id;
@@ -49,18 +61,10 @@ describe.skipIf(!URL)('video room sweep (Postgres)', () => {
 
   beforeAll(async () => {
     db = createDatabase(URL!);
-    for (const id of [a, b]) {
-      const phone = `9198${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
-      await sql`insert into auth.users (id, aud, role, phone) values (${id}, 'authenticated', 'authenticated', ${phone})`.execute(
-        db,
-      );
-      await sql`insert into public.profiles (id, display_name, intent) values (${id}, 'T', 'need_room')`.execute(
-        db,
-      );
-    }
+    await member(a);
   });
   afterAll(async () => {
-    await sql`delete from auth.users where id in (${a}, ${b})`.execute(db);
+    await sql`delete from auth.users where id = any(${users})`.execute(db);
     await db.destroy();
   });
 
