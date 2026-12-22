@@ -1,6 +1,6 @@
 /**
- * Old payment webhook events, daily (docs/04 §12). The raw payloads can hold a payer's email, phone
- * and masked card, and are only needed to look into a payment; what was bought, paid and refunded
+ * Old payment webhook events, daily (docs/04 §12). They hold references, amounts and
+ * statuses (never who paid or with what) to look into a payment; what was bought, paid and refunded
  * stays in public.purchases. How long to keep them is the setting `payments.event_retention_days`,
  * which waits for the founder's accountant: until it is set, nothing is deleted. An event that was
  * never handled is kept whatever its age: somebody may have paid without getting anything.

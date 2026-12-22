@@ -49,7 +49,7 @@
 | Schema                        | Exposed via Supabase Data API?               | Contents                                                                                                                                             |
 | ----------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `public`                      | Yes (but writes revoked from client roles)   | Core product tables; a subset readable by `authenticated` through RLS for realtime (matches, messages, meetups, notifications, and own profile data) |
-| `private`                     | **No**                                       | Identity records, contact data, bans, audit log, jobs, rate limits, broker signals, payments raw payloads                                            |
+| `private`                     | **No**                                       | Identity records, contact data, bans, audit log, jobs, rate limits, broker signals, payment events                                            |
 | `ref`                         | Yes (read-only for `anon` + `authenticated`) | Reference data: areas, habit tags, scenario questions, products, app config (public flags only)                                                      |
 | `auth`, `storage`, `realtime` | Managed by Supabase                          | Do not modify except through Supabase features                                                                                                       |
 
@@ -1347,6 +1347,7 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Expired email verification tokens                                            | 7 days                                                                                                | Daily job                                                                    |
 | Move-in logs and photos                                                      | 2 years after stay ends                                                                               | Daily job                                                                    |
 | Deleted accounts                                                             | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job                                                          |
+| Purchases (`public.purchases`) | 8 years after the financial year of the payment (Privacy Policy, section 6) | **No job yet:** needed before the first ones are due, in April 2035 for payments made by March 2027 |
 | Payment events (`private.payment_events`) | Kept until the setting `payments.event_retention_days` is given (at least 90; **confirm with the CA**). Events never handled are kept | Daily job `payments.purge-events`; `public.purchases` is not touched |
 | Audit log                                                                    | As legally advised (confirm CERT-In and other obligations)                                            | —                                                                            |
 
@@ -1733,7 +1734,7 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - a boost names its listing; amounts are above zero; currency is INR.
   - `provider` may be `mock`, used until the Razorpay account exists.
 - **`user_id`:** set null when an account is purged, so purchase records are kept.
-- **Webhook events:** one row per provider event id (idempotency); the payload is kept for audit. It is Razorpay's raw body, so it can hold masked card or UPI details and contact details: API-only, never logged; retention is the "Payment events" row of §12 (no purge job yet).
+- **Webhook events:** one row per provider event id (idempotency), with the event's references, amount, currency and status for audit. The payer's contact, card and UPI details that Razorpay also sends are not saved (the Privacy Policy says so). Retention: §12.
 - **Access:** API-only.
 - **Products:** `ref.products` stays empty until an admin sets a price (FR-PAY-01; prices are the founder's, nothing is seeded).
 - **Entitlements:**

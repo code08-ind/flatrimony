@@ -54,6 +54,51 @@ const pay = (event: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe('razorpay webhook outcomes', () => {
+  it('saves references, amounts and statuses only, never who paid or with what', async () => {
+    const t = await setup('paid');
+    const body = pay('refund.processed', {
+      status: 'refunded',
+      email: 'payer@example.com',
+      contact: '+919800000000',
+      vpa: 'payer@upi',
+      card: { last4: '1111', name: 'Payer Name' },
+      notes: { anything: 'secret' },
+    });
+    await t.send({
+      ...body,
+      account_id: 'acc_1',
+      payload: {
+        ...body.payload,
+        refund: {
+          entity: {
+            id: 'rfnd_1',
+            payment_id: 'pay_1',
+            amount: 9900,
+            status: 'processed',
+            notes: {},
+          },
+        },
+        dispute: { entity: { id: 'disp_1', comments: 'secret' } },
+      },
+    });
+    expect(t.repo.recordEvent).toHaveBeenCalledWith(
+      'razorpay',
+      expect.any(String),
+      'refund.processed',
+      {
+        event: 'refund.processed',
+        payment: {
+          id: 'pay_1',
+          orderId: 'order_1',
+          amount: 9900,
+          currency: 'INR',
+          status: 'refunded',
+        },
+        refund: { id: 'rfnd_1', paymentId: 'pay_1', amount: 9900, status: 'processed' },
+      },
+    );
+  });
+
   it('logs a capture that grants nothing, with ids only', async () => {
     const t = await setup('amount_mismatch');
     expect((await t.send(pay('payment.captured'))).statusCode).toBe(200);
