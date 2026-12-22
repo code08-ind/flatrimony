@@ -1,9 +1,7 @@
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { StayScreen } from '../../../../../components/ghar/Stay';
 import { MeProvider } from '../../../../../lib/client/me';
 import { titled } from '../../../../../lib/metadata';
-import { REFRESH_COOKIE } from '../../../../../lib/server/session';
+import { requireSession } from '../../../../../lib/server/require-session';
 import '../../../../discover.css';
 import '../../../../chat.css';
 import '../../../../settings.css';
@@ -25,7 +23,7 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale } = await params;
-  if (!(await cookies()).has(REFRESH_COOKIE)) redirect(`/${locale}/sign-in`);
+  await requireSession(locale);
   const { match } = await searchParams;
   return (
     <MeProvider>

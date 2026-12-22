@@ -37,6 +37,7 @@ import {
   putRules,
   type ListingResult,
 } from '../../lib/client/listings';
+import { linkReplacementListing } from '../../lib/client/stay';
 import { useAreas } from '../pickers';
 import { Button, Frame, Notice, RadioChips, Stepper } from '../ui';
 import { LocationSearch } from './LocationSearch';
@@ -52,7 +53,20 @@ import { QrCode } from './QrCode';
  * app, where the walkthrough is recorded. The URL names the draft and the step, so a reload
  * continues where the owner was.
  */
-export function ListingEditor({ id, initialStep }: { id?: string; initialStep?: ListingStep }) {
+export function ListingEditor({
+  id,
+  initialStep,
+  replacement = false,
+  replacementRequest,
+}: {
+  id?: string;
+  initialStep?: ListingStep;
+  /** For a member replacing themselves in a stay: kept in the URL, so a reload opens it again. */
+  replacement?: boolean;
+  /** A new listing for this replacement request: linked to it once made (FR-REPL-01). */
+  replacementRequest?: string;
+}) {
+  const toLink = useRef(replacementRequest ?? null);
   const { t, locale } = useT();
   const router = useRouter();
   const [listing, setListing] = useState<OwnerListing | null>(null);
@@ -122,7 +136,11 @@ export function ListingEditor({ id, initialStep }: { id?: string; initialStep?: 
   // goes in it (no personal data).
   useEffect(() => {
     if (listing)
-      window.history.replaceState(null, '', `?id=${encodeURIComponent(listing.id)}&step=${step}`);
+      window.history.replaceState(
+        null,
+        '',
+        `?id=${encodeURIComponent(listing.id)}&step=${step}${replacement ? '&replacement=1' : ''}`,
+      );
   }, [listing?.id, step]); // eslint-disable-line react-hooks/exhaustive-deps -- id and step only
   // Photos, the video and the checklist can change elsewhere (the phone, verification).
   useEffect(() => {
@@ -196,6 +214,16 @@ export function ListingEditor({ id, initialStep }: { id?: string; initialStep?: 
         return false;
       }
       if (r) adopt(r);
+      const made = r?.listing.id ?? listing?.id;
+      if (toLink.current && made) {
+        const linked = await linkReplacementListing(toLink.current, made);
+        // The draft is kept; pressing the button again tries the link again.
+        if (!linked.ok) {
+          setError('listing.editor.errors.generic');
+          return false;
+        }
+        toLink.current = null;
+      }
       return true;
     } finally {
       saving.current = false;

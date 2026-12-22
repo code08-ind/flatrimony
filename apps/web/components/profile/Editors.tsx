@@ -209,7 +209,9 @@ function EditBasics({ me }: { me: Me }) {
           {t(name.trim() === '' ? 'profile.basics.nameRequired' : 'onboarding.about.nameInvalid')}
         </Notice>
       ) : null}
-      <p className="muted small">{t('profile.basics.dobNote')}</p>
+      <p className="muted small">
+        {t(me.isIdentityVerified ? 'profile.basics.dobVerified' : 'profile.basics.dobNote')}
+      </p>
       <label className="field">
         <span>{t('profile.basics.bioLabel')}</span>
         <textarea

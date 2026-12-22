@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ReferenceData } from '@flatrimony/shared';
 import { isLocale, t, type Locale } from '@flatrimony/i18n';
 import { Landing } from '../../components/landing/Landing';
+import { siteOrigin } from '../../lib/server/site';
 import { WEB_APP_VERSION, webConfig } from '../../lib/server/config';
 
 export async function generateMetadata({
@@ -12,10 +13,22 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
+  const title = `${t(locale, 'app.name')} — ${t(locale, 'landing.titleStart')} ${t(locale, 'landing.titleEnd')}`;
+  const description = `${t(locale, 'landing.lead')} ${t(locale, 'landing.notDating')}`;
   return {
-    title: `${t(locale, 'app.name')} — ${t(locale, 'landing.titleStart')} ${t(locale, 'landing.titleEnd')}`,
-    description: t(locale, 'landing.lead'),
-    alternates: { languages: { en: '/en', hi: '/hi' } },
+    metadataBase: new URL(await siteOrigin()),
+    title,
+    description,
+    alternates: { canonical: `/${locale}`, languages: { en: '/en', hi: '/hi' } },
+    openGraph: {
+      type: 'website',
+      siteName: t(locale, 'app.name'),
+      title,
+      description,
+      url: `/${locale}`,
+      locale: locale === 'hi' ? 'hi_IN' : 'en_IN',
+    },
+    twitter: { card: 'summary', title, description },
   };
 }
 

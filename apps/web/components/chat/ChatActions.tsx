@@ -134,18 +134,28 @@ export function ChatActions({
   );
 }
 
-function ReportDialog({
+/** What a report is about: the member, one of their rooms or one of their messages. */
+export type ReportTarget = { type: 'user' | 'listing' | 'message'; id: string };
+const REPORT_TITLE = {
+  user: 'moderation.reportTitle',
+  listing: 'moderation.reportRoomTitle',
+  message: 'moderation.reportMessageTitle',
+} as const;
+
+export function ReportDialog({
   open,
   name,
   matchId,
   otherId,
+  target = { type: 'user', id: otherId },
   onClose,
   onBlocked,
 }: {
   open: boolean;
   name: string;
-  matchId: string;
+  matchId?: string;
   otherId: string;
+  target?: ReportTarget;
   onClose: () => void;
   onBlocked: () => void;
 }) {
@@ -179,11 +189,11 @@ function ReportDialog({
     setBusy(true);
     const sent = await sendReport(
       {
-        targetType: 'user',
-        targetId: otherId,
+        targetType: target.type,
+        targetId: target.id,
         reason,
         ...(details.trim() ? { details: details.trim() } : {}),
-        matchId,
+        ...(matchId ? { matchId } : {}),
       },
       key,
     );
@@ -212,7 +222,7 @@ function ReportDialog({
     <Modal open={open} onClose={() => close(false)} labelledBy="report-title" testId="report-sheet">
       <div className="dialog-stack">
         <h2 id="report-title" className="h3">
-          {t('moderation.reportTitle', { name })}
+          {t(REPORT_TITLE[target.type], { name })}
         </h2>
         {state === 'sent' ? (
           <Notice tone="info">{t('moderation.sent')}</Notice>
@@ -237,7 +247,7 @@ function ReportDialog({
           >
             <p className="muted">{t('moderation.reportIntro', { name })}</p>
             <fieldset className="reasons">
-              <legend className="visually-hidden">{t('moderation.reportTitle', { name })}</legend>
+              <legend className="visually-hidden">{t(REPORT_TITLE[target.type], { name })}</legend>
               {ENUMS.report_reason.map((r) => (
                 <label key={r} className="reason">
                   <input

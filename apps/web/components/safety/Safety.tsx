@@ -112,6 +112,11 @@ export function SafetyFrame({ children }: { children: ReactNode }) {
               {t('safety.share.notReached', { name })}
             </p>
           ))}
+          {safety.endFailed ? (
+            <p className="notice notice-error" role="alert">
+              {t('safety.share.endError')}
+            </p>
+          ) : null}
           {safety.locationOff ? (
             <p className="notice notice-error" role="alert">
               {t('safety.share.locationOff')}
@@ -137,7 +142,7 @@ export function SafetyFrame({ children }: { children: ReactNode }) {
               {copied ? t('chat.share.copied') : t('safety.share.sendLink')}
             </button>
           ) : null}
-          {!safety.sosResult ? (
+          {!safety.sosResult && !safety.sosSending ? (
             <div className="safety-sos">
               <SosButton
                 onSos={() => void safety.sos(s.meetupId ?? undefined)}
@@ -161,14 +166,21 @@ function SosResult() {
   const sent = result?.response ? alertOutcome(result.response.session) : null;
   const names = sent ? [...sent.reached, ...sent.trying] : [];
   const message = !result
-    ? ''
+    ? safety.sosSending
+      ? t('safety.sos.sending')
+      : ''
     : !result.response
       ? t('safety.sos.failed')
       : result.response.session.alerts.length === 0
         ? t('safety.sos.noContacts')
         : t('safety.sos.sentTo', { names: joinNames(names, locale) });
   return (
-    <Modal open={!!result} onClose={safety.dismissSos} labelledBy="sos-title" testId="sos-result">
+    <Modal
+      open={!!result || safety.sosSending}
+      onClose={safety.dismissSos}
+      labelledBy="sos-title"
+      testId="sos-result"
+    >
       <div className="dialog-stack center">
         <h2 id="sos-title" className="h3" role="alert">
           {message}
@@ -179,14 +191,16 @@ function SosResult() {
         <a className="btn call-112" href={EMERGENCY_TEL} data-testid="sos-call">
           {t('safety.sos.call')}
         </a>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={safety.dismissSos}
-          data-testid="sos-done"
-        >
-          {t('safety.sos.done')}
-        </button>
+        {result ? (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={safety.dismissSos}
+            data-testid="sos-done"
+          >
+            {t('safety.sos.done')}
+          </button>
+        ) : null}
       </div>
     </Modal>
   );

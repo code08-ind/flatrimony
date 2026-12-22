@@ -169,7 +169,7 @@ input:not([type='radio']):not([type='checkbox']) {
   min-height: 52px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-md);
-  border: var(--border-width-default) solid var(--color-border-default);
+  border: var(--border-width-default) solid var(--color-border-strong);
   background: var(--color-bg-app);
   color: var(--color-text-primary);
   width: 100%;
@@ -261,6 +261,21 @@ input[aria-invalid='true'] {
 
 .btn-primary:hover:not(:disabled) {
   background: var(--color-brand-primary-pressed);
+}
+
+a.btn {
+  text-decoration: none;
+  text-align: center;
+}
+
+.btn-danger {
+  background: var(--color-danger);
+  color: var(--color-white);
+}
+
+.btn-secondary:hover:not(:disabled),
+.chip:hover {
+  border-color: var(--color-brand-primary);
 }
 
 .btn-secondary {
@@ -411,11 +426,11 @@ input[aria-invalid='true'] {
 .stepper-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .stepper-controls output {
-  min-width: 96px;
+  min-width: 72px;
   text-align: center;
   font-weight: var(--font-weight-bold);
 }
@@ -424,7 +439,7 @@ input[aria-invalid='true'] {
   width: var(--size-touch-min-web);
   height: var(--size-touch-min-web);
   border-radius: var(--radius-full);
-  border: var(--border-width-default) solid var(--color-border-default);
+  border: var(--border-width-default) solid var(--color-border-strong);
   background: var(--color-bg-app);
   color: var(--color-text-primary);
   font-size: 20px;
@@ -686,4 +701,37 @@ input[aria-invalid='true'] {
   grid-template-columns: 1fr 1fr;
   gap: var(--space-3);
   margin-top: var(--space-2);
+}
+
+/* Error and not-found pages (components/StatusPage.tsx) */
+.status-page {
+  min-height: 100dvh;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.status-page h1,
+.status-page p {
+  margin: 0;
+}
+
+.status-page p {
+  color: var(--color-text-secondary);
+}
+
+.status-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.status-actions a {
+  text-decoration: none;
 }

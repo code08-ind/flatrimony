@@ -25,14 +25,13 @@ The Grievance Officer handles complaints about content, our service, payments an
 
 ## 3. Our timelines
 
-| Type of grievance | We acknowledge within | We resolve within |
-| --- | --- | --- |
-| Content or conduct on Flatrimony | 24 hours | 7 days |
-| A request to remove content the IT Rules prohibit (copyright, trademark and ownership complaints: 7 days) | 24 hours | 36 hours |
-| Content that exposes someone's private parts, shows them in nudity or a sexual act, impersonates them, or uses morphed images of them | 24 hours | Removed or disabled within 2 hours |
-| Payments and our service | 48 hours | 1 month |
-| Your personal data | 24 hours | Within the time the DPDP Act and Rules allow |
-
+| Type of grievance                                                                                                                     | We acknowledge within | We resolve within                            |
+| ------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------- |
+| Content or conduct on Flatrimony                                                                                                      | 24 hours              | 7 days                                       |
+| A request to remove content the IT Rules prohibit (copyright, trademark and ownership complaints: 7 days)                             | 24 hours              | 36 hours                                     |
+| Content that exposes someone's private parts, shows them in nudity or a sexual act, impersonates them, or uses morphed images of them | 24 hours              | Removed or disabled within 2 hours           |
+| Payments and our service                                                                                                              | 48 hours              | 1 month                                      |
+| Your personal data                                                                                                                    | 24 hours              | Within the time the DPDP Act and Rules allow |
 
 ## 4. If you are not satisfied
 

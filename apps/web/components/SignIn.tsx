@@ -25,6 +25,7 @@ import { authConfigured, useConfig, useT } from '../lib/client/app-context';
 import { getDeviceId, webAuthClient } from '../lib/client/auth';
 import { resetDraft } from '../lib/client/onboarding';
 import { forgetStay } from '../lib/client/stay';
+import { BanAppeal } from './BanAppeal';
 import { Button, Frame, LegalConsent, Notice } from './ui';
 
 type Sent = { phone: string; sentAt: number };
@@ -33,13 +34,15 @@ type Sent = { phone: string; sentAt: number };
  * Phone sign-in (FR-AUTH-01; designs M02/M03 on one page): the number, then the 6-digit code.
  * The number stays in this page's memory only (never in the URL or storage).
  */
-export function SignIn() {
+export function SignIn({ after }: { after: string }) {
   const { t, locale } = useT();
   const config = useConfig();
   const router = useRouter();
   const [sent, setSent] = useState<Sent | null>(null);
   // Kept after "Wrong number?": the same number again reuses its code while it is still fresh.
   const [lastSent, setLastSent] = useState<Sent | null>(null);
+  /** The number a ban stands on, while its appeal is open. */
+  const [appealing, setAppealing] = useState<string | null>(null);
   const auth = webAuthClient(config);
   const deps = {
     auth,
@@ -60,6 +63,12 @@ export function SignIn() {
       ? t('auth.errors.rateLimited', { minutes: Math.ceil(r.retryAfterSeconds / 60) })
       : t(requestErrorKey(r.reason));
 
+  if (appealing)
+    return (
+      <Frame>
+        <BanAppeal phone={appealing} onBack={() => setAppealing(null)} />
+      </Frame>
+    );
   return sent ? (
     <CodeStep
       sent={sent}
@@ -76,7 +85,7 @@ export function SignIn() {
       onSignedIn={() => {
         resetDraft(); // a new session starts with no one else's unsaved answers
         forgetStay(); // nor anyone else's stay (the Ghar link)
-        router.replace(`/${locale}/onboarding`);
+        router.replace(after);
       }}
     />
   ) : (
@@ -84,6 +93,7 @@ export function SignIn() {
       configured={authConfigured(config)}
       lastSent={lastSent}
       onSent={setSent}
+      onAppeal={setAppealing}
       request={request}
       message={rateMessage}
     />
@@ -94,12 +104,14 @@ function PhoneStep({
   configured,
   lastSent,
   onSent,
+  onAppeal,
   request,
   message,
 }: {
   configured: boolean;
   lastSent: Sent | null;
   onSent: (s: Sent) => void;
+  onAppeal: (phone: string) => void;
   request: (phone: string, channel?: 'whatsapp' | 'sms') => Promise<RequestOtpResult>;
   message: (r: Extract<RequestOtpResult, { ok: false }>) => string;
 }) {
@@ -108,6 +120,7 @@ function PhoneStep({
   const [digits, setDigits] = useState(() => lastSent?.phone.replace(/^\+91/, '') ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bannedPhone, setBannedPhone] = useState<string | null>(null);
   const [blockedUntil, setBlockedUntil] = useState(0);
   const inFlight = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -135,6 +148,7 @@ function PhoneStep({
     try {
       const result = await request(phone);
       if (result.ok) return onSent({ phone, sentAt: Date.now() });
+      if (result.reason === 'banned') setBannedPhone(phone);
       if (result.reason === 'rate_limited')
         setBlockedUntil(Date.now() + result.retryAfterSeconds * 1000);
       setError(message(result));
@@ -185,6 +199,7 @@ function PhoneStep({
               aria-describedby={badStart ? 'phone-prefix phone-error' : 'phone-prefix'}
               onChange={(e) => {
                 if (!blockedUntil) setError(null);
+                setBannedPhone(null);
                 setDigits(sanitiseNational(e.target.value));
               }}
             />
@@ -195,7 +210,19 @@ function PhoneStep({
             {t('auth.phone.startDigit')}
           </p>
         ) : error ? (
-          <Notice tone="error">{error}</Notice>
+          <>
+            <Notice tone="error">{error}</Notice>
+            {bannedPhone ? (
+              <button
+                type="button"
+                className="link"
+                onClick={() => onAppeal(bannedPhone)}
+                data-testid="ban-appeal-open"
+              >
+                {t('banAppeal.open')}
+              </button>
+            ) : null}
+          </>
         ) : (
           <p className="muted">{t('auth.phone.digilockerNote')}</p>
         )}

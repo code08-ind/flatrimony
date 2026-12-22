@@ -44,10 +44,6 @@
   gap: var(--space-3);
 }
 
-a.btn {
-  text-decoration: none;
-}
-
 a.btn[aria-disabled='true'] {
   pointer-events: none;
   opacity: 0.5;
@@ -58,7 +54,7 @@ textarea {
   min-height: 110px;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: var(--border-width-default) solid var(--color-border-default);
+  border: var(--border-width-default) solid var(--color-border-strong);
   background: var(--color-bg-app);
   color: var(--color-text-primary);
   width: 100%;
@@ -182,7 +178,7 @@ textarea:focus-visible {
   width: 160px;
   padding-left: var(--space-3);
   border-radius: var(--radius-md);
-  border: var(--border-width-default) solid var(--color-border-default);
+  border: var(--border-width-default) solid var(--color-border-strong);
   background: var(--color-bg-app);
 }
 
@@ -492,7 +488,7 @@ textarea:focus-visible {
 .listing-cards {
   display: grid;
   gap: var(--space-5);
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 }
 
 .listing-cards:empty {

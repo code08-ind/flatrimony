@@ -553,6 +553,15 @@ function Replacement({ me }: { me: Me }) {
                 ? t('replacement.listingLive')
                 : t('replacement.listingDraft')}
           </p>
+          {!open.listingId ? (
+            <Link
+              className="btn btn-secondary"
+              href={`/${locale}/listings/edit?replacement=${open.id}`}
+              data-testid="replacement-create-listing"
+            >
+              {t('replacement.createListing')}
+            </Link>
+          ) : null}
           {open.listingId && open.listingStatus !== 'active' ? (
             <Link
               className="btn btn-secondary"

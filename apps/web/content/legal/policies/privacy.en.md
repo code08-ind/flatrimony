@@ -39,16 +39,16 @@ We use your data with your consent. When you sign in you agree to our Terms and 
 - **The two of us (as moderators):** only what is needed to review a report or appeal. Access to personal data in our admin tools is logged with a reason.
 - **Service providers** who process data for us only for the purposes above:
 
-| Provider | What they do for us |
-| --- | --- |
+| Provider                  | What they do for us                                         |
+| ------------------------- | ----------------------------------------------------------- |
 | Supabase and Google Cloud | Database, file storage, sign-in and servers (Mumbai, India) |
-| Cloudflare | Network security and walkthrough video storage |
-| {{DIGILOCKER_PARTNER}} | DigiLocker verification |
-| {{SMS_PROVIDER}} | Sign-in codes and safety texts |
-| {{EMAIL_PROVIDER}} | Emails, such as work email links and data exports |
-| Google (Maps and Places) | Searching for your office or college |
-| Expo and Google Firebase | Push notifications |
-| Sentry and PostHog | Crash reports; analytics only if you allow it |
+| Cloudflare                | Network security and walkthrough video storage              |
+| {{DIGILOCKER_PARTNER}}    | DigiLocker verification                                     |
+| {{SMS_PROVIDER}}          | Sign-in codes and safety texts                              |
+| {{EMAIL_PROVIDER}}        | Emails, such as work email links and data exports           |
+| Google (Maps and Places)  | Searching for your office or college                        |
+| Expo and Google Firebase  | Push notifications                                          |
+| Sentry and PostHog        | Crash reports; analytics only if you allow it               |
 
 - **Authorities**, when the law requires, for example a valid court or police order.
 
@@ -56,19 +56,19 @@ We use your data with your consent. When you sign in you agree to our Terms and 
 
 ## 6. How long we keep it
 
-| Data | How long |
-| --- | --- |
-| Your account and profile | Until you delete your account; then removed within 30 days |
-| Live location in a safety session | Deleted within minutes of the session ending |
-| Chat messages and photos | 90 days after an unmatch; 12 months after a chat ends any other way |
-| Home chat | 12 months after the stay ends |
-| Passes (people you swiped left on) | 90 days |
-| Move-in logs and their photos | 2 years after the stay ends |
-| Rate-limit counters with IP addresses | About 1 day |
-| Reported or removed content and its records | As long as needed for investigations, as the law requires |
-| A one-way fingerprint of a banned person's DigiLocker identity, number and device, kept after account deletion to keep them off the platform | {{RETENTION_BAN_RECORDS}} |
-| Security and audit logs | {{RETENTION_AUDIT_LOGS}} |
-| Payment records (once payments start) | {{RETENTION_PAYMENT_RECORDS}} |
+| Data                                                                                                                                         | How long                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Your account and profile                                                                                                                     | Until you delete your account; then removed within 30 days          |
+| Live location in a safety session                                                                                                            | Deleted within minutes of the session ending                        |
+| Chat messages and photos                                                                                                                     | 90 days after an unmatch; 12 months after a chat ends any other way |
+| Home chat                                                                                                                                    | 12 months after the stay ends                                       |
+| Passes (people you swiped left on)                                                                                                           | 90 days                                                             |
+| Move-in logs and their photos                                                                                                                | 2 years after the stay ends                                         |
+| Rate-limit counters with IP addresses                                                                                                        | About 1 day                                                         |
+| Reported or removed content and its records                                                                                                  | As long as needed for investigations, as the law requires           |
+| A one-way fingerprint of a banned person's DigiLocker identity, number and device, kept after account deletion to keep them off the platform | {{RETENTION_BAN_RECORDS}}                                           |
+| Security and audit logs                                                                                                                      | {{RETENTION_AUDIT_LOGS}}                                            |
+| Payment records (once payments start)                                                                                                        | {{RETENTION_PAYMENT_RECORDS}}                                       |
 
 When you delete your account, your profile is hidden at once, your chats close and your listings are removed. The rest is erased within 30 days, except what the table says we must keep.
 

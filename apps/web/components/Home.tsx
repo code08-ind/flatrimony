@@ -144,6 +144,15 @@ function Account({ me }: { me: Me }) {
           </Link>
         </li>
       </ul>
+      <nav className="help-links" aria-label={t('landing.footer.legal')}>
+        {(['grievance', 'community-standards', 'privacy', 'terms', 'refund-policy'] as const).map(
+          (p) => (
+            <Link key={p} href={`/${locale}/${p}`}>
+              {t(`web.legalPage.titles.${p}`)}
+            </Link>
+          ),
+        )}
+      </nav>
       <div className="stack">
         {leaveFailed ? <Notice tone="error">{t('signOut.error')}</Notice> : null}
         <Button

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { receiptOf, type Receipt } from '@flatrimony/client';
-import { formatTime, type MessageKey } from '@flatrimony/i18n';
+import { messageTime, receiptOf, type Receipt } from '@flatrimony/client';
+import { type MessageKey } from '@flatrimony/i18n';
 import type { Message } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import type { WebPending } from '../../lib/client/useChat';
@@ -18,10 +18,12 @@ export function MessageItem({
   message,
   me,
   otherName,
+  onReport,
 }: {
   message: Message;
   me: string;
   otherName: string;
+  onReport: (messageId: string) => void;
 }) {
   const { t } = useT();
   const mine = message.senderId === me;
@@ -78,6 +80,16 @@ export function MessageItem({
         <p className="msg-warning" role="note" data-testid={`warning-${message.id}`}>
           {t('chat.warning')}
         </p>
+      ) : null}
+      {!mine && !message.deleted ? (
+        <button
+          type="button"
+          className="msg-report"
+          onClick={() => onReport(message.id)}
+          data-testid={`report-${message.id}`}
+        >
+          {t('moderation.reportMessage')}
+        </button>
       ) : null}
       {message.masked ? (
         <p className="muted small" data-testid={`masked-${message.id}`}>
@@ -155,7 +167,7 @@ function Meta({ time, receipt }: { time: string; receipt: Receipt | null }) {
   const tick = receipt === 'sending' ? '…' : receipt === 'sent' ? '✓' : receipt ? '✓✓' : null;
   return (
     <span className="msg-meta">
-      {formatTime(time, locale)}
+      {messageTime(time, locale)}
       {tick ? (
         <span
           className={receipt === 'read' ? 'tick tick-read' : 'tick'}
