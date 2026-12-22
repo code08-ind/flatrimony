@@ -22,6 +22,7 @@
     "@flatrimony/i18n": "workspace:*",
     "@flatrimony/routing": "workspace:*",
     "@flatrimony/shared": "workspace:*",
+    "@flatrimony/texting": "workspace:*",
     "@supabase/storage-js": "2.120.0",
     "kysely": "^0.29.9",
     "pg": "^8.23.1",

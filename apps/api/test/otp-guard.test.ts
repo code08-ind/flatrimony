@@ -6,7 +6,7 @@ import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
 import { createIdentifierHasher } from '../src/lib/hashing.js';
 import { ipKey, memorySlidingWindowStore } from '../src/lib/sliding-window.js';
-import { mockSmsProvider, type SmsProvider } from '../src/lib/sms.js';
+import { mockSmsProvider, type SmsProvider } from '@flatrimony/texting';
 import { signWebhook } from '../src/lib/standard-webhooks.js';
 import { memoryBansRepository, type BansRepository } from '../src/modules/auth/bans.js';
 import { BANNED_MESSAGE, waitMessage } from '../src/modules/auth/otp-guard.js';

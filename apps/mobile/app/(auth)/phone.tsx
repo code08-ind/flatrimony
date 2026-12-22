@@ -77,6 +77,7 @@ export default function PhoneScreen() {
           platform: Platform.OS === 'web' ? 'web' : 'android',
         },
         phone,
+        { language: locale },
       );
       if (result.ok) {
         setPendingSignIn({ phone, sentAt: Date.now() });

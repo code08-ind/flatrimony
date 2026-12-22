@@ -145,6 +145,9 @@
       "resendIn": "Resend in {time}",
       "resend": "Resend code",
       "resent": "New code sent.",
+      "checkWhatsApp": "Look for the code in WhatsApp. It can take a moment.",
+      "sendBySms": "Send the code by SMS instead",
+      "resentBySms": "The code was sent by SMS.",
       "verify": "Verify & Continue"
     },
     "errors": {

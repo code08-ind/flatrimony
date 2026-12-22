@@ -22,6 +22,40 @@ updates:
       runtime-minor:
         dependency-type: production
         update-types: [minor, patch]
+    # The Expo SDK decides these versions together (one React for every app: pnpm-workspace.yaml).
+    # A new SDK is moved to by hand, as one change, once Expo tags it `latest` on npm; Dependabot
+    # cannot see that tag and bumps the packages one at a time. Security updates still come.
+    ignore:
+      - dependency-name: expo
+        update-types: [version-update:semver-major]
+      - dependency-name: expo-*
+        update-types: [version-update:semver-major]
+      - dependency-name: '@expo/*'
+        update-types: [version-update:semver-major]
+      - dependency-name: react
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-dom
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-native
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-native-maps
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-native-safe-area-context
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-native-screens
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-native-svg
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: react-native-web
+        update-types:
+          [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
 
   - package-ecosystem: github-actions
     directory: /

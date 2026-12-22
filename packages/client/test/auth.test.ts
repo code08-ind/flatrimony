@@ -133,6 +133,20 @@ describe('requestOtp', () => {
     expect(signInCalls).toEqual(['+919812345678']);
   });
 
+  it('tells otp-guard the channel and language when given, and nothing when not', async () => {
+    const a = deps();
+    await requestOtp(a.d, '+919812345678', { channel: 'sms', language: 'hi' });
+    expect(a.calls[0]!.body).toEqual({
+      phone: '+919812345678',
+      deviceId: 'device-123456',
+      channel: 'sms',
+      language: 'hi',
+    });
+    const b = deps();
+    await requestOtp(b.d, '+919812345678');
+    expect(b.calls[0]!.body).toEqual({ phone: '+919812345678', deviceId: 'device-123456' });
+  });
+
   it('never asks Supabase when the guard refuses', async () => {
     for (const [status, reason] of [
       [403, 'banned'],

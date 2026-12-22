@@ -17,7 +17,7 @@ import {
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { mockSafetyTexter } from '../../src/lib/sms.js';
+import { mockSafetyTexter } from '@flatrimony/texting';
 import { pgSafetyRepository } from '../../src/modules/safety/repository.js';
 
 const url = process.env.DATABASE_URL;

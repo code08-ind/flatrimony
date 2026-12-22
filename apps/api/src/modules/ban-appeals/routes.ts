@@ -24,7 +24,7 @@ import {
 } from '@flatrimony/shared';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import { normaliseIndianMobile } from '../../lib/phone.js';
-import type { SmsProvider } from '../../lib/sms.js';
+import type { SmsProvider } from '@flatrimony/texting';
 import { ApiError } from '../../plugins/errors.js';
 import type { BanAppealsRepository } from './repository.js';
 
