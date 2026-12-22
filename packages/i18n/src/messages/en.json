@@ -17,9 +17,9 @@
   },
   "legal": {
     "agreePrefix": "By continuing you agree to our",
-    "terms": "Terms",
+    "terms": "Terms of Service",
     "privacy": "Privacy Policy",
-    "consent": "By continuing you agree to our <terms>Terms</terms> and <privacy>Privacy Policy</privacy>."
+    "consent": "By continuing you agree to our <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>."
   },
   "glossary": {
     "flatBiodata": "Flat Biodata",
@@ -53,7 +53,8 @@
       "invalidName": "Enter a name.",
       "error": "We couldn't save that. Try again.",
       "duplicate": "This number is already one of your trusted contacts.",
-      "own": "Add someone else: this is your own number."
+      "own": "Add someone else: this is your own number.",
+      "loadError": "We couldn’t load your trusted contacts. Try again."
     },
     "share": {
       "start": "Share live location",
@@ -67,7 +68,8 @@
       "notReached": "We couldn't reach {name}. Call 112 if you need help.",
       "locationOff": "Location is off. Turn it on so your contacts can see where you are.",
       "ended": "Sharing has ended.",
-      "error": "We couldn't start sharing. Try again, or call 112 if you need help."
+      "error": "We couldn't start sharing. Try again, or call 112 if you need help.",
+      "endError": "Sharing is still on: we couldn’t end it. Try again."
     },
     "sos": {
       "hold": "Hold for SOS",
@@ -91,13 +93,19 @@
       "ended": "This safety link has ended",
       "endedBody": "They stopped sharing, or the time ran out.",
       "call": "If you are worried, call 112.",
-      "refresh": "This page updates every 30 seconds."
+      "refresh": "This page updates every 30 seconds.",
+      "loadError": "We couldn’t load their location. We’ll keep trying."
     }
   },
   "state": {
     "loading": "Loading…",
     "retry": "Try again",
     "genericError": "Something went wrong. Please try again.",
+    "errorTitle": "Something went wrong",
+    "errorBody": "Please try again. If it keeps happening, come back in a few minutes.",
+    "notFoundTitle": "We couldn't find that page",
+    "notFoundBody": "The link may be old, or the page may have moved.",
+    "goHome": "Go to the home page",
     "comingSoon": "This screen is being built. It follows the approved design."
   },
   "money": {
@@ -128,7 +136,7 @@
       "subtitle": "We'll send a 6-digit verification code. Your number stays private: another member sees it only if you both choose to share.",
       "label": "Mobile number",
       "clear": "Clear number",
-      "digilockerNote": "DigiLocker verified flatmates only",
+      "digilockerNote": "Everyone you chat with is DigiLocker verified",
       "sendCode": "Send code",
       "securedKeypad": "Secured keypad",
       "invalid": "Enter a 10-digit Indian mobile number.",
@@ -192,7 +200,7 @@
       "needRoomSub": "Find a room in an existing flat",
       "pairUp": "Find a flatmate first",
       "pairUpSub": "Team up, then search flats together",
-      "footer": "DigiLocker verified flatmates only • Zero brokerage"
+      "footer": "Everyone you chat with is DigiLocker verified • Zero brokerage"
     },
     "category": {
       "overline": "About you",
@@ -380,7 +388,7 @@
       "bioPlaceholder": "A few lines about you and how you like to live",
       "bioCount": "{count}/{max}",
       "languages": "Languages you speak",
-      "dobNote": "Your date of birth is set. DigiLocker verification will confirm it once it opens.",
+      "dobNote": "Your date of birth is set. Verifying with DigiLocker confirms it.",
       "nameRequired": "Enter your first name.",
       "languagesMax": "You can add up to {max} languages.",
       "studies": "Your studies",
@@ -396,7 +404,8 @@
       "courseEndIncomplete": "Enter the month (1–12) and the year, or leave both empty.",
       "courseEndInvalid": "Enter a month from 1 to 12.",
       "courseEndRange": "Enter a year from {from} to {to}.",
-      "courseEndShort": "Course ends {date}"
+      "courseEndShort": "Course ends {date}",
+      "dobVerified": "Your date of birth is set and confirmed with DigiLocker."
     },
     "habitsMore": {
       "title": "More about your habits",
@@ -571,7 +580,7 @@
     "deleteAccount": {
       "title": "Delete your account",
       "intro": "Enter the mobile number of your Flatrimony account. We'll send a code to it to make sure it's you.",
-      "appNote": "You can also do this in the app: Profile → Privacy → Delete account.",
+      "appNote": "You can also do this in the app: Profile → Your data and account → Delete account.",
       "doneTitle": "Your account is being deleted",
       "doneBody": "Your profile is hidden and your chats have ended. Everything else is deleted by {date}, except the minimal records the law requires us to keep.",
       "noProfile": "There is no Flatrimony profile for this number, so there is nothing to delete.",
@@ -580,7 +589,6 @@
     },
     "member": {
       "navLabel": "Main",
-      "appOnly": "For now, do this in the Flatrimony Android app.",
       "keys": "On a keyboard: ← to pass, → to like.",
       "showMore": "Show more",
       "olderMessages": "Show earlier messages",
@@ -1261,14 +1269,16 @@
         "noneYet": "None yet",
         "referencesTitle": "What past flatmates say",
         "referenceOn": "Written {date}"
-      }
+      },
+      "photoOf": "Photo {number} of {total} of {name}"
     },
     "errors": {
       "network": "No connection. Try again.",
       "tooFast": "Slow down a little and try again.",
       "generic": "Something went wrong. Try again.",
       "load": "Couldn’t load your cards.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "loadProfile": "Couldn’t load this profile."
     },
     "superLike": {
       "title": "Super like {name}",
@@ -1327,7 +1337,7 @@
     "masked": "Contact details stay hidden until you have both chatted a little.",
     "deleted": "This message was deleted",
     "empty": "You and {name} like each other. Say hi!",
-    "timeline": "Chat first, then meet in a public place. Everyone here is verified with DigiLocker.",
+    "timeline": "Chat first, then meet in a public place. You can both chat once you’re both verified with DigiLocker.",
     "secure": "Screenshots are off in chats and profiles, to keep everyone's details private.",
     "verified": "Verified",
     "loadError": "Couldn't load this chat.",
@@ -1542,7 +1552,9 @@
     "save": "Save",
     "saved": "Saved.",
     "error": "We couldn't save that. Try again.",
-    "pushOff": "Notifications on this phone need the app's push setup, which is coming soon. Everything shows here in the app meanwhile."
+    "pushOff": "This phone can’t get notifications right now. Everything still shows here in the app.",
+    "pushRefused": "Notifications are off for Flatrimony on this phone. Turn them on in the phone’s settings to hear about Rishtas, messages and meet-ups.",
+    "openSettings": "Open settings"
   },
   "moderation": {
     "menu": "More options for {name}",
@@ -1585,7 +1597,11 @@
       "unblockConfirm": "Unblock",
       "since": "Blocked on {date}"
     },
-    "blockFailed": "Your report was sent, but {name} isn't blocked yet. Try blocking again."
+    "blockFailed": "Your report was sent, but {name} isn't blocked yet. Try blocking again.",
+    "reportRoom": "Report this room",
+    "reportRoomTitle": "Report {name}’s room",
+    "reportMessage": "Report",
+    "reportMessageTitle": "Report this message from {name}"
   },
   "privacy": {
     "title": "Your data and account",
@@ -1629,8 +1645,8 @@
       "label": "Main",
       "how": "How it works",
       "safety": "Safety",
-      "owners": "For room owners",
-      "areas": "Areas",
+      "owners": "Why it’s different",
+      "areas": "Join the waitlist",
       "join": "Join the waitlist",
       "signIn": "Sign in",
       "languages": "Language"
@@ -1663,7 +1679,7 @@
     },
     "vs": {
       "title": "You vs your flatmate",
-      "lead": "Match on the unsaid daily micro-realities before committing to an 11-month agreement.",
+      "lead": "See where your habits agree, and where they don’t, before you meet.",
       "sleep": {
         "title": "Sleep Schedule",
         "aTitle": "11:00 PM Lights Out 🌙",
@@ -1702,7 +1718,7 @@
       "title": "Why it's different",
       "lead": "Match on the unsaid daily micro-realities before committing to an 11-month agreement.",
       "digilockerTitle": "DigiLocker Authenticated",
-      "digilockerBody": "Every member verifies their identity with DigiLocker.",
+      "digilockerBody": "Everyone you chat with has verified their identity with DigiLocker.",
       "videoTitle": "Real Video Walkthroughs",
       "videoBody": "Walkthroughs are recorded in the app, so you see the light, the space and the rooms before you travel across NCR.",
       "brokersTitle": "Strictly Zero Brokerage",
@@ -1999,7 +2015,9 @@
     "notConfirmed": "Not confirmed yet",
     "edit": "Change",
     "error": "Something went wrong. Try again.",
-    "invalid": "Enter an amount and who it was paid to for everyone."
+    "invalid": "Enter an amount and who it was paid to for everyone.",
+    "none": "No deposits recorded yet.",
+    "add": "Add deposits"
   },
   "agreement": {
     "title": "House agreement",
@@ -2144,7 +2162,7 @@
     "moveOutOn": "Moving out on",
     "start": "Find a replacement",
     "listingDraft": "Your listing is a draft copied from the flat. Add photos and a walkthrough video, then publish it.",
-    "listingNone": "Your stay has no listing to copy. Create one from My Flat.",
+    "listingNone": "Your home has no listing yet. Create one so people can find the room.",
     "listingLive": "Your listing is live. People who like it show up here.",
     "finishListing": "Finish your listing",
     "candidates": "People who like the room",
@@ -2162,7 +2180,8 @@
     "leaving": "{name} is moving out on {date} and looking for a replacement.",
     "error": "Something went wrong. Try again.",
     "busy": "They are already in another stay.",
-    "alone": "Nobody else lives here, so there is nothing to replace."
+    "alone": "Nobody else lives here, so there is nothing to replace.",
+    "createListing": "Create the listing"
   },
   "movePass": {
     "title": "Move Pass",
@@ -2295,5 +2314,10 @@
     "done": "Thank you. Go back to Flatrimony: it shows the result by itself.",
     "failed": "The selfie check could not finish. Go back to Flatrimony and start it again.",
     "unavailable": "The selfie check is not available right now."
+  },
+  "update": {
+    "title": "Update Flatrimony",
+    "body": "This version of the app no longer works. Get the new one from Google Play: your account and chats stay as they are.",
+    "button": "Open Google Play"
   }
 }

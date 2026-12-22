@@ -3,6 +3,7 @@ import './zod-browser.js';
 export * from './constants.js';
 export * from './enums.js';
 export * from './errors.js';
+export * from './error-reports.js';
 export * from './primitives.js';
 export * from './schemas/profile.js';
 export * from './schemas/me.js';

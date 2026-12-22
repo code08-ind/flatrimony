@@ -9,6 +9,8 @@ nodeLinker: hoisted
 allowBuilds:
   esbuild: true
   supabase: true
+  # Its script only downloads a binary that the platform package already brings.
+  '@sentry/cli': false
 
 # Only fetch platform-specific optional binaries (turbo, supabase CLI, esbuild…) for the
 # machine running the install; CI fetches its own from the same lockfile.
