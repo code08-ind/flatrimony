@@ -187,6 +187,16 @@
   height: auto;
 }
 
+.home-chat .msg-theirs {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.home-chat .msg-report {
+  color: var(--color-text-secondary);
+}
+
 .home-chat .sender {
   font-size: 13px;
   font-weight: var(--font-weight-semibold);

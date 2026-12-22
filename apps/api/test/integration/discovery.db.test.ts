@@ -6,7 +6,7 @@
  * needed); the candidate functions and every check after them are the real ones. Skipped without
  * DATABASE_URL.
  */
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { memoryPhotoStorage } from '../../src/lib/photo-storage.js';
+import { memoryVideoStorage } from '../../src/lib/video-storage.js';
 import { pgDiscoveryRepository } from '../../src/modules/discovery/repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -72,8 +73,8 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
           tx,
         );
       for (let i = 0; i < (o.photos ?? 0); i += 1)
-        await sql`insert into public.profile_photos (user_id, storage_path, position)
-          values (${id}, ${`${id}/${randomUUID()}.webp`}, ${i})`.execute(tx);
+        await sql`insert into public.profile_photos (user_id, storage_path, position, moderation_status)
+          values (${id}, ${`${id}/${randomUUID()}.webp`}, ${i}, 'approved')`.execute(tx);
     });
     return id;
   }
@@ -158,6 +159,8 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       discoveryRepo: pgDiscoveryRepository(db),
       photoStorage: memoryPhotoStorage(),
+      listingPhotoStorage: memoryPhotoStorage(),
+      videoStorage: memoryVideoStorage(),
     });
   });
 
@@ -611,6 +614,48 @@ describe.skipIf(!url)('discovery (Postgres)', () => {
   });
 
   describe('profile detail', () => {
+    it('others see only approved photos; waiting and rejected ones stay hidden', async () => {
+      const lena = await member({ name: 'Lena', gender: 'female', photos: 3 });
+      await sql`update public.profile_photos set moderation_status =
+          (case position when 0 then 'pending' when 1 then 'rejected' else 'approved' end)::public.moderation_status
+         where user_id = ${lena}`.execute(db);
+      const detail = ProfileDetail.parse((await get(woman, `/profiles/${lena}`)).json());
+      expect(detail.profile.photos).toHaveLength(1);
+    });
+
+    it('with the room: every photo in order and the walkthrough video, only while it is live', async () => {
+      const keys = [0, 1, 2].map(() => `${baseRoom}/${randomUUID()}.webp`);
+      const videoKey = `${baseRoom}/${randomUUID()}.mp4`;
+      await db.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        for (const [i, key] of keys.entries())
+          await sql`insert into public.listing_media (listing_id, kind, storage_bucket, storage_key, sha256, position)
+            values (${baseRoom}, 'photo', 'listing-photos', ${key}, ${randomBytes(32)}, ${i})`.execute(
+            tx,
+          );
+        await sql`insert into public.listing_media (listing_id, kind, storage_bucket, storage_key, sha256, position, duration_s, recorded_in_app, captured_at, integrity_verdict)
+          values (${baseRoom}, 'walkthrough_video', 'r2-walkthroughs', ${videoKey}, ${randomBytes(32)}, 0, 45, true, now(), 'meets_device_integrity')`.execute(
+          tx,
+        );
+      });
+      const see = async (path: string) =>
+        ProfileDetail.parse((await get(woman, `/profiles/${path}`)).json()).room;
+      const shown = (await see(`${owner}?listing=${baseRoom}`))!;
+      expect(shown.listing.id).toBe(baseRoom);
+      expect(shown.photoUrls).toHaveLength(3);
+      shown.photoUrls.forEach((u, i) => expect(decodeURIComponent(u)).toContain(keys[i]!));
+      expect(decodeURIComponent(shown.videoUrl!)).toContain(videoKey);
+      // Not asked for, someone else's room, or no longer live: no room.
+      expect(await see(owner)).toBeUndefined();
+      expect(await see(`${womenOnlyOwner}?listing=${baseRoom}`)).toBeUndefined();
+      await sql`update public.listings set status = 'paused' where id = ${baseRoom}`.execute(db);
+      expect(await see(`${owner}?listing=${baseRoom}`)).toBeUndefined();
+      await db.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        await sql`update public.listings set status = 'active' where id = ${baseRoom}`.execute(tx);
+      });
+    });
+
     it('a visible member with a Rishta report; blocked, paused, self and unknown are 404', async () => {
       const ok = await get(woman, `/profiles/${owner}`);
       expect(ok.statusCode).toBe(200);

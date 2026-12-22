@@ -251,7 +251,7 @@ export function pgChatRepository(db: Database): ChatRepository {
              coalesce(me.suspended_until > now(), false) as caller_suspended,
              o.id as other_id, o.display_name as other_name, o.is_identity_verified as other_verified,
              (select ph.storage_path from public.profile_photos ph
-               where ph.user_id = o.id and ph.moderation_status <> 'rejected'
+               where ph.user_id = o.id and ph.moderation_status = 'approved'
                order by ph.position limit 1) as other_photo,
              m.blocked,
              (select count(*) from public.messages x

@@ -99,9 +99,12 @@ async function post(
 export async function fetchProfile(
   userId: string,
   locale: Locale,
+  /** The room they opened: the answer then carries it, with every photo and the video. */
+  listingId?: string,
 ): Promise<{ ok: true; detail: ProfileDetail } | { ok: false; status: number | 'network' }> {
   try {
-    const res = await api(`/profiles/${userId}`, { locale });
+    const room = listingId ? `?listing=${encodeURIComponent(listingId)}` : '';
+    const res = await api(`/profiles/${userId}${room}`, { locale });
     const parsed = ProfileDetail.safeParse(res.body);
     // A malformed id (400) is a profile that is not there, like 404.
     if (res.status === 400) return { ok: false, status: 404 };

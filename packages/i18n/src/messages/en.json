@@ -1059,7 +1059,8 @@
       "expiring": "Is your room still available?",
       "expired": "Your listing has expired. Tap “Still available” in My Flat to bring it back.",
       "approved": "Your listing has been approved and is live.",
-      "rejected": "Your listing was not approved. It breaks the Community Standards."
+      "rejected": "Your listing was not approved. It breaks the Community Standards.",
+      "filled": "Your room is taken, so your listing is paused. Reopen it in My Flat if a room is free."
     },
     "match": {
       "created": "It's a Rishta! You have a new match.",
@@ -1101,7 +1102,8 @@
       "suspended": "Your account has been suspended for breaking the Community Standards.",
       "contentRemoved": "A moderator removed something you posted for breaking the Community Standards.",
       "paused": "Your profile is paused while our team reviews it. You can appeal.",
-      "studentBadgeEnded": "Your student badge has ended with your course. Add a work email to get the work badge."
+      "studentBadgeEnded": "Your student badge has ended with your course. Add a work email to get the work badge.",
+      "photoRejected": "One of your photos was not approved, so others don't see it. Add another photo, or appeal."
     },
     "stay": {
       "confirmRequested": "Your flatmate started your stay. Confirm it.",
@@ -1122,7 +1124,12 @@
       "choreTurn": "It's your turn for a chore at home.",
       "billAdded": "A flatmate added a bill. Check your share.",
       "billSettled": "A bill share was marked as paid.",
-      "message": "New message in your home chat"
+      "message": "New message in your home chat",
+      "memberLeaving": "A flatmate is moving out soon. See the day in Your stay.",
+      "memberStaying": "A flatmate who was moving out is staying on.",
+      "removed": "You were removed from your stay, so you can't see that home any more.",
+      "replacementOffer": "A home has chosen you. Say yes to move in.",
+      "replacementDeclined": "The person you chose for the room said no."
     },
     "payment": {
       "movePass": "Your Move Pass is active.",
@@ -1270,7 +1277,11 @@
         "referencesTitle": "What past flatmates say",
         "referenceOn": "Written {date}"
       },
-      "photoOf": "Photo {number} of {total} of {name}"
+      "photoOf": "Photo {number} of {total} of {name}",
+      "video": "Walkthrough video",
+      "videoError": "The video didn't load. Try again later.",
+      "roomGone": "This room is no longer available.",
+      "photos": "Photos of {name}"
     },
     "errors": {
       "network": "No connection. Try again.",
@@ -1887,7 +1898,7 @@
     "callOffBody": "It is removed for both of you.",
     "moveOut": "Move out",
     "moveOutTitle": "Move out on {date}?",
-    "moveOutBody": "Your flatmates are told. When fewer than two of you are left, the stay ends.",
+    "moveOutBody": "You leave the home today: its chat, bills and chores close for you. Your flatmates are told. When fewer than two of you are left, the stay ends.",
     "pastNote": "Stays you have moved out of count on your Flatmate Passport.",
     "chatStart": "Start your stay",
     "error": {
@@ -1897,7 +1908,40 @@
       "alreadyInStay": "One of you is already in a stay. Move out of it first.",
       "notMovingIn": "A stay starts once you are both Rishta pakka.",
       "verify": "Verify with DigiLocker to start a stay.",
-      "otherVerify": "{name} needs to verify with DigiLocker first."
+      "otherVerify": "{name} needs to verify with DigiLocker first.",
+      "replaced": "Someone has agreed to take your room, so the day can't be moved later or taken back."
+    },
+    "moveOutLaterBody": "You keep the home, its chat and bills until the end of that day. Your flatmates are told now. When fewer than two of you are left, the stay ends.",
+    "leavingOn": "Moving out on {date}",
+    "leavingTitle": "You are moving out on {date}",
+    "leavingBody": "The home stays open to you until the end of that day. You can start another stay after it.",
+    "changeDay": "Change the day",
+    "stayOn": "Stay on after all",
+    "stayOnTitle": "Stay on after all?",
+    "stayOnBody": "Your move-out day is removed, and your flatmates are told.",
+    "remove": {
+      "action": "Ask to remove {name}",
+      "undo": "Take back your vote",
+      "votes": "{votes} of {needed} flatmates agree to remove {name}",
+      "title": "Remove {name} from this home?",
+      "body": "Everyone else living here must agree. Then {name} loses access to the home in the app at once, and is told. This does not change your rent agreement.",
+      "confirm": "I agree",
+      "last": "Everyone else has agreed. If you agree too, {name} is removed now."
+    },
+    "offer": {
+      "title": "A home has chosen you",
+      "body": "{room}, {area}. You would live with {names} from {date}.",
+      "accept": "Yes, I'm moving in",
+      "decline": "No, thanks",
+      "acceptTitle": "Take this room?",
+      "acceptBody": "You join the home, and its flatmates are told.",
+      "declineTitle": "Turn this room down?",
+      "declineBody": "The flatmates are told, and they can choose someone else.",
+      "verify": "Everyone in a stay is verified. Verify with DigiLocker, then say yes.",
+      "verifyAction": "Verify with DigiLocker",
+      "busy": "You are already in a stay. Move out of it first.",
+      "gone": "This room is no longer on offer.",
+      "done": "You're moving in on {date}. Your new home opens in Ghar."
     }
   },
   "review": {
@@ -2158,7 +2202,7 @@
   "replacement": {
     "title": "Find a replacement",
     "row": "Moving out? Find a replacement",
-    "intro": "Moving out while your flatmates stay? List your room, and your flatmates choose who takes it. Everyone staying must say yes.",
+    "intro": "Moving out while your flatmates stay? List your room, and your flatmates choose who takes it. Everyone staying must say yes, and then the person chosen says yes too.",
     "moveOutOn": "Moving out on",
     "start": "Find a replacement",
     "listingDraft": "Your listing is a draft copied from the flat. Add photos and a walkthrough video, then publish it.",
@@ -2168,7 +2212,7 @@
     "candidates": "People who like the room",
     "noCandidates": "Nobody yet. People who like the listing show up here.",
     "pending": "Waiting for everyone staying",
-    "approved": "Everyone said yes",
+    "approved": "Everyone said yes. Waiting for their answer.",
     "rejected": "Not this time",
     "approve": "Yes",
     "reject": "No",
@@ -2181,7 +2225,9 @@
     "error": "Something went wrong. Try again.",
     "busy": "They are already in another stay.",
     "alone": "Nobody else lives here, so there is nothing to replace.",
-    "createListing": "Create the listing"
+    "createListing": "Create the listing",
+    "declined": "They said no",
+    "notVerified": "Not verified yet. They need DigiLocker before they can move in."
   },
   "movePass": {
     "title": "Move Pass",
@@ -2276,7 +2322,8 @@
     "loadError": "The chat couldn’t be loaded. Try again.",
     "you": "You",
     "someone": "A former member",
-    "older": "Show older messages"
+    "older": "Show older messages",
+    "report": "Report this message from {name}"
   },
   "biodataCard": {
     "title": "Flat Biodata",

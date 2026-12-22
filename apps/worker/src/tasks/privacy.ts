@@ -25,13 +25,15 @@ import { EXPORT_LIMITS } from '@flatrimony/shared';
 import type { Database } from '../db.js';
 import { defineJob, type Task } from '../runner.js';
 import { CHAT_IMAGE_BUCKET } from './chat-purge.js';
-import type { ObjectStore } from '../storage.js';
+import type { ObjectStore, VideoRemover } from '../storage.js';
 
 export const EXPORT_BUCKET = 'data-exports';
 export const EXPORT_KIND = 'export.build';
 export const PURGE_KIND = 'account.purge';
 /** Media buckets in Supabase Storage (the purge's store); others (R2 videos) are elsewhere. */
 const STORE_BUCKETS = new Set(['profile-photos', 'listing-photos']);
+/** How listing_media names the walkthrough videos' bucket, whatever R2_BUCKET is called. */
+const VIDEO_BUCKET = 'r2-walkthroughs';
 
 /**
  * One section of the export: the columns of a table that go out (`keep`, an allow-list) and those
@@ -370,7 +372,7 @@ export const SECTIONS: Section[] = [
   {
     name: 'stayMemberships',
     table: 'public.stay_members',
-    keep: ['stay_id', 'joined_on', 'left_on', 'confirmed_at'],
+    keep: ['stay_id', 'joined_on', 'left_on', 'leaving_on', 'confirmed_at'],
     omit: ['user_id'],
     where: byUser('user_id'),
   },
@@ -508,6 +510,22 @@ export const SECTIONS: Section[] = [
     where: byUser('approver_id'),
   },
   {
+    // The member's own answers to homes that chose them (FR-REPL-02).
+    name: 'replacementAnswers',
+    table: 'public.replacement_answers',
+    keep: ['request_id', 'accepted', 'decided_at'],
+    omit: ['candidate_id'],
+    where: byUser('candidate_id'),
+  },
+  {
+    // That the member agreed to remove a housemate, and when (not whom).
+    name: 'removalVotes',
+    table: 'public.stay_removal_votes',
+    keep: ['stay_id', 'created_at'],
+    omit: ['target_id', 'voter_id'],
+    where: byUser('voter_id'),
+  },
+  {
     // "Still interested?" after a Pehli Mulaqat (FR-MEET).
     name: 'matchDecisions',
     table: 'public.match_decisions',
@@ -558,7 +576,7 @@ export const SECTIONS: Section[] = [
     // What the member wrote in their home's group chat (FR-CHAT-10).
     name: 'homeChatSent',
     table: 'public.stay_messages',
-    keep: ['id', 'stay_id', 'body', 'created_at'],
+    keep: ['id', 'stay_id', 'body', 'created_at', 'deleted_at'],
     omit: ['sender_id', 'client_id'],
     where: byUser('sender_id'),
   },
@@ -784,7 +802,7 @@ export function exportJob(store: ObjectStore, now: () => number = Date.now) {
   });
 }
 
-export function purgeJob(store: ObjectStore) {
+export function purgeJob(store: ObjectStore, videos?: VideoRemover) {
   return defineJob({
     payload: z.object({ userId: z.uuid() }),
     async run({ userId }, { db, log }) {
@@ -819,14 +837,17 @@ export function purgeJob(store: ObjectStore) {
         await gone(CHAT_IMAGE_BUCKET, await store.list(CHAT_IMAGE_BUCKET, c.id));
       const byBucket = new Map<string, string[]>();
       for (const m of media) byBucket.set(m.bucket, [...(byBucket.get(m.bucket) ?? []), m.key]);
-      // Walkthrough videos live in Cloudflare R2 outside local (T3.6), not in this store: they are
-      // counted on the audit line for removal there, never sent here (a missing bucket would fail
-      // the purge on every attempt).
+      // Walkthrough videos live in Cloudflare R2 (T3.6), not in this store. A worker without R2
+      // settings counts them on the audit line for removal there, and never sends them to this
+      // store (a missing bucket would fail the purge on every attempt).
       let videosLeft = 0;
       for (const [bucket, keys] of byBucket) {
         if (bucket === 'listing-photos') continue;
         if (STORE_BUCKETS.has(bucket)) await gone(bucket, keys);
-        else videosLeft += keys.length;
+        else if (videos && bucket === VIDEO_BUCKET) {
+          await videos.remove(keys);
+          objects += keys.length;
+        } else videosLeft += keys.length;
       }
       await gone(EXPORT_BUCKET, await store.list(EXPORT_BUCKET, userId));
 

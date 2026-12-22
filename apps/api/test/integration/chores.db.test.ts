@@ -12,7 +12,7 @@ import { Chore, Chores } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { dropFromChoresIn, pgChoresRepository } from '../../src/modules/stays/chores-repository.js';
+import { pgChoresRepository } from '../../src/modules/stays/chores-repository.js';
 
 const url = process.env.DATABASE_URL;
 
@@ -125,7 +125,7 @@ describe.skipIf(!url)('chore rota (Postgres)', () => {
     expect(skipped.last).toMatchObject({ userId: meera, skipped: true });
 
     // Pooja moves out: the turn passes to whoever was after her.
-    await db.transaction().execute((tx) => dropFromChoresIn(tx, s, pooja));
+    await sql`select private.leave_stay(${s}, ${pooja}, current_date, null)`.execute(db);
     const after = Chores.parse((await call(asha, 'GET', `/stays/${s}/chores`)).json()).data[0]!;
     expect(names(after)).toEqual(['Asha', 'Meera']);
   });

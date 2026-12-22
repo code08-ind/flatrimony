@@ -2,7 +2,8 @@
  * The replacement finder (v1.1; FR-REPL-01..03) on the app's web build against the real local stack:
  * the leaving member starts a request and gets the flat's listing as their draft (then stops
  * looking); then, staying while Asha moves out, the viewer approves the person who liked the room
- * and she joins the stay.
+ * and she is asked. Last, another home chose the viewer: they cannot take it while living
+ * elsewhere, then say yes and join.
  *
  * The viewer signs in and onboards through the API; the flatmates, the stay, its listing, Asha's
  * request and Cara's like are written straight into the database. Every run removes what it made.
@@ -17,7 +18,8 @@ import { messages } from '@flatrimony/i18n';
 const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
-const rp = messages.en.replacement;
+const en = messages.en;
+const rp = en.replacement;
 /** Set E2E_SCREENSHOTS to a folder to keep screenshots of each screen (for review). */
 const shots = process.env.E2E_SCREENSHOTS;
 const shot = async (page: Page, name: string) => {
@@ -264,7 +266,7 @@ test('replacement: the leaving member lists their room; the one staying approves
     await expect(page.getByTestId('replacement-start')).toBeVisible();
   });
 
-  await test.step('staying: Asha moves out; Cara likes the room; the viewer says yes and she joins', async () => {
+  await test.step('staying: Asha moves out; Cara likes the room; the viewer says yes and she is asked', async () => {
     await query(
       `insert into public.replacement_requests (stay_id, leaving_user, listing_id, move_out_on, created_at)
        values ($1, $2, $3, current_date + 20, now() - interval '1 minute')`,
@@ -282,12 +284,54 @@ test('replacement: the leaving member lists their room; the one staying approves
     await expect(card).toContainText(rp.pending);
     await shot(page, 'candidate');
     await page.getByTestId(`candidate-approve-${cara}`).click();
-    await expect(page.getByTestId('replacement-filled')).toContainText('Cara takes the room');
+    await expect(card).toContainText(rp.approved);
+    // Nobody joins a home without saying yes: she is asked, and is not a member yet.
+    const told = await query('select type from public.notifications where user_id = $1', [cara]);
+    expect(told.rows).toEqual([{ type: 'stay.replacement_offer' }]);
     const members = await query(
-      `select user_id, left_on is not null as left from public.stay_members where stay_id = $1 order by user_id = $2 desc`,
+      'select 1 from public.stay_members where stay_id = $1 and user_id = $2',
       [stay, cara],
     );
-    expect(members.rows[0]).toEqual({ user_id: cara, left: false });
-    await shot(page, 'filled');
+    expect(members.rows).toHaveLength(0);
+    await shot(page, 'asked');
+  });
+
+  await test.step('chosen by another home: not while living here, then yes, and the viewer joins', async () => {
+    const dev = await member('Dev', 'have_room');
+    const esha = await member('Esha', 'have_room');
+    const other = await stayWithListing(dev, esha);
+    const request = (
+      await query(
+        `insert into public.replacement_requests (stay_id, leaving_user, listing_id, move_out_on)
+         values ($1, $2, $3, current_date + 20) returning id`,
+        [other.stay, esha, other.listing],
+      )
+    ).rows[0]!.id as string;
+    await seed([
+      [
+        `insert into public.swipes (swiper_id, target_id, listing_id, action) values ($1, $2, $3, 'like')`,
+        [viewer, esha, other.listing],
+      ],
+      [
+        `insert into public.replacement_approvals (request_id, candidate_id, approver_id, verdict)
+         values ($1, $2, $3, 'approved')`,
+        [request, viewer, dev],
+      ],
+    ]);
+    await page.goto('/profile/stay');
+    const offer = page.getByTestId('stay-offer');
+    await expect(offer).toContainText('Sunny room in Sector 45');
+    await expect(offer).toContainText('Dev');
+    await shot(page, 'offer');
+    await page.getByTestId('offer-accept').click();
+    await expect(page.getByText(en.stay.offer.busy)).toBeVisible();
+    await query('delete from public.stays where id = $1', [stay]);
+    await page.reload();
+    await page.getByTestId('offer-accept').click();
+    await expect(page.getByTestId('offer-done')).toBeVisible();
+    await expect(page.getByTestId('stay-offer')).toHaveCount(0);
+    await expect(page.getByTestId(`stay-member-${dev}`)).toContainText('Dev');
+    await expect(page.getByTestId(`stay-member-${esha}`)).toContainText('Moving out on');
+    await shot(page, 'offer-done');
   });
 });

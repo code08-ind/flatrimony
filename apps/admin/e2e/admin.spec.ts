@@ -258,6 +258,54 @@ test('an admin signs in, decides a report, reveals a number with a reason and ch
     expect(audit.rows).toEqual([{ reason: 'Safety follow-up on a scam report' }]);
   });
 
+  await test.step('a new profile photo waits for a decision: rejected with a reason (FR-PROF-03)', async () => {
+    const photo = (
+      await sql(
+        `insert into public.profile_photos (user_id, storage_path, position, created_at)
+         values ($1::uuid, $1::text || '/' || gen_random_uuid() || '.webp', 0, now() - interval '9 years')
+         returning id`,
+        [ids.rohan],
+      )
+    ).rows[0].id as string;
+    await page.getByRole('link', { name: 'Photos', exact: true }).click();
+    const card = page.getByTestId(`photo-${photo}`);
+    await expect(card).toContainText('Rohan');
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.map((v) => v.id)).toEqual([]);
+    await card.getByRole('button', { name: "Reject Rohan's photo" }).click();
+    await page.getByTestId(`reject-photo-${photo}-reason`).fill('Shows a phone number');
+    await card.getByRole('button', { name: 'Reject the photo' }).click();
+    await expect(card).toHaveCount(0);
+    const row = await sql(
+      'select moderation_status::text as s from public.profile_photos where id = $1',
+      [photo],
+    );
+    expect(row.rows).toEqual([{ s: 'rejected' }]);
+  });
+
+  await test.step('an admin moves a member out of the home they live in', async () => {
+    const stay = (
+      await sql(
+        `insert into public.stays (status, started_on, activated_at)
+         values ('active', current_date - 30, now()) returning id`,
+      )
+    ).rows[0].id as string;
+    await sql(
+      `insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at) values
+         ($1, $2, current_date - 30, now()), ($1, $3, current_date - 30, now())`,
+      [stay, ids.asha, ids.rohan],
+    );
+    await page.goto(`/users/${ids.rohan}`);
+    const card = page.getByTestId('member-stay');
+    await expect(card).toContainText('Lives with Asha');
+    await page.getByTestId('remove-from-stay-reason').fill('Housemate asked for help; no answer');
+    await card.getByRole('button', { name: 'Remove from this home' }).click();
+    await expect(card).toHaveCount(0);
+    const row = await sql('select status::text as s from public.stays where id = $1', [stay]);
+    expect(row.rows).toEqual([{ s: 'ended' }]);
+    await sql('delete from public.stays where id = $1', [stay]);
+  });
+
   await test.step('a member who lost their number gets a new one; audited without it (FR-AUTH-03)', async () => {
     const digits = `97${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
     await page.getByTestId('phone-change-number').fill(digits);

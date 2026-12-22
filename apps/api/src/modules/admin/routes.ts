@@ -4,6 +4,8 @@
  *   GET  /admin/reports?status&priority&cursor  the report queue (priority, then oldest first)
  *   GET  /admin/reports/{id}                    a report with its chat context and history
  *   POST /admin/reports/{id}/decision           dismiss, warn, remove content, suspend, ban (admin)
+ *   GET  /admin/photos/review-queue             profile photos waiting for a decision, oldest first
+ *   POST /admin/photos/{id}/approve|reject      reject with a reason; others see approved ones only
  *   GET  /admin/listings/review-queue           listings held for review (highest risk first)
  *   POST /admin/listings/{id}/approve|reject    with a reason
  *   GET  /admin/broker-signals                  members by broker risk, held accounts first
@@ -12,6 +14,7 @@
  *   GET  /admin/users/{id}                      the member view (no contact details)
  *   POST /admin/users/{id}/pii-access           (admin) reveal a phone number or address, with a reason
  *   POST /admin/users/{id}/ban                  (admin) ban by phone, device and DigiLocker hashes
+ *   POST /admin/users/{id}/remove-from-stay     (admin) move them out of the home they live in
  *   POST /admin/users/{id}/phone                (admin) a new number for a member who lost theirs
  *   GET  /admin/appeals                         open appeals
  *   POST /admin/appeals/{id}/decision           decided by someone other than who acted
@@ -47,6 +50,9 @@ import {
   ConfigKeyParams,
   ConfigUpdate,
   AdminListingQueue,
+  AdminPhotoQueue,
+  PhotoRejection,
+  RemoveFromStayRequest,
   AdminMe,
   ReviewAccountList,
   ReviewAccountMarked,
@@ -91,6 +97,8 @@ export interface AdminRoutesOptions {
   payments?: PaymentProvider;
   /** Photos sent in chats, for reports about them (FR-CHAT-02). */
   chatImages?: PhotoStorage;
+  /** Profile photos waiting for review (FR-BIO-07). */
+  profilePhotos?: PhotoStorage;
   /** A held listing's photos and walkthrough video, for its review. */
   listingPhotos?: PhotoStorage;
   videos?: VideoStorage;
@@ -192,6 +200,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
             imageUrl: imageKey ? (urls.get(imageKey) ?? null) : null,
           }));
         })(),
+        homeChat: d.homeChat,
         listing: d.listing as z.infer<typeof AdminReportDetail>['listing'],
         passportItem: d.passportItem,
         otherReports: d.otherReports,
@@ -231,6 +240,58 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         'report decided',
       );
       return { reportId: req.params.id, status: out.reportStatus, actionId: out.actionId };
+    },
+  );
+
+  app.get(
+    '/admin/photos/review-queue',
+    { onRequest: moderator, schema: { response: { 200: AdminPhotoQueue } } },
+    async () => {
+      const { total, rows } = await repo.photoQueue();
+      const urls =
+        opts.profilePhotos && rows.length
+          ? await opts.profilePhotos
+              .signedUrls(rows.map((p) => p.key))
+              .catch(() => new Map<string, string>())
+          : new Map<string, string>();
+      return {
+        total,
+        data: rows.map(({ key, ...p }) => ({
+          ...p,
+          createdAt: p.createdAt.toISOString(),
+          url: urls.get(key) ?? null,
+        })),
+      };
+    },
+  );
+
+  const photoDecision = async (req: FastifyRequest, id: string, reason: string | null) => {
+    const out = await repo.decidePhoto(req.staff!, id, reason === null, reason);
+    if (out === 'not_found') throw notFound();
+    if (out === 'own_photo')
+      throw new ApiError('verification.identity_in_use', {
+        title: 'Someone else decides this',
+        detail: 'Your own photo is decided by another moderator.',
+      });
+    req.log.info(
+      { photoId: id, decision: reason === null ? 'approve' : 'reject' },
+      'photo reviewed',
+    );
+  };
+  app.post(
+    '/admin/photos/:id/approve',
+    { onRequest: moderator, schema: { params: Id } },
+    async (req, reply) => {
+      await photoDecision(req, req.params.id, null);
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    '/admin/photos/:id/reject',
+    { onRequest: moderator, schema: { params: Id, body: PhotoRejection } },
+    async (req, reply) => {
+      await photoDecision(req, req.params.id, req.body.reason);
+      return reply.code(204).send();
     },
   );
 
@@ -322,6 +383,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         phoneMasked: m.phoneMasked,
         verifications: m.verifications.map((v) => ({ ...v, completedAt: iso(v.completedAt) })),
         listings: m.listings as z.infer<typeof AdminMemberView>['listings'],
+        stay: m.stay,
         reportsAbout: m.reportsAbout.map(report),
         reportsMade: m.reportsMade,
         broker: m.broker,
@@ -379,6 +441,18 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         actionId: out.actionId,
         hashes: { phone: out.phone, devices: out.devices, digilocker: out.digilocker },
       };
+    },
+  );
+
+  // A housemate who is banned or never answers: the others can vote, or an admin moves them out.
+  app.post(
+    '/admin/users/:id/remove-from-stay',
+    { onRequest: admin, schema: { params: Id, body: RemoveFromStayRequest } },
+    async (req, reply) => {
+      const out = await repo.removeFromStay(req.staff!, req.params.id, req.body.reason);
+      if (out === 'not_found') throw notFound();
+      req.log.info({ userId: req.params.id }, 'member removed from their stay');
+      return reply.code(204).send();
     },
   );
 

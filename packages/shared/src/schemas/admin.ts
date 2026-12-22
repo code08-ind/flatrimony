@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { ENUMS, LifestyleAttribute, ListingStatus, ReportReason, ReportTarget } from '../enums.js';
-import { humanText, IsoDateTime, Uuid } from '../primitives.js';
+import { humanText, IsoDate, IsoDateTime, Uuid } from '../primitives.js';
 
 export const StaffRole = z.enum(['moderator', 'admin']);
 export type StaffRole = z.infer<typeof StaffRole>;
@@ -101,6 +101,8 @@ export const AdminContextMessage = z
   .object({
     id: Uuid,
     senderId: Uuid.nullable(),
+    /** In a home chat, where more than two write; null elsewhere. */
+    senderName: z.string().nullable(),
     body: z.string().nullable(),
     kind: z.string(),
     createdAt: IsoDateTime,
@@ -138,6 +140,8 @@ export const AdminReportDetail = z
     }),
     /** For a message or a chat: messages around it in that chat (FR-ADM-02). */
     messages: z.array(AdminContextMessage),
+    /** Those messages are from the home chat of a stay (FR-CHAT-10), not a 1:1 chat. */
+    homeChat: z.boolean(),
     /** For a listing: its title and status. */
     listing: z.object({ id: Uuid, title: z.string(), status: ListingStatus }).strict().nullable(),
     /** For a flagged Passport item (FR-PASS-06): what it says, and whether it is still shown. */
@@ -172,6 +176,27 @@ export type ReportDecision = z.infer<typeof ReportDecision>;
 export const ReportDecided = z
   .object({ reportId: Uuid, status: ReportStatus, actionId: Uuid.nullable() })
   .strict();
+
+/** A profile photo waiting for a moderator (FR-BIO-07): others see it only once approved. */
+export const AdminPhotoReview = z
+  .object({
+    id: Uuid,
+    owner: AdminMemberRef,
+    /** Their first photo, the one on their card. */
+    isMain: z.boolean(),
+    /** What the automatic check saw; null when it did not run. */
+    hasFace: z.boolean().nullable(),
+    createdAt: IsoDateTime,
+    /** A 1-hour signed link; null when the storage did not answer for it. */
+    url: z.string().nullable(),
+  })
+  .strict();
+/** Oldest first, a page at a time; `total` counts every photo waiting. */
+export const AdminPhotoQueue = z
+  .object({ total: z.number().int().nonnegative(), data: z.array(AdminPhotoReview) })
+  .strict();
+export const PhotoRejection = z.object({ reason: Reason }).strict();
+export const RemoveFromStayRequest = z.object({ reason: Reason }).strict();
 
 export const AdminListingReview = z
   .object({
@@ -241,6 +266,17 @@ export const AdminMemberView = z
         .strict(),
     ),
     listings: z.array(z.object({ id: Uuid, title: z.string(), status: ListingStatus }).strict()),
+    /** The home they live in now, if any (FR-PASS-02). */
+    stay: z
+      .object({
+        id: Uuid,
+        status: z.enum(['pending_confirmation', 'active']),
+        joinedOn: IsoDate,
+        leavingOn: IsoDate.nullable(),
+        others: z.array(AdminMemberRef),
+      })
+      .strict()
+      .nullable(),
     reportsAbout: z.array(AdminReportSummary),
     reportsMade: z.number().int(),
     broker: z.object({ score: z.number().int(), signals: z.number().int() }).strict().nullable(),
@@ -419,6 +455,8 @@ export const AdminMetrics = z
         activeListings: z.number().int(),
         openReports: z.number().int(),
         overdueReports: z.number().int(),
+        /** Profile photos nobody but their owner sees until a moderator decides. */
+        photosWaiting: z.number().int(),
         accountsOnHold: z.number().int(),
         openAppeals: z.number().int(),
       })

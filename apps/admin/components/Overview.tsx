@@ -40,6 +40,14 @@ export function Dashboard() {
                 )}
               </li>
               <li className="card tile">
+                <span className="tile-icon tone-green">
+                  <Icon name="idCard" />
+                </span>
+                <Link href="/photos">Photos to check</Link>
+                <strong>{m.now.photosWaiting}</strong>
+                <span className="muted small">Hidden until approved</span>
+              </li>
+              <li className="card tile">
                 <span className="tile-icon tone-amber">
                   <Icon name="shield" />
                 </span>

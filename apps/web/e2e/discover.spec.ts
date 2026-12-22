@@ -157,3 +157,68 @@ test('discover on the web: deck, list, a locked room, hints, a profile and a mat
     await accessible(page);
   });
 });
+
+test('a room opened by link: every photo and the walkthrough video, and it can be liked', async ({
+  page,
+  baseURL,
+}) => {
+  await signedInMember(page, baseURL!, { name: 'Ritu', intent: 'need_room' });
+  const owner = await member('Meera', 'have_room');
+  const listing = await room(owner);
+  await page.goto('/en/discover');
+  // A second of video, made here: the local stack has no R2 to keep one in.
+  const clip = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 240;
+    const ctx = c.getContext('2d')!;
+    const rec = new MediaRecorder(c.captureStream(15), { mimeType: 'video/webm' });
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const stopped = new Promise((r) => (rec.onstop = r));
+    rec.start();
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = `hsl(${i * 36} 60% 60%)`;
+      ctx.fillRect(0, 0, 320, 240);
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    rec.stop();
+    await stopped;
+    return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+  });
+  const videoUrl = 'https://e2e.r2.cloudflarestorage.com/walkthroughs/room.webm';
+  await page.route(videoUrl, (r) =>
+    r.fulfill({ contentType: 'video/webm', body: Buffer.from(clip) }),
+  );
+  const pixel = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  // The API's own answer, with the media a real room has.
+  await page.route(`**/api/v1/profiles/${owner}?listing=${listing}`, async (r) => {
+    const res = await r.fetch();
+    const body = await res.json();
+    body.room.photoUrls = [pixel, `${pixel}#2`, `${pixel}#3`];
+    body.room.videoUrl = videoUrl;
+    await r.fulfill({ response: res, json: body });
+  });
+  await page.goto(`/en/profiles/${owner}?listing=${listing}`);
+  await expect(page.getByTestId('detail-room')).toContainText('Sunny room near Cyber Hub');
+  await expect(page.locator('.gallery img')).toHaveCount(3);
+  const video = page.getByTestId('detail-video');
+  // Readable under the page's own Content Security Policy.
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(1);
+  await accessible(page);
+  await shot(page, 'room-video');
+  await page.getByTestId('detail-like').click();
+  await expect(page).toHaveURL(/\/en\/discover$/);
+  const liked = await query(
+    'select action::text from public.swipes where target_id = $1 and listing_id = $2',
+    [owner, listing],
+  );
+  expect(liked.rows).toEqual([{ action: 'like' }]);
+
+  await query(`update public.listings set status = 'paused' where id = $1`, [listing]);
+  await page.unroute(`**/api/v1/profiles/${owner}?listing=${listing}`);
+  await page.goto(`/en/profiles/${owner}?listing=${listing}`);
+  await expect(page.getByText(d.detail.roomGone)).toBeVisible();
+});

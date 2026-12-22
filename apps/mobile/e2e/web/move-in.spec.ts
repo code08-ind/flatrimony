@@ -359,7 +359,7 @@ test('ghar: the move-in log, photographed, signed by everyone and locked', async
   });
 });
 
-test('ghar v1.2: the house agreement, chores, bills, nudges and the home chat (FR-HOME-01..04, FR-CHAT-10)', async ({
+test('ghar v1.2: the house agreement, chores, bills and nudges (FR-HOME-01..04)', async ({
   page,
 }) => {
   const { viewer, asha, stayId } = await livingWithAsha(page);
@@ -509,7 +509,14 @@ test('ghar v1.2: the house agreement, chores, bills, nudges and the home chat (F
     );
     expect(toViewer.rows[0]!.n).toBe(0);
   });
+});
 
+// Its own member, as the next one: one member doing all of this would pass the limit of 120
+// requests a minute.
+test('the home chat: a message, a reply and a report (FR-CHAT-10, FR-CHAT-06)', async ({
+  page,
+}) => {
+  const { viewer, asha, stayId } = await livingWithAsha(page);
   await test.step('home chat: the viewer writes, Asha is told, her reply arrives (FR-CHAT-10)', async () => {
     await page.goto('/ghar');
     await page.getByTestId('ghar-chat').click();
@@ -532,4 +539,62 @@ test('ghar v1.2: the house agreement, chores, bills, nudges and the home chat (F
     await expect(page.getByTestId('home-chat-list')).toContainText('Asha');
     await shot(page, 'home-chat');
   });
+
+  await test.step('her message is reported; blocking stays off, they still share a home', async () => {
+    await page.locator('[data-testid^="home-report-"]').first().click();
+    await expect(page.getByTestId('report-sheet')).toContainText(
+      messages.en.moderation.reportMessageTitle.replace('{name}', 'Asha'),
+    );
+    await expect(
+      page.getByRole('switch', {
+        name: messages.en.moderation.alsoBlock.replace('{name}', 'Asha'),
+      }),
+    ).not.toBeChecked();
+    await page.getByTestId('reason-harassment').click();
+    await shot(page, 'home-chat-report');
+    await page.getByTestId('report-send').click();
+    await expect(page.getByText(messages.en.moderation.sent)).toBeVisible();
+    const report = await query(
+      `select target_type::text, target_user_id,
+              (select count(*)::int from public.blocks where blocker_id = $1) as blocks
+         from public.reports where reporter_id = $1`,
+      [viewer],
+    );
+    expect(report.rows).toEqual([{ target_type: 'message', target_user_id: asha, blocks: 0 }]);
+    await query('delete from public.reports where reporter_id = $1', [viewer]);
+  });
+});
+
+test('moving out later is a plan, which can be taken back; a third housemate is voted out (FR-PASS-02)', async ({
+  page,
+}) => {
+  const { viewer, asha, stayId } = await livingWithAsha(page);
+  const riya = await member('Riya');
+  await query(
+    `insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
+     values ($1, $2, current_date, now())`,
+    [stayId, riya],
+  );
+  await page.goto('/profile/stay');
+  await page.getByTestId('stay-later').click();
+  await page.getByTestId('stay-move-out-button').click();
+  await expect(page.getByTestId('stay-leaving')).toBeVisible();
+  await expect(page.getByTestId(`stay-member-${viewer}`)).toContainText('Moving out on');
+  await shot(page, 'leaving');
+  await page.getByTestId('stay-take-back').click();
+  await expect(page.getByTestId('stay-leaving')).toHaveCount(0);
+
+  await page.getByTestId(`stay-remove-${riya}`).click();
+  await expect(page.getByTestId(`stay-removal-${riya}`)).toContainText('1 of 2');
+  await shot(page, 'removal');
+  // Asha agrees too (as her app would): the next vote settles it.
+  await page.getByTestId(`stay-remove-${riya}`).click();
+  await expect(page.getByTestId(`stay-removal-${riya}`)).toHaveCount(0);
+  await query(
+    'insert into public.stay_removal_votes (stay_id, target_id, voter_id) values ($1, $2, $3)',
+    [stayId, riya, asha],
+  );
+  await page.reload();
+  await page.getByTestId(`stay-remove-${riya}`).click();
+  await expect(page.getByTestId(`stay-member-${riya}`)).toContainText('Moved out');
 });

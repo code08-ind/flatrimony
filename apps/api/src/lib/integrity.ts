@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto';
 import { walkthroughRequestHashInput } from '@flatrimony/shared';
-import { googleApi } from './google-api.js';
+import { googleApi } from '@flatrimony/google-api';
 
 /**
  * The request hash a walkthrough's integrity token must be issued for: SHA-256 (lower-case hex) of

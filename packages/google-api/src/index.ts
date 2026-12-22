@@ -1,5 +1,6 @@
 /**
- * Authenticated calls to a Google API, shared by Play Billing (T16.8) and Play Integrity (T3.6).
+ * Authenticated calls to a Google API, shared by Play Billing (T16.8; the API buys, the worker syncs
+ * refunds) and Play Integrity (T3.6).
  * Auth is a service account key JSON (the OAuth 2.0 JWT bearer flow,
  * https://developers.google.com/identity/protocols/oauth2/service-account) or, without a key, the
  * runtime's own service account from the metadata server (Cloud Run). Errors carry only a status or

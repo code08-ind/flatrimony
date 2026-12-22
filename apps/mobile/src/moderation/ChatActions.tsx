@@ -205,6 +205,7 @@ export function ReportSheet({
   matchId,
   otherId,
   target = { type: 'user', id: otherId },
+  blockByDefault = true,
   onClose,
   onBlocked,
 }: {
@@ -213,13 +214,15 @@ export function ReportSheet({
   matchId?: string | undefined;
   otherId: string;
   target?: ReportTarget;
+  /** Off between housemates: they still share a home, its bills and its chat. */
+  blockByDefault?: boolean;
   onClose: () => void;
   onBlocked: () => void;
 }) {
   const { t, locale } = useT();
   const [reason, setReason] = useState<Reason | null>(null);
   const [details, setDetails] = useState('');
-  const [alsoBlock, setAlsoBlock] = useState(true);
+  const [alsoBlock, setAlsoBlock] = useState(blockByDefault);
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<'form' | 'sent' | 'error' | 'pick' | 'blockFailed'>('form');
   // One key per report: a retry after a dropped answer never files it twice.
@@ -228,7 +231,7 @@ export function ReportSheet({
   const reset = () => {
     setReason(null);
     setDetails('');
-    setAlsoBlock(true);
+    setAlsoBlock(blockByDefault);
     setState('form');
     setKey(randomUUID());
   };

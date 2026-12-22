@@ -9,6 +9,7 @@ import { StaffProvider, type StaffRole } from './context';
 const NAV: { href: string; label: string; admin?: boolean }[] = [
   { href: '/', label: 'Dashboard' },
   { href: '/reports', label: 'Reports' },
+  { href: '/photos', label: 'Photos' },
   { href: '/listings', label: 'Listings' },
   { href: '/brokers', label: 'Broker risk' },
   { href: '/appeals', label: 'Appeals' },

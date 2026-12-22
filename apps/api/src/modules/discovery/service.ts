@@ -18,9 +18,11 @@ import {
   type DeckCard,
   type DiscoveryMode,
   type ListingSummary,
+  type ProfileDetail,
   type PublicProfile,
 } from '@flatrimony/shared';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
+import type { VideoStorage } from '../../lib/video-storage.js';
 import { rishtaReport } from './labels.js';
 import {
   badgesOf,
@@ -60,6 +62,7 @@ export interface Deps {
   repo: DiscoveryRepository;
   photos?: PhotoStorage;
   listingPhotos?: PhotoStorage;
+  videos?: Pick<VideoStorage, 'signedUrls'>;
   now: () => number;
 }
 
@@ -183,7 +186,7 @@ export async function liveItems<T extends CachedDeck['items'][number]>(
 }
 
 async function signed(
-  store: PhotoStorage | undefined,
+  store: Pick<PhotoStorage, 'signedUrls'> | undefined,
   keys: string[],
 ): Promise<Map<string, string>> {
   if (!store || keys.length === 0) return new Map();
@@ -283,6 +286,28 @@ async function listingSummaries(
       lastConfirmedAt: r.lastConfirmedAt ? r.lastConfirmedAt.toISOString() : null,
     });
   return out;
+}
+
+/** A live room of this owner with all its photos and its video; undefined when it is not live. */
+export async function roomDetail(
+  deps: Deps,
+  listingId: string,
+  ownerId: string,
+  locale: Locale,
+): Promise<ProfileDetail['room']> {
+  const room = (await deps.repo.rooms([listingId])).get(listingId);
+  if (!room || room.ownerId !== ownerId) return undefined;
+  const listing = (await listingSummaries(deps, [room], locale)).get(listingId)!;
+  const media = (await deps.repo.roomMedia?.(listingId)) ?? { photoKeys: [], videoKey: null };
+  const [photos, videos] = await Promise.all([
+    signed(deps.listingPhotos, media.photoKeys),
+    signed(deps.videos, media.videoKey ? [media.videoKey] : []),
+  ]);
+  return {
+    listing,
+    photoUrls: media.photoKeys.flatMap((k) => photos.get(k) ?? []),
+    videoUrl: (media.videoKey && videos.get(media.videoKey)) || null,
+  };
 }
 
 /** Turns deck items into cards (keyed by card); items whose member or room is gone are dropped. */

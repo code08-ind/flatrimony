@@ -777,6 +777,19 @@ export async function buildApp({
       await app.register(devEmailOutboxRoutes, { provider: mailer });
   }
 
+  // Walkthrough videos: owners add them, seekers and moderators watch them.
+  const videos =
+    videoStorage ??
+    (env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY
+      ? s3VideoStorage({
+          endpoint: env.R2_ENDPOINT,
+          region: env.R2_REGION,
+          accessKeyId: env.R2_ACCESS_KEY_ID,
+          secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+          bucket: env.R2_BUCKET,
+        })
+      : undefined);
+
   // Discovery (T4.4): decks, lists, map pins, empty hints and other members' profiles.
   if (discoveryRepo) {
     await app.register(discoveryRoutes, {
@@ -784,6 +797,7 @@ export async function buildApp({
       repo: discoveryRepo,
       ...(photoStorage ? { photos: photoStorage } : {}),
       ...(listingPhotoStorage ? { listingPhotos: listingPhotoStorage } : {}),
+      ...(videos ? { videos } : {}),
       ...(now ? { now } : {}),
     });
     if (swipeRepo)
@@ -973,8 +987,9 @@ export async function buildApp({
       repo: adminRepo({ hasher, cipher }),
       ...(paymentProvider ? { payments: paymentProvider } : {}),
       ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
+      ...(photoStorage ? { profilePhotos: photoStorage } : {}),
       ...(listingPhotoStorage ? { listingPhotos: listingPhotoStorage } : {}),
-      ...(videoStorage ? { videos: videoStorage } : {}),
+      ...(videos ? { videos } : {}),
       ...(now ? { now } : {}),
     });
 
@@ -995,17 +1010,6 @@ export async function buildApp({
 
   // Listings for their owners (T3.5). The address is encrypted with FIELD_ENCRYPTION_KEY.
   if (listings) {
-    const videos =
-      videoStorage ??
-      (env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY
-        ? s3VideoStorage({
-            endpoint: env.R2_ENDPOINT,
-            region: env.R2_REGION,
-            accessKeyId: env.R2_ACCESS_KEY_ID,
-            secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-            bucket: env.R2_BUCKET,
-          })
-        : undefined);
     if (env.PLAY_INTEGRITY_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
       throw new Error('PLAY_INTEGRITY_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
     await app.register(listingRoutes, {

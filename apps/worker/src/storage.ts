@@ -1,5 +1,6 @@
 /** Supabase Storage with the service-role key (server side only, like the API). */
 import { StorageClient } from '@supabase/storage-js';
+import { AwsClient } from 'aws4fetch';
 import type { ObjectRemover } from './tasks/photo-uploads.js';
 
 export function supabaseStorage(supabaseUrl: string, serviceRoleKey: string): ObjectRemover {
@@ -62,5 +63,40 @@ export function supabaseObjects(supabaseUrl: string, serviceRoleKey: string): Ob
       }
     },
     list,
+  };
+}
+
+/** Walkthrough videos in Cloudflare R2, through its S3 API like the API's lib/video-storage.ts. */
+export interface VideoRemover {
+  remove(keys: string[]): Promise<void>;
+}
+
+export function r2Videos(settings: {
+  endpoint: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  fetchImpl?: typeof fetch;
+}): VideoRemover {
+  const aws = new AwsClient({
+    accessKeyId: settings.accessKeyId,
+    secretAccessKey: settings.secretAccessKey,
+    service: 's3',
+    region: settings.region,
+  });
+  const doFetch = settings.fetchImpl ?? fetch;
+  const base = `${settings.endpoint.replace(/[/]$/, '')}/${settings.bucket}`;
+  return {
+    async remove(keys) {
+      for (const key of keys) {
+        const path = key.split('/').map(encodeURIComponent).join('/');
+        const res = await doFetch(await aws.sign(`${base}/${path}`, { method: 'DELETE' }), {
+          signal: AbortSignal.timeout(15_000),
+        });
+        // Already gone is done (S3 answers 204 for a missing key; some answer 404).
+        if (!res.ok && res.status !== 404) throw new Error(`video storage DELETE ${res.status}`);
+      }
+    },
   };
 }

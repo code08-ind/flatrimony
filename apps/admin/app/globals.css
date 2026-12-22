@@ -581,7 +581,7 @@ table.queue tr.overdue td:first-child {
   padding: 0;
   margin: 0 0 var(--space-6);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
@@ -996,6 +996,35 @@ img.chat-photo {
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--radius-sm);
+}
+
+/* Profile photos waiting for a decision */
+.photo-review {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.photo-review .card {
+  margin: 0;
+}
+
+.photo-review img,
+.photo-review .photo-missing {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  margin: 0 0 var(--space-3);
+}
+
+.photo-review p > .small {
+  display: block;
 }
 
 /* A phone (a report has to be looked at within hours, wherever the staff member is): the menu is a

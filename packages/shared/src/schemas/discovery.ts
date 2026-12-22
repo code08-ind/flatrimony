@@ -100,7 +100,7 @@ export const MapPins = z.object({
 });
 export type MapPins = z.infer<typeof MapPins>;
 
-/** `GET /profiles/{userId}`: a member as the caller may see them, with the Rishta report. */
+/** `GET /profiles/{userId}?listing=`: a member as the caller may see them, with the Rishta report. */
 export const ProfileDetail = z.object({
   profile: PublicProfile,
   rishta: RishtaReport,
@@ -109,6 +109,18 @@ export const ProfileDetail = z.object({
    * (FR-PASS-05). Only for members the person has matched with; absent otherwise.
    */
   references: z.array(PassportReference).optional(),
+  /**
+   * With `?listing=`: that live room of theirs, whole: every photo in the owner's order and the
+   * walkthrough video (1-hour signed links). Absent once the room is no longer live.
+   */
+  room: z
+    .object({
+      listing: ListingSummary,
+      photoUrls: z.array(z.url()),
+      videoUrl: z.url().nullable(),
+    })
+    .strict()
+    .optional(),
 });
 export type ProfileDetail = z.infer<typeof ProfileDetail>;
 

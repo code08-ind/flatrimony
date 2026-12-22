@@ -16,7 +16,21 @@ export const StayMember = z
     displayName: z.string(),
     joinedOn: IsoDate,
     leftOn: IsoDate.nullable(),
+    /** The later day they plan to move out: they keep the home until it is over. */
+    leavingOn: IsoDate.nullable(),
     confirmed: z.boolean(),
+    /**
+     * Housemates agreeing to remove them: everyone else living there must. Null for the caller
+     * themself (they are not told), and where fewer than two people could agree.
+     */
+    removal: z
+      .object({
+        votes: z.number().int().nonnegative(),
+        needed: z.number().int().positive(),
+        mine: z.boolean(),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type StayMember = z.infer<typeof StayMember>;
@@ -46,7 +60,10 @@ export type CurrentStay = z.infer<typeof CurrentStay>;
 export const StartStayRequest = z.object({ matchId: Uuid, startedOn: IsoDate }).strict();
 export type StartStayRequest = z.infer<typeof StartStayRequest>;
 
-/** `POST /stays/{stayId}/members/me/leave`. Leaving a stay not yet confirmed calls it off. */
+/**
+ * `POST /stays/{stayId}/members/me/leave`. Leaving a stay not yet confirmed calls it off. Today or
+ * earlier is at once; a later day is a plan (`leavingOn`), which `DELETE` takes back.
+ */
 export const LeaveStayRequest = z.object({ leftOn: IsoDate }).strict();
 export type LeaveStayRequest = z.infer<typeof LeaveStayRequest>;
 
@@ -268,8 +285,13 @@ export const ReplacementCandidate = z
     approvals: z.array(
       z.object({ approverId: Uuid, verdict: z.enum(['approved', 'rejected']) }).strict(),
     ),
-    /** rejected: someone said no; approved: everyone said yes; otherwise pending. */
-    status: z.enum(['pending', 'approved', 'rejected']),
+    /**
+     * rejected: someone said no; approved: everyone staying said yes and the candidate is asked;
+     * declined: the candidate said no; otherwise pending.
+     */
+    status: z.enum(['pending', 'approved', 'rejected', 'declined']),
+    /** Verified with DigiLocker: needed before they can say yes. */
+    verified: z.boolean(),
   })
   .strict();
 export type ReplacementCandidate = z.infer<typeof ReplacementCandidate>;
@@ -294,6 +316,23 @@ export const ReplacementRequest = z
   .strict();
 export type ReplacementRequest = z.infer<typeof ReplacementRequest>;
 export const CurrentReplacement = z.object({ data: ReplacementRequest.nullable() }).strict();
+
+/** A home whose members all chose the caller (`GET /me/replacement-offers`): theirs to accept. */
+export const ReplacementOffer = z
+  .object({
+    requestId: Uuid,
+    moveInOn: IsoDate,
+    listingId: Uuid,
+    listingTitle: z.string(),
+    area: z.string(),
+    /** Who they would live with. */
+    flatmates: z.array(z.string()),
+  })
+  .strict();
+export type ReplacementOffer = z.infer<typeof ReplacementOffer>;
+export const ReplacementOffers = z.object({ data: z.array(ReplacementOffer) }).strict();
+/** `POST /replacements/{requestId}/answer`: the chosen candidate's own yes (verified) or no. */
+export const ReplacementAnswerRequest = z.object({ accept: z.boolean() }).strict();
 
 export const StartReplacementRequest = z.object({ moveOutOn: IsoDate }).strict();
 export const LinkReplacementListingRequest = z.object({ listingId: Uuid }).strict();

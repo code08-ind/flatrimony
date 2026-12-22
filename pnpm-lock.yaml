@@ -129,6 +129,9 @@ importers:
       '@flatrimony/field-crypto':
         specifier: workspace:*
         version: link:../../packages/field-crypto
+      '@flatrimony/google-api':
+        specifier: workspace:*
+        version: link:../../packages/google-api
       '@flatrimony/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -468,6 +471,9 @@ importers:
       '@flatrimony/field-crypto':
         specifier: workspace:*
         version: link:../../packages/field-crypto
+      '@flatrimony/google-api':
+        specifier: workspace:*
+        version: link:../../packages/google-api
       '@flatrimony/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -486,6 +492,9 @@ importers:
       '@supabase/storage-js':
         specifier: 2.120.0
         version: 2.120.0
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
       kysely:
         specifier: ^0.29.9
         version: 0.29.9
@@ -642,6 +651,31 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.8(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/field-crypto:
+    devDependencies:
+      '@flatrimony/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.12
+      '@typescript/native':
+        specifier: npm:typescript@^7.0.2
+        version: typescript@7.0.2
+      '@vitest/coverage-v8':
+        specifier: ^5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.8(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/google-api:
+    dependencies:
+      jose:
+        specifier: ^6.3.1
+        version: 6.3.1
     devDependencies:
       '@flatrimony/config':
         specifier: workspace:*

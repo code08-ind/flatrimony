@@ -28,7 +28,8 @@ const ERRORS: Record<string, MessageKey> = {
 /**
  * Find a replacement (v1.1; FR-REPL-01..03; docs/01 §12): the member moving out picks a date; the
  * stay's listing is copied as their draft to finish and publish; people who like it appear; every
- * member staying says yes or no to each; when all say yes, they join on that date.
+ * member staying says yes or no to each; when all say yes, the person is asked, and joins on that
+ * date once they (verified) agree.
  */
 export default function ReplacementScreen() {
   const { t, locale } = useT();
@@ -225,6 +226,11 @@ export default function ReplacementScreen() {
                 <Text style={[textStyle('caption', locale), styles.secondary]}>
                   {t(`replacement.${c.status}`)}
                 </Text>
+                {!c.verified && c.status !== 'declined' ? (
+                  <Text style={[textStyle('caption', locale), styles.secondary]}>
+                    {t('replacement.notVerified')}
+                  </Text>
+                ) : null}
                 <Pressable
                   onPress={() =>
                     router.push({ pathname: '/profiles/[id]', params: { id: c.userId } })
@@ -236,7 +242,7 @@ export default function ReplacementScreen() {
                     {t('replacement.profile')}
                   </Text>
                 </Pressable>
-                {staying ? (
+                {staying && c.status !== 'declined' ? (
                   <View style={styles.row}>
                     <PrimaryButton
                       label={t('replacement.approve')}

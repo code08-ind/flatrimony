@@ -12,6 +12,7 @@ import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  AdminPhotoQueue,
   AdminMemberView,
   AdminReportDetail,
   AdminReportQueue,
@@ -21,6 +22,9 @@ import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { pgAdminRepository } from '../../src/modules/admin/repository.js';
+import { memoryPhotoStorage } from '../../src/lib/photo-storage.js';
+import { pgModerationRepository } from '../../src/modules/moderation/repository.js';
+import { pgHomeChatRepository } from '../../src/modules/stays/home-chat-repository.js';
 import { pgSystemRepository } from '../../src/modules/system/pg-repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -70,6 +74,8 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       now: () => NOW,
       adminRepo: (deps) => pgAdminRepository(db, deps),
+      moderationRepo: pgModerationRepository(db),
+      photoStorage: memoryPhotoStorage(),
     });
     adminId = await account('Admin', false);
     adminTwo = await account('Admin Two', false);
@@ -287,7 +293,7 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
         pricePaise: 9900,
         isActive: true,
       });
-      expect(list.find((p) => p.code === 'listing_boost_7d')?.pricePaise ?? null).toBe(
+      expect(list.find((p) => p.code === 'listing_boost_7d')?.pricePaise ?? null).toEqual(
         saved.find((p) => p.code === 'listing_boost_7d') ? expect.any(Number) : null,
       );
       const audit = await sql<{
@@ -630,6 +636,150 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     );
   });
 
+  it('profile photos wait for a moderator: approved ones show, rejected ones can be appealed', async () => {
+    const owner = await account('Photo Owner');
+    const photo = async (position: number) =>
+      (
+        await sql<{
+          id: string;
+        }>`insert into public.profile_photos (user_id, storage_path, position)
+          values (${owner}, ${`${owner}/${randomUUID()}.webp`}, ${position}) returning id`.execute(
+          db,
+        )
+      ).rows[0]!.id;
+    const [main, second] = [await photo(0), await photo(1)];
+    const queue = async () =>
+      AdminPhotoQueue.parse((await get(modId, '/admin/photos/review-queue')).json());
+    const before = await queue();
+    expect(before.data.filter((p) => p.owner.id === owner)).toEqual([
+      expect.objectContaining({ id: main, isMain: true, hasFace: null, url: expect.any(String) }),
+      expect.objectContaining({ id: second, isMain: false }),
+    ]);
+    expect((await get(owner, '/admin/photos/review-queue')).statusCode).toBe(404);
+    expect((await post(owner, `/admin/photos/${main}/approve`, {})).statusCode).toBe(404);
+
+    expect((await post(modId, `/admin/photos/${main}/approve`, {})).statusCode).toBe(204);
+    // A rejection says why.
+    expect((await post(modId, `/admin/photos/${second}/reject`, {})).statusCode).toBe(422);
+    expect(
+      (await post(modId, `/admin/photos/${second}/reject`, { reason: 'Not a photo of a person' }))
+        .statusCode,
+    ).toBe(204);
+    // Decided once.
+    expect((await post(modId, `/admin/photos/${second}/approve`, {})).statusCode).toBe(404);
+    expect((await queue()).total).toBe(before.total - 2);
+    const status = async () =>
+      (
+        await sql<{ s: string }>`select moderation_status::text as s from public.profile_photos
+          where user_id = ${owner} order by position`.execute(db)
+      ).rows.map((r) => r.s);
+    expect(await status()).toEqual(['approved', 'rejected']);
+    const told = await sql<{ type: string; action: string }>`
+      select type, params ->> 'actionId' as action from public.notifications
+       where user_id = ${owner}`.execute(db);
+    expect(told.rows).toEqual([{ type: 'account.photo_rejected', action: expect.any(String) }]);
+
+    // An appeal another moderator upholds shows the photo after all.
+    const appeal = await post(owner, '/me/appeals', {
+      actionId: told.rows[0]!.action,
+      message: 'That is me at a wedding',
+    });
+    expect(appeal.statusCode, appeal.body).toBe(201);
+    expect(
+      (
+        await post(adminId, `/admin/appeals/${appeal.json().appealId}/decision`, {
+          outcome: 'actioned',
+          note: 'It is them',
+        })
+      ).statusCode,
+    ).toBe(204);
+    expect(await status()).toEqual(['approved', 'approved']);
+  });
+
+  it('a home chat message is reported with its chat, and removed; an admin moves a member out', async () => {
+    const [asha, meera, riya, outsider] = [
+      await account('Asha'),
+      await account('Meera'),
+      await account('Riya'),
+      await account('Olga'),
+    ];
+    const stay = randomUUID();
+    await sql`insert into public.stays (id, status, started_on, activated_at)
+      values (${stay}, 'active', current_date - 30, now())`.execute(db);
+    for (const u of [asha, meera, riya])
+      await sql`insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
+        values (${stay}, ${u}, current_date - 30, now() - interval '30 days')`.execute(db);
+    const say = async (who: string, body: string, minutes: number) =>
+      (
+        await sql<{
+          id: string;
+        }>`insert into public.stay_messages (stay_id, sender_id, body, client_id, created_at)
+          values (${stay}, ${who}, ${body}, gen_random_uuid(), now() - make_interval(mins => ${minutes}::int))
+          returning id`.execute(db)
+      ).rows[0]!.id;
+    await say(asha, 'Who left the gas on?', 3);
+    const abusive = await say(riya, 'Shut up, idiot', 2);
+    await say(meera, 'Please be kind', 1);
+
+    const report = (who: string, targetType: string, targetId: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/reports',
+        headers: { ...as(who), 'idempotency-key': randomUUID() },
+        payload: { targetType, targetId, reason: 'harassment' },
+      });
+    // Only someone who can read it, and not one's own.
+    expect((await report(outsider, 'message', abusive)).statusCode).toBe(404);
+    expect((await report(riya, 'message', abusive)).statusCode).toBe(404);
+    const made = await report(meera, 'message', abusive);
+    expect(made.statusCode, made.body).toBe(201);
+    // A housemate can be reported and blocked too, without ever having matched.
+    expect((await report(meera, 'user', riya)).statusCode).toBe(201);
+
+    const { id } = (
+      await sql<{ id: string }>`select id from public.reports
+        where target_id = ${abusive}`.execute(db)
+    ).rows[0]!;
+    const detail = async () =>
+      AdminReportDetail.parse((await get(modId, `/admin/reports/${id}`)).json());
+    expect(await detail()).toMatchObject({
+      homeChat: true,
+      report: { target: { id: riya }, matchId: null },
+      messages: [
+        { senderName: 'Asha', reported: false },
+        { senderName: 'Riya', body: 'Shut up, idiot', reported: true, deleted: false },
+        { senderName: 'Meera', reported: false },
+      ],
+    });
+    await post(modId, `/admin/reports/${id}/decision`, {
+      action: 'remove_content',
+      reason: 'Abusive message',
+    });
+    expect((await detail()).messages[1]).toMatchObject({ deleted: true });
+    const chat = await pgHomeChatRepository(db).list(stay, asha, { limit: 10 });
+    expect(chat!.map((m) => m.body)).toEqual(['Please be kind', 'Who left the gas on?']);
+
+    // The member view shows the home; only an admin moves someone out of it.
+    const view = async () =>
+      AdminMemberView.parse((await get(modId, `/admin/users/${riya}`)).json()).stay;
+    expect((await view())!.others.map((o) => o.displayName).sort()).toEqual(['Asha', 'Meera']);
+    const remove = (who: string) =>
+      post(who, `/admin/users/${riya}/remove-from-stay`, { reason: 'Banned, housemates asked' });
+    expect((await remove(modId)).statusCode).toBe(404);
+    expect((await remove(adminId)).statusCode).toBe(204);
+    expect(await view()).toBeNull();
+    expect((await remove(adminId)).statusCode).toBe(404);
+    const after = await sql<{ status: string; living: number; audited: number }>`
+      select s.status::text as status,
+             (select count(*)::int from public.stay_members m
+               where m.stay_id = s.id and m.left_on is null) as living,
+             (select count(*)::int from private.audit_log a
+               where a.action = 'admin.stay.remove_member' and a.target_id = ${riya}) as audited
+        from public.stays s where s.id = ${stay}`.execute(db);
+    expect(after.rows[0]).toEqual({ status: 'active', living: 2, audited: 1 });
+    await sql`delete from public.stays where id = ${stay}`.execute(db);
+  });
+
   it('listings held for review are approved or rejected with a reason', async () => {
     const owner = await account('Owner');
     const [one, two] = [randomUUID(), randomUUID()];
@@ -844,9 +994,14 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     );
     expect(m.days[6]!.day).toBe(today);
     expect(m.days[6]!.signups).toBeGreaterThanOrEqual(3);
-    expect(Object.keys(m.now).sort()).toEqual(
-      ['accountsOnHold', 'activeListings', 'openAppeals', 'openReports', 'overdueReports'].sort(),
-    );
+    expect(Object.keys(m.now).sort()).toEqual([
+      'accountsOnHold',
+      'activeListings',
+      'openAppeals',
+      'openReports',
+      'overdueReports',
+      'photosWaiting',
+    ]);
   });
 
   it('the audit log shows what staff did (admins only)', async () => {

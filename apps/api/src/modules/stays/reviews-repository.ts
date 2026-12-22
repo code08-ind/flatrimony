@@ -11,7 +11,7 @@
  *     confirmed), never disputes or stars; references show to members the person matched with,
  *     unless a moderator removed them.
  */
-import { checkMessage, reportPriority, REVIEW_LIMITS } from '@flatrimony/shared';
+import { checkMessage, reportPriority } from '@flatrimony/shared';
 import { sql } from 'kysely';
 import type { Database } from '../../lib/db.js';
 
@@ -74,32 +74,6 @@ export interface MyItem {
   body: string | null;
   writtenOn: string;
   flagged: boolean;
-}
-
-/**
- * Opens a round for a stay (idempotent per stay, trigger and day) with the given members, if there
- * are at least two; each member is notified. Inside the caller's transaction.
- */
-export async function openRoundIn(
-  tx: Database,
-  stayId: string,
-  trigger: 'day_30' | 'move_out' | 'six_months',
-  dueOn: string,
-  memberIds: string[],
-): Promise<string | null> {
-  if (new Set(memberIds).size < 2) return null;
-  const created = await sql<{ id: string }>`
-    insert into public.review_rounds (stay_id, trigger, due_on, reveal_at)
-    values (${stayId}, ${trigger}, ${dueOn}::date,
-            now() + make_interval(days => ${REVIEW_LIMITS.revealDays}))
-    on conflict (stay_id, trigger, due_on) do nothing
-    returning id`.execute(tx);
-  const id = created.rows[0]?.id;
-  if (!id) return null;
-  await sql`insert into public.review_round_members (round_id, user_id)
-            select ${id}, u from unnest(${[...new Set(memberIds)]}::uuid[]) as u`.execute(tx);
-  await notifyRound(tx, id, 'stay.review_open', 'notifications.stay.reviewOpen');
-  return id;
 }
 
 async function notifyRound(tx: Database, roundId: string, type: string, titleKey: string) {

@@ -22,14 +22,16 @@ How to add settings: [vendor-setup.md](vendor-setup.md).
      financial data, orders, and cancellation survey responses" and "Manage orders and
      subscriptions".
      Guide: https://developers.google.com/android-publisher/getting_started
+   - invite the **worker's** service account email with the same two permissions: it reads the
+     refunds.
 
    On Cloud Run the API uses its own service account, so **no key file is needed**. Use
    `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (a secret, in `api_secrets`) only if that is not possible.
 
 | Setting | Where |
 | --- | --- |
-| `PLAY_BILLING_PROVIDER=google` | API (`api_env`) |
-| `GOOGLE_PLAY_PACKAGE_NAME=in.flatrimony.app` | API (`api_env`) |
+| `PLAY_BILLING_PROVIDER=google` | API (`api_env`); Terraform gives it to the worker too |
+| `GOOGLE_PLAY_PACKAGE_NAME=in.flatrimony.app` | API (`api_env`); Terraform gives it to the worker too |
 
 Staging builds have their own package (`in.flatrimony.app.staging`). Play treats that as a different
 app, so testing on staging needs a second Play app with the same two products.
@@ -43,8 +45,15 @@ app, so testing on staging needs a second Play app with the same two products.
 4. Turn the network off right after paying, then open the Move Pass screen again: the purchase is
    finished then.
 
-**Not built:** refunds made in Play Console do not reach us, so the pass stays active. End it by hand
-until this exists (docs/05 §8.19).
+5. Refund the test purchase in Play Console with "Remove entitlement" ticked: the pass ends within a
+   few minutes of Google listing the refund. This has not been tried against the real Google yet. If
+   nothing happens, look for `payments.play-refunds` in the worker's logs: it gives Google's status.
+
+## Refunds
+
+Refund a purchase made in the app in Play Console, not in the admin app. The worker asks Google every
+5 minutes for payments it took back in the last 29 days and ends the pass or boost each one paid for
+(docs/05 §8.19).
 
 ## Play Integrity (walkthrough videos, T3.6)
 

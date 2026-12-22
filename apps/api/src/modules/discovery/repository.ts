@@ -101,6 +101,8 @@ export interface DiscoveryRepository {
   candidates(viewerId: string, mode: DiscoveryMode): Promise<Candidate[]>;
   members(ids: readonly string[]): Promise<Map<string, MemberFacts>>;
   rooms(ids: readonly string[]): Promise<Map<string, RoomFacts>>;
+  /** A room's photos in the owner's order, and its walkthrough video (optional for tests). */
+  roomMedia?(listingId: string): Promise<{ photoKeys: string[]; videoKey: string | null }>;
   /** Of these cards, the ones the viewer has swiped since the deck was built (hidden at once). */
   swipedSince(
     viewerId: string,
@@ -251,9 +253,9 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
         .selectFrom('profile_photos')
         .select(['id', 'user_id', 'storage_path'])
         .where('user_id', 'in', list)
-        // Every photo waits for human moderation until a moderation vendor exists (T2.10);
-        // rejected ones are never shown.
-        .where('moderation_status', '<>', 'rejected')
+        // Only photos the automatic check or a moderator approved (FR-BIO-07): the app tells members
+        // that new photos are checked before others see them.
+        .where('moderation_status', '=', 'approved')
         .orderBy('position')
         .execute(),
       sql<{ user_id: string; n: number }>`
@@ -482,6 +484,17 @@ export function pgDiscoveryRepository(db: Database): DiscoveryRepository {
           lastConfirmedAt: r.last_confirmed_at ? new Date(r.last_confirmed_at) : null,
         });
       return out;
+    },
+
+    async roomMedia(listingId) {
+      const { rows } = await sql<{ kind: 'photo' | 'walkthrough_video'; storage_key: string }>`
+        select kind::text as kind, storage_key from public.listing_media
+         where listing_id = ${listingId} and moderation_status <> 'rejected'
+         order by position`.execute(db);
+      return {
+        photoKeys: rows.filter((m) => m.kind === 'photo').map((m) => m.storage_key),
+        videoKey: rows.find((m) => m.kind === 'walkthrough_video')?.storage_key ?? null,
+      };
     },
 
     async swipedSince(viewerId, cards) {

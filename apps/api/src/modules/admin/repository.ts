@@ -26,7 +26,8 @@ import type { DB } from '@flatrimony/db-types';
 import type { Database } from '../../lib/db.js';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import { ApiError } from '../../plugins/errors.js';
-import { closeRefundGapIn } from '../payments/repository.js';
+import { recomputeCompletion } from '../me/repository.js';
+import { leaveStayIn, removeFromStayIn } from '../stays/repository.js';
 
 export interface Staff {
   id: string;
@@ -88,6 +89,17 @@ export interface AdminRepository {
   }): Promise<{ rows: ReportRow[]; nextCursor: string | null }>;
   report(id: string, now: Date): Promise<ReportDetailRow | null>;
   decideReport(staff: Staff, reportId: string, d: ReportDecision): Promise<DecideOutcome>;
+  /** Profile photos waiting for a decision, oldest first, and how many wait in all. */
+  photoQueue(): Promise<{ total: number; rows: PhotoReviewRow[] }>;
+  /** Approves the photo (others see it from then on) or rejects it with a reason. */
+  decidePhoto(
+    staff: Staff,
+    photoId: string,
+    approve: boolean,
+    reason: string | null,
+  ): Promise<'ok' | 'not_found' | 'own_photo'>;
+  /** Moves a member out of the stay they live in (a pending one is called off). */
+  removeFromStay(staff: Staff, userId: string, reason: string): Promise<'ok' | 'not_found'>;
   listingQueue(): Promise<ListingReviewRow[]>;
   decideListing(
     staff: Staff,
@@ -240,9 +252,13 @@ export interface ReportDetailRow {
     resolvedAt: Date | null;
     action: string | null;
   };
+  /** The messages are from a home chat, not a 1:1 one. */
+  homeChat: boolean;
   messages: {
     id: string;
     senderId: string | null;
+    /** In a home chat, where more than two write. */
+    senderName: string | null;
     body: string | null;
     kind: string;
     createdAt: Date;
@@ -255,6 +271,26 @@ export interface ReportDetailRow {
   passportItem: { kind: 'confirmation' | 'reference'; text: string; removed: boolean } | null;
   otherReports: number;
   actions: ActionRow[];
+}
+
+export interface PhotoReviewRow {
+  id: string;
+  /** Storage key in profile-photos. */
+  key: string;
+  owner: MemberRef;
+  /** Their first photo, the one on their card. */
+  isMain: boolean;
+  /** What the automatic check saw; null when it did not run. */
+  hasFace: boolean | null;
+  createdAt: Date;
+}
+
+export interface MemberStayRow {
+  id: string;
+  status: 'pending_confirmation' | 'active';
+  joinedOn: string;
+  leavingOn: string | null;
+  others: MemberRef[];
 }
 
 export interface ListingReviewRow {
@@ -301,6 +337,7 @@ export interface MemberViewRow {
   phoneMasked: string | null;
   verifications: { type: string; status: string; completedAt: Date | null }[];
   listings: { id: string; title: string; status: string }[];
+  stay: MemberStayRow | null;
   reportsAbout: ReportRow[];
   reportsMade: number;
   broker: { score: number; signals: number } | null;
@@ -346,6 +383,7 @@ export interface MetricsRow {
     activeListings: number;
     openReports: number;
     overdueReports: number;
+    photosWaiting: number;
     accountsOnHold: number;
     openAppeals: number;
   };
@@ -521,14 +559,14 @@ const actionColumns = sql`a.id, a.action::text as action, a.reason, a.actor_role
 async function notify(
   tx: Tx,
   userId: string,
-  key: 'warning' | 'suspended' | 'contentRemoved',
+  key: 'warning' | 'suspended' | 'contentRemoved' | 'photoRejected',
   actionId: string,
 ) {
   await tx
     .insertInto('notifications')
     .values({
       user_id: userId,
-      type: `account.${key === 'contentRemoved' ? 'content_removed' : key}`,
+      type: `account.${key === 'contentRemoved' ? 'content_removed' : key === 'photoRejected' ? 'photo_rejected' : key}`,
       title_key: `notifications.account.${key}`,
       // The action's id: the member's appeal names it (POST /v1/me/appeals).
       params: JSON.stringify({ actionId }),
@@ -697,6 +735,7 @@ export function pgAdminRepository(
           .map((m) => ({
             id: m.id,
             senderId: m.sender_id,
+            senderName: null,
             body: m.body,
             kind: m.kind,
             createdAt: m.created_at,
@@ -704,6 +743,49 @@ export function pgAdminRepository(
             reported: r.target_type === 'message' && m.id === r.target_id,
             imageKey: m.image_key,
           }));
+      }
+      // A message in a home chat: the messages around it there, to read them in context.
+      const home =
+        r.target_type === 'message' && !matchId
+          ? (
+              await sql<{ stay_id: string; created_at: Date }>`
+                select stay_id, created_at from public.stay_messages where id = ${r.target_id}`.execute(
+                db,
+              )
+            ).rows[0]
+          : undefined;
+      if (home) {
+        const { rows: msgs } = await sql<{
+          id: string;
+          sender_id: string | null;
+          sender_name: string | null;
+          body: string;
+          created_at: Date;
+          deleted: boolean;
+        }>`
+          select m.id, m.sender_id, p.display_name as sender_name, m.body, m.created_at,
+                 m.deleted_at is not null as deleted
+            from (
+              (select * from public.stay_messages
+                where stay_id = ${home.stay_id} and created_at <= (select created_at from public.stay_messages where id = ${r.target_id})
+                order by created_at desc limit 11)
+              union all
+              (select * from public.stay_messages
+                where stay_id = ${home.stay_id} and created_at > (select created_at from public.stay_messages where id = ${r.target_id})
+                order by created_at limit 10)) m
+            left join public.profiles p on p.id = m.sender_id
+           order by m.created_at, m.id`.execute(db);
+        messages = msgs.map((m) => ({
+          id: m.id,
+          senderId: m.sender_id,
+          senderName: m.sender_name,
+          body: m.body,
+          kind: 'text',
+          createdAt: m.created_at,
+          deleted: m.deleted,
+          reported: m.id === r.target_id,
+          imageKey: null,
+        }));
       }
       const listing =
         r.target_type === 'listing'
@@ -750,6 +832,7 @@ export function pgAdminRepository(
           resolvedAt: r.resolved_at,
           action: r.action,
         },
+        homeChat: !!home,
         messages,
         listing,
         passportItem,
@@ -796,6 +879,9 @@ export function pgAdminRepository(
             if (r.target_type === 'message') {
               await sql`update public.messages set deleted_at = now()
                                    where id = ${r.target_id} and deleted_at is null`.execute(tx);
+              // Or one in a home chat (FR-CHAT-10): message ids are unique across both.
+              await sql`update public.stay_messages set deleted_at = now()
+                         where id = ${r.target_id} and deleted_at is null`.execute(tx);
             } else if (r.target_type === 'listing') {
               await sql`update public.listings set status = 'removed'
                          where id = ${r.target_id} and deleted_at is null`.execute(tx);
@@ -860,6 +946,106 @@ export function pgAdminRepository(
           })
           .execute();
         return { status: 'ok', reportStatus: status, actionId };
+      });
+    },
+
+    async photoQueue() {
+      const { rows } = await sql<{
+        id: string;
+        storage_path: string;
+        position: number;
+        has_face: boolean | null;
+        created_at: Date;
+        user_id: string;
+        display_name: string;
+        total: number;
+      }>`
+        select ph.id, ph.storage_path, ph.position, ph.has_face, ph.created_at, ph.user_id,
+               p.display_name, (count(*) over ())::int as total
+          from public.profile_photos ph
+          join public.profiles p on p.id = ph.user_id and p.deleted_at is null
+         where ph.moderation_status = 'pending'
+         order by ph.created_at, ph.id
+         limit 60`.execute(db);
+      return {
+        total: rows[0]?.total ?? 0,
+        rows: rows.map((r) => ({
+          id: r.id,
+          key: r.storage_path,
+          owner: { id: r.user_id, displayName: r.display_name, deleted: false },
+          isMain: r.position === 0,
+          hasFace: r.has_face,
+          createdAt: r.created_at,
+        })),
+      };
+    },
+
+    async decidePhoto(staff, photoId, approve, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        // The owner first, as every photo write does, so a reorder cannot bring the old status back.
+        const { rows } = await sql<{ user_id: string }>`
+          select p.id as user_id from public.profiles p
+           where p.id = (select user_id from public.profile_photos where id = ${photoId})
+             for update`.execute(tx);
+        const owner = rows[0]?.user_id;
+        if (!owner) return 'not_found' as const;
+        if (owner === staff.id) return 'own_photo' as const;
+        const done = await sql`
+          update public.profile_photos
+             set moderation_status = ${approve ? 'approved' : 'rejected'}::public.moderation_status
+           where id = ${photoId} and moderation_status = 'pending'`.execute(tx);
+        if (Number(done.numAffectedRows ?? 0) === 0) return 'not_found' as const;
+        if (!approve) {
+          const actionId = await insertAction(tx, staff, {
+            targetUser: owner,
+            action: 'remove_content',
+            reason: reason!,
+            contentType: 'photo',
+            contentId: photoId,
+          });
+          await notify(tx, owner, 'photoRejected', actionId);
+          await recomputeCompletion(tx, owner);
+        }
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: approve ? 'moderation.photo.approve' : 'moderation.photo.reject',
+            target_type: 'photo',
+            target_id: photoId,
+            metadata: JSON.stringify(reason ? { reason } : {}),
+          })
+          .execute();
+        return 'ok' as const;
+      });
+    },
+
+    async removeFromStay(staff, userId, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const { rows } = await sql<{ stay_id: string; status: string }>`
+          select sm.stay_id, s.status::text as status
+            from public.stay_members sm join public.stays s on s.id = sm.stay_id
+           where sm.user_id = ${userId} and sm.left_on is null
+             for update of s`.execute(tx);
+        const home = rows[0];
+        if (!home) return 'not_found' as const;
+        if (home.status === 'active') await removeFromStayIn(tx, home.stay_id, userId);
+        else await leaveStayIn(tx, home.stay_id, userId, null);
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.stay.remove_member',
+            target_type: 'user',
+            target_id: userId,
+            metadata: JSON.stringify({ reason, stayId: home.stay_id }),
+          })
+          .execute();
+        return 'ok' as const;
       });
     },
 
@@ -1056,6 +1242,34 @@ export function pgAdminRepository(
           select id, title, status::text as status from public.listings where owner_id = ${userId}
            order by created_at desc limit 10`.execute(db)
       ).rows;
+      const home = (
+        await sql<{
+          id: string;
+          status: MemberStayRow['status'];
+          joined_on: string;
+          leaving_on: string | null;
+          others: MemberRef[];
+        }>`
+          select s.id, s.status::text as status, sm.joined_on::text as joined_on,
+                 sm.leaving_on::text as leaving_on,
+                 coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'displayName', o.display_name,
+                                                               'deleted', o.deleted_at is not null)
+                                            order by om.joined_on, o.id)
+                             from public.stay_members om join public.profiles o on o.id = om.user_id
+                            where om.stay_id = s.id and om.left_on is null and om.user_id <> ${userId}),
+                          '[]'::jsonb) as others
+            from public.stay_members sm join public.stays s on s.id = sm.stay_id
+           where sm.user_id = ${userId} and sm.left_on is null`.execute(db)
+      ).rows[0];
+      const stay: MemberStayRow | null = home
+        ? {
+            id: home.id,
+            status: home.status,
+            joinedOn: home.joined_on,
+            leavingOn: home.leaving_on,
+            others: home.others,
+          }
+        : null;
       const reportsAbout = (
         await sql<RawReport>`
           select ${reportSelect}
@@ -1100,6 +1314,7 @@ export function pgAdminRepository(
         phoneMasked: p.phone ? `•••••••${p.phone.slice(-2)}` : null,
         verifications,
         listings,
+        stay,
         reportsAbout,
         reportsMade,
         broker,
@@ -1393,6 +1608,12 @@ export function pgAdminRepository(
                        where id = ${ap.content_id} and status = 'removed' and deleted_at is null`.execute(
               tx,
             );
+          // A photo rejected by mistake is shown after all.
+          if (ap.action === 'remove_content' && ap.content_type === 'photo' && ap.content_id) {
+            await sql`update public.profile_photos set moderation_status = 'approved'
+                       where id = ${ap.content_id} and moderation_status = 'rejected'`.execute(tx);
+            await recomputeCompletion(tx, ap.user_id);
+          }
           // A removed message stays deleted (the chat cannot be rewritten); the restore records the
           // decision for the member's history.
           await insertAction(tx, staff, {
@@ -1611,27 +1832,14 @@ export function pgAdminRepository(
     async refundPurchase(staff, purchaseId, reason) {
       return db.transaction().execute(async (tx) => {
         await actAs(tx, staff);
-        const { rows } = await sql<{
-          status: string;
-          product: string;
-          listing_id: string | null;
-          user_id: string | null;
-        }>`
-          select status::text as status, product::text as product, listing_id, user_id
-            from public.purchases where id = ${purchaseId} for update`.execute(tx);
-        const pu = rows[0];
-        if (!pu) return { status: 'not_found' as const };
-        if (pu.status !== 'paid') return { status: 'not_paid' as const };
-        await sql`update public.purchases set status = 'refunded', refunded_at = now(),
-                     refund_reason = ${reason}, refunded_by = ${staff.id}
-                   where id = ${purchaseId}`.execute(tx);
-        await closeRefundGapIn(tx, purchaseId);
-        // A refunded boost stops: the listing keeps only boosts still paid.
-        if (pu.product === 'listing_boost_7d' && pu.listing_id)
-          await sql`update public.listings set boost_until = (
-                      select max(valid_until) from public.purchases
-                       where listing_id = ${pu.listing_id} and product = 'listing_boost_7d' and status = 'paid')
-                     where id = ${pu.listing_id}`.execute(tx);
+        const { rows } = await sql<{ status: string }>`
+          select status::text as status from public.purchases
+           where id = ${purchaseId} for update`.execute(tx);
+        if (!rows[0]) return { status: 'not_found' as const };
+        if (rows[0].status !== 'paid') return { status: 'not_paid' as const };
+        await sql`select private.refund_purchase(${purchaseId}, ${reason}, ${staff.id})`.execute(
+          tx,
+        );
         await tx
           .insertInto('private.audit_log')
           .values({
@@ -1760,10 +1968,13 @@ export function pgAdminRepository(
         db,
       );
       const counts = (
-        await sql<{ active: number; hold: number; appeals: number }>`select
+        await sql<{ active: number; hold: number; appeals: number; photos: number }>`select
           (select count(*)::int from public.listings where status = 'active' and deleted_at is null) as active,
           (select count(*)::int from public.profiles where review_hold_at is not null and deleted_at is null) as hold,
-          (select count(*)::int from public.appeals where status = 'open') as appeals`.execute(db)
+          (select count(*)::int from public.appeals where status = 'open') as appeals,
+          (select count(*)::int from public.profile_photos ph
+             join public.profiles p on p.id = ph.user_id and p.deleted_at is null
+            where ph.moderation_status = 'pending') as photos`.execute(db)
       ).rows[0]!;
       return {
         days: rows.map((r) => ({
@@ -1780,6 +1991,7 @@ export function pgAdminRepository(
           overdueReports: open.rows.filter(
             (o) => reportDueAt(o.created_at, o.priority).getTime() < now.getTime(),
           ).length,
+          photosWaiting: counts.photos,
           accountsOnHold: counts.hold,
           openAppeals: counts.appeals,
         },

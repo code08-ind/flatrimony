@@ -6,7 +6,11 @@
  *   POST /v1/stays/{stayId}/confirm             the other member confirms → active
  *   GET  /v1/stays/current                      the caller's stay they have not left, or null
  *   POST /v1/stays/{stayId}/members/me/leave    { leftOn } — leave (a stay not yet confirmed is
- *                                               called off)
+ *                                               called off; a later day is a plan)
+ *   DELETE /v1/stays/{stayId}/members/me/leave  stay on after all
+ *   PUT, DELETE /v1/stays/{stayId}/members/{userId}/removal-vote
+ *                                               agree that a housemate should be removed, or take
+ *                                               it back; done once everyone else living there agrees
  *
  * Members only: anyone else gets 404. Logs carry ids and outcomes only.
  */
@@ -51,6 +55,7 @@ function reviewStop(out: Exclude<ReviewWriteOutcome, { status: 'ok' }>): never {
 }
 
 const StayParams = z.object({ stayId: z.uuid() }).strict();
+const MemberParams = z.object({ stayId: z.uuid(), userId: z.uuid() }).strict();
 const writeLimit = { rateLimit: { bucket: 'stays', limit: 20, windowMs: 60_000 } };
 
 const notFound = () => new ApiError('not_found', { title: 'This stay is not available' });
@@ -169,6 +174,48 @@ export const staysRoutes: FastifyPluginAsyncZod<StaysRoutesOptions> = async (app
       return { data: out.stay ? shownStay(out.stay) : null };
     },
   );
+
+  app.delete(
+    '/stays/:stayId/members/me/leave',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: StayParams, response: { 200: Stay } },
+    },
+    async (req) => {
+      const out = await repo.stayOn(req.params.stayId, req.user!.id);
+      if (out.status === 'not_found') throw notFound();
+      if (out.status === 'replaced')
+        throw new ApiError('replacement.closed', {
+          title: 'Someone is taking the room',
+          detail: 'Your replacement has agreed to move in, so the move-out day stays.',
+        });
+      req.log.info({ stayId: req.params.stayId }, 'move-out taken back');
+      return shownStay(out.stay);
+    },
+  );
+
+  for (const method of ['PUT', 'DELETE'] as const)
+    app.route({
+      method,
+      url: '/stays/:stayId/members/:userId/removal-vote',
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: MemberParams, response: { 200: Stay } },
+      handler: async (req) => {
+        const { stayId, userId } = req.params;
+        const out = await repo.voteRemoval(stayId, req.user!.id, userId, method === 'PUT');
+        if (out.status === 'not_found') throw notFound();
+        if (out.status === 'too_few')
+          throw new ApiError('stay.removal_too_few', {
+            title: 'Two people need to agree',
+            detail:
+              'With only the two of you there, move out of the stay instead: it ends for both.',
+          });
+        req.log.info({ stayId, agree: method === 'PUT', removed: out.removed }, 'removal vote');
+        return shownStay(out.stay);
+      },
+    });
 
   // Review rounds (FR-PASS-03, 04).
   app.get(

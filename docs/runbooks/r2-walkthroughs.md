@@ -19,7 +19,8 @@ endpoint and its `r2-walkthroughs` bucket (`supabase/config.toml`; create it wit
    secret in Secret Manager as `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (listed in
    `infra/terraform/modules/platform/variables.tf`).
 4. Set on the API: `R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com`, `R2_REGION=auto`,
-   `R2_BUCKET=r2-walkthroughs` (the default).
+   `R2_BUCKET=r2-walkthroughs` (the default). Terraform gives the worker the same settings and
+   secrets: it removes a deleted account's videos.
 
 Production refuses to start without `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`;
 staging without them answers `503 upstream.unavailable` on video uploads.
@@ -32,3 +33,5 @@ No CORS rule is needed: only the Android app uploads videos (the web finishes li
    returns a URL on the R2 endpoint; uploading a different size than requested is refused.
 2. After confirming, the object is at `<listing_id>/<uuid>.mp4` and nothing is left under `uploads/`.
 3. Deleting the listing removes its objects.
+4. Purging a deleted account removes its videos: its `account.purged` audit line has no `videosLeft`
+   above 0. If it does, the worker has no R2 settings, and those videos must be removed by hand.

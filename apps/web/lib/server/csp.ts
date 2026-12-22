@@ -2,7 +2,8 @@
  * The web app's Content Security Policy (spec §7.4; docs/03 §14), nonce-based: every page gets a
  * fresh nonce, and only scripts carrying it (Next.js's own, which it marks from the request's
  * policy) or loaded by them run. The browser talks to this site, the API (OTP guard) and Supabase
- * (Auth for the OTP, Storage for signed photo uploads and views); nothing else.
+ * (Auth for the OTP, Storage for signed photo uploads and views), and walkthrough videos come from
+ * Cloudflare R2; nothing else.
  */
 import type { WebConfig } from './config';
 
@@ -107,8 +108,17 @@ export function contentSecurityPolicy(
     ['frame-ancestors', ["'none'"]],
     ['manifest-src', ["'self'"]],
     ['worker-src', ["'self'", 'blob:']],
-    // The camera's video and recorded chunks (selfie check page only).
-    ...(liveness ? ([['media-src', ["'self'", 'blob:']]] as [string, string[]][]) : []),
+    // Walkthrough videos through signed links: Cloudflare R2, or Supabase Storage. blob: is the
+    // camera's own video on the selfie check page.
+    [
+      'media-src',
+      [
+        "'self'",
+        'blob:',
+        ...(supabase && supabase !== 'null' ? [supabase] : []),
+        'https://*.r2.cloudflarestorage.com',
+      ],
+    ],
   ];
   const policy = directives.map(([k, v]) => `${k} ${[...new Set(v)].join(' ')}`);
   // Plain http only locally.

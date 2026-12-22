@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { formatDate, type MessageKey } from '@flatrimony/i18n';
-import type { ReviewRound, Stay } from '@flatrimony/shared';
+import type { ReviewRound, Stay, StayMember } from '@flatrimony/shared';
 import { useMe } from '../../../src/me';
 import {
   confirmStay,
@@ -10,8 +10,11 @@ import {
   fetchReviewRound,
   leaveStay,
   startStay,
+  stayOn,
+  voteRemoval,
 } from '../../../src/stay/api';
 import { dayAsDate, dayWindow, istToday, stepDay } from '../../../src/stay/dates';
+import { Offers } from '../../../src/stay/Offers';
 import { refreshStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
@@ -25,6 +28,7 @@ const ERRORS: Record<string, MessageKey> = {
   'stay.invalid_date': 'stay.error.invalidDate',
   'stay.already_in_stay': 'stay.error.alreadyInStay',
   'stay.not_moving_in': 'stay.error.notMovingIn',
+  'replacement.closed': 'stay.error.replaced',
   'verification.required': 'stay.error.verify',
   'verification.other_party_pending': 'stay.error.otherVerify',
   network: 'stay.error.network',
@@ -33,7 +37,10 @@ const ERRORS: Record<string, MessageKey> = {
 /**
  * Your stay (v1.1; FR-PASS-02; docs/06 §8.12 Passport, §8.14 Ghar): start one from a Rishta pakka
  * chat (`?matchId=&name=`), confirm one a flatmate started, see who lives there, move out (or call
- * off a stay not yet confirmed). Stays you moved out of count on your Flatmate Passport.
+ * off a stay not yet confirmed). A later day is a plan: the home stays open until it is over, and
+ * the plan can be taken back. Everyone else living there can agree to remove a housemate. A home
+ * that chose the caller as a replacement shows here for their answer. Stays you moved out of count
+ * on your Flatmate Passport.
  */
 export default function StayScreen() {
   const { t, locale } = useT();
@@ -90,7 +97,7 @@ export default function StayScreen() {
     if (!stay) return;
     const yes = await confirmAction({
       title: t('stay.moveOutTitle', { date: formatDate(dayAsDate(picked), locale) }),
-      message: t('stay.moveOutBody'),
+      message: t(picked > today ? 'stay.moveOutLaterBody' : 'stay.moveOutBody'),
       confirmLabel: t('stay.moveOut'),
       cancelLabel: t('common.cancel'),
     });
@@ -99,6 +106,30 @@ export default function StayScreen() {
     // Moving out opens a review round (FR-PASS-03).
     const r = await fetchReviewRound(locale);
     if (r.ok) setRound(r.data);
+  };
+  const takeBack = async () => {
+    if (!stay) return;
+    const yes = await confirmAction({
+      title: t('stay.stayOnTitle'),
+      message: t('stay.stayOnBody'),
+      confirmLabel: t('stay.stayOn'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (yes) await run(() => stayOn(stay.id));
+  };
+  const voteOn = async (m: StayMember) => {
+    if (!stay || !m.removal) return;
+    if (m.removal.mine) return run(() => voteRemoval(stay.id, m.userId, false));
+    const last = m.removal.votes + 1 >= m.removal.needed;
+    const yes = await confirmAction({
+      title: t('stay.remove.title', { name: m.displayName }),
+      message: `${t('stay.remove.body', { name: m.displayName })}${
+        last ? ` ${t('stay.remove.last', { name: m.displayName })}` : ''
+      }`,
+      confirmLabel: t('stay.remove.confirm'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (yes) await run(() => voteRemoval(stay.id, m.userId, true));
   };
   const callOff = async () => {
     if (!stay) return;
@@ -160,6 +191,7 @@ export default function StayScreen() {
       {error ? (
         <Notice tone="error" message={t(error, { name: otherName })} locale={locale} />
       ) : null}
+      <Offers onMoved={() => void load()} />
       {round && !round.submitted ? (
         <View style={styles.card} testID="stay-review">
           <Text style={[textStyle('h3', locale), styles.primary]}>{t('review.open')}</Text>
@@ -221,10 +253,41 @@ export default function StayScreen() {
                 <Text style={[textStyle('caption', locale), styles.secondary]}>
                   {m.leftOn
                     ? t('stay.movedOut', { date: formatDate(dayAsDate(m.leftOn), locale) })
-                    : m.confirmed
-                      ? t('stay.confirmed')
-                      : t('stay.notConfirmed')}
+                    : m.leavingOn
+                      ? t('stay.leavingOn', { date: formatDate(dayAsDate(m.leavingOn), locale) })
+                      : m.confirmed
+                        ? t('stay.confirmed')
+                        : t('stay.notConfirmed')}
                 </Text>
+                {m.removal && !m.leftOn ? (
+                  <>
+                    {m.removal.votes > 0 ? (
+                      <Text
+                        style={[textStyle('body', locale), styles.primary]}
+                        testID={`stay-removal-${m.userId}`}
+                      >
+                        {t('stay.remove.votes', {
+                          votes: m.removal.votes,
+                          needed: m.removal.needed,
+                          name: m.displayName,
+                        })}
+                      </Text>
+                    ) : null}
+                    <Pressable
+                      onPress={() => void voteOn(m)}
+                      disabled={busy}
+                      accessibilityRole="button"
+                      style={styles.link}
+                      testID={`stay-remove-${m.userId}`}
+                    >
+                      <Text style={[textStyle('label', locale), styles.brand]}>
+                        {t(m.removal.mine ? 'stay.remove.undo' : 'stay.remove.action', {
+                          name: m.displayName,
+                        })}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
               </View>
             ))}
           </View>
@@ -266,6 +329,22 @@ export default function StayScreen() {
         />
       ) : null}
 
+      {mine?.leavingOn ? (
+        <View style={styles.card} testID="stay-leaving">
+          <Text style={[textStyle('h3', locale), styles.primary]}>
+            {t('stay.leavingTitle', { date: formatDate(dayAsDate(mine.leavingOn), locale) })}
+          </Text>
+          <Text style={[textStyle('body', locale), styles.secondary]}>{t('stay.leavingBody')}</Text>
+          <SecondaryButton
+            label={t('stay.stayOn')}
+            onPress={() => void takeBack()}
+            disabled={busy}
+            locale={locale}
+            trailingArrow={false}
+            testID="stay-take-back"
+          />
+        </View>
+      ) : null}
       {stay?.status === 'active' && stay.members.filter((m) => !m.leftOn).length > 1 ? (
         <SecondaryButton
           label={t('replacement.row')}
@@ -279,7 +358,7 @@ export default function StayScreen() {
         <View style={styles.card} testID="stay-move-out">
           {picker(t('stay.moveOutOn'))}
           <SecondaryButton
-            label={t('stay.moveOut')}
+            label={t(mine?.leavingOn ? 'stay.changeDay' : 'stay.moveOut')}
             onPress={() => void moveOut()}
             disabled={busy}
             locale={locale}
@@ -305,6 +384,7 @@ const styles = StyleSheet.create({
   },
   members: { gap: theme.space['2'] },
   member: { gap: theme.space['1'] },
+  link: { minHeight: 48, justifyContent: 'center' },
   pickerBlock: { gap: theme.space['2'] },
   stepper: {
     flexDirection: 'row',

@@ -133,23 +133,6 @@ const toPurchase = (r: PurchaseRecord): PurchaseRow => ({
 const COLUMNS = sql`id, product, listing_id, amount_paise, status, provider, provider_order_id,
   valid_from, valid_until, refunded_at, created_at`;
 
-/**
- * After a refund, inside its transaction: passes (or boosts of the same listing) bought on top of
- * the refunded one start that much earlier. Without this, refunding the first of two would leave
- * the member with its time as well.
- */
-export async function closeRefundGapIn(tx: Database, purchaseId: string) {
-  await sql`
-    update public.purchases later
-       set valid_from = later.valid_from - gap.unused, valid_until = later.valid_until - gap.unused
-      from (select user_id, product, listing_id, valid_until,
-                   valid_until - greatest(valid_from, now()) as unused
-              from public.purchases where id = ${purchaseId}) gap
-     where later.user_id = gap.user_id and later.product = gap.product and later.status = 'paid'
-       and later.listing_id is not distinct from gap.listing_id
-       and later.valid_from >= gap.valid_until and gap.unused > interval '0'`.execute(tx);
-}
-
 export function pgPaymentsRepository(db: Database): PaymentsRepository {
   return {
     async products(locale) {
@@ -311,24 +294,16 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
           id: string;
           status: string;
           amount_paise: string | number;
-          product: string;
-          listing_id: string | null;
-        }>`select id, status::text as status, amount_paise, product::text as product, listing_id
+        }>`select id, status::text as status, amount_paise
              from public.purchases where provider_payment_id = ${r.paymentId} for update`.execute(
           tx,
         );
         const pu = rows[0];
         if (!pu || pu.status !== 'paid') return 'ignored' as const;
         if (r.amountPaise < Number(pu.amount_paise)) return 'partial' as const;
-        await sql`update public.purchases set status = 'refunded', refunded_at = now(),
-                     refund_reason = 'Refunded at the payment provider'
-                   where id = ${pu.id}`.execute(tx);
-        await closeRefundGapIn(tx, pu.id);
-        if (pu.product === 'listing_boost_7d' && pu.listing_id)
-          await sql`update public.listings set boost_until = (
-                      select max(valid_until) from public.purchases
-                       where listing_id = ${pu.listing_id} and product = 'listing_boost_7d' and status = 'paid')
-                     where id = ${pu.listing_id}`.execute(tx);
+        await sql`select private.refund_purchase(${pu.id}, 'Refunded at the payment provider', null)`.execute(
+          tx,
+        );
         return 'refunded' as const;
       });
     },
