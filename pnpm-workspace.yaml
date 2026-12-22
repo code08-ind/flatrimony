@@ -53,5 +53,9 @@ overrides:
   # execution), reached only through Vitest. 8.3.8, published on 2026-11-11, clears the 7-day
   # minimumReleaseAge.
   'vite@>=8.3.0 <8.3.8': 8.3.8
+  # plist GHSA-rwwr-mcmf-whxp (high: uncontrolled recursion in the binary property-list parser),
+  # reached only through the Expo CLI's iOS config tooling (xcode > simple-plist). 5.0.1, published on
+  # 2026-11-06, clears the 7-day minimumReleaseAge.
+  'plist@<5.0.1': 5.0.1
   react: 19.3.0
   react-dom: 19.3.0
