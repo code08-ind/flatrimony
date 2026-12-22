@@ -80,4 +80,32 @@ test('privacy and blocked members on the web', async ({ page, baseURL }) => {
     ]);
     expect(left.rows[0]!.n).toBe(0);
   });
+
+  await test.step('my reports: where each one stands, never who', async () => {
+    await page.goto('/en/profile/reports');
+    await expect(page.getByText(en.moderation.reports.empty)).toBeVisible();
+    const kabir = await member('Kabir');
+    const file = (type: string, status: string, action: string | null) =>
+      query(
+        `insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, status, action, resolved_at)
+         values ($1, $2::public.report_target, gen_random_uuid(), $3, 'spam', $4::public.report_status,
+                 $5, case when $4 in ('actioned', 'dismissed') then now() end)`,
+        [viewer.id, type, kabir, status, action],
+      );
+    await file('user', 'open', null);
+    await file('message', 'in_review', null);
+    await file('listing', 'actioned', 'warn');
+    await file('user', 'dismissed', null);
+    await page.goto('/en/home');
+    await page.getByTestId('account-reports').click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: en.moderation.reports.title }),
+    ).toBeVisible();
+    const list = page.getByTestId('reports-list');
+    await expect(list.getByRole('listitem')).toHaveCount(4);
+    for (const s of ['open', 'in_review', 'action_taken', 'no_action'] as const)
+      await expect(list).toContainText(en.moderation.reports.status[s]);
+    await expect(list).not.toContainText('Kabir');
+    await accessible(page);
+  });
 });

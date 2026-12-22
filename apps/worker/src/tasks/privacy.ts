@@ -593,6 +593,7 @@ export const SECTIONS: Section[] = [
       'status',
       'valid_from',
       'valid_until',
+      'paid_at',
       'refunded_at',
       'created_at',
     ],

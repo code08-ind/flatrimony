@@ -259,6 +259,14 @@ test('report and block, unmatch, unblock', async ({ page }) => {
     expect(m.rows[0]).toEqual({ status: 'closed', closed_reason: 'unmatched' });
   });
 
+  await test.step('Profile → Your reports: where they stand', async () => {
+    await page.goto('/profile');
+    await page.getByTestId('reports-row').click();
+    await expect(page.getByTestId('reports-list')).toContainText(md.reports.status.open);
+    await expect(page.getByTestId('reports-list')).not.toContainText('Rohan');
+    await shot(page, 'reports');
+  });
+
   await test.step('Profile → Blocked members: unblock Rohan', async () => {
     await page.goto('/profile/blocked');
     await expect(page.getByTestId('blocked-list')).toContainText('Rohan');

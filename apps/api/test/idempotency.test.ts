@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -129,6 +129,23 @@ describe('idempotency', () => {
     await app.close();
   });
 
+  it('runs the request again a minute after a first try that never finished', async () => {
+    const { app, calls, tick, finishSlow } = await setup();
+    const first = send(app, { text: 'slow' });
+    await new Promise((r) => setTimeout(r, 20));
+    tick(60_000);
+    const second = send(app, { text: 'slow' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls()).toBe(2);
+    finishSlow(); // the second one's
+    const answer = await second;
+    expect(answer.statusCode).toBe(201);
+    const replay = await send(app, { text: 'slow' });
+    expect(replay.headers['idempotent-replayed']).toBe('true');
+    expect(replay.json()).toEqual(answer.json());
+    void first; // stands for the request that died with its server: it never answers
+  });
+
   it('forgets keys after 24 hours', async () => {
     const { app, calls, tick } = await setup();
     await send(app, { text: 'hi' });
@@ -188,9 +205,17 @@ describe('idempotency', () => {
     expect((await sos(key)).json()).toEqual({ n: 1 });
     expect((await sos()).statusCode).toBe(201);
     expect((await sos('not-a-uuid')).statusCode).toBe(201);
+    // A first try that died with its server: refused only while the app could still be waiting.
+    const stuck = randomUUID();
+    const hash = createHash('sha256').update('POST\n/test/sos\n{}').digest('hex');
+    await store.begin(`${USER}:${stuck}`, hash, Date.now() - 5_000);
+    expect((await sos(stuck)).statusCode).toBe(409);
+    const dead = randomUUID();
+    await store.begin(`${USER}:${dead}`, hash, Date.now() - 16_000);
+    expect((await sos(dead)).statusCode).toBe(201);
     broken = true;
     expect((await sos(randomUUID())).statusCode).toBe(201);
-    expect(calls).toBe(4);
+    expect(calls).toBe(5);
     await flaky.close();
     await app.close();
   });

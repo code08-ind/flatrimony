@@ -7,7 +7,10 @@
  * - Retry with the same key and the same request: the stored response is replayed with
  *   `Idempotent-Replayed: true`; the handler does not run again.
  * - Same key, different request: 409 `idempotency.key_reused`.
- * - Same key while the first request is still running: 409 `conflict`.
+ * - Same key while the first request is still running: 409 `conflict`. A first request that never
+ *   finished (the server crashed or was stopped) holds the key for a minute at most; then the
+ *   same request runs again. It may have done its work before the crash, so idempotent handlers
+ *   must also be safe to repeat (a unique client id, one active proposal, one open report).
  *
  * Idempotent routes must also use `preHandler: app.requireUser`; this plugin's check runs
  * after the route's own preHandlers.
@@ -33,11 +36,15 @@ declare module 'fastify' {
     idempotent?: boolean | 'optional';
   }
   interface FastifyRequest {
-    idempotencyScope?: string;
+    /** This request's claim: the key's scope and when it was claimed (names the claim). */
+    idempotencyClaim?: { scope: string; at: number };
   }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** As long as the apps wait for an answer (REQUEST_TIMEOUT_MS in packages/client). */
+const OPTIONAL_WAIT_MS = 15_000;
 
 export interface IdempotencyOptions {
   store: IdempotencyStore;
@@ -77,9 +84,10 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
 
       const scope = `${req.user.id}:${key.toLowerCase()}`;
       const hash = requestHash(req);
+      const at = now();
       let existing: Awaited<ReturnType<IdempotencyStore['begin']>>;
       try {
-        existing = await store.begin(scope, hash, now());
+        existing = await store.begin(scope, hash, at);
       } catch (err) {
         // Optional (SOS): the key store being down never stops the request.
         if (optional) {
@@ -93,7 +101,7 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
       }
 
       if (!existing) {
-        req.idempotencyScope = scope; // claimed: the handler runs and onSend stores the result
+        req.idempotencyClaim = { scope, at }; // claimed: the handler runs and onSend stores the result
         return;
       }
       if (existing.requestHash !== hash) {
@@ -102,6 +110,9 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
         });
       }
       if (existing.state === 'in_flight') {
+        // Optional (SOS): once the app itself has given up waiting, the first try may have died with
+        // its server. Somebody in danger is never told to wait: the request runs without a record.
+        if (optional && at - existing.createdAt >= OPTIONAL_WAIT_MS) return;
         throw new ApiError('conflict', { title: 'The original request is still being processed' });
       }
       reply.header(HEADERS.idempotentReplayed, 'true');
@@ -120,15 +131,15 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
     });
 
     app.addHook('onSend', async (req, reply, payload) => {
-      const scope = req.idempotencyScope;
-      if (!scope) return payload;
-      req.idempotencyScope = undefined;
+      const claim = req.idempotencyClaim;
+      if (!claim) return payload;
+      req.idempotencyClaim = undefined;
       if (reply.statusCode >= 500 || typeof payload !== 'string') {
-        await store.release(scope);
+        await store.release(claim.scope, claim.at);
         return payload;
       }
       const contentType = reply.getHeader('content-type');
-      const record = store.complete(scope, {
+      const record = store.complete(claim.scope, claim.at, {
         statusCode: reply.statusCode,
         contentType: typeof contentType === 'string' ? contentType : undefined,
         body: payload,
@@ -144,7 +155,8 @@ export const idempotencyPlugin = fp<IdempotencyOptions>(
 
     // Client went away before a response was sent: free the key.
     app.addHook('onRequestAbort', async (req) => {
-      if (req.idempotencyScope) await store.release(req.idempotencyScope);
+      const claim = req.idempotencyClaim;
+      if (claim) await store.release(claim.scope, claim.at);
     });
   },
 );

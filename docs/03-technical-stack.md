@@ -286,7 +286,7 @@ Until decided, staging uses the default `run.app` URLs.
 
 ### 5.1 Rules
 
-1. No secret in Git, in the mobile bundle, or in `NEXT_PUBLIC_*` variables. The only keys allowed in clients are the Supabase **anon** key, Sentry DSN, PostHog project key, and the API base URL.
+1. No secret in Git, in the mobile bundle, or in `NEXT_PUBLIC_*` variables. The only keys allowed in clients are the Supabase **anon** key, Sentry DSN, and the API base URL.
 2. Secrets live in Google Secret Manager (runtime) and GitHub Environments (CI). Local development uses `.env.local` files that are git-ignored; `.env.example` lists every variable without values.
 3. Every config value is validated at startup with a Zod schema; the process exits if a required value is missing.
 4. Rotate secrets on a schedule (90 days) and immediately after any suspected leak.
@@ -346,7 +346,8 @@ Until decided, staging uses the default `run.app` URLs.
 | `HMS_ACCESS_KEY`, `HMS_APP_SECRET`, `HMS_TEMPLATE_ID`, `HMS_SUBDOMAIN` | With `hms` | 100ms app access key and secret (sign the REST management token and each member's auth token; Secret Manager; the worker needs them too), the template for tour rooms (one role for the two members, no recording) and the Prebuilt subdomain (`<subdomain>.app.100ms.live`) |
 | `HMS_ROLE` | No | The template role both members join as (default `guest`) |
 | `SENTRY_DSN`                                                             | No            | Error tracking                                                                                                                                                                                                                                                                 |
-| `POSTHOG_KEY`                                                            | No            | Server-side events (optional)                                                                                                                                                                                                                                                  |
+| `POSTHOG_KEY` | No | Worker only: PostHog project key (`phc_…`) for usage events of members who allow analytics; unset sends nothing (docs/runbooks/analytics.md) |
+| `POSTHOG_HOST` | No | PostHog region, default `https://eu.i.posthog.com` |
 | `CORS_ALLOWED_ORIGINS`                                                   | No            | Comma-separated                                                                                                                                                                                                                                                                |
 | `WEB_PROXY_SECRET`                                                       | Yes           | Shared by the API and the web app's server (≥ 32 characters). Web users' API calls go through the web server (tokens stay in HttpOnly cookies, docs/05 §2); with this secret the API rate-limits them by the client IP the web server forwards instead of the web server's own |
 | `SEND_SMS_HOOK_SECRETS` | Yes | Standard Webhooks secret(s) Supabase Auth signs the Send SMS hook with; required outside local (docs/runbooks/supabase-auth-settings.md) |
@@ -795,7 +796,7 @@ Rules:
 
 ## 11. Database migrations in the pipeline
 
-1. Create a migration: `supabase migration new add_listing_rules` → write SQL in `supabase/migrations/<timestamp>_add_listing_rules.sql`.
+1. Create a migration: `supabase migration new add_listing_rules` → write SQL in `supabase/migrations/<timestamp>_add_listing_rules.sql`. Statements stop after 15 seconds (docs/04 §15.53): start a migration that needs longer with `set statement_timeout = 0;`.
 2. Every migration includes: DDL, indexes (`CREATE INDEX CONCURRENTLY` for large tables in production — run outside a transaction), RLS policies, grants, and comments.
 3. Regenerate types: `pnpm db:types` (Supabase types + kysely-codegen) and commit them.
 4. Add pgTAP tests for new policies in `supabase/tests/`.

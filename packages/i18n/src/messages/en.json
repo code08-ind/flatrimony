@@ -1612,7 +1612,27 @@
     "reportRoom": "Report this room",
     "reportRoomTitle": "Report {name}’s room",
     "reportMessage": "Report",
-    "reportMessageTitle": "Report this message from {name}"
+    "reportMessageTitle": "Report this message from {name}",
+    "reports": {
+      "title": "Your reports",
+      "sub": "What you reported, and what came of it",
+      "intro": "Your reports are private. For everyone's privacy, we don't say what we did about another member.",
+      "empty": "You haven't reported anything.",
+      "sentOn": "Reported on {date}",
+      "target": {
+        "user": "A member",
+        "listing": "A room",
+        "message": "A message",
+        "reference": "A flatmate review"
+      },
+      "status": {
+        "open": "Waiting for our team",
+        "in_review": "Our team is looking into it",
+        "action_taken": "Closed: we took action",
+        "no_action": "Closed: no action needed",
+        "closed": "Closed"
+      }
+    }
   },
   "privacy": {
     "title": "Your data and account",

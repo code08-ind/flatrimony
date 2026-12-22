@@ -52,6 +52,12 @@ export const MyReport = z
 export type MyReport = z.infer<typeof MyReport>;
 
 export const MyReportList = z.object({ data: z.array(MyReport) }).strict();
+export type MyReportList = z.infer<typeof MyReportList>;
+
+/** Where a report stands, as one word: the screens' `moderation.reports.status` keys. */
+export function reportProgress(r: Pick<MyReport, 'status' | 'outcome'>) {
+  return r.status === 'closed' ? (r.outcome ?? 'closed') : r.status;
+}
 
 /** `POST /blocks`. */
 export const BlockRequest = z.object({ userId: Uuid }).strict();

@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Bell,
   LockSimple,
+  Flag,
   Prohibit,
   CaretRight,
   EnvelopeSimple,
@@ -207,6 +208,7 @@ export default function ProfileTab() {
       <SafetyRow />
 
       <BlockedRow />
+      <ReportsRow />
 
       <PrivacyRow />
 
@@ -403,6 +405,28 @@ function BlockedRow() {
       </View>
       <Text style={[textStyle('label', locale), { color: theme.color.text.primary, flex: 1 }]}>
         {t('moderation.blocked.title')}
+      </Text>
+      <ArrowRight size={18} color={theme.color.text.secondary} />
+    </Pressable>
+  );
+}
+
+/** The member's own reports and where each stands (docs/05 §8.13). */
+function ReportsRow() {
+  const { t, locale } = useT();
+  return (
+    <Pressable
+      testID="reports-row"
+      accessibilityRole="button"
+      accessibilityLabel={t('moderation.reports.title')}
+      onPress={() => router.push('/profile/reports')}
+      style={({ pressed }) => [styles.emailRow, pressed && styles.emailRowPressed]}
+    >
+      <View style={styles.emailIcon}>
+        <Flag size={22} color={theme.color.text.secondary} />
+      </View>
+      <Text style={[textStyle('label', locale), { color: theme.color.text.primary, flex: 1 }]}>
+        {t('moderation.reports.title')}
       </Text>
       <ArrowRight size={18} color={theme.color.text.secondary} />
     </Pressable>

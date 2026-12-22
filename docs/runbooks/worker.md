@@ -35,6 +35,7 @@ pnpm --filter @flatrimony/worker daily   # or: tick
 | `WORKER_BUDGET_SECONDS`                     | Stop claiming jobs after this long (default 480, at most 540: a run must end before a lock counts as stale)                                              |
 | `LOG_LEVEL`                                 | `debug`, `info` (default), `warn`, `error`                                                                                                               |
 | `SENTRY_DSN` | Sends failed tasks and jobs to Sentry (docs/runbooks/monitoring.md); unset sends nothing |
+| `POSTHOG_KEY`, `POSTHOG_HOST` | Usage events of members who allow analytics ([analytics.md](analytics.md)); unset sends nothing |
 
 Logs are JSON lines with `severity` and `message`; they never contain personal data.
 

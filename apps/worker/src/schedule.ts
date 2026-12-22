@@ -36,6 +36,8 @@ import { notificationPush } from './tasks/notifications.js';
 import { chatPurge } from './tasks/chat-purge.js';
 import { brokerRisk } from './tasks/broker-risk.js';
 import { apiStorePurge } from './tasks/api-stores.js';
+import { posthogSender, usageAnalytics } from './tasks/analytics.js';
+import { paymentEventPurge } from './tasks/payment-events.js';
 import { hmsConfig, hmsProvider } from '@flatrimony/video-hms';
 import { videoRoomSweep } from './tasks/video-rooms.js';
 import { expoPushSender, mockPushSender } from './push.js';
@@ -104,6 +106,8 @@ export function tasksFor(env: WorkerEnv): {
   daily.push(homeChatRetention());
   // Card impressions after the new-member boost's 14 days (migration 0051).
   daily.push(cardImpressionRetention());
+  // Raw payment events, once the founder's accountant has said how long (migration 0068).
+  daily.push(paymentEventPurge());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
   // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
   const retriesTexts = env.SMS_PROVIDER !== 'mock' || env.APP_ENV === 'local';
@@ -152,7 +156,7 @@ export function tasksFor(env: WorkerEnv): {
       : []),
     // Video tours (T16.4): close the 100ms rooms of tours that ended or ran out of time.
     ...(env.VIDEO_PROVIDER === 'hms' ? [videoRoomSweep(hmsProvider(hmsConfig(env)))] : []),
-    // Push (T5.7) last: everything the tasks above notified goes out on this same tick. Never the
+    // Push (T5.7) after them: everything the tasks above notified goes out on this same tick. Never the
     // mock in production (it would mark pushes sent that nobody got).
     ...(env.PUSH_PROVIDER === 'expo'
       ? [
@@ -165,8 +169,13 @@ export function tasksFor(env: WorkerEnv): {
       : env.APP_ENV === 'production'
         ? []
         : [notificationPush({ sender: mockPushSender() })]),
+    // Usage events (PRD §11) after the pushes: PostHog being slow never holds up a notification.
+    ...(env.POSTHOG_KEY
+      ? [usageAnalytics(posthogSender({ key: env.POSTHOG_KEY, host: env.POSTHOG_HOST }))]
+      : []),
   ];
   if (env.VIDEO_PROVIDER !== 'hms') skipped.push('video.close-rooms');
+  if (!env.POSTHOG_KEY) skipped.push('analytics.send');
   if (env.PLAY_BILLING_PROVIDER !== 'google') skipped.push('payments.play-refunds');
   if (env.PUSH_PROVIDER !== 'expo' && env.APP_ENV === 'production')
     skipped.push('notifications.push');

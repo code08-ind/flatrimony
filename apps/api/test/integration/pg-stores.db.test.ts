@@ -9,7 +9,8 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { IDEMPOTENCY_TTL_MS, RATE_LIMITS } from '@flatrimony/shared';
+import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
+import { IDEMPOTENCY_IN_FLIGHT_MS, IDEMPOTENCY_TTL_MS, RATE_LIMITS } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
@@ -120,6 +121,55 @@ describe.skipIf(!url)('shared API stores (Postgres)', () => {
     expect(later.statusCode).toBe(201);
     expect(later.json().text).toBe('later words');
     clock -= IDEMPOTENCY_TTL_MS + 1;
+  });
+
+  it('runs a request again a minute after one that never finished, on another instance', async () => {
+    const a = await instance();
+    const user = await member();
+    const key = randomUUID();
+    const scope = `${user}:${key}`;
+    expect((await post(a, user, key, 'crash')).statusCode).toBe(201);
+    // As a crash leaves it: claimed, never answered.
+    await sql`update private.idempotency_keys set status_code = null, content_type = null, body_enc = null
+      where user_id = ${user}::uuid and key = ${key}::uuid`.execute(db);
+    const before = calls;
+    const claimedAt = clock;
+    try {
+      clock += IDEMPOTENCY_IN_FLIGHT_MS - 1;
+      expect((await post(a, user, key, 'crash')).json().code).toBe('conflict');
+      expect(calls).toBe(before);
+      clock += 1;
+      // Not for another request with the same key.
+      expect((await post(a, user, key, 'other')).json().code).toBe('idempotency.key_reused');
+
+      // Taken over: the first request's late answer or release does not touch the new claim.
+      const store = pgIdempotencyStore(db, {
+        cipher: createFieldCipher(parseFieldKey(env.FIELD_ENCRYPTION_KEY)),
+        ttlMs: IDEMPOTENCY_TTL_MS,
+      });
+      const again = await post(await instance(), user, key, 'crash');
+      expect(again.statusCode, again.body).toBe(201);
+      expect(calls).toBe(before + 1);
+      await sql`update private.idempotency_keys set status_code = null, content_type = null, body_enc = null
+        where user_id = ${user}::uuid and key = ${key}::uuid`.execute(db);
+      await store.complete(scope, claimedAt, {
+        statusCode: 201,
+        contentType: undefined,
+        body: 'x',
+      });
+      await store.release(scope, claimedAt);
+      const left = await sql<{ status_code: number | null }>`select status_code
+        from private.idempotency_keys where user_id = ${user}::uuid and key = ${key}::uuid`.execute(
+        db,
+      );
+      expect(left.rows).toEqual([{ status_code: null }]);
+      await store.release(scope, clock);
+      const gone = await sql`select 1 from private.idempotency_keys
+        where user_id = ${user}::uuid and key = ${key}::uuid`.execute(db);
+      expect(gone.rows).toHaveLength(0);
+    } finally {
+      clock = claimedAt;
+    }
   });
 
   it('runs a request again when its stored response was sealed with another key', async () => {

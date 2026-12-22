@@ -455,6 +455,11 @@ Use PostHog cloud (decided 13 Nov 2026; this is the documented exception in NFR-
 | `safety_session_started` / `sos_triggered`                                | type                                 | Safety (also alert ops) |
 | `purchase_completed`                                                      | product, amount_bucket               | Revenue                 |
 
+**How it is built (migration 0068):** the worker reads events from the database every five minutes and sends them to PostHog, only for members who allowed analytics; the apps and the website carry no tracker. Off until `POSTHOG_KEY` is set ([docs/runbooks/analytics.md](runbooks/analytics.md)). Left out:
+
+- `onboarding_step_completed`, `biodata_completed`, `deck_viewed` and `listing_expired`: the database does not record when they happened.
+- `score_bucket` on `swipe` (the score is not kept with a swipe) and `category_pair` on `match_created` (it would describe the other member, who may not have agreed).
+
 ## 12. Localisation requirements
 
 - Launch languages: English (`en`) and Hindi (`hi`). All user-facing strings live in translation files from day one; no hard-coded text.

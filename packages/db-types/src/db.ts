@@ -573,6 +573,11 @@ export interface Preferences {
   user_id: string;
 }
 
+export interface PrivateAnalyticsCursor {
+  id: Generated<boolean>;
+  sent_until: Generated<Timestamp>;
+}
+
 export interface PrivateAuditLog {
   action: string;
   actor_id: string | null;
@@ -931,6 +936,10 @@ export interface Purchases {
   id: Generated<string>;
   idempotency_key: string;
   listing_id: string | null;
+  /**
+   * When the payment was confirmed; null before, and for purchases paid before this column existed
+   */
+  paid_at: Timestamp | null;
   product: ProductCode;
   provider: string;
   provider_order_id: string;
@@ -1219,6 +1228,7 @@ export interface DB {
   payment_handles: PaymentHandles;
   preference_areas: PreferenceAreas;
   preferences: Preferences;
+  'private.analytics_cursor': PrivateAnalyticsCursor;
   'private.audit_log': PrivateAuditLog;
   'private.ban_appeal_codes': PrivateBanAppealCodes;
   'private.banned_identities': PrivateBannedIdentities;

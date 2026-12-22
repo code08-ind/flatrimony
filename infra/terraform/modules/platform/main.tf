@@ -152,9 +152,10 @@ locals {
     local.worker_shared_secret_ids,
   )
   # Settings the worker shares with the API, so each is set once: R2 (an account's purge removes its
-  # walkthrough videos) and Google Play (refunds made there end what they paid for).
+  # walkthrough videos), Google Play (refunds made there end what they paid for) and PostHog (usage events
+  # are sent by the worker; its project key is public by design, not a secret).
   worker_shared_env = {
-    for name in ["R2_ENDPOINT", "R2_REGION", "R2_BUCKET", "PLAY_BILLING_PROVIDER", "GOOGLE_PLAY_PACKAGE_NAME"] :
+    for name in ["R2_ENDPOINT", "R2_REGION", "R2_BUCKET", "PLAY_BILLING_PROVIDER", "GOOGLE_PLAY_PACKAGE_NAME", "POSTHOG_KEY", "POSTHOG_HOST"] :
     name => var.api_env[name] if contains(keys(var.api_env), name)
   }
   worker_shared_secret_ids = [
