@@ -100,6 +100,8 @@ variable "secret_ids" {
     "R2_SECRET_ACCESS_KEY",
     # Resend API key for work/college email links (T3.3, T16.6; docs/runbooks/email-resend.md).
     "RESEND_API_KEY",
+    # Expo push access token, for the worker only (T5.7; push_access_token).
+    "EXPO_ACCESS_TOKEN",
   ]
 }
 
@@ -130,6 +132,122 @@ variable "video_provider" {
   description = "Live video tours (T16.4): \"hms\" gives the worker the 100ms settings so it closes the rooms of tours that ran out of time (needs the four HMS_* secrets to have a value). Empty: the worker skips that sweep."
   type        = string
   default     = ""
+}
+
+variable "api_env" {
+  description = "The API's plain settings (apps/api/src/env.ts): provider switches, URLs and ids. No secrets: those go in Secret Manager and are mounted with api_secrets. APP_ENV, TRUST_PROXY_HOPS and ROUTING_URL are set by the module."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.api_env), ["APP_ENV", "TRUST_PROXY_HOPS", "ROUTING_URL", "PORT"])) == 0
+    error_message = "APP_ENV, TRUST_PROXY_HOPS and ROUTING_URL are set by the module, and PORT by Cloud Run: remove them from api_env."
+  }
+
+  validation {
+    condition = alltrue([
+      for name in keys(var.api_env) :
+      !contains(var.secret_ids, name) && !can(regex("(SECRETS?|KEY|TOKEN|PASSWORD|PEPPER)$", name))
+    ])
+    error_message = "api_env holds a secret's name: add its value to Secret Manager and its name to api_secrets, not here."
+  }
+}
+
+variable "api_secrets" {
+  description = "Secret Manager secrets the API mounts, each under its own name. Add a name only once the secret has a value: Cloud Run cannot start a revision that mounts a secret with no version."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = length(setsubtract(var.api_secrets, setsubtract(var.secret_ids, ["EXPO_ACCESS_TOKEN"]))) == 0
+    error_message = "Every name in api_secrets must be in secret_ids, and not EXPO_ACCESS_TOKEN (only the worker reads it)."
+  }
+}
+
+variable "web_env" {
+  description = "The web app's plain settings (apps/web/lib/server/config.ts): API_URL, SUPABASE_URL, the public SUPABASE_ANON_KEY and so on. No secrets. APP_ENV and TRUST_PROXY_HOPS are set by the module."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.web_env), ["APP_ENV", "TRUST_PROXY_HOPS", "PORT"])) == 0
+    error_message = "APP_ENV and TRUST_PROXY_HOPS are set by the module, and PORT by Cloud Run: remove them from web_env."
+  }
+
+  # The two keys allowed here are public by design: the browser receives them.
+  validation {
+    condition = alltrue([
+      for name in keys(var.web_env) :
+      contains(["SUPABASE_ANON_KEY", "GOOGLE_MAPS_WEB_API_KEY"], name) ||
+      (!contains(var.secret_ids, name) && !can(regex("(SECRETS?|KEY|TOKEN|PASSWORD|PEPPER)$", name)))
+    ])
+    error_message = "web_env holds a secret's name: WEB_PROXY_SECRET goes in Secret Manager and web_secrets; the web app gets no other secret."
+  }
+}
+
+variable "web_secrets" {
+  description = "Secret Manager secrets the web app mounts: only WEB_PROXY_SECRET, once it has a value (mount it on the API too)."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = length(setsubtract(var.web_secrets, setintersection(var.secret_ids, ["WEB_PROXY_SECRET"]))) == 0
+    error_message = "web_secrets may hold only WEB_PROXY_SECRET (and it must be in secret_ids): the web app reads no other secret."
+  }
+}
+
+variable "admin_env" {
+  description = "The admin app's plain settings (apps/admin/lib/server/config.ts): API_URL, SUPABASE_URL and the public SUPABASE_ANON_KEY. No secrets. APP_ENV, TRUST_PROXY_HOPS and CF_ACCESS_* are set by the module."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.admin_env), ["APP_ENV", "TRUST_PROXY_HOPS", "CF_ACCESS_TEAM_DOMAIN", "CF_ACCESS_AUD", "PORT"])) == 0
+    error_message = "APP_ENV, TRUST_PROXY_HOPS and CF_ACCESS_* are set by the module, and PORT by Cloud Run: remove them from admin_env."
+  }
+
+  # The key allowed here is public by design: the browser receives it.
+  validation {
+    condition = alltrue([
+      for name in keys(var.admin_env) :
+      name == "SUPABASE_ANON_KEY" ||
+      (!contains(var.secret_ids, name) && !can(regex("(SECRETS?|KEY|TOKEN|PASSWORD|PEPPER)$", name)))
+    ])
+    error_message = "admin_env holds a secret's name: WEB_PROXY_SECRET goes in Secret Manager and admin_secrets; the admin app gets no other secret."
+  }
+}
+
+variable "admin_secrets" {
+  description = "Secret Manager secrets the admin app mounts: only WEB_PROXY_SECRET, once it has a value (mount it on the API too)."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = length(setsubtract(var.admin_secrets, setintersection(var.secret_ids, ["WEB_PROXY_SECRET"]))) == 0
+    error_message = "admin_secrets may hold only WEB_PROXY_SECRET (and it must be in secret_ids): the admin app reads no other secret."
+  }
+}
+
+variable "push_provider" {
+  description = "Push notifications from the worker (T5.7): \"expo\" sends them through Expo Push. Empty: they are mocked and nobody receives any."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "expo"], var.push_provider)
+    error_message = "push_provider must be empty or \"expo\"."
+  }
+}
+
+variable "push_access_token" {
+  description = "Give the worker EXPO_ACCESS_TOKEN from Secret Manager (it must have a value first). Needed when the Expo project enforces push security."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.push_access_token || (var.push_provider == "expo" && contains(var.secret_ids, "EXPO_ACCESS_TOKEN"))
+    error_message = "push_access_token needs push_provider = \"expo\" and EXPO_ACCESS_TOKEN in secret_ids."
+  }
 }
 
 # --- Cloudflare Access for the admin app (T6.3; cloudflare.tf) ---------------------------------

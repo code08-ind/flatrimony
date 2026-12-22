@@ -10,21 +10,21 @@ How to add settings: [vendor-setup.md](vendor-setup.md).
 
 | Key | API to enable | Restrict to | Where it goes |
 | --- | --- | --- | --- |
-| `GOOGLE_PLACES_API_KEY` | Places API (New) | That API only | Secret, on the API. Never in an app or page |
+| `GOOGLE_PLACES_API_KEY` | Places API (New) | That API only | Secret, on the API (`api_secrets`). Never in an app or page |
 | `GOOGLE_MAPS_ANDROID_API_KEY` | Maps SDK for Android | That API, the package and its signing certificate (SHA-1) | The EAS build environment |
-| `GOOGLE_MAPS_WEB_API_KEY` | Maps JavaScript API | That API and the website's address | The website, optional |
+| `GOOGLE_MAPS_WEB_API_KEY` | Maps JavaScript API | That API and the website's address | The website (`web_env`), optional |
 
 The last two are visible to anyone by design; the restrictions are what protect them.
 
-3. **Place search** (required in production): `PLACES_PROVIDER=google` and `GOOGLE_PLACES_API_KEY` on
-   the API.
+3. **Place search** (required in production): `PLACES_PROVIDER=google` in `api_env` and
+   `GOOGLE_PLACES_API_KEY` in `api_secrets`.
 4. **Map in the Android app:** add `GOOGLE_MAPS_ANDROID_API_KEY` as an EAS environment variable for
    the staging and production builds, then make a **new build** (it is written into the app, so an
    over-the-air update is not enough). For the certificate, add the **Play App Signing** SHA-1 (Play
    Console → App integrity), and the EAS keystore's SHA-1 for builds installed directly. The staging
    package is `in.flatrimony.app.staging`.
 5. **Map on the website** (off by default, because every web map load counts towards billing):
-   `WEB_MAP_ENABLED=true` and `GOOGLE_MAPS_WEB_API_KEY` on the web service.
+   `WEB_MAP_ENABLED=true` and `GOOGLE_MAPS_WEB_API_KEY` in `web_env`.
 
 ## Check
 

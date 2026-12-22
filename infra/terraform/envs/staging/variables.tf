@@ -82,6 +82,8 @@ variable "secret_ids" {
     "R2_SECRET_ACCESS_KEY",
     # Resend API key for work/college email links (T3.3, T16.6; docs/runbooks/email-resend.md).
     "RESEND_API_KEY",
+    # Expo push access token, for the worker only (T5.7; push_access_token).
+    "EXPO_ACCESS_TOKEN",
   ]
 }
 
@@ -107,6 +109,54 @@ variable "video_provider" {
   description = "Live video tours (T16.4): \"hms\" gives the worker the 100ms settings so it closes the rooms of tours that ran out of time (needs the four HMS_* secrets to have a value). Empty: the worker skips that sweep."
   type        = string
   default     = ""
+}
+
+variable "api_env" {
+  description = "The API's plain settings (apps/api/src/env.ts): provider switches, URLs and ids. No secrets: those go in Secret Manager and are mounted with api_secrets. APP_ENV, TRUST_PROXY_HOPS and ROUTING_URL are set by the module."
+  type        = map(string)
+  default     = {}
+}
+
+variable "api_secrets" {
+  description = "Secret Manager secrets the API mounts, each under its own name. Add a name only once the secret has a value: Cloud Run cannot start a revision that mounts a secret with no version."
+  type        = set(string)
+  default     = []
+}
+
+variable "web_env" {
+  description = "The web app's plain settings (apps/web/lib/server/config.ts): API_URL, SUPABASE_URL, the public SUPABASE_ANON_KEY and so on. No secrets. APP_ENV and TRUST_PROXY_HOPS are set by the module."
+  type        = map(string)
+  default     = {}
+}
+
+variable "web_secrets" {
+  description = "Secret Manager secrets the web app mounts: only WEB_PROXY_SECRET, once it has a value (mount it on the API too)."
+  type        = set(string)
+  default     = []
+}
+
+variable "admin_env" {
+  description = "The admin app's plain settings (apps/admin/lib/server/config.ts): API_URL, SUPABASE_URL and the public SUPABASE_ANON_KEY. No secrets. APP_ENV, TRUST_PROXY_HOPS and CF_ACCESS_* are set by the module."
+  type        = map(string)
+  default     = {}
+}
+
+variable "admin_secrets" {
+  description = "Secret Manager secrets the admin app mounts: only WEB_PROXY_SECRET, once it has a value (mount it on the API too)."
+  type        = set(string)
+  default     = []
+}
+
+variable "push_provider" {
+  description = "Push notifications from the worker (T5.7): \"expo\" sends them through Expo Push. Empty: they are mocked and nobody receives any."
+  type        = string
+  default     = ""
+}
+
+variable "push_access_token" {
+  description = "Give the worker EXPO_ACCESS_TOKEN from Secret Manager (it must have a value first). Needed when the Expo project enforces push security."
+  type        = bool
+  default     = false
 }
 
 # --- Cloudflare Access for the admin app (T6.3; cloudflare.tf) ---------------------------------

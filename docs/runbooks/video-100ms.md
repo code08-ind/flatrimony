@@ -15,10 +15,10 @@ recorded. Code: `packages/video-hms`. How to add settings: [vendor-setup.md](ven
 
 | Setting | Where |
 | --- | --- |
-| `VIDEO_PROVIDER=hms` | API |
-| `HMS_ACCESS_KEY`, `HMS_APP_SECRET`, `HMS_TEMPLATE_ID`, `HMS_SUBDOMAIN` | Secrets, all four |
-| `HMS_ROLE` | API, only if the role is not `guest` |
-| `video_provider = "hms"` | `terraform.tfvars`, after the four secrets have values |
+| `VIDEO_PROVIDER=hms` | API (`api_env`) |
+| `HMS_ACCESS_KEY`, `HMS_APP_SECRET`, `HMS_TEMPLATE_ID`, `HMS_SUBDOMAIN` | Secrets, all four (`api_secrets`) |
+| `HMS_ROLE` | API (`api_env`), only if the role is not `guest` |
+| `video_provider = "hms"` | Worker, after the four secrets have values |
 
 The last line gives **the worker** the same settings, so it closes the rooms of tours that ran out
 of time. Without it a room closes only when a member ends the tour or opens it again.

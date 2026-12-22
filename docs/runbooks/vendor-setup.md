@@ -39,35 +39,49 @@ reads the value without showing it or keeping it in the shell history:
 read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets versions add SECRET_NAME --data-file=- --project PROJECT_ID; unset VALUE
 ```
 
-**Settings on the API or the website** are set on the Cloud Run service. Plain settings and secrets
-use different flags:
+**Settings** go in `terraform.tfvars` of the environment, then `terraform plan` and
+`terraform apply`:
 
-```bash
-gcloud run services update api --region asia-south1 --project PROJECT_ID \
-  --update-env-vars VIDEO_PROVIDER=hms \
-  --update-secrets HMS_ACCESS_KEY=HMS_ACCESS_KEY:latest
+| Where | Plain settings | Secrets to mount |
+| --- | --- | --- |
+| API | `api_env` | `api_secrets` |
+| Website | `web_env` | `web_secrets` (only `WEB_PROXY_SECRET`) |
+| Admin app | `admin_env` | `admin_secrets` (only `WEB_PROXY_SECRET`) |
+| Worker | `texting_env`, `video_provider`, `supabase_url`, `web_app_url`, `push_provider` | Follow from those; `push_access_token = true` for `EXPO_ACCESS_TOKEN` |
+
+For example, video tours on the API and the worker:
+
+```hcl
+api_env = {
+  # ... the settings already there
+  VIDEO_PROVIDER = "hms"
+}
+api_secrets = [
+  # ... the names already there
+  "HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN",
+]
+video_provider = "hms"
 ```
 
 - Add the secret's value first: a service cannot start with a secret that has no version.
-- Set everything one provider needs in the **same** command. The API checks its settings at startup,
+- Set everything one provider needs in the **same** apply. The API checks its settings at startup,
   so a half-configured provider makes the new revision fail; the old one keeps serving.
 - A changed secret value is picked up by a new revision, not by the running one.
-- If a value contains a comma, start the list with another separator:
-  `--update-env-vars '^|^NAME=a, b|OTHER=c'`.
+- Never set these with `gcloud run services update`: Terraform owns the whole list, so the next
+  apply removes what it does not know. Terraform refuses the names of secrets in `api_env`,
+  `web_env`, `admin_env` and `texting_env`.
+- In production an apply does not move traffic: the new settings reach members with the next
+  release ([release.md](release.md)).
 
-**Settings on the worker** come from Terraform (`texting_env`, `video_provider`, `web_app_url`,
-`supabase_url` in `terraform.tfvars`), then `terraform apply`.
-
-**Warning: Terraform does not know the API's and the website's settings.** It manages only
-`APP_ENV`, `TRUST_PROXY_HOPS` and `ROUTING_URL` there, so an `apply` plans to **remove** what was
-added with `gcloud`. Until the module has variables for them, read every `terraform plan` before
-applying, and if it removes settings, add them again straight after. Keep a list of the plain
-settings (no secrets) for each environment. The worker has the same gap for push notifications:
-`PUSH_PROVIDER=expo` and `EXPO_ACCESS_TOKEN` have no Terraform variable yet.
+**Push notifications** are sent by the worker: `push_provider = "expo"`, and
+`push_access_token = true` when the Expo project enforces push security (add the value of
+`EXPO_ACCESS_TOKEN` first).
 
 ## After connecting each one
 
-1. The new revision is serving, and its logs show no `Invalid environment configuration` or
-   `... needs ...` error.
+1. The new revision started, and its logs show no `Invalid environment configuration` or
+   `... needs ...` error. On staging it serves at once.
 2. The guide's own check passes on staging.
-3. Repeat on production with production keys. Never share a key between the two.
+3. Repeat on production with production keys. Never share a key between the two. The new revision
+   serves nobody until the next release moves traffic ([release.md](release.md)), so do the guide's
+   check after that release.

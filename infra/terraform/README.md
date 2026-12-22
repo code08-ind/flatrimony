@@ -28,6 +28,33 @@ After `apply`, copy the `wif_provider` and `deployer_service_account` outputs in
 `staging` environment (see `.github/workflows/deploy-staging.yml`). Production is the same in
 `envs/prod` (`prefix=prod`); its pipeline and one-time setup: docs/runbooks/release.md.
 
+## Settings of the API, the web and admin apps, and the worker
+
+Set them in `terraform.tfvars` (examples in `terraform.tfvars.example`), then plan and apply.
+**Terraform owns the whole list:** anything added with `gcloud run services update` is removed by the
+next apply.
+
+| Variable                        | What it sets                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `api_env`, `web_env`            | Plain settings of the API (`apps/api/src/env.ts`) and the web app (`apps/web/lib/server/config.ts`) |
+| `api_secrets`, `web_secrets`    | Which Secret Manager secrets each mounts, under the secret's own name                               |
+| `admin_env`, `admin_secrets`    | The same for the admin app (`apps/admin/lib/server/config.ts`)                                      |
+| `texting_env`, `video_provider` | The worker's copy of the texting and 100ms settings; keep them equal to the API's                   |
+| `supabase_url`, `web_app_url`   | The worker's Supabase project and web origin                                                        |
+| `push_provider`                 | `"expo"` makes the worker send push notifications; empty, they are mocked                           |
+| `push_access_token`             | `true` mounts `EXPO_ACCESS_TOKEN` on the worker (when the Expo project enforces push security)      |
+
+- **Secrets never go in `terraform.tfvars`.** `api_env`, `web_env` and `admin_env` refuse
+  every name in `secret_ids`, and any name that ends like a secret (`..._KEY`, `..._TOKEN`, `..._SECRET`), except
+  the public keys the browser receives (`SUPABASE_ANON_KEY`, and the web app's Maps key).
+- **Value first, then the name.** Every secret in `secret_ids` is created empty, and Cloud Run cannot
+  start a revision that mounts a secret with no version. Add the value to Secret Manager, then add
+  the name to `api_secrets`, `web_secrets` or `admin_secrets`, or set `push_access_token`.
+- `web_secrets` and `admin_secrets` accept only `WEB_PROXY_SECRET`. The API has no access to
+  `EXPO_ACCESS_TOKEN`; the worker gets it only with `push_access_token = true`.
+- **In production, an apply does not move traffic.** Releases pin traffic to one revision, so the
+  revision an apply creates serves nobody until the next release (docs/runbooks/release.md).
+
 ## Monitoring and alerts (T6.9)
 
 `modules/platform/monitoring.tf` and `dashboard.tf` (both environments): alerts on API server errors (over 2% for 5

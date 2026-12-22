@@ -24,12 +24,12 @@ How to add settings: [vendor-setup.md](vendor-setup.md).
      Guide: https://developers.google.com/android-publisher/getting_started
 
    On Cloud Run the API uses its own service account, so **no key file is needed**. Use
-   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (a secret) only if that is not possible.
+   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (a secret, in `api_secrets`) only if that is not possible.
 
 | Setting | Where |
 | --- | --- |
-| `PLAY_BILLING_PROVIDER=google` | API |
-| `GOOGLE_PLAY_PACKAGE_NAME=in.flatrimony.app` | API |
+| `PLAY_BILLING_PROVIDER=google` | API (`api_env`) |
+| `GOOGLE_PLAY_PACKAGE_NAME=in.flatrimony.app` | API (`api_env`) |
 
 Staging builds have their own package (`in.flatrimony.app.staging`). Play treats that as a different
 app, so testing on staging needs a second Play app with the same two products.

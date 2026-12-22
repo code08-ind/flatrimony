@@ -18,6 +18,14 @@ module "platform" {
   web_app_url              = var.web_app_url
   texting_env              = var.texting_env
   video_provider           = var.video_provider
+  api_env                  = var.api_env
+  api_secrets              = var.api_secrets
+  web_env                  = var.web_env
+  web_secrets              = var.web_secrets
+  admin_env                = var.admin_env
+  admin_secrets            = var.admin_secrets
+  push_provider            = var.push_provider
+  push_access_token        = var.push_access_token
   cloudflare_account_id    = var.cloudflare_account_id
   cloudflare_team_domain   = var.cloudflare_team_domain
   admin_hostname           = var.admin_hostname
