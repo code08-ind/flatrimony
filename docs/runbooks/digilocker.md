@@ -15,9 +15,9 @@ number or OTP. Code: `apps/api/src/modules/verification/messagecentral.ts`. How 
 
 | Setting | Where |
 | --- | --- |
-| `DIGILOCKER_PROVIDER=messagecentral` | API |
-| `MESSAGE_CENTRAL_EKYC_API_KEY`, `MESSAGE_CENTRAL_EKYC_CUSTOMER_ID` | Secrets |
-| `PUBLIC_API_URL` | API: its public address, without `/v1` |
+| `DIGILOCKER_PROVIDER=messagecentral` | API (`api_env`) |
+| `MESSAGE_CENTRAL_EKYC_API_KEY`, `MESSAGE_CENTRAL_EKYC_CUSTOMER_ID` | Secrets (`api_secrets`) |
+| `PUBLIC_API_URL` | API (`api_env`): its public address, without `/v1` |
 
 DigiLocker sends the member back to `<PUBLIC_API_URL>/digilocker/return`. There is no webhook, so
 `DIGILOCKER_WEBHOOK_SECRETS` is not needed with this provider.

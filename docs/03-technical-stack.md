@@ -315,8 +315,8 @@ Until decided, staging uses the default `run.app` URLs.
 | `RAZORPAY_KEY_ID`                                                        | No            | Public key id                                                                                                                                                                                                                                                                  |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`                         | Yes           | Payments                                                                                                                                                                                                                                                                       |
 | `PAYMENTS_PROVIDER`                                                      | No            | `mock` (default; refused in production) or `razorpay`, which needs the three `RAZORPAY_*` values (T16.7) |
-| `PUSH_PROVIDER` | No | Worker: `mock` (default) or `expo` (Expo Push). In production `mock` sends nothing and the push task is skipped. Terraform has no variable for it yet |
-| `EXPO_ACCESS_TOKEN` | Yes | Worker: Expo Push token, needed when the Expo project enforces push security |
+| `PUSH_PROVIDER` | No | Worker: `mock` (default) or `expo` (Expo Push). In production `mock` sends nothing and the push task is skipped. Set with Terraform's `push_provider` |
+| `EXPO_ACCESS_TOKEN` | Yes | Worker: Expo Push token, needed when the Expo project enforces push security. Mounted with Terraform's `push_access_token = true` |
 | `RESEND_API_KEY` | With `resend` | Resend API key (Secret Manager); sending access for the verified domain (T16.6, docs/runbooks/email-resend.md) |
 | `EMAIL_FROM` | With `resend` | Sender such as `Flatrimony <no-reply@flatrimony.in>`; its domain must be verified in Resend (SPF/DKIM records come from the Resend dashboard) |
 | `EMAIL_REPLY_TO` | No | Optional reply-to mailbox |

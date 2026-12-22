@@ -46,6 +46,9 @@ own codes, and Supabase must stay the one that issues ours.
 
 ## 3. Settings
 
+In `terraform.tfvars`, "API" means `api_env` and "worker" means `texting_env`. Secrets get their value in
+Secret Manager first, then their name goes in `api_secrets`; the worker mounts them by itself.
+
 | Setting | Where | Needed |
 | --- | --- | --- |
 | `SMS_PROVIDER=whatsapp` | API and worker | Yes (`message_central` for SMS only) |

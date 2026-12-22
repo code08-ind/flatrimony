@@ -20,9 +20,9 @@ Razorpay sells Move Pass and boosts on the **website only**. The Android app use
 
 | Setting | Where |
 | --- | --- |
-| `PAYMENTS_PROVIDER=razorpay` | API |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Secrets |
-| `RAZORPAY_WEBHOOK_SECRET` | Secret, the same value as in the webhook |
+| `PAYMENTS_PROVIDER=razorpay` | API (`api_env`) |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Secrets (`api_secrets`) |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret (`api_secrets`), the same value as in the webhook |
 
 6. Set the prices in the admin app. Nothing is on sale until a product has one (OQ-05).
 
