@@ -88,3 +88,14 @@ describe('app.config: the Maps key (T16.5)', () => {
     expect(JSON.stringify(config.extra)).not.toContain('test-maps-key');
   });
 });
+
+describe('app.config: the shrunk release build', () => {
+  it('keeps the constructors WorkManager needs at launch (react-native-maps)', async () => {
+    const plugins = (await configFor('production')).plugins ?? [];
+    const entry = plugins.find((p) => Array.isArray(p) && p[0] === 'expo-build-properties');
+    const rules = (entry as [string, { android: { extraProguardRules: string } }])[1].android
+      .extraProguardRules;
+    expect(rules).toContain('extends androidx.room.RoomDatabase { <init>(); }');
+    expect(rules).toContain('extends androidx.work.InputMerger { <init>(); }');
+  });
+});

@@ -118,6 +118,13 @@ const config: ExpoConfig = {
         android: {
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
+          // react-native-maps brings WorkManager 2.9.1 (and Room 2.5.0), which start with the app.
+          // Their own rules keep these classes but not the constructors they are created with, and
+          // the R8 in our Android Gradle plugin then removes those: the app crashed at launch.
+          extraProguardRules: [
+            '-keep class * extends androidx.room.RoomDatabase { <init>(); }',
+            '-keep class * extends androidx.work.InputMerger { <init>(); }',
+          ].join('\n'),
         },
       },
     ],
