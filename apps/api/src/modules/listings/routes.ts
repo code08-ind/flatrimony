@@ -70,6 +70,9 @@ import {
   type WriteResult,
 } from './repository.js';
 
+/** No listing yet: asks whether the member may start one. */
+const NO_LISTING = '00000000-0000-0000-0000-000000000000';
+
 export interface ListingRoutesOptions {
   repo: ListingRepository;
   /** The `listing-photos` bucket (Supabase Storage). Without it photo uploads answer 503. */
@@ -296,8 +299,9 @@ export const listingRoutes: FastifyPluginAsyncZod<ListingRoutesOptions> = async 
     async (req, reply) => {
       const userId = req.user!.id;
       const state = await owner(userId, { write: true });
-      // FR-LST-01: a person living in the flat lists their room; no landlords or brokers.
-      if (state.intent !== 'have_room')
+      // FR-LST-01: a person living in the flat lists their room; no landlords or brokers. A member
+      // moving out who has an open replacement request without a listing is one too (FR-REPL-01).
+      if (state.intent !== 'have_room' && !(await repo.listsOwnRoom(userId, NO_LISTING)))
         throw new ApiError('listing.not_allowed_for_intent', {
           title: 'Only members with a room can list one',
         });

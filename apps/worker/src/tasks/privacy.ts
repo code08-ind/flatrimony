@@ -24,6 +24,7 @@ import { z } from 'zod';
 import { EXPORT_LIMITS } from '@flatrimony/shared';
 import type { Database } from '../db.js';
 import { defineJob, type Task } from '../runner.js';
+import { CHAT_IMAGE_BUCKET } from './chat-purge.js';
 import type { ObjectStore } from '../storage.js';
 
 export const EXPORT_BUCKET = 'data-exports';
@@ -810,6 +811,12 @@ export function purgeJob(store: ObjectStore) {
       await gone('profile-photos', await store.list('profile-photos', userId));
       for (const l of listings)
         await gone('listing-photos', await store.list('listing-photos', l.id));
+      // The chats go with the account (matches cascade), so their photos do too: once the rows are
+      // gone nothing else would know they exist.
+      const { rows: chats } = await sql<{ id: string }>`
+        select id from public.matches where ${userId} in (user_a, user_b)`.execute(db);
+      for (const c of chats)
+        await gone(CHAT_IMAGE_BUCKET, await store.list(CHAT_IMAGE_BUCKET, c.id));
       const byBucket = new Map<string, string[]>();
       for (const m of media) byBucket.set(m.bucket, [...(byBucket.get(m.bucket) ?? []), m.key]);
       // Walkthrough videos live in Cloudflare R2 outside local (T3.6), not in this store: they are

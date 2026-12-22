@@ -16,6 +16,7 @@ import { sql } from 'kysely';
 import { STAY_LIMITS } from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
 import { dropFromChoresIn } from './chores-repository.js';
+import { closeReplacementIn } from './replacements-repository.js';
 import { openRoundIn } from './reviews-repository.js';
 
 export interface StayMemberRow {
@@ -285,6 +286,8 @@ export async function leaveStayIn(
   // Moving out opens a review round for everyone who lived there that day (FR-PASS-03). Not for
   // a deleted account: it cannot answer.
   if (leftOn !== null) await openRoundIn(tx, stayId, 'move_out', leftOn, [callerId, ...otherIds]);
+  // Someone who leaves without a replacement, or a stay that ends, is not looking for one any more.
+  await closeReplacementIn(tx, stayId, otherIds.length < 2 ? null : callerId);
   if (otherIds.length < 2) {
     // Fewer than two remain: the stay ends that day, and the last member leaves with it.
     await sql`update public.stay_members set left_on = greatest(joined_on, ${day})

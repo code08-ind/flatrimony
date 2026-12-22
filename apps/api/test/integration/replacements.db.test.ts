@@ -13,6 +13,11 @@ import { CurrentReplacement, ReplacementRequest } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
+import type { FieldCipher } from '@flatrimony/field-crypto';
+import { pgListingRepository } from '../../src/modules/listings/repository.js';
+import { pgMeRepository } from '../../src/modules/me/repository.js';
+import { pgStaysRepository } from '../../src/modules/stays/repository.js';
+import { pgReviewsRepository } from '../../src/modules/stays/reviews-repository.js';
 import { pgReplacementsRepository } from '../../src/modules/stays/replacements-repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -22,6 +27,7 @@ const istDay = (days: number) =>
 describe.skipIf(!url)('replacement finder (Postgres)', () => {
   let db: Database;
   let app: FastifyInstance;
+  let cipher: FieldCipher;
   const users: string[] = [];
   const stays: string[] = [];
 
@@ -88,7 +94,14 @@ describe.skipIf(!url)('replacement finder (Postgres)', () => {
     app = await buildApp({
       env: loadEnv({ ...process.env, NODE_ENV: 'test', APP_ENV: 'local' }),
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
-      replacementsRepo: pgReplacementsRepository(db),
+      replacementsRepo: (deps) => {
+        cipher = deps.cipher;
+        return pgReplacementsRepository(db, deps);
+      },
+      staysRepo: pgStaysRepository(db),
+      reviewsRepo: pgReviewsRepository(db),
+      meRepo: pgMeRepository(db),
+      listingRepo: (deps) => pgListingRepository(db, deps),
     });
   });
 
@@ -241,5 +254,114 @@ describe.skipIf(!url)('replacement finder (Postgres)', () => {
       (await call(solo, 'POST', `/stays/${soloStay}/replacements`, { moveOutOn: istDay(3) })).json()
         .code,
     ).toBe('replacement.alone');
+  });
+
+  it('the copied draft keeps a readable address; chores go on without the member who left', async () => {
+    const asha = await member('Asha', 'have_room');
+    const meera = await member('Meera');
+    const cara = await member('Cara');
+    const { stay, listing } = await stayWithListing(asha, [meera]);
+    await sql`update public.listings set address_enc = ${cipher.encrypt('12, Sector 45', listing)}
+               where id = ${listing}`.execute(db);
+    await sql`insert into public.chores (stay_id, title, rotation, current_index, recurrence, next_due_on, created_by)
+      values (${stay}, 'Dishes', ${[meera, asha]}::uuid[], 0, 'weekly', current_date + 1, ${asha})`.execute(
+      db,
+    );
+    const req = ReplacementRequest.parse(
+      (await call(meera, 'POST', `/stays/${stay}/replacements`, { moveOutOn: istDay(3) })).json(),
+    );
+    const copy = await sql<{ address_enc: Buffer }>`select address_enc from public.listings
+      where id = ${req.listingId}`.execute(db);
+    expect(cipher.decrypt(copy.rows[0]!.address_enc, req.listingId!)).toBe('12, Sector 45');
+
+    await swipe(cara, req.listingId!, meera);
+    await call(asha, 'POST', `/replacements/${req.id}/approvals`, {
+      candidateId: cara,
+      verdict: 'approved',
+    });
+    const chore = await sql<{ rotation: string[] }>`select rotation::text[] as rotation
+      from public.chores where stay_id = ${stay}`.execute(db);
+    expect(chore.rows).toEqual([{ rotation: [asha] }]);
+  });
+
+  it('a leaving member whose home has no listing makes one, linked to the request', async () => {
+    const asha = await member('Asha', 'have_room');
+    const meera = await member('Meera');
+    const zoya = await member('Zoya');
+    const { stay, listing } = await stayWithListing(asha, [meera, zoya]);
+    await sql`update public.stays set listing_id = null where id = ${stay}`.execute(db);
+    const area = await sql<{ id: number }>`select area_id as id from public.listings
+      where id = ${listing}`.execute(db);
+    const body = {
+      title: 'Sunny room near Cyber Hub',
+      areaId: Number(area.rows[0]!.id),
+      location: { lat: 28.4951, lng: 77.0889 },
+      bhk: 3,
+      roomType: 'private',
+      furnishing: 'semi_furnished',
+      availableFrom: istDay(3),
+      totalFlatmates: 3,
+      currentFlatmates: 2,
+      rentPerPersonInr: 18000,
+      depositPerPersonInr: 36000,
+    };
+    // Not before she is leaving, and never for someone who stays.
+    expect((await call(meera, 'POST', '/listings', body)).statusCode).toBe(403);
+    const req = ReplacementRequest.parse(
+      (await call(meera, 'POST', `/stays/${stay}/replacements`, { moveOutOn: istDay(3) })).json(),
+    );
+    expect(req.listingId).toBeNull();
+    expect((await call(zoya, 'POST', '/listings', body)).statusCode).toBe(403);
+    const made = await call(meera, 'POST', '/listings', body);
+    expect(made.statusCode, made.body).toBe(201);
+    const id = (made.json() as { id: string }).id;
+    const link = (who: string) =>
+      call(who, 'PUT', `/replacements/${req.id}/listing`, { listingId: id });
+    expect((await link(zoya)).statusCode).toBe(404);
+    const linked = await link(meera);
+    expect(linked.statusCode, linked.body).toBe(200);
+    expect(await current(asha, stay)).toMatchObject({ id: req.id, listingId: id });
+    // The room has its listing now: no second one.
+    expect((await call(meera, 'POST', '/listings', body)).statusCode).toBe(403);
+  });
+
+  it('leaving without a replacement closes the request and its draft, for the next one', async () => {
+    const asha = await member('Asha', 'have_room');
+    const meera = await member('Meera');
+    const zoya = await member('Zoya');
+    const { stay } = await stayWithListing(asha, [meera, zoya]);
+    const req = ReplacementRequest.parse(
+      (await call(meera, 'POST', `/stays/${stay}/replacements`, { moveOutOn: istDay(3) })).json(),
+    );
+    const left = await call(meera, 'POST', `/stays/${stay}/members/me/leave`, {
+      leftOn: istDay(0),
+    });
+    expect(left.statusCode, left.body).toBe(200);
+    expect(await current(asha, stay)).toMatchObject({ id: req.id, status: 'cancelled' });
+    const draft = await sql<{ gone: boolean }>`select deleted_at is not null as gone
+      from public.listings where id = ${req.listingId}`.execute(db);
+    expect(draft.rows).toEqual([{ gone: true }]);
+    // Zoya can start her own now.
+    expect(
+      (await call(zoya, 'POST', `/stays/${stay}/replacements`, { moveOutOn: istDay(3) }))
+        .statusCode,
+    ).toBe(201);
+  });
+
+  it('a suspended member reads a home and may leave it, but writes nothing', async () => {
+    const asha = await member('Asha', 'have_room');
+    const meera = await member('Meera');
+    const { stay } = await stayWithListing(asha, [meera]);
+    await sql`update public.profiles set suspended_until = now() + interval '7 days'
+               where id = ${meera}`.execute(db);
+    expect(await current(meera, stay)).toBeNull();
+    const start = await call(meera, 'POST', `/stays/${stay}/replacements`, {
+      moveOutOn: istDay(3),
+    });
+    expect([start.statusCode, start.json().code]).toEqual([403, 'account.suspended']);
+    expect(
+      (await call(meera, 'POST', `/stays/${stay}/members/me/leave`, { leftOn: istDay(0) }))
+        .statusCode,
+    ).toBe(200);
   });
 });

@@ -1,3 +1,4 @@
+import { startErrorReporting } from '@flatrimony/error-reporting';
 import { buildApp } from './app.js';
 import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
@@ -43,6 +44,13 @@ import { restrictImageDecoders } from './lib/image.js';
 import { IDEMPOTENCY_TTL_MS } from '@flatrimony/shared';
 
 const env = loadEnv();
+// Before anything can fail: a crash at startup is reported too.
+const errorReporter = startErrorReporting({
+  service: 'api',
+  dsn: env.SENTRY_DSN,
+  environment: env.APP_ENV,
+  release: env.K_REVISION,
+});
 // Only JPEG and WebP decoders may read uploaded bytes (review T2.10).
 restrictImageDecoders();
 // Without DATABASE_URL (local only, enforced by loadEnv) the API serves in-memory defaults
@@ -50,6 +58,7 @@ restrictImageDecoders();
 const db = env.DATABASE_URL ? createDatabase(env.DATABASE_URL) : undefined;
 const app = await buildApp({
   env,
+  errorReporter,
   ...(db
     ? {
         systemRepo: pgSystemRepository(db),
@@ -85,7 +94,7 @@ const app = await buildApp({
         nudgesRepo: pgNudgesRepository(db),
         homeChatRepo: pgHomeChatRepository(db),
         banAppealsRepo: pgBanAppealsRepository(db),
-        replacementsRepo: pgReplacementsRepository(db),
+        replacementsRepo: (deps) => pgReplacementsRepository(db, deps),
         paymentsRepo: pgPaymentsRepository(db),
         safetyRepo: (deps) => pgSafetyRepository(db, deps),
         notificationsRepo: pgNotificationsRepository(db),
@@ -130,6 +139,7 @@ const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   await app.close();
   await db?.destroy();
+  await errorReporter.flush();
   process.exit(0);
 };
 process.on('SIGTERM', () => void shutdown('SIGTERM'));

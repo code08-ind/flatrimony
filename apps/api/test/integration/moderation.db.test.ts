@@ -170,6 +170,21 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
     const signals = await sql<{ n: number }>`select count(*)::int as n from private.broker_signals
       where user_id = ${rohan} and signal = 'report'`.execute(db);
     expect(signals.rows[0]!.n).toBe(1);
+    // The same member reporting more of their messages is still one voice.
+    const another = await message(m, rohan, 'Only for bachelors, brokerage extra');
+    expect(
+      (
+        await report(asha, {
+          targetType: 'message',
+          targetId: another,
+          reason: 'broker',
+          matchId: m,
+        })
+      ).statusCode,
+    ).toBe(201);
+    const still = await sql<{ n: number }>`select count(*)::int as n from private.broker_signals
+      where user_id = ${rohan} and signal = 'report'`.execute(db);
+    expect(still.rows[0]!.n).toBe(1);
 
     // Never anyone or anything the member could not have come across, nor themselves.
     for (const body of [
@@ -203,6 +218,7 @@ describe.skipIf(!url)('reports, blocks and unmatching (Postgres)', () => {
       (await app.inject({ method: 'GET', url: '/v1/me/reports', headers: as(asha) })).json(),
     );
     expect(mine.data.map((r) => [r.reason, r.status, r.outcome])).toEqual([
+      ['broker', 'open', null],
       ['broker', 'open', null],
       ['harassment', 'open', null],
     ]);

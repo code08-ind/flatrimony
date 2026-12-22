@@ -274,6 +274,27 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
       values (${matchId}, ${a}, ${b}, 'person', 80, '{}'::jsonb, 'chatting')`.execute(db);
     await sql`insert into public.messages (match_id, sender_id, body, client_id)
       values (${matchId}, ${gone}, 'hello', gen_random_uuid())`.execute(db);
+    // What once stopped a purge: a locked move-in log, a filled replacement and an unpaid boost.
+    const stay = randomUUID();
+    const log = randomUUID();
+    await sql`insert into public.stays (id, status, started_on, activated_at)
+      values (${stay}, 'active', current_date - 30, now())`.execute(db);
+    await sql`insert into public.move_in_logs (id, stay_id, created_by) values (${log}, ${stay}, ${gone})`.execute(
+      db,
+    );
+    await sql`insert into public.move_in_log_items (log_id, added_by, room_label, storage_key, sha256, taken_at)
+      values (${log}, ${gone}, 'Kitchen', ${`${log}/a.webp`}, ${randomBytes(32)}, now())`.execute(
+      db,
+    );
+    await sql`update public.move_in_logs set locked_at = now(), content_hash = ${randomBytes(32)}
+      where id = ${log}`.execute(db);
+    await sql`insert into public.replacement_requests
+        (stay_id, leaving_user, move_out_on, status, accepted_candidate, decided_at)
+      values (${stay}, ${other}, current_date, 'filled', ${gone}, now())`.execute(db);
+    await sql`insert into public.purchases (user_id, product, listing_id, amount_paise, provider, provider_order_id, idempotency_key)
+      values (${gone}, 'listing_boost_7d', ${room}, 4900, 'mock', ${`order_${room}`}, gen_random_uuid())`.execute(
+      db,
+    );
     await sql`insert into public.reports (reporter_id, target_type, target_id, target_user_id, reason, priority)
       values (${other}, 'user', ${gone}, ${gone}, 'spam', 3)`.execute(db);
     await sql`insert into private.moderation_actions (target_user, action, reason, actor_role)
@@ -284,6 +305,8 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     );
     const { store, b: bucket } = memoryStore();
     await store.upload('listing-photos', photoKey, Buffer.from('p'), 'image/webp');
+    await store.upload('chat-images', `${matchId}/c.webp`, Buffer.from('c'), 'image/webp');
+    await store.upload('chat-images', `${randomUUID()}/d.webp`, Buffer.from('d'), 'image/webp');
 
     await runJob(purgeJob(store), { userId: gone });
 
@@ -297,6 +320,18 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     expect(left.rows[0]).toMatchObject({ users: 0, reports: 1 });
     expect(left.rows[0]!.actions).toBeGreaterThanOrEqual(1);
     expect([...bucket('listing-photos').keys()]).toEqual([]);
+    expect(bucket('chat-images').size).toBe(1);
+    const home = await sql<{ items: number; filled: number; unpaid: number }>`
+      select (select count(*)::int from public.move_in_log_items where log_id = ${log} and added_by is null) as items,
+             (select count(*)::int from public.replacement_requests where stay_id = ${stay} and accepted_candidate is null) as filled,
+             (select count(*)::int from public.purchases where provider_order_id = ${`order_${room}`} and status = 'created') as unpaid`.execute(
+      db,
+    );
+    expect(home.rows[0]).toEqual({ items: 1, filled: 1, unpaid: 0 });
+    await sql`delete from public.stays where id = ${stay}`.execute(db);
+    await sql`delete from public.purchases where provider_order_id = ${`order_${room}`}`.execute(
+      db,
+    );
     const audit = await sql<{
       metadata: { videosLeft?: number };
     }>`select metadata from private.audit_log

@@ -4,6 +4,7 @@
  * jobs are retried through the queue and do not fail the run. Exit code 2 for a bad invocation or
  * invalid configuration.
  */
+import { reportLogLine, startErrorReporting } from '@flatrimony/error-reporting';
 import { createDatabase } from './db.js';
 import { loadEnv, workerId, type WorkerEnv } from './env.js';
 import { createLogger, errorFields } from './log.js';
@@ -25,7 +26,17 @@ try {
   process.exit(2);
 }
 const id = workerId(env);
-const log = createLogger(env.LOG_LEVEL, undefined, { worker: id, mode, appEnv: env.APP_ENV });
+const reporter = startErrorReporting({
+  service: 'worker',
+  dsn: env.SENTRY_DSN,
+  environment: env.APP_ENV,
+});
+const log = createLogger(
+  env.LOG_LEVEL,
+  undefined,
+  { worker: id, mode, appEnv: env.APP_ENV },
+  (message, fields) => reportLogLine(reporter, message, fields),
+);
 const db = createDatabase(env.databaseUrl);
 const abort = new AbortController();
 process.once('SIGTERM', () => {
@@ -56,5 +67,6 @@ try {
   code = 1;
 } finally {
   await db.destroy();
+  await reporter.flush();
 }
 process.exit(code);

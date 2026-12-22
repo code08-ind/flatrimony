@@ -8,6 +8,13 @@ const Env = z
     NODE_ENV: z.enum(['production', 'development', 'test']).default('development'),
     APP_ENV: z.enum(['local', 'staging', 'production']).default('local'),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+    /** Error reports (docs/runbooks/monitoring.md), as the API's. Empty or unset: nothing is sent. */
+    SENTRY_DSN: z
+      .string()
+      .trim()
+      .transform((v) => v || undefined)
+      .pipe(z.url().optional())
+      .optional(),
     /** Direct connection (not the transaction pooler): jobs may hold a transaction for a while. */
     DATABASE_URL_DIRECT: z.string().min(1).optional(),
     DATABASE_URL: z.string().min(1).optional(),

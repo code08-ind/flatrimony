@@ -192,4 +192,35 @@ describe.skipIf(!url)('razorpay repository paths (Postgres)', () => {
     );
     expect(await boost()).toBeNull();
   });
+
+  it('two passes paid at once run one after the other; refunding the first moves the second up', async () => {
+    const user = await member();
+    const one = await waiting(user, 'move_pass_30d');
+    const two = await waiting(user, 'move_pass_30d');
+    expect(await Promise.all([pay(one, `pay_${one.id}`), pay(two, `pay_${two.id}`)])).toEqual([
+      'paid',
+      'paid',
+    ]);
+    const passes = async () =>
+      (
+        await sql<{ provider_payment_id: string; until: number }>`
+          select provider_payment_id, round(extract(epoch from valid_until - now()) / 86400)::int as until
+            from public.purchases where user_id = ${user} and status = 'paid' order by valid_until`.execute(
+          db,
+        )
+      ).rows;
+    const [first, second] = await passes();
+    expect(second!.until).toBe(first!.until * 2);
+    expect(
+      await repo.applyProviderRefund({
+        paymentId: first!.provider_payment_id,
+        amountPaise: 9900,
+      }),
+    ).toBe('refunded');
+    expect(await passes()).toEqual([{ ...second!, until: first!.until }]);
+
+    // Another payment for an order already paid is money to give back, not a repeat.
+    const paid = second!.provider_payment_id === `pay_${one.id}` ? one : two;
+    expect(await pay(paid, 'pay_again')).toBe('second_payment');
+  });
 });

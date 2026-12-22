@@ -8,6 +8,7 @@
  *   POST /admin/listings/{id}/approve|reject    with a reason
  *   GET  /admin/broker-signals                  members by broker risk, held accounts first
  *   POST /admin/actions/{id}/review             review an automatic pause: uphold or restore
+ *   POST /admin/users/lookup                    (admin) find a member by their exact number, with a reason
  *   GET  /admin/users/{id}                      the member view (no contact details)
  *   POST /admin/users/{id}/pii-access           (admin) reveal a phone number or address, with a reason
  *   POST /admin/users/{id}/ban                  (admin) ban by phone, device and DigiLocker hashes
@@ -26,6 +27,7 @@
  * Responses are never cached. Logs carry ids and outcomes only.
  */
 import type { PhotoStorage } from '../../lib/photo-storage.js';
+import type { VideoStorage } from '../../lib/video-storage.js';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -49,6 +51,8 @@ import {
   ReviewAccountList,
   ReviewAccountMarked,
   ReviewAccountRequest,
+  AdminMemberFound,
+  AdminMemberLookup,
   AdminMemberView,
   AdminReportDetail,
   AdminReportQueue,
@@ -87,6 +91,9 @@ export interface AdminRoutesOptions {
   payments?: PaymentProvider;
   /** Photos sent in chats, for reports about them (FR-CHAT-02). */
   chatImages?: PhotoStorage;
+  /** A held listing's photos and walkthrough video, for its review. */
+  listingPhotos?: PhotoStorage;
+  videos?: VideoStorage;
 }
 
 declare module 'fastify' {
@@ -230,12 +237,27 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
   app.get(
     '/admin/listings/review-queue',
     { onRequest: moderator, schema: { response: { 200: AdminListingQueue } } },
-    async () => ({
-      data: (await repo.listingQueue()).map((l) => ({
-        ...l,
-        updatedAt: l.updatedAt.toISOString(),
-      })),
-    }),
+    async () => {
+      const rows = await repo.listingQueue();
+      // What members would see, so the decision is about the room and not only its title.
+      const none = () => new Map<string, string>();
+      const photoKeys = rows.flatMap((l) => l.photos.map((p) => p.key));
+      const videoKeys = rows.flatMap((l) => (l.videoKey ? [l.videoKey] : []));
+      const [photoUrls, videoUrls] = await Promise.all([
+        opts.listingPhotos && photoKeys.length
+          ? opts.listingPhotos.signedUrls(photoKeys).catch(none)
+          : none(),
+        opts.videos && videoKeys.length ? opts.videos.signedUrls(videoKeys).catch(none) : none(),
+      ]);
+      return {
+        data: rows.map(({ photos, videoKey, ...l }) => ({
+          ...l,
+          updatedAt: l.updatedAt.toISOString(),
+          photos: photos.map((p) => ({ id: p.id, url: photoUrls.get(p.key) ?? null })),
+          videoUrl: videoKey ? (videoUrls.get(videoKey) ?? null) : null,
+        })),
+      };
+    },
   );
 
   for (const verb of ['approve', 'reject'] as const)
@@ -305,6 +327,21 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
         broker: m.broker,
         actions: m.actions.map(action),
       };
+    },
+  );
+
+  app.post(
+    '/admin/users/lookup',
+    {
+      onRequest: admin,
+      config: { rateLimit: { bucket: 'admin-lookup', limit: 30, windowMs: 60 * 60_000 } },
+      schema: { body: AdminMemberLookup, response: { 200: AdminMemberFound } },
+    },
+    async (req) => {
+      const userId = await repo.findByPhone(req.staff!, req.body.phone, req.body.reason);
+      if (!userId) throw notFound();
+      req.log.info({ userId }, 'member looked up by support');
+      return { userId };
     },
   );
 

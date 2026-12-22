@@ -661,8 +661,15 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     });
     const queue = (await get(modId, '/admin/listings/review-queue')).json().data as {
       id: string;
+      photos: unknown[];
+      monthlyCostsInr: number;
+      area: string;
     }[];
     expect(queue.map((l) => l.id)).toEqual(expect.arrayContaining([one, two]));
+    const held = queue.find((l) => l.id === one)!;
+    expect(held.photos).toHaveLength(3);
+    expect(held.monthlyCostsInr).toBe(1500);
+    expect(held.area).toBeTruthy();
     expect(
       (
         await post(modId, `/admin/listings/${one}/approve`, {
@@ -689,6 +696,24 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       [one]: 'active',
       [two]: 'removed',
     });
+  });
+
+  it('an admin finds a member by their exact number, audited without the number', async () => {
+    const member = await account('Writes to support');
+    const phone = `9198${String(Date.now()).slice(-8)}`;
+    await sql`update auth.users set phone = ${phone} where id = ${member}`.execute(db);
+    const body = { phone: `+${phone}`, reason: 'Wrote to support about a refund' };
+    expect((await post(modId, '/admin/users/lookup', body)).statusCode).toBe(404); // admins only
+    const found = await post(adminId, '/admin/users/lookup', body);
+    expect(found.statusCode).toBe(200);
+    expect(found.json()).toEqual({ userId: member });
+    expect(
+      (await post(adminId, '/admin/users/lookup', { ...body, phone: '+919000000001' })).statusCode,
+    ).toBe(404);
+    const log = await sql<{ metadata: object }>`
+      select metadata from private.audit_log
+       where action = 'admin.member.lookup' and target_id = ${member}`.execute(db);
+    expect(log.rows).toEqual([{ metadata: { reason: body.reason } }]);
   });
 
   it('an automatic pause is reviewed once; restoring lifts the hold', async () => {

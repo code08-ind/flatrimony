@@ -37,6 +37,18 @@ export const EnvSchema = z.object({
   APP_ENV: z.enum(['local', 'staging', 'production']).default('local'),
   PORT: z.coerce.number().int().positive().default(8080),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  /**
+   * Error reports (docs/runbooks/monitoring.md). Not a secret: it only lets a client send events. Empty or
+   * unset: nothing is sent.
+   */
+  SENTRY_DSN: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .pipe(z.url().optional())
+    .optional(),
+  /** Set by Cloud Run: the running revision, the release name in error reports. */
+  K_REVISION: z.string().optional(),
   DATABASE_URL: z.string().url().optional(),
   SUPABASE_URL: z.string().url().optional(),
   /** Server-only key for Storage (profile photos, T2.10). Secret Manager outside local; never in clients. */
@@ -82,7 +94,7 @@ export const EnvSchema = z.object({
    * Payments (v1.1, FR-PAY). `razorpay` (T16.7: the website; needs RAZORPAY_KEY_ID,
    * RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET) or `mock`, which production refuses.
    */
-  PAYMENTS_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
+  PAYMENTS_PROVIDER: z.enum(['none', 'mock', 'razorpay']).default('mock'),
   /** Razorpay's public key id (sent to Checkout) and its secret (orders, refunds, signatures). */
   RAZORPAY_KEY_ID: z.string().min(1).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(1).optional(),

@@ -74,7 +74,7 @@ export interface PaymentsRepository {
     paymentId: string;
     amountPaise: number;
     captured: boolean;
-  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch' | 'duplicate'>;
+  }): Promise<'paid' | 'failed' | 'ignored' | 'amount_mismatch' | 'duplicate' | 'second_payment'>;
   /**
    * A refund processed by the provider outside the app (Razorpay dashboard): a full refund of a
    * paid purchase ends it, as the admin refund does; already refunded (an admin refund and its
@@ -132,6 +132,23 @@ const toPurchase = (r: PurchaseRecord): PurchaseRow => ({
 });
 const COLUMNS = sql`id, product, listing_id, amount_paise, status, provider, provider_order_id,
   valid_from, valid_until, refunded_at, created_at`;
+
+/**
+ * After a refund, inside its transaction: passes (or boosts of the same listing) bought on top of
+ * the refunded one start that much earlier. Without this, refunding the first of two would leave
+ * the member with its time as well.
+ */
+export async function closeRefundGapIn(tx: Database, purchaseId: string) {
+  await sql`
+    update public.purchases later
+       set valid_from = later.valid_from - gap.unused, valid_until = later.valid_until - gap.unused
+      from (select user_id, product, listing_id, valid_until,
+                   valid_until - greatest(valid_from, now()) as unused
+              from public.purchases where id = ${purchaseId}) gap
+     where later.user_id = gap.user_id and later.product = gap.product and later.status = 'paid'
+       and later.listing_id is not distinct from gap.listing_id
+       and later.valid_from >= gap.valid_until and gap.unused > interval '0'`.execute(tx);
+}
 
 export function pgPaymentsRepository(db: Database): PaymentsRepository {
   return {
@@ -232,16 +249,24 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
     async applyPayment(p) {
       return db.transaction().execute(async (tx) => {
         const { rows } = await sql<
-          PurchaseRecord & { user_id: string | null; duration_days: number }
+          PurchaseRecord & {
+            user_id: string | null;
+            duration_days: number;
+            provider_payment_id: string | null;
+          }
         >`
-          select ${COLUMNS}, user_id, (select duration_days from ref.products r where r.code = pu.product) as duration_days
+          select ${COLUMNS}, user_id, provider_payment_id, (select duration_days from ref.products r where r.code = pu.product) as duration_days
             from public.purchases pu where provider_order_id = ${p.orderId}
             for update`.execute(tx);
         const pu = rows[0];
         // Razorpay lets a member retry a failed attempt on the same order, so a capture still
         // pays an order an earlier failed attempt marked `failed`.
         // `payment.captured` and `order.paid` both arrive for one payment: the second is a repeat.
-        if (pu && (pu.status === 'paid' || pu.status === 'refunded')) return 'duplicate' as const;
+        // Another payment for it is not a repeat: money was taken twice, and somebody must refund it.
+        if (pu && (pu.status === 'paid' || pu.status === 'refunded'))
+          return p.captured && pu.provider_payment_id && pu.provider_payment_id !== p.paymentId
+            ? ('second_payment' as const)
+            : ('duplicate' as const);
         if (!pu || !(pu.status === 'created' || (p.captured && pu.status === 'failed')))
           return 'ignored' as const;
         if (!p.captured) {
@@ -249,6 +274,11 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
           return 'failed' as const;
         }
         if (Number(pu.amount_paise) !== p.amountPaise) return 'amount_mismatch' as const;
+        // Two orders paid at the same moment stack one after the other, never side by side.
+        if (pu.user_id)
+          await sql`select pg_advisory_xact_lock(hashtextextended(${`entitlement:${pu.user_id}`}, 0))`.execute(
+            tx,
+          );
         // Stacks on the same entitlement still running (Move Pass; a boost of the same listing).
         const until = await sql<{ from: Date }>`
           select greatest(now(), coalesce(max(valid_until), now())) as "from" from public.purchases
@@ -293,6 +323,7 @@ export function pgPaymentsRepository(db: Database): PaymentsRepository {
         await sql`update public.purchases set status = 'refunded', refunded_at = now(),
                      refund_reason = 'Refunded at the payment provider'
                    where id = ${pu.id}`.execute(tx);
+        await closeRefundGapIn(tx, pu.id);
         if (pu.product === 'listing_boost_7d' && pu.listing_id)
           await sql`update public.listings set boost_until = (
                       select max(valid_until) from public.purchases

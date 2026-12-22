@@ -26,6 +26,7 @@ async function setup(apply: string, refund = 'refunded') {
   await app.register(paymentsRoutes, {
     repo,
     provider: mockPaymentProvider(),
+    onSale: true,
     webhookSecret: SECRET,
   });
   const send = (body: unknown) => {
