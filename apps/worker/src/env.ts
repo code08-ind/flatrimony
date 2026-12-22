@@ -34,6 +34,19 @@ const Env = z
      */
     PUSH_PROVIDER: z.enum(['mock', 'expo']).default('mock'),
     EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
+    /**
+     * 100ms live video tours (T16.4): with VIDEO_PROVIDER=hms the worker closes the rooms of tours
+     * that ran out of time (the same settings as the API).
+     */
+    VIDEO_PROVIDER: z.enum(['none', 'mock', 'hms']).optional(),
+    HMS_ACCESS_KEY: z.string().min(1).optional(),
+    HMS_APP_SECRET: z.string().min(1).optional(),
+    HMS_TEMPLATE_ID: z.string().min(1).optional(),
+    HMS_SUBDOMAIN: z
+      .string()
+      .regex(/^[A-Za-z0-9-]+$/)
+      .optional(),
+    HMS_ROLE: z.string().min(1).optional(),
     /** Cloud Run sets these for jobs; they name the worker in job locks. */
     CLOUD_RUN_EXECUTION: z.string().optional(),
     CLOUD_RUN_TASK_INDEX: z.string().optional(),
@@ -51,6 +64,16 @@ const Env = z
         code: 'custom',
         path: ['SUPABASE_URL'],
         message: 'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required outside local',
+      });
+    if (
+      env.VIDEO_PROVIDER === 'hms' &&
+      !(env.HMS_ACCESS_KEY && env.HMS_APP_SECRET && env.HMS_TEMPLATE_ID && env.HMS_SUBDOMAIN)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['HMS_ACCESS_KEY'],
+        message:
+          'VIDEO_PROVIDER=hms needs HMS_ACCESS_KEY, HMS_APP_SECRET, HMS_TEMPLATE_ID, HMS_SUBDOMAIN',
       });
     if (!databaseUrl) {
       ctx.addIssue({

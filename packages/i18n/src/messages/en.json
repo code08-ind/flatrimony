@@ -2164,6 +2164,7 @@
     "testPay": "Pay (test)",
     "testFail": "Fail (test)",
     "waiting": "Waiting for the payment to be confirmed…",
+    "pending": "Payment pending. If you paid, your pass will appear shortly. Please do not pay again.",
     "failed": "The payment did not go through. Nothing was charged.",
     "error": "Something went wrong. Try again.",
     "history": "Your purchases",
