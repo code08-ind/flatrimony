@@ -145,49 +145,51 @@ export function ReportQueue() {
             </EmptyState>
           ) : (
             <>
-              <table className="queue" data-testid="report-queue">
-                <thead>
-                  <tr>
-                    <th>Priority</th>
-                    <th>Reason</th>
-                    <th>About</th>
-                    <th>Reported by</th>
-                    <th>Made</th>
-                    <th>Due</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.data.map((r, i) => (
-                    <tr
-                      key={r.id}
-                      aria-selected={i === selected}
-                      tabIndex={i === selected ? 0 : -1}
-                      onFocus={(e) => e.target === e.currentTarget && setSelected(i)}
-                      className={r.overdue ? 'overdue' : ''}
-                      data-testid={`report-row-${r.id}`}
-                    >
-                      <td>
-                        <span className={`prio prio-${r.priority}`}>P{r.priority}</span>
-                      </td>
-                      <td>
-                        <Link href={`/reports/${r.id}`}>{REASONS[r.reason] ?? r.reason}</Link>{' '}
-                        <span className="muted small">({r.targetType})</span>
-                      </td>
-                      <td>
-                        <MemberLink member={r.target} />
-                      </td>
-                      <td>
-                        <MemberLink member={r.reporter} />
-                      </td>
-                      <td className="when">{when(r.createdAt)}</td>
-                      <td className="when">
-                        {when(r.dueAt)}
-                        {r.overdue ? <strong className="tag danger"> overdue</strong> : null}
-                      </td>
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="Table">
+                <table className="queue" data-testid="report-queue">
+                  <thead>
+                    <tr>
+                      <th>Priority</th>
+                      <th>Reason</th>
+                      <th>About</th>
+                      <th>Reported by</th>
+                      <th>Made</th>
+                      <th>Due</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {data.data.map((r, i) => (
+                      <tr
+                        key={r.id}
+                        aria-selected={i === selected}
+                        tabIndex={i === selected ? 0 : -1}
+                        onFocus={(e) => e.target === e.currentTarget && setSelected(i)}
+                        className={r.overdue ? 'overdue' : ''}
+                        data-testid={`report-row-${r.id}`}
+                      >
+                        <td>
+                          <span className={`prio prio-${r.priority}`}>P{r.priority}</span>
+                        </td>
+                        <td>
+                          <Link href={`/reports/${r.id}`}>{REASONS[r.reason] ?? r.reason}</Link>{' '}
+                          <span className="muted small">({r.targetType})</span>
+                        </td>
+                        <td>
+                          <MemberLink member={r.target} />
+                        </td>
+                        <td>
+                          <MemberLink member={r.reporter} />
+                        </td>
+                        <td className="when">{when(r.createdAt)}</td>
+                        <td className="when">
+                          {when(r.dueAt)}
+                          {r.overdue ? <strong className="tag danger"> overdue</strong> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <Pager
                 older={!!data.page.nextCursor}
                 atNewest={!cursor}

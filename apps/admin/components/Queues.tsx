@@ -7,7 +7,18 @@ import type {
   AdminListingQueue,
 } from '@flatrimony/shared';
 import { useState } from 'react';
-import { act, EmptyState, Loaded, MemberLink, PageHeader, ReasonForm, useLoad, when } from './ui';
+import { ROOM_TYPES, VERIFICATION_TYPES } from './labels';
+import {
+  act,
+  day,
+  EmptyState,
+  Loaded,
+  MemberLink,
+  PageHeader,
+  ReasonForm,
+  useLoad,
+  when,
+} from './ui';
 
 const countOf = <T,>(state: { kind: string; data?: { data: T[] } }) =>
   state.kind === 'ok' && state.data ? { count: state.data.data.length } : {};
@@ -52,11 +63,54 @@ export function ListingQueue() {
                       <dd>₹{l.rentPerPersonInr.toLocaleString('en-IN')}</dd>
                     </div>
                     <div>
+                      <dt>Other costs a person</dt>
+                      <dd>₹{l.monthlyCostsInr.toLocaleString('en-IN')} a month</dd>
+                    </div>
+                    <div>
+                      <dt>Deposit a person</dt>
+                      <dd>₹{l.depositPerPersonInr.toLocaleString('en-IN')}</dd>
+                    </div>
+                    <div>
+                      <dt>Room</dt>
+                      <dd>
+                        {l.bhk} BHK, {ROOM_TYPES[l.roomType] ?? l.roomType}, {l.area}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Available from</dt>
+                      <dd>{day(l.availableFrom)}</dd>
+                    </div>
+                    <div>
                       <dt>Updated</dt>
                       <dd>{when(l.updatedAt)}</dd>
                     </div>
                   </dl>
                   {l.reviewNotes && <p className="quote">Checks: {l.reviewNotes}</p>}
+                  <p className={l.description ? 'listing-text' : 'muted'}>
+                    {l.description ?? 'No description.'}
+                  </p>
+                  {l.photos.length === 0 ? (
+                    <p className="muted small">No photos.</p>
+                  ) : (
+                    <ul className="review-photos">
+                      {l.photos.map((p, i) => (
+                        <li key={p.id}>
+                          {p.url ? (
+                            <a href={p.url} target="_blank" rel="noreferrer">
+                              <img src={p.url} alt={`Photo ${i + 1} of "${l.title}"`} />
+                            </a>
+                          ) : (
+                            <span className="muted small">Photo {i + 1} did not load</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {l.videoUrl && (
+                    <a href={l.videoUrl} target="_blank" rel="noreferrer">
+                      Watch the walkthrough video
+                    </a>
+                  )}
                   <div className="row">
                     <ReasonForm
                       label="Approve (goes live)"
@@ -107,45 +161,47 @@ export function BrokerQueue() {
               Members show up here when reports or their behaviour suggest they are brokers.
             </EmptyState>
           ) : (
-            <table className="queue" data-testid="broker-queue">
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Score</th>
-                  <th>Signals</th>
-                  <th>Last signal</th>
-                  <th>Automatic pause</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.data.map((b) => (
-                  <tr key={b.member.id}>
-                    <td>
-                      <MemberLink member={b.member} />
-                    </td>
-                    <td>
-                      <span className="score">
-                        <span className="score-bar" aria-hidden="true">
-                          <span style={{ width: `${Math.min(100, b.score)}%` }} />
-                        </span>
-                        {b.score}
-                      </span>
-                    </td>
-                    <td>{b.signals}</td>
-                    <td className="when">{when(b.lastSignalAt)}</td>
-                    <td>
-                      {b.pendingActionId ? (
-                        <PauseReview actionId={b.pendingActionId} done={reload} />
-                      ) : b.onHold ? (
-                        <span className="tag danger">On hold</span>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Table">
+              <table className="queue" data-testid="broker-queue">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Score</th>
+                    <th>Signals</th>
+                    <th>Last signal</th>
+                    <th>Automatic pause</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {d.data.map((b) => (
+                    <tr key={b.member.id}>
+                      <td>
+                        <MemberLink member={b.member} />
+                      </td>
+                      <td>
+                        <span className="score">
+                          <span className="score-bar" aria-hidden="true">
+                            <span style={{ width: `${Math.min(100, b.score)}%` }} />
+                          </span>
+                          {b.score}
+                        </span>
+                      </td>
+                      <td>{b.signals}</td>
+                      <td className="when">{when(b.lastSignalAt)}</td>
+                      <td>
+                        {b.pendingActionId ? (
+                          <PauseReview actionId={b.pendingActionId} done={reload} />
+                        ) : b.onHold ? (
+                          <span className="tag danger">On hold</span>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )
         }
       </Loaded>
@@ -261,42 +317,38 @@ export function VerificationQueue() {
               Nothing failed in the last 30 days.
             </EmptyState>
           ) : (
-            <table className="queue">
-              <thead>
-                <tr>
-                  <th>Member</th>
-                  <th>Check</th>
-                  <th>Why it failed</th>
-                  <th>When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.data.map((v) => (
-                  <tr key={v.id}>
-                    <td>
-                      <MemberLink member={v.member} />
-                    </td>
-                    <td>
-                      <span className="tag">{VERIFICATION_TYPES[v.type] ?? v.type}</span>
-                    </td>
-                    <td>{v.failureCode ? (FAILURES[v.failureCode] ?? v.failureCode) : '—'}</td>
-                    <td className="when">{when(v.at)}</td>
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Table">
+              <table className="queue">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Check</th>
+                    <th>Why it failed</th>
+                    <th>When</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {d.data.map((v) => (
+                    <tr key={v.id}>
+                      <td>
+                        <MemberLink member={v.member} />
+                      </td>
+                      <td>
+                        <span className="tag">{VERIFICATION_TYPES[v.type] ?? v.type}</span>
+                      </td>
+                      <td>{v.failureCode ? (FAILURES[v.failureCode] ?? v.failureCode) : '—'}</td>
+                      <td className="when">{when(v.at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )
         }
       </Loaded>
     </>
   );
 }
-
-const VERIFICATION_TYPES: Record<string, string> = {
-  digilocker: 'DigiLocker',
-  work_email: 'Work email',
-  college_email: 'College email',
-};
 
 /** Failure codes in plain words (the code itself is kept in the database). */
 const FAILURES: Record<string, string> = {

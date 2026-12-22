@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; admin?: boolean }[] = [
   { href: '/brokers', label: 'Broker risk' },
   { href: '/appeals', label: 'Appeals' },
   { href: '/verifications', label: 'Verifications' },
+  { href: '/members', label: 'Find a member', admin: true },
   { href: '/config', label: 'Settings', admin: true },
   { href: '/audit', label: 'Audit log', admin: true },
 ];

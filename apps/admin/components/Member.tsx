@@ -1,13 +1,23 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { z } from 'zod';
 import type { AdminMemberView } from '@flatrimony/shared';
 import { adminApi, problemTitle } from '../lib/client/api';
 import { useStaff } from './context';
+import {
+  CATEGORIES,
+  GENDERS,
+  INTENTS,
+  LISTING_STATUS,
+  REPORT_STATUS,
+  VERIFICATION_STATUS,
+  VERIFICATION_TYPES,
+} from './labels';
 import { MemberPurchases } from './Payments';
 import { ActionList, REASONS } from './Reports';
-import { act, Loaded, ReasonForm, useLoad, when } from './ui';
+import { act, Loaded, PageHeader, ReasonForm, useLoad, when } from './ui';
 
 type View = z.infer<typeof AdminMemberView>;
 
@@ -23,21 +33,21 @@ export function MemberView({ id }: { id: string }) {
         <>
           <h1>
             {v.member.displayName}
-            {v.member.deleted && <span className="tag"> deleted</span>}
-            {v.member.banned && <span className="tag danger"> banned</span>}
+            {v.member.deleted && <span className="tag">deleted</span>}
+            {v.member.banned && <span className="tag danger">banned</span>}
           </h1>
           <dl className="facts" data-testid="member-facts">
             <dt>Phone</dt>
             <dd data-testid="phone-masked">{v.phoneMasked ?? '—'}</dd>
             <dt>Looking for</dt>
             <dd>
-              {v.member.intent}
-              {v.member.category ? ` · ${v.member.category}` : ''}
+              {INTENTS[v.member.intent] ?? v.member.intent}
+              {v.member.category ? ` · ${CATEGORIES[v.member.category] ?? v.member.category}` : ''}
             </dd>
             <dt>DigiLocker</dt>
             <dd>
               {v.member.identityVerified
-                ? `verified (${v.member.verifiedGender ?? '—'})`
+                ? `verified${v.member.verifiedGender ? ` (${GENDERS[v.member.verifiedGender] ?? v.member.verifiedGender})` : ''}`
                 : 'not verified'}
             </dd>
             <dt>State</dt>
@@ -72,7 +82,7 @@ export function MemberView({ id }: { id: string }) {
                     <Link href={`/reports/${r.id}`}>
                       {REASONS[r.reason] ?? r.reason} · P{r.priority}
                     </Link>{' '}
-                    · {r.status} · {when(r.createdAt)}
+                    · {REPORT_STATUS[r.status] ?? r.status} · {when(r.createdAt)}
                   </li>
                 ))}
               </ul>
@@ -86,7 +96,8 @@ export function MemberView({ id }: { id: string }) {
               <ul className="plain">
                 {v.listings.map((l) => (
                   <li key={l.id}>
-                    {l.title} <span className="muted">({l.status})</span>
+                    {l.title}{' '}
+                    <span className="muted">({LISTING_STATUS[l.status] ?? l.status})</span>
                   </li>
                 ))}
               </ul>
@@ -100,7 +111,9 @@ export function MemberView({ id }: { id: string }) {
               <ul className="plain">
                 {v.verifications.map((x, i) => (
                   <li key={i}>
-                    {x.type}: {x.status} {x.completedAt ? `· ${when(x.completedAt)}` : ''}
+                    {VERIFICATION_TYPES[x.type] ?? x.type}:{' '}
+                    {VERIFICATION_STATUS[x.status] ?? x.status}{' '}
+                    {x.completedAt ? `· ${when(x.completedAt)}` : ''}
                   </li>
                 ))}
               </ul>
@@ -148,6 +161,55 @@ export function MemberView({ id }: { id: string }) {
         </>
       )}
     </Loaded>
+  );
+}
+
+/** Admin only: the page of a member who wrote to support, by their exact number (audited). */
+export function FindMember() {
+  const staff = useStaff();
+  const router = useRouter();
+  const [digits, setDigits] = useState('');
+  if (staff.role !== 'admin') return <p className="muted">Admins only.</p>;
+  return (
+    <>
+      <PageHeader
+        title="Find a member"
+        description="By the exact number they signed up with, for example when they write to support. Your reason is recorded in the audit log; the number is not."
+      />
+      <section className="card">
+        <ReasonForm
+          label="Find"
+          testId="lookup"
+          submit={async (reason) => {
+            if (!/^[6-9]\d{9}$/.test(digits)) return 'Enter a 10-digit Indian mobile number.';
+            try {
+              const r = await adminApi<{ userId: string }>('/users/lookup', {
+                method: 'POST',
+                body: { phone: `+91${digits}`, reason },
+              });
+              if (r.status === 404) return 'Nobody signed up with this number.';
+              if (r.status !== 200) return problemTitle(r.body);
+              router.push(`/users/${r.body.userId}`);
+              return null;
+            } catch {
+              return 'No connection. Try again.';
+            }
+          }}
+        >
+          <label>
+            Mobile number (10 digits, without +91)
+            <input
+              inputMode="numeric"
+              autoComplete="off"
+              value={digits}
+              maxLength={10}
+              onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              data-testid="lookup-number"
+            />
+          </label>
+        </ReasonForm>
+      </section>
+    </>
   );
 }
 
