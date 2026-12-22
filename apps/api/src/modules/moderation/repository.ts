@@ -3,7 +3,8 @@
  *
  * Who can be reported or blocked: only someone the member could have come across, a member they
  * share a match with (any status) or one they swiped on; a listing that is live, or one they
- * swiped or matched on; a message the other member sent in one of their chats. Anyone or anything
+ * swiped or matched on; a message the other member sent in one of their chats, or in the home chat
+ * of the stay the caller lives in; and anyone they share a home with. Anyone or anything
  * else is "not found", so the API never confirms that an account or listing exists.
  *
  * Blocking hides both members from each other everywhere (discovery and chat already read
@@ -45,6 +46,11 @@ export function pgModerationRepository(db: Database): ModerationRepository {
                            and m.user_b = greatest(${callerId}::uuid, ${userId}::uuid))
                 or exists (select 1 from public.swipes s
                             where s.swiper_id = ${callerId} and s.target_id = ${userId})
+                -- Lives, or lived, in the same home.
+                or exists (select 1 from public.stay_members a
+                             join public.stay_members b on b.stay_id = a.stay_id
+                             join public.stays st on st.id = a.stay_id and st.activated_at is not null
+                            where a.user_id = ${callerId} and b.user_id = ${userId})
                 -- On a card in the member's deck (people or a room's owner): what they were shown.
                 or exists (select 1 from public.deck_cache d, jsonb_array_elements(d.items) i
                             where d.user_id = ${callerId} and i ->> 'targetId' = ${userId}::text))) as ok`.execute(
@@ -86,7 +92,16 @@ export function pgModerationRepository(db: Database): ModerationRepository {
       select mg.sender_id, mg.match_id from public.messages mg join public.matches m on m.id = mg.match_id
        where mg.id = ${r.targetId} and ${callerId} in (m.user_a, m.user_b)
          and mg.sender_id is not null and mg.sender_id <> ${callerId}`.execute(tx);
-    return rows[0] ? { userId: rows[0].sender_id, matchId: rows[0].match_id } : null;
+    if (rows[0]) return { userId: rows[0].sender_id, matchId: rows[0].match_id };
+    // The home chat (FR-CHAT-10): a housemate's message, as far back as the caller can read it.
+    const home = await sql<{ sender_id: string }>`
+      select mg.sender_id from public.stay_messages mg
+        join public.stay_members me on me.stay_id = mg.stay_id and me.user_id = ${callerId}
+                                   and me.left_on is null
+       where mg.id = ${r.targetId} and mg.deleted_at is null
+         and mg.sender_id is not null and mg.sender_id <> ${callerId}
+         and mg.created_at >= coalesce(me.confirmed_at, me.joined_on::timestamptz)`.execute(tx);
+    return home.rows[0] ? { userId: home.rows[0].sender_id } : null;
   }
 
   /** A chat that closed: its notifications (both members') are read, nothing links to it. */

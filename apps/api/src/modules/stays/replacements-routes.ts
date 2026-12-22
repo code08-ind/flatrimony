@@ -5,6 +5,8 @@
  *                                                  copied as a draft for the leaving member
  *   PUT  /v1/replacements/{requestId}/listing      { listingId } — link one's own listing instead
  *   POST /v1/replacements/{requestId}/approvals    { candidateId, verdict } — a member staying
+ *   GET  /v1/me/replacement-offers                homes that chose the caller, waiting for them
+ *   POST /v1/replacements/{requestId}/answer       { accept } — the chosen candidate (verified)
  *   POST /v1/replacements/{requestId}/cancel       the leaving member
  *
  * Members only; anyone else: 404. Logs carry ids and outcomes only.
@@ -14,10 +16,13 @@ import { z } from 'zod';
 import {
   CurrentReplacement,
   LinkReplacementListingRequest,
+  ReplacementAnswerRequest,
   ReplacementApprovalRequest,
+  ReplacementOffers,
   ReplacementRequest,
   StartReplacementRequest,
 } from '@flatrimony/shared';
+import { localeOf } from '../../lib/locale.js';
 import { ApiError } from '../../plugins/errors.js';
 import type {
   ReplacementRow,
@@ -145,11 +150,42 @@ export const replacementsRoutes: FastifyPluginAsyncZod<ReplacementsRoutesOptions
           detail: 'They need to move out of it before they can join yours.',
         });
       if (out.status !== 'ok') stop(out);
-      req.log.info(
-        { requestId: req.params.requestId, verdict, filled: out.filled },
-        'replacement decision',
-      );
+      req.log.info({ requestId: req.params.requestId, verdict }, 'replacement decision');
       return shown(out.request);
+    },
+  );
+
+  app.get(
+    '/me/replacement-offers',
+    { onRequest: app.requireUser, schema: { response: { 200: ReplacementOffers } } },
+    async (req) => ({
+      data: await repo.offers(req.user!.id, localeOf(req.headers['accept-language'])),
+    }),
+  );
+
+  app.post(
+    '/replacements/:requestId/answer',
+    {
+      onRequest: app.requireUser,
+      config: writeLimit,
+      schema: { params: RequestParams, body: ReplacementAnswerRequest },
+    },
+    async (req, reply) => {
+      const { accept } = req.body;
+      const out = await repo.answer(req.params.requestId, req.user!.id, accept);
+      if (out.status === 'verification_required')
+        throw new ApiError('verification.required', {
+          title: 'Verify to move in',
+          detail: 'Everyone in a stay is verified with DigiLocker.',
+        });
+      if (out.status === 'busy')
+        throw new ApiError('stay.already_in_stay', {
+          title: 'Already in a stay',
+          detail: 'You can be in one stay at a time. Leave the other stay first.',
+        });
+      if (out.status !== 'ok') stop(out);
+      req.log.info({ requestId: req.params.requestId, accept }, 'replacement answered');
+      reply.code(204);
     },
   );
 

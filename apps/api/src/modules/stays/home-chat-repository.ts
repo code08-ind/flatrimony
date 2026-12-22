@@ -1,7 +1,8 @@
 /**
  * The home chat in Postgres (FR-CHAT-10; migration 0053; docs/05 §8.20): a group chat for the
  * members living in an active stay. Each member reads the messages sent since they joined (their
- * confirmation, else the day they joined); a member who left reads and writes nothing.
+ * confirmation, else the day they joined); a member who left reads and writes nothing. A message a
+ * moderator removed is gone from the chat.
  */
 import { sql } from 'kysely';
 import type { Database } from '../../lib/db.js';
@@ -78,6 +79,7 @@ export function pgHomeChatRepository(db: Database): HomeChatRepository {
         select ${columns}
           from public.stay_messages m left join public.profiles p on p.id = m.sender_id
          where m.stay_id = ${stayId} and m.created_at >= ${me[0].since}
+           and m.deleted_at is null
            ${before}
          order by m.created_at desc, m.id desc
          limit ${page.limit}`.execute(db);

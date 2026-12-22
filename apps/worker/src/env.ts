@@ -74,6 +74,19 @@ const Env = z
       .regex(/^[A-Za-z0-9-]+$/)
       .optional(),
     HMS_ROLE: z.string().min(1).optional(),
+    /**
+     * Walkthrough videos in Cloudflare R2 (the same settings as the API): an account's purge removes
+     * its videos there. Without them they are counted on the purge's audit line instead.
+     */
+    R2_ENDPOINT: z.url().optional(),
+    R2_REGION: z.string().min(1).default('auto'),
+    R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+    R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    R2_BUCKET: z.string().min(1).default('r2-walkthroughs'),
+    /** Google Play (the same settings as the API): refunds made there end what they paid for. */
+    PLAY_BILLING_PROVIDER: z.enum(['none', 'mock', 'google']).optional(),
+    GOOGLE_PLAY_PACKAGE_NAME: z.string().min(1).optional(),
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z.string().min(1).optional(),
     /** Cloud Run sets these for jobs; they name the worker in job locks. */
     CLOUD_RUN_EXECUTION: z.string().optional(),
     CLOUD_RUN_TASK_INDEX: z.string().optional(),
@@ -103,6 +116,12 @@ const Env = z
         path: ['HMS_ACCESS_KEY'],
         message:
           'VIDEO_PROVIDER=hms needs HMS_ACCESS_KEY, HMS_APP_SECRET, HMS_TEMPLATE_ID, HMS_SUBDOMAIN',
+      });
+    if (env.PLAY_BILLING_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_PLAY_PACKAGE_NAME'],
+        message: 'PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME',
       });
     if (!databaseUrl) {
       ctx.addIssue({

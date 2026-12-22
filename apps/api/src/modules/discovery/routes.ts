@@ -4,7 +4,8 @@
  *   GET /v1/discover/list?…&areaId=&maxRentInr=               the same ranking; filters only narrow
  *   GET /v1/discover/map?mode=rooms&bbox=minLng,minLat,maxLng,maxLat   approximate pins (≤ 200)
  *   GET /v1/discover/empty-hints?mode=                          why the deck is empty, and a fix
- *   GET /v1/profiles/:userId                                    a member as the caller may see them
+ *   GET /v1/profiles/:userId?listing=                           a member as the caller may see them,
+ *                                                               and that live room of theirs, whole
  * Everything another member shows goes through the candidate SQL's hard filters and the women-only
  * response filter; a profile the caller may not see is 404 (never "forbidden": no existence leak).
  */
@@ -23,6 +24,7 @@ import {
   type EmptyHint,
 } from '@flatrimony/shared';
 import type { PhotoStorage } from '../../lib/photo-storage.js';
+import type { VideoStorage } from '../../lib/video-storage.js';
 import { ApiError } from '../../plugins/errors.js';
 import { localeOf } from '../../lib/locale.js';
 import { rishtaReport } from './labels.js';
@@ -34,6 +36,7 @@ import {
   liveItems,
   preferencesAllow,
   publicProfiles,
+  roomDetail,
   visibleMember,
   type Deps,
 } from './service.js';
@@ -42,6 +45,8 @@ export interface DiscoveryRoutesOptions {
   repo: DiscoveryRepository;
   photos?: PhotoStorage;
   listingPhotos?: PhotoStorage;
+  /** Walkthrough videos, shown on a room's page (FR-LST-05). */
+  videos?: Pick<VideoStorage, 'signedUrls'>;
   now?: () => number;
 }
 
@@ -59,6 +64,7 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
     repo: opts.repo,
     ...(opts.photos ? { photos: opts.photos } : {}),
     ...(opts.listingPhotos ? { listingPhotos: opts.listingPhotos } : {}),
+    ...(opts.videos ? { videos: opts.videos } : {}),
     now: opts.now ?? Date.now,
   };
 
@@ -251,7 +257,11 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
     '/profiles/:userId',
     {
       onRequest: app.requireUser,
-      schema: { params: z.object({ userId: z.uuid() }), response: { 200: ProfileDetail } },
+      schema: {
+        params: z.object({ userId: z.uuid() }),
+        querystring: z.object({ listing: z.uuid().optional() }).strict(),
+        response: { 200: ProfileDetail },
+      },
     },
     async (req, reply) => {
       const viewer = await viewerOf(req.user!.id);
@@ -270,9 +280,13 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
       // References only for someone in an open match with them (FR-PASS-05).
       const references =
         matched && deps.repo.references ? await deps.repo.references(targetId) : undefined;
+      const room = req.query.listing
+        ? await roomDetail(deps, req.query.listing, targetId, locale)
+        : undefined;
       reply.header('cache-control', 'private, no-store');
       return {
         profile,
+        ...(room ? { room } : {}),
         ...(references ? { references } : {}),
         rishta: rishtaReport(
           rishtaFacts(asMatchProfile(viewer), asMatchProfile(target)),

@@ -166,27 +166,6 @@ function badMember(rotation: string[], living: Set<string>): number {
   return rotation.findIndex((u) => !living.has(u));
 }
 
-/** Takes a member out of every rotation of a stay (they moved out). Run inside the leave. */
-export async function dropFromChoresIn(tx: Database, stayId: string, userId: string) {
-  const chores = await sql<{ id: string; rotation: string[]; current_index: number }>`
-    select id, rotation, current_index from public.chores
-     where stay_id = ${stayId} and is_active and ${userId}::uuid = any(rotation)
-     for update`.execute(tx);
-  for (const c of chores.rows) {
-    const at = c.rotation.indexOf(userId);
-    const rotation = c.rotation.filter((u) => u !== userId);
-    if (!rotation.length) {
-      await sql`update public.chores set is_active = false where id = ${c.id}`.execute(tx);
-      continue;
-    }
-    // The turn stays with whoever was next: an earlier member's removal shifts it back by one.
-    let index = at < c.current_index ? c.current_index - 1 : c.current_index;
-    if (index >= rotation.length) index = 0;
-    await sql`update public.chores set rotation = ${rotation}::uuid[], current_index = ${index}
-               where id = ${c.id}`.execute(tx);
-  }
-}
-
 export function pgChoresRepository(db: Database): ChoresRepository {
   return {
     async list(stayId, callerId) {

@@ -4,10 +4,10 @@
  *   POST .../applications/{package}/purchases/products/{productId}/tokens/{token}:acknowledge
  * https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/get
  * https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/acknowledge
- * Scope https://www.googleapis.com/auth/androidpublisher; signing in is lib/google-api.ts.
+ * Scope https://www.googleapis.com/auth/androidpublisher; signing in is @flatrimony/google-api.
  * Neither the purchase token nor the member's ids are logged.
  */
-import { googleApi } from '../../lib/google-api.js';
+import { googleApi } from '@flatrimony/google-api';
 
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';

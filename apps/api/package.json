@@ -27,6 +27,7 @@
     "@flatrimony/db-types": "workspace:*",
     "@flatrimony/error-reporting": "workspace:*",
     "@flatrimony/field-crypto": "workspace:*",
+    "@flatrimony/google-api": "workspace:*",
     "@flatrimony/i18n": "workspace:*",
     "@flatrimony/matching": "workspace:*",
     "@flatrimony/routing": "workspace:*",

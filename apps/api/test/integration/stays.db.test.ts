@@ -202,6 +202,127 @@ describe.skipIf(!url)('stays (Postgres)', () => {
     expect((await start(asha, await match(asha, tara))).statusCode).toBe(201);
   });
 
+  const del = (user: string, path: string) =>
+    app.inject({ method: 'DELETE', url: `/v1/stays/${path}`, headers: as(user) });
+  const vote = (user: string, stayId: string, target: string) =>
+    app.inject({
+      method: 'PUT',
+      url: `/v1/stays/${stayId}/members/${target}/removal-vote`,
+      headers: as(user),
+    });
+  const dueLeaves = (today: string) =>
+    sql`select private.apply_due_leaves(${today}::date, 14, 100)`.execute(db);
+
+  it('a later move-out day is a plan: the home stays open until it is over, and it can be taken back', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const stay = Stay.parse((await start(asha, await match(asha, meera), istDay(-20))).json());
+    await confirm(meera, stay.id);
+
+    const planned = CurrentStay.parse((await leave(meera, stay.id, istDay(5))).json()).data!;
+    expect(planned.status).toBe('active');
+    expect(planned.members.find((m) => m.userId === meera)).toMatchObject({
+      leftOn: null,
+      leavingOn: istDay(5),
+    });
+    expect((await current(meera))?.id).toBe(stay.id);
+    expect(await notes(asha)).toContain('stay.member_leaving');
+
+    // Taken back, then planned again.
+    expect(Stay.parse((await del(meera, `${stay.id}/members/me/leave`)).json())).toMatchObject({
+      status: 'active',
+    });
+    expect((await current(meera))!.members.every((m) => m.leavingOn === null)).toBe(true);
+    expect(await notes(asha)).toContain('stay.member_staying');
+    await leave(meera, stay.id, istDay(5));
+
+    // Still hers on the day itself; over once the day is.
+    await dueLeaves(istDay(5));
+    expect((await current(meera))?.status).toBe('active');
+    await dueLeaves(istDay(6));
+    await dueLeaves(istDay(6));
+    expect(await current(meera)).toBeNull();
+    const row = await sql<{ status: string; ended_on: string; rounds: number }>`
+      select status::text, ended_on::text as ended_on,
+             (select count(*)::int from public.review_rounds r where r.stay_id = s.id) as rounds
+        from public.stays s where id = ${stay.id}`.execute(db);
+    expect(row.rows[0]).toEqual({ status: 'ended', ended_on: istDay(5), rounds: 1 });
+    expect((await notes(asha)).filter((n) => n === 'stay.ended')).toHaveLength(1);
+  });
+
+  it('everyone else living there can remove a housemate, who is told only then', async () => {
+    const asha = await member('Asha');
+    const meera = await member('Meera');
+    const riya = await member('Riya');
+    const outsider = await member('Olga');
+    const stay = Stay.parse((await start(asha, await match(asha, meera), istDay(-20))).json());
+    await confirm(meera, stay.id);
+    // Two in a home: nobody else to agree, so moving out is the way.
+    expect((await vote(asha, stay.id, meera)).json().code).toBe('stay.removal_too_few');
+    expect((await current(asha))!.members.every((m) => m.removal === null)).toBe(true);
+
+    await sql`insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
+      values (${stay.id}, ${riya}, current_date - 5, now())`.execute(db);
+    expect((await vote(outsider, stay.id, riya)).statusCode).toBe(404);
+    expect((await vote(asha, stay.id, asha)).statusCode).toBe(404);
+    const removal = async (viewer: string) =>
+      (await current(viewer))!.members.find((m) => m.userId === riya)!.removal;
+    expect((await vote(asha, stay.id, riya)).statusCode).toBe(200);
+    expect(await removal(asha)).toEqual({ votes: 1, needed: 2, mine: true });
+    expect(await removal(meera)).toEqual({ votes: 1, needed: 2, mine: false });
+    // Riya sees nothing of it.
+    expect(await removal(riya)).toBeNull();
+    expect(await notes(riya)).toEqual([]);
+
+    // Taken back, then both agree.
+    expect((await del(asha, `${stay.id}/members/${riya}/removal-vote`)).statusCode).toBe(200);
+    expect(await removal(asha)).toEqual({ votes: 0, needed: 2, mine: false });
+    await vote(meera, stay.id, riya);
+    const after = Stay.parse((await vote(asha, stay.id, riya)).json());
+    expect(after.status).toBe('active');
+    expect(after.members.find((m) => m.userId === riya)!.leftOn).toBe(istDay(0));
+    expect(await current(riya)).toBeNull();
+    expect(await notes(riya)).toContain('stay.removed');
+    const left =
+      await sql`select 1 from public.stay_removal_votes where stay_id = ${stay.id}`.execute(db);
+    expect(left.rows).toHaveLength(0);
+  });
+
+  it('once both confirm, the room is taken: its live listing is paused and its owner told', async () => {
+    const owner = await member('Asha');
+    const seeker = await member('Meera');
+    const listing = randomUUID();
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into public.listings (id, owner_id, status, title, area_id, location_exact, bhk,
+          room_type, furnishing, available_from, total_flatmates, current_flatmates, rent_per_person_inr,
+          deposit_per_person_inr, published_at, expires_at)
+        values (${listing}, ${owner}, 'active', 'Sunny room', (select min(id) from ref.areas),
+          extensions.st_point(77.07, 28.45)::extensions.geography, 2, 'private', 'semi_furnished', current_date,
+          2, 1, 18000, 36000, now(), now() + interval '7 days')`.execute(tx);
+    });
+    const status = async () =>
+      (
+        await sql<{ status: string }>`select status::text from public.listings
+          where id = ${listing}`.execute(db)
+      ).rows[0]!.status;
+    // A person match whose owner showed this room in the chat.
+    const m = await match(owner, seeker);
+    await sql`insert into public.match_rooms (match_id, listing_id, shared_by)
+      values (${m}, ${listing}, ${owner})`.execute(db);
+    const stay = Stay.parse((await start(owner, m)).json());
+    expect(stay.listingId).toBe(listing);
+    expect(await status()).toBe('active');
+    await confirm(seeker, stay.id);
+    expect(await status()).toBe('paused');
+    const told = await sql<{ user_id: string }>`select user_id from public.notifications
+      where type = 'listing.filled' and params ->> 'listingId' = ${listing}`.execute(db);
+    expect(told.rows).toEqual([{ user_id: owner }]);
+    await sql`delete from public.stays where id = ${stay.id}`.execute(db);
+    await sql`update public.listings set deleted_at = now() where id = ${listing}`.execute(db);
+    await sql`delete from public.listings where id = ${listing}`.execute(db);
+  });
+
   it('deleting an account leaves its stay, which ends with one member left', async () => {
     const asha = await member('Asha');
     const meera = await member('Meera');

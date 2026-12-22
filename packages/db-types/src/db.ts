@@ -994,6 +994,13 @@ export interface RefScenarioQuestions {
   sort_order: Generated<number>;
 }
 
+export interface ReplacementAnswers {
+  accepted: boolean;
+  candidate_id: string;
+  decided_at: Generated<Timestamp>;
+  request_id: string;
+}
+
 export interface ReplacementApprovals {
   approver_id: string;
   candidate_id: string;
@@ -1069,6 +1076,10 @@ export interface ScenarioAnswers {
 export interface StayMembers {
   confirmed_at: Timestamp | null;
   joined_on: string;
+  /**
+   * FR-PASS-02: the day they plan to move out; they live there until it is over
+   */
+  leaving_on: string | null;
   left_on: string | null;
   stay_id: string;
   user_id: string;
@@ -1078,9 +1089,20 @@ export interface StayMessages {
   body: string;
   client_id: string;
   created_at: Generated<Timestamp>;
+  /**
+   * FR-CHAT-10: removed by a moderator; hidden from the home, kept for moderators
+   */
+  deleted_at: Timestamp | null;
   id: Generated<string>;
   sender_id: string | null;
   stay_id: string;
+}
+
+export interface StayRemovalVotes {
+  created_at: Generated<Timestamp>;
+  stay_id: string;
+  target_id: string;
+  voter_id: string;
 }
 
 export interface Stays {
@@ -1232,6 +1254,7 @@ export interface DB {
   'ref.habit_tags': RefHabitTags;
   'ref.products': RefProducts;
   'ref.scenario_questions': RefScenarioQuestions;
+  replacement_answers: ReplacementAnswers;
   replacement_approvals: ReplacementApprovals;
   replacement_requests: ReplacementRequests;
   reports: Reports;
@@ -1241,6 +1264,7 @@ export interface DB {
   scenario_answers: ScenarioAnswers;
   stay_members: StayMembers;
   stay_messages: StayMessages;
+  stay_removal_votes: StayRemovalVotes;
   stays: Stays;
   'supabase_migrations.schema_migrations': SupabaseMigrationsSchemaMigrations;
   'supabase_migrations.seed_files': SupabaseMigrationsSeedFiles;

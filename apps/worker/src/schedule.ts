@@ -9,7 +9,7 @@ import { cachedIdToken } from '@flatrimony/routing';
 import type { WorkerEnv } from './env.js';
 import { COMMUTE_KIND, commuteJob, commuteRefresh, type RoutingConfig } from './jobs/commute.js';
 import type { AnyJobDefinition, Task } from './runner.js';
-import { supabaseObjects, supabaseStorage } from './storage.js';
+import { r2Videos, supabaseObjects, supabaseStorage } from './storage.js';
 import {
   deckCacheRetention,
   EXPORT_KIND,
@@ -25,6 +25,8 @@ import { photoUploadSweep } from './tasks/photo-uploads.js';
 import { listingExpiry, listingExpiryReminders } from './tasks/listing-expiry.js';
 import { emailLinkPurge, studentBadgeExpiry } from './tasks/email-links.js';
 import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetups.js';
+import { plannedMoveOuts } from './tasks/leaves.js';
+import { googleVoidedPurchases, playRefundSync } from './tasks/play-refunds.js';
 import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
 import { moveInRetention } from './tasks/move-in-retention.js';
 import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
@@ -54,7 +56,18 @@ export function jobsFor(env: WorkerEnv): Record<string, AnyJobDefinition> {
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     const store = supabaseObjects(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
     jobs[EXPORT_KIND] = exportJob(store);
-    jobs[PURGE_KIND] = purgeJob(store);
+    // Walkthrough videos live in Cloudflare R2 (T3.6), reached with the API's own R2 settings.
+    const videos =
+      env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY
+        ? r2Videos({
+            endpoint: env.R2_ENDPOINT,
+            region: env.R2_REGION,
+            accessKeyId: env.R2_ACCESS_KEY_ID,
+            secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+            bucket: env.R2_BUCKET,
+          })
+        : undefined;
+    jobs[PURGE_KIND] = purgeJob(store, videos);
   }
   return jobs;
 }
@@ -109,6 +122,8 @@ export function tasksFor(env: WorkerEnv): {
     meetupReminders(),
     staleProposals(),
     meetupCompletion(),
+    // Stays: planned move-outs whose day is over, before the rounds they may open.
+    plannedMoveOuts(),
     // Stays (v1.1): review rounds open on their day and are revealed after 14 days.
     reviewRoundsOpen(),
     reviewRoundsReveal(),
@@ -124,6 +139,17 @@ export function tasksFor(env: WorkerEnv): {
         ]
       : []),
     safetyPurge(),
+    // Refunds made in Google Play end the pass or boost they paid for (T16.8).
+    ...(env.PLAY_BILLING_PROVIDER === 'google' && env.GOOGLE_PLAY_PACKAGE_NAME
+      ? [
+          playRefundSync(
+            googleVoidedPurchases({
+              packageName: env.GOOGLE_PLAY_PACKAGE_NAME,
+              serviceAccountJson: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
+            }),
+          ),
+        ]
+      : []),
     // Video tours (T16.4): close the 100ms rooms of tours that ended or ran out of time.
     ...(env.VIDEO_PROVIDER === 'hms' ? [videoRoomSweep(hmsProvider(hmsConfig(env)))] : []),
     // Push (T5.7) last: everything the tasks above notified goes out on this same tick. Never the
@@ -141,6 +167,7 @@ export function tasksFor(env: WorkerEnv): {
         : [notificationPush({ sender: mockPushSender() })]),
   ];
   if (env.VIDEO_PROVIDER !== 'hms') skipped.push('video.close-rooms');
+  if (env.PLAY_BILLING_PROVIDER !== 'google') skipped.push('payments.play-refunds');
   if (env.PUSH_PROVIDER !== 'expo' && env.APP_ENV === 'production')
     skipped.push('notifications.push');
   if (!(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL && retriesTexts)) skipped.push('safety.alerts');

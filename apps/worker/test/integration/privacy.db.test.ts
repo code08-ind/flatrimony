@@ -339,6 +339,47 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     expect(audit.rows[0]!.metadata.videosLeft).toBe(1);
   });
 
+  it('with R2 set up, the purge removes the walkthrough videos there too', async () => {
+    const gone = await member('Gone');
+    const room = randomUUID();
+    const videoKey = `${room}/${randomUUID()}.mp4`;
+    await db.transaction().execute(async (tx) => {
+      await sql`set local session_replication_role = replica`.execute(tx);
+      await sql`insert into public.listings (id, owner_id, status, title, area_id, location_exact, bhk, room_type,
+          furnishing, available_from, total_flatmates, current_flatmates, rent_per_person_inr, deposit_per_person_inr)
+        values (${room}, ${gone}, 'draft', 'Sunny room near Cyber Hub', (select min(id) from ref.areas),
+          extensions.st_point(77.08, 28.49)::extensions.geography, 2, 'private', 'semi_furnished', current_date, 2, 1, 15000, 30000)`.execute(
+        tx,
+      );
+      await sql`insert into public.listing_media (listing_id, kind, storage_bucket, storage_key, sha256, position, duration_s, recorded_in_app, captured_at, integrity_verdict)
+        values (${room}, 'walkthrough_video', 'r2-walkthroughs', ${videoKey}, ${randomBytes(32)}, 0, 45, true, now(), 'meets_device_integrity')`.execute(
+        tx,
+      );
+    });
+    await sql`update public.profiles set deleted_at = now() - interval '30 days' where id = ${gone}`.execute(
+      db,
+    );
+    const removed: string[] = [];
+    let down = true;
+    const videos = {
+      async remove(keys: string[]) {
+        if (down) throw new Error('video storage DELETE 503');
+        removed.push(...keys);
+      },
+    };
+    const { store } = memoryStore();
+    // Storage down: the account waits for the retry, so the video is never forgotten.
+    await expect(runJob(purgeJob(store, videos), { userId: gone })).rejects.toThrow('503');
+    const there = await sql`select 1 from auth.users where id = ${gone}`.execute(db);
+    expect(there.rows).toHaveLength(1);
+    down = false;
+    await runJob(purgeJob(store, videos), { userId: gone });
+    expect(removed).toEqual([videoKey]);
+    const audit = await sql<{ metadata: object }>`select metadata from private.audit_log
+      where action = 'account.purged' and target_id = ${gone}`.execute(db);
+    expect(audit.rows[0]!.metadata).not.toHaveProperty('videosLeft');
+  });
+
   it('the purge removes the files and the account; a restored account is left alone', async () => {
     const gone = await member('Gone');
     const kept = await member('Kept');

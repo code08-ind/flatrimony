@@ -149,7 +149,18 @@ locals {
     local.hms_secret_ids,
     local.texting_secret_ids,
     local.push_secret_ids,
+    local.worker_shared_secret_ids,
   )
+  # Settings the worker shares with the API, so each is set once: R2 (an account's purge removes its
+  # walkthrough videos) and Google Play (refunds made there end what they paid for).
+  worker_shared_env = {
+    for name in ["R2_ENDPOINT", "R2_REGION", "R2_BUCKET", "PLAY_BILLING_PROVIDER", "GOOGLE_PLAY_PACKAGE_NAME"] :
+    name => var.api_env[name] if contains(keys(var.api_env), name)
+  }
+  worker_shared_secret_ids = [
+    for name in ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] :
+    name if contains(var.api_secrets, name)
+  ]
   # Secrets the API never reads, so it gets no access to them.
   worker_only_secret_ids = ["EXPO_ACCESS_TOKEN"]
   # The web and admin apps' servers (one service account) hold no database or service-role access, only the proxy secret.
@@ -422,6 +433,14 @@ resource "google_cloud_run_v2_job" "worker" {
             value = env.value
           }
         }
+        # R2 and Google Play, as set on the API.
+        dynamic "env" {
+          for_each = local.worker_shared_env
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
         # Push notifications (T5.7): without this the worker's pushes are mocked.
         dynamic "env" {
           for_each = var.push_provider != "" ? [var.push_provider] : []
@@ -431,7 +450,7 @@ resource "google_cloud_run_v2_job" "worker" {
           }
         }
         dynamic "env" {
-          for_each = concat(local.hms_secret_ids, local.texting_secret_ids, local.push_secret_ids)
+          for_each = concat(local.hms_secret_ids, local.texting_secret_ids, local.push_secret_ids, local.worker_shared_secret_ids)
           content {
             name = env.value
             value_source {

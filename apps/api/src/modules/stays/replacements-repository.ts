@@ -8,17 +8,16 @@
  *   * Candidates: members who liked that listing after the request started, not living there, no
  *     block with anyone staying.
  *   * Approvals: each remaining member approves or rejects each candidate. When all approve, the
- *     request is filled: the candidate joins the stay on the move-out date, the leaving member's
- *     membership ends that day (a move-out review round opens for those who lived together), and
- *     the listing is paused.
+ *     candidate is asked.
+ *   * Answer: a verified candidate says yes, and the request is filled: they join the stay from the
+ *     move-out date, the leaving member keeps the home until that day is over (`leaving_on`; the
+ *     worker moves them out), and the listing is paused. Several may be asked; the first yes takes it.
  *   * Cancel: the leaving member; a copied draft goes with it.
  */
 import { STAY_LIMITS } from '@flatrimony/shared';
 import type { FieldCipher } from '@flatrimony/field-crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../lib/db.js';
-import { dropFromChoresIn } from './chores-repository.js';
-import { openRoundIn } from './reviews-repository.js';
 
 export interface ReplacementRow {
   id: string;
@@ -37,8 +36,18 @@ export interface ReplacementRow {
     displayName: string;
     likedAt: Date;
     approvals: { approverId: string; verdict: 'approved' | 'rejected' }[];
-    status: 'pending' | 'approved' | 'rejected';
+    status: 'pending' | 'approved' | 'rejected' | 'declined';
+    verified: boolean;
   }[];
+}
+
+export interface ReplacementOfferRow {
+  requestId: string;
+  moveInOn: string;
+  listingId: string;
+  listingTitle: string;
+  area: string;
+  flatmates: string[];
 }
 
 export type ReplacementStop =
@@ -69,10 +78,23 @@ export interface ReplacementsRepository {
     candidateId: string,
     verdict: 'approved' | 'rejected',
   ): Promise<
-    | { status: 'ok'; request: ReplacementRow; filled: boolean }
+    | { status: 'ok'; request: ReplacementRow }
     | ReplacementStop
     | { status: 'not_candidate' }
     | { status: 'candidate_busy' }
+  >;
+  /** Homes whose members all chose the caller, and that still wait for their answer. */
+  offers(callerId: string, locale: 'en' | 'hi'): Promise<ReplacementOfferRow[]>;
+  /** The chosen candidate's own answer. */
+  answer(
+    requestId: string,
+    callerId: string,
+    accept: boolean,
+  ): Promise<
+    | { status: 'ok'; stayId: string }
+    | ReplacementStop
+    | { status: 'verification_required' }
+    | { status: 'busy' }
   >;
   cancel(requestId: string, callerId: string): Promise<{ status: 'ok' } | ReplacementStop>;
 }
@@ -115,8 +137,18 @@ async function requestById(tx: Database, requestId: string): Promise<Replacement
   const remainingIds = remaining.map((m) => m.userId);
   const candidates = r.listing_id
     ? (
-        await sql<{ user_id: string; display_name: string; liked_at: Date | string }>`
-          select s.swiper_id as user_id, p.display_name, max(s.created_at) as liked_at
+        await sql<{
+          user_id: string;
+          display_name: string;
+          liked_at: Date | string;
+          verified: boolean;
+          declined: boolean;
+        }>`
+          select s.swiper_id as user_id, p.display_name, max(s.created_at) as liked_at,
+                 p.is_identity_verified as verified,
+                 exists (select 1 from public.replacement_answers ra
+                          where ra.request_id = ${requestId} and ra.candidate_id = s.swiper_id
+                            and not ra.accepted) as declined
             from public.swipes s
             join public.profiles p on p.id = s.swiper_id and p.deleted_at is null
            where s.listing_id = ${r.listing_id} and s.action in ('like', 'super_like')
@@ -126,7 +158,7 @@ async function requestById(tx: Database, requestId: string): Promise<Replacement
              and not exists (select 1 from public.blocks b
                               where (b.blocker_id = s.swiper_id and b.blocked_id = any(${remainingIds}::uuid[]))
                                  or (b.blocked_id = s.swiper_id and b.blocker_id = any(${remainingIds}::uuid[])))
-           group by s.swiper_id, p.display_name
+           group by s.swiper_id, p.display_name, p.is_identity_verified
            order by max(s.created_at), s.swiper_id
            limit 50`.execute(tx)
       ).rows
@@ -158,7 +190,9 @@ async function requestById(tx: Database, requestId: string): Promise<Replacement
             remainingIds.every((id) =>
               mine.some((a) => a.approverId === id && a.verdict === 'approved'),
             )
-          ? ('approved' as const)
+          ? c.declined
+            ? ('declined' as const)
+            : ('approved' as const)
           : ('pending' as const);
       return {
         userId: c.user_id,
@@ -166,6 +200,7 @@ async function requestById(tx: Database, requestId: string): Promise<Replacement
         likedAt: date(c.liked_at),
         approvals: mine,
         status,
+        verified: c.verified,
       };
     }),
   };
@@ -209,18 +244,15 @@ async function cancelIn(tx: Database, requestId: string, listingId: string | nul
                where id = ${listingId} and status = 'draft' and deleted_at is null`.execute(tx);
 }
 
-/**
- * Cancels a stay's open request when it can no longer be filled: the leaving member has left
- * without a replacement (`leavingUser`), or the stay ended (null). Run inside the leave.
- */
-export async function closeReplacementIn(tx: Database, stayId: string, leavingUser: string | null) {
-  const { rows } = await sql<{ id: string; listing_id: string | null }>`
-    select id, listing_id from public.replacement_requests
-     where stay_id = ${stayId} and status = 'open'
-       and (${leavingUser}::uuid is null or leaving_user = ${leavingUser}::uuid)
-     for update`.execute(tx);
-  for (const r of rows) await cancelIn(tx, r.id, r.listing_id);
+/** In a stay (pending or active) they have not left: they cannot join another. */
+async function livesElsewhere(tx: Database, userId: string) {
+  const { rows } = await sql`select 1 from public.stay_members
+    where user_id = ${userId} and left_on is null`.execute(tx);
+  return rows.length > 0;
 }
+
+/** Undoes the approval that would have chosen someone who cannot come. */
+class CandidateBusy extends Error {}
 
 export function pgReplacementsRepository(
   db: Database,
@@ -333,60 +365,129 @@ export function pgReplacementsRepository(
     },
 
     async decide(requestId, callerId, candidateId, verdict) {
-      return db.transaction().execute(async (tx) => {
-        const r = await lockRequest(tx, requestId, callerId);
-        // Only those staying decide; the leaving member does not.
-        if (!r || r.leaving_user === callerId) return { status: 'not_found' as const };
-        if (r.status !== 'open') return { status: 'closed' as const };
-        if (r.stay_status !== 'active') return { status: 'not_active' as const };
-        const before = (await requestById(tx, requestId))!;
-        if (!before.candidates.some((c) => c.userId === candidateId))
-          return { status: 'not_candidate' as const };
-        await sql`
+      return db
+        .transaction()
+        .execute(async (tx) => {
+          const r = await lockRequest(tx, requestId, callerId);
+          // Only those staying decide; the leaving member does not.
+          if (!r || r.leaving_user === callerId) return { status: 'not_found' as const };
+          if (r.status !== 'open') return { status: 'closed' as const };
+          if (r.stay_status !== 'active') return { status: 'not_active' as const };
+          const before = (await requestById(tx, requestId))!;
+          if (!before.candidates.some((c) => c.userId === candidateId))
+            return { status: 'not_candidate' as const };
+          await sql`
           insert into public.replacement_approvals (request_id, candidate_id, approver_id, verdict)
           values (${requestId}, ${candidateId}, ${callerId}, ${verdict}::public.approval_verdict)
           on conflict (request_id, candidate_id, approver_id)
           do update set verdict = excluded.verdict, decided_at = now()`.execute(tx);
-        const after = (await requestById(tx, requestId))!;
-        const candidate = after.candidates.find((c) => c.userId === candidateId)!;
-        if (candidate.status !== 'approved')
-          return { status: 'ok' as const, request: after, filled: false };
+          const after = (await requestById(tx, requestId))!;
+          const chosen = (r: ReplacementRow) =>
+            r.candidates.find((c) => c.userId === candidateId)?.status === 'approved';
+          if (chosen(after) && !chosen(before)) {
+            // Everyone staying said yes: now it is the candidate's turn, if they are free to come.
+            if (await livesElsewhere(tx, candidateId)) throw new CandidateBusy();
+            await notify(tx, [candidateId], r.stay_id, 'stay.replacement_offer');
+          }
+          return { status: 'ok' as const, request: after };
+        })
+        .catch((e: unknown) => {
+          if (e instanceof CandidateBusy) return { status: 'candidate_busy' as const };
+          throw e;
+        });
+    },
 
-        // Everyone staying approved: the candidate joins; the leaving member moves out that day.
-        const busy = await sql`select 1 from public.stay_members
-          where user_id = ${candidateId} and left_on is null`.execute(tx);
-        if (busy.rows.length) return { status: 'candidate_busy' as const };
-        const livedTogether = [r.leaving_user, ...after.remaining.map((m) => m.userId)].filter(
-          (u): u is string => !!u,
-        );
-        if (r.leaving_user) {
-          await sql`update public.stay_members set left_on = greatest(joined_on, ${r.move_out_on}::date)
-                     where stay_id = ${r.stay_id} and user_id = ${r.leaving_user}`.execute(tx);
-          // As when a member leaves (repository.ts): the others share the chores without them.
-          await dropFromChoresIn(tx, r.stay_id, r.leaving_user);
-        }
-        await openRoundIn(tx, r.stay_id, 'move_out', r.move_out_on, livedTogether);
-        await sql`insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
-                  values (${r.stay_id}, ${candidateId}, ${r.move_out_on}::date, now())`.execute(tx);
-        await sql`update public.replacement_requests
-                     set status = 'filled', accepted_candidate = ${candidateId}, decided_at = now()
-                   where id = ${requestId}`.execute(tx);
-        if (r.listing_id)
-          await sql`update public.listings set status = 'paused'
-                     where id = ${r.listing_id} and status = 'active'`.execute(tx);
-        await notify(tx, [candidateId], r.stay_id, 'stay.replacement_accepted');
-        await notify(
-          tx,
-          livedTogether.filter((u) => u !== callerId),
-          r.stay_id,
-          'stay.replacement_filled',
-        );
-        return {
-          status: 'ok' as const,
-          request: (await requestById(tx, requestId))!,
-          filled: true,
-        };
-      });
+    async offers(callerId, locale) {
+      const { rows } = await sql<{
+        id: string;
+        listing_title: string;
+        area: string;
+      }>`
+        select r.id, l.title as listing_title,
+               ${locale === 'hi' ? sql`a.name_hi` : sql`a.name_en`} as area
+          from public.replacement_requests r
+          join public.stays s on s.id = r.stay_id and s.status = 'active'
+          join public.listings l on l.id = r.listing_id and l.deleted_at is null
+          join ref.areas a on a.id = l.area_id
+         where r.status = 'open'
+           and exists (select 1 from public.replacement_approvals ap
+                        where ap.request_id = r.id and ap.candidate_id = ${callerId})
+         order by r.created_at`.execute(db);
+      const out: ReplacementOfferRow[] = [];
+      for (const row of rows) {
+        const r = await requestById(db, row.id);
+        if (r?.candidates.find((c) => c.userId === callerId)?.status !== 'approved') continue;
+        out.push({
+          requestId: r.id,
+          moveInOn: r.moveOutOn,
+          listingId: r.listingId!,
+          listingTitle: row.listing_title,
+          area: row.area,
+          flatmates: r.remaining.map((m) => m.displayName),
+        });
+      }
+      return out;
+    },
+
+    async answer(requestId, callerId, accept) {
+      return db
+        .transaction()
+        .execute(async (tx) => {
+          const { rows } = await sql<{
+            stay_id: string;
+            stay_status: string;
+            leaving_user: string | null;
+            listing_id: string | null;
+            verified: boolean;
+          }>`select r.stay_id, s.status::text as stay_status, r.leaving_user, r.listing_id,
+                    me.is_identity_verified as verified
+               from public.replacement_requests r
+               join public.stays s on s.id = r.stay_id
+               join public.profiles me on me.id = ${callerId} and me.deleted_at is null
+              where r.id = ${requestId} and r.status = 'open'
+              for update of r, s`.execute(tx);
+          const r = rows[0];
+          const request = r ? await requestById(tx, requestId) : null;
+          // Not chosen (or no longer): the same as no such request.
+          if (
+            !r ||
+            r.stay_status !== 'active' ||
+            request?.candidates.find((c) => c.userId === callerId)?.status !== 'approved'
+          )
+            return { status: 'not_found' as const };
+          if (accept && !r.verified) return { status: 'verification_required' as const };
+          if (accept && (await livesElsewhere(tx, callerId))) return { status: 'busy' as const };
+          await sql`insert into public.replacement_answers (request_id, candidate_id, accepted)
+                    values (${requestId}, ${callerId}, ${accept})`.execute(tx);
+          const staying = request.remaining.map((m) => m.userId);
+          const housemates = [...staying, ...(r.leaving_user ? [r.leaving_user] : [])];
+          if (!accept) {
+            await notify(tx, housemates, r.stay_id, 'stay.replacement_declined');
+            return { status: 'ok' as const, stayId: r.stay_id };
+          }
+          await sql`insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
+                    values (${r.stay_id}, ${callerId},
+                            greatest(${request.moveOutOn}::date, ${IST_TODAY}), now())`.execute(tx);
+          await sql`update public.replacement_requests
+                       set status = 'filled', accepted_candidate = ${callerId}, decided_at = now()
+                     where id = ${requestId}`.execute(tx);
+          if (r.listing_id)
+            await sql`update public.listings set status = 'paused'
+                       where id = ${r.listing_id} and status = 'active'`.execute(tx);
+          // The leaving member keeps the home until the day is over; a day already past is today.
+          if (r.leaving_user)
+            await sql`update public.stay_members
+                         set leaving_on = greatest(joined_on, ${request.moveOutOn}::date)
+                       where stay_id = ${r.stay_id} and user_id = ${r.leaving_user}
+                         and left_on is null`.execute(tx);
+          await notify(tx, housemates, r.stay_id, 'stay.replacement_filled');
+          return { status: 'ok' as const, stayId: r.stay_id };
+        })
+        .catch((e: unknown) => {
+          // Another stay started at the same moment: one home at a time (the unique index).
+          if ((e as { code?: string }).code === '23505') return { status: 'busy' as const };
+          throw e;
+        });
     },
 
     async cancel(requestId, callerId) {
