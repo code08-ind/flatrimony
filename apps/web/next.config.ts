@@ -23,6 +23,17 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // The selfie check page (T16.3, FR-VER-04): the one page that uses the camera; never cached,
+      // no referrer. Listed after the rule above so its Permissions-Policy wins.
+      {
+        source: '/:locale(en|hi)/liveness/:sessionId',
+        headers: [
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
       // The trusted contacts' page (T5.6): someone's live location; never cached, no referrer.
       {
         source: '/:locale(en|hi)/s',

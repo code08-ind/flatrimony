@@ -2167,6 +2167,7 @@
     "playPrice": "{days} days. Google Play shows the price before you pay.",
     "playPending": "Google Play is still processing your payment. It starts as soon as it goes through.",
     "playUnavailable": "Google Play could not be reached. Try again in a moment.",
+    "pending": "Payment pending. If you paid, your pass will appear shortly. Please do not pay again.",
     "failed": "The payment did not go through. Nothing was charged.",
     "error": "Something went wrong. Try again.",
     "history": "Your purchases",
@@ -2269,5 +2270,13 @@
     "body": "Use your fingerprint, face or phone lock to open it.",
     "unlock": "Unlock",
     "call112": "Emergency? Call 112"
+  },
+  "liveness": {
+    "title": "Selfie check",
+    "intro": "Allow the camera, keep your face in the oval and follow the light. It takes a few seconds. Nothing from the check is kept on your profile.",
+    "checking": "Checking your selfie...",
+    "done": "Thank you. Go back to Flatrimony: it shows the result by itself.",
+    "failed": "The selfie check could not finish. Go back to Flatrimony and start it again.",
+    "unavailable": "The selfie check is not available right now."
   }
 }

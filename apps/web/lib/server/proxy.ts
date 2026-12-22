@@ -63,6 +63,9 @@ export const ALLOWED_ROOTS = new Set([
   'replacements',
   // The landing page's waitlist form (T0.4): only POST waitlist.
   'waitlist',
+  // The selfie check page (T16.3): only POST liveness/complete (no sign-in: the Android app opens
+  // the page in the phone's browser).
+  'liveness',
 ]);
 
 /** The one verifications call the web app makes: the page an email link opens (T3.3). */
@@ -172,6 +175,8 @@ export function precheck(method: string, path: string[], headers: Headers): Prox
   if (path[0] === 'public' && !(method === 'POST' && path.join('/') === SAFETY_VIEW))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'dev' && !(method === 'POST' && path.join('/') === TEST_CHECKOUT))
+    return problem(404, 'not_found', 'Not found');
+  if (path[0] === 'liveness' && !(method === 'POST' && path.join('/') === 'liveness/complete'))
     return problem(404, 'not_found', 'Not found');
   if (path[0] === 'waitlist' && !(method === 'POST' && path.length === 1))
     return problem(404, 'not_found', 'Not found');

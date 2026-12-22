@@ -55,6 +55,18 @@ variable "secret_ids" {
     "GOOGLE_PLACES_API_KEY",
     # Service account key for checking Google Play purchases (T16.8); optional, Cloud Run's own account works too.
     "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON",
+    # AWS Rekognition (photo moderation, selfie liveness and face match; T16.3): an IAM user key pair for the API.
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    # 100ms live video tours (T16.4); VIDEO_PROVIDER=hms needs all four.
+    "HMS_ACCESS_KEY",
+    "HMS_APP_SECRET",
+    "HMS_TEMPLATE_ID",
+    "HMS_SUBDOMAIN",
+    # Razorpay (T16.7): key id (public, sent to Checkout), key secret, and the webhook signing secret.
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "RAZORPAY_WEBHOOK_SECRET",
     # Shared by the web app's server and the API: the API rate-limits web users by their own IP.
     "WEB_PROXY_SECRET",
     # Standard Webhooks secret(s) the DigiLocker provider signs its webhooks with (T3.1).
@@ -78,6 +90,12 @@ variable "supabase_url" {
 
 variable "web_app_url" {
   description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety text retries."
+  type        = string
+  default     = ""
+}
+
+variable "video_provider" {
+  description = "Live video tours (T16.4): \"hms\" gives the worker the 100ms settings so it closes the rooms of tours that ran out of time (needs the four HMS_* secrets to have a value). Empty: the worker skips that sweep."
   type        = string
   default     = ""
 }

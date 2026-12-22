@@ -31,6 +31,18 @@ describe('content security policy', () => {
     expect(local).not.toContain('upgrade-insecure-requests');
   });
 
+  it('lets Razorpay Checkout in only when asked (the Move Pass page)', () => {
+    const d = (csp: string) =>
+      Object.fromEntries(csp.split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
+    const off = d(contentSecurityPolicy('n', config));
+    expect(off['frame-src']).toBeUndefined();
+    expect(JSON.stringify(off)).not.toContain('razorpay');
+    const on = d(contentSecurityPolicy('n', config, { razorpay: true }));
+    expect(on['frame-src']).toContain('https://api.razorpay.com');
+    expect(on['connect-src']).toContain('https://lumberjack.razorpay.com');
+    expect(on['script-src']).toEqual(["'self'", "'nonce-n'", "'strict-dynamic'"]);
+  });
+
   it('skips a missing or malformed origin', () => {
     const csp = contentSecurityPolicy('n', { ...config, supabaseUrl: '' });
     expect(csp).toContain("connect-src 'self' https://api.flatrimony.test;");
@@ -40,5 +52,26 @@ describe('content security policy', () => {
     const a = newNonce();
     expect(atob(a)).toHaveLength(16);
     expect(newNonce()).not.toBe(a);
+  });
+});
+
+describe('content security policy of the selfie check page (T16.3)', () => {
+  const parse = (csp: string) =>
+    Object.fromEntries(csp.split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
+
+  it('adds AWS, WebAssembly and the camera stream there, and nowhere else', () => {
+    const d = parse(contentSecurityPolicy('n', config, { liveness: { region: 'ap-south-1' } }));
+    expect(d['script-src']).toContain("'wasm-unsafe-eval'");
+    expect(d['connect-src']).toEqual(
+      expect.arrayContaining([
+        'https://cognito-identity.ap-south-1.amazonaws.com',
+        'wss://streaming-rekognition.ap-south-1.amazonaws.com',
+      ]),
+    );
+    expect(d['media-src']).toEqual(["'self'", 'blob:']);
+    const plain = parse(contentSecurityPolicy('n', config));
+    expect(plain['script-src']).not.toContain("'wasm-unsafe-eval'");
+    expect(plain['media-src']).toBeUndefined();
+    expect(plain['connect-src'].join(' ')).not.toContain('amazonaws');
   });
 });
