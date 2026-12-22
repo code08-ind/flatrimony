@@ -70,3 +70,21 @@ describe('app.config: the icon and launch screen are our own artwork (T0.13)', (
     expect(mark).not.toMatch(/href|<image|url\(/);
   });
 });
+
+describe('app.config: the Maps key (T16.5)', () => {
+  it('without a key: no map key in the manifest, and the Map toggle is off', async () => {
+    vi.stubEnv('GOOGLE_MAPS_ANDROID_API_KEY', '');
+    const config = await configFor('production');
+    expect(config.android?.config?.googleMaps).toBeUndefined();
+    expect((config.extra as { mapEnabled: boolean }).mapEnabled).toBe(false);
+  });
+
+  it('with a key: it goes in the Android config, and the toggle shows', async () => {
+    vi.stubEnv('GOOGLE_MAPS_ANDROID_API_KEY', ' test-maps-key ');
+    const config = await configFor('production');
+    expect(config.android?.config?.googleMaps?.apiKey).toBe('test-maps-key');
+    expect((config.extra as { mapEnabled: boolean }).mapEnabled).toBe(true);
+    // The key reaches the manifest only; the JavaScript bundle's public config never carries it.
+    expect(JSON.stringify(config.extra)).not.toContain('test-maps-key');
+  });
+});

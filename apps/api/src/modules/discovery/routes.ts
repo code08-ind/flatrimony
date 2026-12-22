@@ -26,7 +26,7 @@ import type { PhotoStorage } from '../../lib/photo-storage.js';
 import { ApiError } from '../../plugins/errors.js';
 import { localeOf } from '../../lib/locale.js';
 import { rishtaReport } from './labels.js';
-import type { DiscoveryRepository, ViewerFacts } from './repository.js';
+import { MAX_PREFERENCE_AREAS, type DiscoveryRepository, type ViewerFacts } from './repository.js';
 import {
   asMatchProfile,
   deckItems,
@@ -164,7 +164,12 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
 
   app.get(
     '/discover/map',
-    { onRequest: app.requireUser, schema: { querystring: MapQuery, response: { 200: MapPins } } },
+    {
+      onRequest: app.requireUser,
+      // Panning a map asks again and again, and each answer re-checks a whole deck.
+      config: { rateLimit: { bucket: 'discover-map', limit: 30, windowMs: 60_000 } },
+      schema: { querystring: MapQuery, response: { 200: MapPins } },
+    },
     async (req, reply) => {
       const viewer = await viewerOf(req.user!.id);
       checkMode(viewer, 'rooms');
@@ -191,6 +196,7 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
         if (lng < minLng || lng > maxLng || lat < minLat || lat > maxLat) continue;
         pins.push({
           listingId: room.id,
+          ownerId: room.ownerId,
           approxLocation: room.approxLocation,
           rentPerPersonInr: room.rentPerPersonInr,
           score: i.score,
@@ -230,8 +236,11 @@ export const discoveryRoutes: FastifyPluginAsyncZod<DiscoveryRoutesOptions> = as
       const later = (await deps.repo.countIf(viewer.id, mode, { moveInTo: toDate })) - now;
       if (later > 0) hints.push({ code: 'widen_move_in', toDate, estimatedMore: later });
       // More areas, while the member has fewer than 3: counted with the nearest ones they lack.
-      const nearby = (await deps.repo.countIf(viewer.id, mode, { nearestAreas: true })) - now;
-      if (nearby > 0) hints.push({ code: 'add_areas', estimatedMore: nearby });
+      // With all 3 there is nothing to add: a room published between the two counts is not a hint.
+      if (viewer.areaIds.length < MAX_PREFERENCE_AREAS) {
+        const nearby = (await deps.repo.countIf(viewer.id, mode, { nearestAreas: true })) - now;
+        if (nearby > 0) hints.push({ code: 'add_areas', estimatedMore: nearby });
+      }
       if (!viewer.isIdentityVerified) hints.push({ code: 'verify_identity' });
       if (hints.length === 0) hints.push({ code: 'check_back_later' });
       return { hints };

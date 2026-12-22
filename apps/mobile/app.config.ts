@@ -28,6 +28,13 @@ const withLocalCleartext: ConfigPlugin = (cfg) =>
     return mod;
   });
 
+/**
+ * Maps SDK for Android key (Discover's map view, T16.5; FR-DISC-01). It ends up in the app's
+ * manifest, so it is not a secret: restrict it in Google Cloud to this package id and the
+ * signing certificate, and to the Maps SDK for Android API. Empty: the app has no Map toggle.
+ */
+const MAPS_ANDROID_API_KEY = (process.env.GOOGLE_MAPS_ANDROID_API_KEY ?? '').trim();
+
 const config: ExpoConfig = {
   name: APP_ENV === 'production' ? 'Flatrimony' : `Flatrimony (${APP_ENV})`,
   slug: 'flatrimony',
@@ -53,6 +60,8 @@ const config: ExpoConfig = {
     ...(process.env.GOOGLE_SERVICES_JSON
       ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON }
       : {}),
+    // react-native-maps reads the key from the manifest (Expo writes it from this field).
+    ...(MAPS_ANDROID_API_KEY ? { config: { googleMaps: { apiKey: MAPS_ANDROID_API_KEY } } } : {}),
   },
   runtimeVersion: { policy: 'fingerprint' },
   plugins: [
@@ -124,6 +133,8 @@ const config: ExpoConfig = {
     posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '',
     // Play Integrity standard requests (T3.6/T3.7); empty until the Play Console project exists.
     playIntegrityCloudProject: process.env.EXPO_PUBLIC_PLAY_INTEGRITY_CLOUD_PROJECT ?? '',
+    // Discover's map view exists only in builds made with a Maps key (the key itself is not here).
+    mapEnabled: MAPS_ANDROID_API_KEY !== '',
     eas: { projectId: EAS_PROJECT_ID },
   },
 };
