@@ -132,6 +132,9 @@ importers:
       '@flatrimony/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@flatrimony/video-hms':
+        specifier: workspace:*
+        version: link:../../packages/video-hms
       '@supabase/storage-js':
         specifier: 2.119.0
         version: 2.119.0
@@ -435,6 +438,9 @@ importers:
       '@flatrimony/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@flatrimony/video-hms':
+        specifier: workspace:*
+        version: link:../../packages/video-hms
       '@supabase/storage-js':
         specifier: 2.119.0
         version: 2.119.0
@@ -666,6 +672,27 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      '@flatrimony/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.12
+      '@typescript/native':
+        specifier: npm:typescript@^7.0.2
+        version: typescript@7.0.2
+      '@vitest/coverage-v8':
+        specifier: ^5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      typescript:
+        specifier: npm:@typescript/typescript6@^6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.8(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/video-hms:
     devDependencies:
       '@flatrimony/config':
         specifier: workspace:*
@@ -7589,7 +7616,7 @@ snapshots:
       '@jest/schemas': 29.6.3
       '@types/istanbul-lib-coverage': 2.0.6
       '@types/istanbul-reports': 3.0.4
-      '@types/node': 22.20.5
+      '@types/node': 26.6.12
       '@types/yargs': 17.0.35
       chalk: 4.1.2
 
@@ -9642,7 +9669,7 @@ snapshots:
   jest-util@29.7.0:
     dependencies:
       '@jest/types': 29.6.3
-      '@types/node': 22.20.5
+      '@types/node': 26.6.12
       chalk: 4.1.2
       ci-info: 3.9.0
       graceful-fs: 4.2.11
@@ -9659,7 +9686,7 @@ snapshots:
 
   jest-worker@29.7.0:
     dependencies:
-      '@types/node': 22.20.5
+      '@types/node': 26.6.12
       jest-util: 29.7.0
       merge-stream: 2.0.0
       supports-color: 8.1.1

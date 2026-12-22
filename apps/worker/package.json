@@ -18,6 +18,7 @@
   "dependencies": {
     "@flatrimony/db-types": "workspace:*",
     "@flatrimony/field-crypto": "workspace:*",
+    "@flatrimony/video-hms": "workspace:*",
     "@flatrimony/i18n": "workspace:*",
     "@flatrimony/routing": "workspace:*",
     "@flatrimony/shared": "workspace:*",
