@@ -37,6 +37,11 @@ export interface DigiLockerSession {
 export interface DigiLockerProvider {
   /** Stored in verifications.provider. */
   name: string;
+  /**
+   * True when the provider sends no webhook: the result is fetched while the app polls
+   * GET /v1/verifications/:id (messagecentral.ts).
+   */
+  pollsResult?: boolean;
   start(opts: { verificationId: string }): Promise<DigiLockerSession>;
   /** null when the provider does not know the reference. */
   result(providerRef: string): Promise<ProviderResult | null>;
