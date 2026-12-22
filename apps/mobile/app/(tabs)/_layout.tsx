@@ -3,6 +3,7 @@ import { useSession } from '../../src/auth/session';
 import { useMe } from '../../src/me';
 import { badgeText, isComplete } from '@flatrimony/client';
 import { useNotifications } from '../../src/notifications/NotificationsProvider';
+import { usePlayRecovery } from '../../src/payments/usePlayRecovery';
 import { useCurrentStay } from '../../src/stay/status';
 import { ProfileLoadError } from '../../src/ui/ProfileLoadError';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ export default function TabsLayout() {
   const { unread } = useNotifications();
   // Ghar (v1.1, docs/06 §5.1) shows while the member lives in an active stay.
   const stay = useCurrentStay();
+  usePlayRecovery(!!session);
   if (loading) return null;
   if (!session) return <Redirect href="/welcome" />;
   // Until the profile is known the tabs stay hidden; an unfinished profile goes to onboarding.

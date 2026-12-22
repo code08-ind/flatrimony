@@ -53,6 +53,8 @@ variable "secret_ids" {
     "HASH_PEPPER",
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
+    # Service account key for checking Google Play purchases (T16.8); optional, Cloud Run's own account works too.
+    "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON",
     # AWS Rekognition (photo moderation, selfie liveness and face match; T16.3): an IAM user key pair for the API.
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",

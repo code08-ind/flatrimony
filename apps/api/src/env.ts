@@ -130,6 +130,35 @@ export const EnvSchema = z.object({
    * picks an image-moderation vendor (Blocked): every first profile photo waits for a moderator.
    * `mock` is a size-based stand-in for tests (lib/image-moderation.ts), refused in production.
    */
+  /**
+   * Google Play Billing for Move Pass and boosts bought in the Android app (T16.8). `none`: not
+   * on sale in the app. `mock` lets local development and CI buy without Google; its tokens can be
+   * made up by anyone, so it is refused outside local. Unset: `mock` in local, `none` elsewhere
+   * (the website can open before the Play Console account exists). `google` verifies each
+   * purchase token with the Google Play Developer API and needs GOOGLE_PLAY_PACKAGE_NAME. Without
+   * GOOGLE_PLAY_SERVICE_ACCOUNT_JSON it uses the runtime's service account (Cloud Run).
+   */
+  PLAY_BILLING_PROVIDER: z.enum(['none', 'mock', 'google']).optional(),
+  GOOGLE_PLAY_PACKAGE_NAME: z.string().min(1).optional(),
+  GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z
+    .string()
+    .optional()
+    .superRefine((v, ctx) => {
+      if (v === undefined) return;
+      try {
+        const j = JSON.parse(v) as { client_email?: unknown; private_key?: unknown };
+        if (typeof j.client_email !== 'string' || typeof j.private_key !== 'string')
+          throw new Error('missing client_email or private_key');
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'must be a service account key JSON with client_email and private_key',
+        });
+      }
+    }),
+  /** The Play Console product ids for our products (Play shows its own localised price). */
+  PLAY_SKU_MOVE_PASS_30D: z.string().min(1).default('move_pass_30d'),
+  PLAY_SKU_LISTING_BOOST_7D: z.string().min(1).default('listing_boost_7d'),
   IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock', 'aws']).default('none'),
   /**
    * AWS Rekognition (IMAGE_MODERATION_PROVIDER=aws, LIVENESS_PROVIDER=aws): the region (Face
@@ -259,6 +288,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.PLACES_PROVIDER === 'google' && !env.GOOGLE_PLACES_API_KEY) {
     throw new Error('PLACES_PROVIDER=google needs GOOGLE_PLACES_API_KEY');
   }
+  if (env.PLAY_BILLING_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME) {
+    throw new Error('PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
+  }
   if (env.APP_ENV === 'production' && env.PLACES_PROVIDER === 'mock') {
     throw new Error('PLACES_PROVIDER=mock is not allowed in production');
   }
@@ -308,6 +340,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.APP_ENV === 'production' && env.PLAY_INTEGRITY_PROVIDER === 'mock') {
     throw new Error('PLAY_INTEGRITY_PROVIDER=mock is not allowed in production');
+  }
+  if (env.APP_ENV !== 'local' && env.PLAY_BILLING_PROVIDER === 'mock') {
+    throw new Error('PLAY_BILLING_PROVIDER=mock is not allowed outside local development');
   }
   if (
     env.APP_ENV === 'production' &&
