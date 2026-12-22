@@ -1,13 +1,13 @@
 /**
  * The payment provider (FR-PAY-02). Razorpay's webhook signature is HMAC-SHA256 of the raw body
  * with the webhook secret, hex, in `X-Razorpay-Signature`; that check is real and shared with the
- * mock. Orders and refunds are mocked until the founder's Razorpay account exists (T0.9): the mock
+ * mock. The real orders and refunds are in razorpay.ts (T16.7); the mock
  * makes order ids and "pays" through a test checkout that sends a signed webhook like Razorpay's.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export interface PaymentProvider {
-  readonly name: 'mock';
+  readonly name: 'mock' | 'razorpay';
   readonly keyId: string;
   createOrder(amountPaise: number, receipt: string): Promise<{ orderId: string }>;
   refund(paymentId: string, amountPaise: number): Promise<{ refundId: string }>;

@@ -33,6 +33,8 @@ import { notificationPush } from './tasks/notifications.js';
 import { chatPurge } from './tasks/chat-purge.js';
 import { brokerRisk } from './tasks/broker-risk.js';
 import { apiStorePurge } from './tasks/api-stores.js';
+import { hmsConfig, hmsProvider } from '@flatrimony/video-hms';
+import { videoRoomSweep } from './tasks/video-rooms.js';
 import { expoPushSender, mockPushSender } from './push.js';
 
 /** How the worker reaches the routing service: a Google ID token on Cloud Run, none locally. */
@@ -121,6 +123,8 @@ export function tasksFor(env: WorkerEnv): {
         ]
       : []),
     safetyPurge(),
+    // Video tours (T16.4): close the 100ms rooms of tours that ended or ran out of time.
+    ...(env.VIDEO_PROVIDER === 'hms' ? [videoRoomSweep(hmsProvider(hmsConfig(env)))] : []),
     // Push (T5.7) last: everything the tasks above notified goes out on this same tick. Never the
     // mock in production (it would mark pushes sent that nobody got).
     ...(env.PUSH_PROVIDER === 'expo'
@@ -135,6 +139,7 @@ export function tasksFor(env: WorkerEnv): {
         ? []
         : [notificationPush({ sender: mockPushSender() })]),
   ];
+  if (env.VIDEO_PROVIDER !== 'hms') skipped.push('video.close-rooms');
   if (env.PUSH_PROVIDER !== 'expo' && env.APP_ENV === 'production')
     skipped.push('notifications.push');
   if (!(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL) || env.APP_ENV === 'production')

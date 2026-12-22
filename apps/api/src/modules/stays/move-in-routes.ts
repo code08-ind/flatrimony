@@ -239,20 +239,25 @@ export const moveInRoutes: FastifyPluginAsyncZod<MoveInRoutesOptions> = async (a
       const store = storage();
       const original = await store.download(storageKey);
       if (!original) throw invalid('body.storageKey', 'upload_missing', 'Upload the file first');
-      // The original (with its EXIF/GPS) goes at once, whatever happens next.
-      await store
-        .remove([storageKey])
-        .catch((err: unknown) => req.log.warn({ err: (err as Error).name }, 'cleanup failed'));
+      // The original (with its EXIF/GPS) goes at once, whatever happens next; only a photo that could
+      // not be checked right now stays, for the member's retry (the upload sweep removes it after).
+      let retryable = false;
       let processed;
       try {
         processed = await withImageSlot(() => processPhoto(original));
+        if ((await judgePhoto(opts.moderator ?? null, processed)).refused)
+          throw invalid('body.storageKey', 'explicit_content', 'This photo cannot be added');
       } catch (err) {
         if (err instanceof ImageError)
           throw invalid('body.storageKey', err.reason, 'Use a JPEG or WebP photo');
+        retryable = err instanceof ApiError && err.code === 'upstream.unavailable';
         throw err;
+      } finally {
+        if (!retryable)
+          await store
+            .remove([storageKey])
+            .catch((err: unknown) => req.log.warn({ err: (err as Error).name }, 'cleanup failed'));
       }
-      if ((await judgePhoto(opts.moderator ?? null, processed)).refused)
-        throw invalid('body.storageKey', 'explicit_content', 'This photo cannot be added');
       const webp = processed.webp;
       const finalKey = `${logId}/${randomUUID()}.webp`;
       await store.upload(finalKey, webp, 'image/webp');

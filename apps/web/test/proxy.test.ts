@@ -84,6 +84,15 @@ describe('what may pass the proxy at all', () => {
     expect(precheck('GET', ['waitlist'], headers({}))?.status).toBe(404);
   });
 
+  it('of liveness, only POST liveness/complete (T16.3)', () => {
+    const post = (path: string[]) =>
+      precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));
+    expect(post(['liveness', 'complete'])).toBeNull();
+    expect(post(['liveness', 'other'])?.status).toBe(404);
+    expect(post(['liveness'])?.status).toBe(404);
+    expect(precheck('GET', ['liveness', 'complete'], headers({}))?.status).toBe(404);
+  });
+
   it('of dev, only the mock test checkout (POST); payments and products pass', () => {
     const post = (path: string[]) =>
       precheck('POST', path, headers({ origin: 'https://flatrimony.in' }));

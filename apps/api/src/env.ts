@@ -68,27 +68,51 @@ export const EnvSchema = z.object({
       }
     }),
   /**
-   * DigiLocker identity provider (T3.1). Only `mock` exists until the founder picks a licensed
-   * provider (T0.7, OQ-02); refused in production.
+   * DigiLocker identity provider (T3.1, T16.2): `mock` (default; refused in production) or
+   * `messagecentral` (Message Central eKYCNow; needs MESSAGE_CENTRAL_EKYC_API_KEY and
+   * MESSAGE_CENTRAL_EKYC_CUSTOMER_ID).
    */
-  DIGILOCKER_PROVIDER: z.enum(['mock']).default('mock'),
+  DIGILOCKER_PROVIDER: z.enum(['mock', 'messagecentral']).default('mock'),
+  /** eKYCNow API key (console → Developers Guide → API Key), without the "Bearer " prefix. */
+  MESSAGE_CENTRAL_EKYC_API_KEY: z.string().min(1).optional(),
+  /** eKYCNow Customer ID (console → Settings). */
+  MESSAGE_CENTRAL_EKYC_CUSTOMER_ID: z.string().min(1).optional(),
   /**
-   * Payments (v1.1, FR-PAY). Only `mock` exists until the founder's Razorpay account (T0.9) and the
-   * Play Billing decision (OQ-04); refused in production.
+   * Payments (v1.1, FR-PAY). `razorpay` (T16.7: the website; needs RAZORPAY_KEY_ID,
+   * RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET) or `mock`, which production refuses.
    */
-  PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  PAYMENTS_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
+  /** Razorpay's public key id (sent to Checkout) and its secret (orders, refunds, signatures). */
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   /**
-   * The video provider for live video tours in chat (FR-SAFE-06). Only `mock` exists until the
-   * founder picks a vendor (Blocked); refused in production, where tours are then not offered.
-   * Unset: `mock` in local development, `none` elsewhere.
+   * The video provider for live video tours in chat (FR-SAFE-06): `hms` (100ms, T16.4; needs the
+   * HMS_* settings) or `mock` (refused in production). Unset: `mock` in local development,
+   * `none` elsewhere (no tours offered).
    */
-  VIDEO_PROVIDER: z.enum(['none', 'mock']).optional(),
+  VIDEO_PROVIDER: z.enum(['none', 'mock', 'hms']).optional(),
+  /** 100ms app access key and secret (dashboard > Developer; they sign the management token). */
+  HMS_ACCESS_KEY: z.string().min(1).optional(),
+  HMS_APP_SECRET: z.string().min(1).optional(),
+  /** The 100ms template for tour rooms: no recording, one role for the two members. */
+  HMS_TEMPLATE_ID: z.string().min(1).optional(),
+  /** The Prebuilt subdomain: `<HMS_SUBDOMAIN>.app.100ms.live`. */
+  HMS_SUBDOMAIN: z
+    .string()
+    .regex(/^[A-Za-z0-9-]+$/, 'letters, digits and hyphens only')
+    .optional(),
+  /** The template role the two members join as (default `guest`). */
+  HMS_ROLE: z.string().min(1).optional(),
   /**
    * The selfie liveness provider (FR-VER-04). Only `mock` exists until the founder picks a vendor
    * (Blocked); refused in production, where the selfie check is then not offered. Unset: `mock`
    * in local development, `none` elsewhere.
    */
-  LIVENESS_PROVIDER: z.enum(['none', 'mock']).optional(),
+  LIVENESS_PROVIDER: z.enum(['none', 'mock', 'aws']).optional(),
+  /** Liveness confidence (0-100) at or above which a selfie counts as a live person (aws). */
+  LIVENESS_MIN_CONFIDENCE: z.coerce.number().min(0).max(100).default(80),
+  /** CompareFaces similarity (0-100) at or above which the selfie matches a profile photo (aws). */
+  FACE_MATCH_MIN_SIMILARITY: z.coerce.number().min(0).max(100).default(90),
   /** Standard Webhooks secret(s) the liveness provider signs its webhooks with. */
   LIVENESS_WEBHOOK_SECRETS: z
     .string()
@@ -106,7 +130,18 @@ export const EnvSchema = z.object({
    * picks an image-moderation vendor (Blocked): every first profile photo waits for a moderator.
    * `mock` is a size-based stand-in for tests (lib/image-moderation.ts), refused in production.
    */
-  IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock']).default('none'),
+  IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock', 'aws']).default('none'),
+  /**
+   * AWS Rekognition (IMAGE_MODERATION_PROVIDER=aws, LIVENESS_PROVIDER=aws): the region (Face
+   * Liveness and moderation are both available in ap-south-1) and, optionally, static keys; with
+   * none the AWS default credential chain applies (instance or task role).
+   */
+  AWS_REGION: z
+    .string()
+    .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'an AWS region such as ap-south-1')
+    .default('ap-south-1'),
+  AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   /** The secret the payment provider signs webhooks with (Razorpay: HMAC-SHA256, hex). */
   RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Standard Webhooks secret(s) the provider signs its webhooks with: `v1,whsec_<base64>`. */
@@ -184,10 +219,15 @@ export const EnvSchema = z.object({
    */
   PLAY_INTEGRITY_PROVIDER: z.enum(['mock']).default('mock'),
   /**
-   * Transactional email for work/college email links (T3.3). Only `mock` exists until the founder
-   * picks a vendor and sets up the sending domain (docs/07 T3.3, Blocked); refused in production.
+   * Transactional email for work/college email links (T3.3). `mock` (default) keeps messages in
+   * memory and is refused in production; `resend` (T16.6) needs RESEND_API_KEY and EMAIL_FROM and a
+   * verified sending domain (docs/runbooks/email-resend.md).
    */
-  EMAIL_PROVIDER: z.enum(['mock']).default('mock'),
+  EMAIL_PROVIDER: z.enum(['mock', 'resend']).default('mock'),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  /** Sender, e.g. `Flatrimony <no-reply@flatrimony.in>`. Its domain must be verified in Resend. */
+  EMAIL_FROM: z.string().min(3).optional(),
+  EMAIL_REPLY_TO: z.string().min(3).optional(),
   /**
    * The web app's public origin: email links open its confirm page (`/{locale}/verify-email`).
    * Required outside local; local default http://localhost:3000.
@@ -222,17 +262,46 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.PLACES_PROVIDER === 'mock') {
     throw new Error('PLACES_PROVIDER=mock is not allowed in production');
   }
+  if (
+    env.DIGILOCKER_PROVIDER === 'messagecentral' &&
+    (!env.MESSAGE_CENTRAL_EKYC_API_KEY || !env.MESSAGE_CENTRAL_EKYC_CUSTOMER_ID)
+  ) {
+    throw new Error(
+      'DIGILOCKER_PROVIDER=messagecentral needs MESSAGE_CENTRAL_EKYC_API_KEY and MESSAGE_CENTRAL_EKYC_CUSTOMER_ID',
+    );
+  }
+  if (env.DIGILOCKER_PROVIDER === 'messagecentral' && !env.PUBLIC_API_URL) {
+    throw new Error('DIGILOCKER_PROVIDER=messagecentral needs PUBLIC_API_URL (the return page)');
+  }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
+  }
+  if (
+    env.VIDEO_PROVIDER === 'hms' &&
+    !(env.HMS_ACCESS_KEY && env.HMS_APP_SECRET && env.HMS_TEMPLATE_ID && env.HMS_SUBDOMAIN)
+  ) {
+    throw new Error(
+      'VIDEO_PROVIDER=hms needs HMS_ACCESS_KEY, HMS_APP_SECRET, HMS_TEMPLATE_ID and HMS_SUBDOMAIN',
+    );
   }
   if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER === 'mock') {
     throw new Error('VIDEO_PROVIDER=mock is not allowed in production');
   }
+  if (!env.AWS_ACCESS_KEY_ID !== !env.AWS_SECRET_ACCESS_KEY)
+    throw new Error('AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together');
   if (env.APP_ENV === 'production' && env.LIVENESS_PROVIDER === 'mock') {
     throw new Error('LIVENESS_PROVIDER=mock is not allowed in production');
   }
   if (env.APP_ENV === 'production' && env.IMAGE_MODERATION_PROVIDER === 'mock') {
     throw new Error('IMAGE_MODERATION_PROVIDER=mock is not allowed in production');
+  }
+  if (
+    env.PAYMENTS_PROVIDER === 'razorpay' &&
+    !(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET)
+  ) {
+    throw new Error(
+      'PAYMENTS_PROVIDER=razorpay needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET',
+    );
   }
   if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
     throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');
@@ -247,6 +316,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(
       'R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required in production',
     );
+  }
+  if (env.EMAIL_PROVIDER === 'resend' && !(env.RESEND_API_KEY && env.EMAIL_FROM)) {
+    throw new Error('EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM');
   }
   if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'mock') {
     throw new Error('EMAIL_PROVIDER=mock is not allowed in production');
@@ -272,7 +344,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error('FIELD_ENCRYPTION_KEY is required outside local development');
     if (!env.PUBLIC_API_URL)
       throw new Error('PUBLIC_API_URL is required outside local development');
-    if (!env.DIGILOCKER_WEBHOOK_SECRETS)
+    // Message Central sends no webhook (its result is polled), so it has no secret to set.
+    if (!env.DIGILOCKER_WEBHOOK_SECRETS && env.DIGILOCKER_PROVIDER !== 'messagecentral')
       throw new Error('DIGILOCKER_WEBHOOK_SECRETS is required outside local development');
     // Work/college email links open the web app (T3.3).
     if (!env.WEB_APP_URL) throw new Error('WEB_APP_URL is required outside local development');

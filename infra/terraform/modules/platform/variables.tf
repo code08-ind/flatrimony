@@ -71,15 +71,30 @@ variable "secret_ids" {
     "HASH_PEPPER",
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
+    # AWS Rekognition (photo moderation, selfie liveness and face match; T16.3): an IAM user key pair for the API.
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    # 100ms live video tours (T16.4); VIDEO_PROVIDER=hms needs all four.
+    "HMS_ACCESS_KEY",
+    "HMS_APP_SECRET",
+    "HMS_TEMPLATE_ID",
+    "HMS_SUBDOMAIN",
+    # Razorpay (T16.7): key id (public, sent to Checkout), key secret, and the webhook signing secret.
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "RAZORPAY_WEBHOOK_SECRET",
     # Shared by the web app's server and the API: the API rate-limits web users by their own IP.
     "WEB_PROXY_SECRET",
     # Standard Webhooks secret(s) the DigiLocker provider signs its webhooks with (T3.1).
     "DIGILOCKER_WEBHOOK_SECRETS",
+    # Message Central eKYCNow API key and Customer ID for DigiLocker verification (T16.2).
+    "MESSAGE_CENTRAL_EKYC_API_KEY",
+    "MESSAGE_CENTRAL_EKYC_CUSTOMER_ID",
     # Cloudflare R2 API token (S3 access key pair) for walkthrough videos (T3.6; docs/runbooks/r2-walkthroughs.md).
     "R2_ACCESS_KEY_ID",
     "R2_SECRET_ACCESS_KEY",
-    # Transactional email vendor key for work/college email links (T3.3; vendor not chosen yet).
-    "EMAIL_API_KEY",
+    # Resend API key for work/college email links (T3.3, T16.6; docs/runbooks/email-resend.md).
+    "RESEND_API_KEY",
   ]
 }
 
@@ -91,6 +106,12 @@ variable "supabase_url" {
 
 variable "web_app_url" {
   description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety text retries."
+  type        = string
+  default     = ""
+}
+
+variable "video_provider" {
+  description = "Live video tours (T16.4): \"hms\" gives the worker the 100ms settings so it closes the rooms of tours that ran out of time (needs the four HMS_* secrets to have a value). Empty: the worker skips that sweep."
   type        = string
   default     = ""
 }

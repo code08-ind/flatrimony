@@ -7,11 +7,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { webConfig } from './lib/server/config';
 import { contentSecurityPolicy, newNonce } from './lib/server/csp';
+import { livenessConfig } from './lib/server/liveness';
 
 export function proxy(request: NextRequest) {
   const nonce = newNonce();
+  // The selfie check page (T16.3) is the one place that may use the camera and reach AWS.
+  const liveness = /^\/(en|hi)\/liveness\/[^/]+\/?$/.test(request.nextUrl.pathname)
+    ? livenessConfig()
+    : null;
   const policy = contentSecurityPolicy(nonce, webConfig(), {
     dev: process.env.NODE_ENV === 'development',
+    // Razorpay Checkout is allowed on the Move Pass page only.
+    razorpay: /^\/(en|hi)\/profile\/move-pass\/?$/.test(request.nextUrl.pathname),
+    ...(liveness ? { liveness: { region: liveness.region } } : {}),
   });
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);

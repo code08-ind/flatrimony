@@ -1,7 +1,7 @@
 /**
- * Transactional email (docs/03 §4: Resend or Amazon SES), used for work and college email links
- * (T3.3, FR-VER-05). No vendor account exists yet (Blocked in docs/07 T3.3), so only the mock
- * exists; it is refused in production at startup.
+ * Transactional email, used for work and college email links (T3.3, FR-VER-05). `mock` is the
+ * default for local development and CI and is refused in production at startup; `resend` sends
+ * through Resend's HTTP API (T16.6; docs/launch/lean-launch-plan.md).
  *
  * Never log addresses, links or tokens (docs/03 §13.1).
  */
@@ -9,6 +9,13 @@ export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
+  /** Optional HTML alternative (the plain text is always sent too). */
+  html?: string;
+  /**
+   * A stable id for this send (for example the verification id). Providers that support it use it
+   * so a retried request does not deliver twice. Never put an address or token in it.
+   */
+  idempotencyKey?: string;
 }
 
 export interface EmailProvider {
@@ -20,11 +27,21 @@ export interface EmailProvider {
   send(message: EmailMessage, signal?: AbortSignal): Promise<void>;
 }
 
-/** The provider could not take the message (try again later). */
+/** The provider could not take the message (try again later: rate limit, outage, timeout). */
 export class EmailUnavailable extends Error {
+  readonly retryable = true;
   constructor() {
     super('email_unavailable');
     this.name = 'EmailUnavailable';
+  }
+}
+
+/** The provider refused the message (bad sender, bad key, bad address): retrying will not help. */
+export class EmailRejected extends Error {
+  readonly retryable = false;
+  constructor() {
+    super('email_rejected');
+    this.name = 'EmailRejected';
   }
 }
 
@@ -65,10 +82,79 @@ export function isMockEmailProvider(p: EmailProvider): p is MockEmailProvider {
   return p.name === 'mock' && typeof (p as Partial<MockEmailProvider>).latest === 'function';
 }
 
-/** Picks the provider named by EMAIL_PROVIDER. Only the mock exists until a vendor is chosen. */
-export function createEmailProvider(name: 'mock'): EmailProvider {
+export interface ResendConfig {
+  apiKey: string;
+  /** The sender, for example `Flatrimony <no-reply@flatrimony.in>`; the domain must be verified. */
+  from: string;
+  replyTo?: string;
+  /** Tests inject a fake. */
+  fetch?: typeof fetch;
+  baseUrl?: string;
+  timeoutMs?: number;
+}
+
+const RESEND_TIMEOUT_MS = 8_000;
+
+/**
+ * Resend's HTTP API: POST /emails with a Bearer API key, `from`, `to`, `subject`, `text`, `html`,
+ * `reply_to` and an `Idempotency-Key` header (1 to 256 characters, kept for 24 hours).
+ * Docs: https://resend.com/docs/api-reference/emails/send-email and
+ * https://resend.com/docs/api-reference/errors (400/401/403/422 are ours to fix; 409 means the same
+ * idempotency key is in flight; 429 and 5xx are worth retrying later).
+ *
+ * Nothing about the message goes into a thrown error or a log line: only the error class name.
+ */
+export function resendEmailProvider(cfg: ResendConfig): EmailProvider {
+  const doFetch = cfg.fetch ?? fetch;
+  const url = `${(cfg.baseUrl ?? 'https://api.resend.com').replace(/\/+$/, '')}/emails`;
+  return {
+    name: 'resend',
+    async send(message, signal) {
+      signal?.throwIfAborted();
+      const timeout = AbortSignal.timeout(cfg.timeoutMs ?? RESEND_TIMEOUT_MS);
+      const headers: Record<string, string> = {
+        authorization: `Bearer ${cfg.apiKey}`,
+        'content-type': 'application/json',
+      };
+      if (message.idempotencyKey) headers['idempotency-key'] = message.idempotencyKey.slice(0, 256);
+      const body: Record<string, unknown> = {
+        from: cfg.from,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+      };
+      if (message.html) body.html = message.html;
+      if (cfg.replyTo) body.reply_to = cfg.replyTo;
+      let res: Response;
+      try {
+        res = await doFetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+      } catch {
+        // Timeout, abort or network failure.
+        throw new EmailUnavailable();
+      }
+      // The body is never read: it can echo the address.
+      void res.body?.cancel().catch(() => undefined);
+      if (res.ok) return;
+      // 409 is a concurrent request with the same key: a retry shortly after is fine.
+      if (res.status === 429 || res.status === 409 || res.status >= 500)
+        throw new EmailUnavailable();
+      throw new EmailRejected();
+    },
+  };
+}
+
+/** Picks the provider named by EMAIL_PROVIDER. `resend` needs its config (checked in loadEnv). */
+export function createEmailProvider(name: 'mock' | 'resend', resend?: ResendConfig): EmailProvider {
   switch (name) {
     case 'mock':
       return mockEmailProvider();
+    case 'resend':
+      if (!resend) throw new Error('EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM');
+      return resendEmailProvider(resend);
   }
 }
