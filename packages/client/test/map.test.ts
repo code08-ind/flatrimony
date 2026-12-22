@@ -4,6 +4,7 @@ import {
   groupPins,
   mapKeyPresent,
   NCR_REGION,
+  pinsCapped,
   regionInNcr,
   showMapToggle,
   type MapPin,
@@ -68,5 +69,12 @@ describe('groupPins', () => {
   });
   it('is empty for no pins', () => {
     expect(groupPins([])).toEqual([]);
+  });
+});
+
+describe('pinsCapped', () => {
+  it('is true only when the API hit its 200 pin cap', () => {
+    expect(pinsCapped(199)).toBe(false);
+    expect(pinsCapped(200)).toBe(true);
   });
 });

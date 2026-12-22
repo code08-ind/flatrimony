@@ -1162,6 +1162,7 @@
       "group": "{count} rooms here",
       "row": "{rent} a month, {score}% match",
       "pin": "Room in {rent} a month",
+      "zoomIn": "Zoom in to see more rooms.",
       "loading": "Loading the map",
       "unavailable": "The map is not available right now. Use the list instead."
     },

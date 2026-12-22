@@ -197,6 +197,7 @@ Fixed windows, counted in Postgres (`private.rate_limits`, docs/04 §15.42; buck
 | Swipes                                       | 60 / minute; daily likes per `ref.app_config.daily_like_limit` (unlimited with Move Pass) |
 | New conversations (first message in a match) | 10 / day for new accounts (FR-CHAT-04)                                                    |
 | Messages                                     | 30 / minute per user                                                                      |
+| Discover map (`/discover/map`)               | 30 / minute per user                                                                      |
 | Reports                                      | 10 / day                                                                                  |
 | Upload URL requests                          | 30 / hour                                                                                 |
 | SOS                                          | No limit (never blocked)                                                                  |

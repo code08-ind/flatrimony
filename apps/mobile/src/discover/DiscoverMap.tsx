@@ -4,6 +4,8 @@ import MapView, { Marker, PROVIDER_GOOGLE, type Region } from 'react-native-maps
 import {
   bboxParam,
   groupPins,
+  MAP_DEBOUNCE_MS,
+  pinsCapped,
   NCR_REGION,
   regionInNcr,
   type MapPin,
@@ -31,6 +33,7 @@ export function DiscoverMap({ onOpen }: { onOpen: (pin: MapPin) => void }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [selected, setSelected] = useState<PinGroup | null>(null);
   const last = useRef(bboxParam(NCR_REGION));
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const load = useCallback(async (bbox: string) => {
     last.current = bbox;
@@ -46,11 +49,15 @@ export function DiscoverMap({ onOpen }: { onOpen: (pin: MapPin) => void }) {
 
   useEffect(() => {
     void load(bboxParam(NCR_REGION));
+    return () => clearTimeout(timer.current);
   }, [load]);
 
   const groups = useMemo(() => groupPins(pins), [pins]);
   const onRegion = (region: Region) => {
-    if (regionInNcr(region)) void load(bboxParam(region));
+    // Wait for the map to settle: a pan or zoom fires many changes in a row.
+    clearTimeout(timer.current);
+    if (regionInNcr(region))
+      timer.current = setTimeout(() => void load(bboxParam(region)), MAP_DEBOUNCE_MS);
   };
 
   return (
@@ -99,6 +106,11 @@ export function DiscoverMap({ onOpen }: { onOpen: (pin: MapPin) => void }) {
               trailingArrow={false}
             />
           </View>
+        ) : null}
+        {status === 'ready' && pinsCapped(pins.length) ? (
+          <Text style={[textStyle('caption', locale), styles.note]}>
+            {t('discover.map.zoomIn')}
+          </Text>
         ) : null}
         {status === 'ready' && groups.length === 0 ? (
           <Text style={[textStyle('body', locale), styles.note]}>{t('discover.map.empty')}</Text>

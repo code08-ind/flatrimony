@@ -8,6 +8,12 @@ import { LIMITS, type MapPins } from '@flatrimony/shared';
 
 export type MapPin = MapPins['pins'][number];
 
+/** The API returns at most this many pins; a full answer means more rooms are off the edge. */
+export const MAP_PIN_CAP = 200;
+/** Wait this long after the map stops moving before asking for its pins again. */
+export const MAP_DEBOUNCE_MS = 300;
+export const pinsCapped = (count: number): boolean => count >= MAP_PIN_CAP;
+
 /** The box the map starts on: all of Delhi NCR (the only area rooms can be in). */
 export const NCR_BOX = LIMITS.ncrBounds;
 

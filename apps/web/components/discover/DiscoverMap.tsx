@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   bboxParam,
   groupPins,
+  MAP_DEBOUNCE_MS,
+  pinsCapped,
   NCR_REGION,
   regionInNcr,
   type MapPin,
@@ -30,6 +32,7 @@ export function DiscoverMap() {
   const map = useRef<GMap | null>(null);
   const markers = useRef<GMarker[]>([]);
   const lastBox = useRef('');
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pins, setPins] = useState<MapPin[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [selected, setSelected] = useState<string | null>(null);
@@ -53,6 +56,8 @@ export function DiscoverMap() {
     loadGoogleMaps(webMapKey).then(
       (maps) => {
         if (!live || !el.current) return;
+        // The effect can run again (a retry): never put a second map on the same element.
+        if (map.current) return;
         const m = new maps.Map(el.current, {
           center: { lat: NCR_REGION.latitude, lng: NCR_REGION.longitude },
           zoom: 9,
@@ -73,13 +78,17 @@ export function DiscoverMap() {
             latitudeDelta: ne.lat() - sw.lat(),
             longitudeDelta: ne.lng() - sw.lng(),
           };
-          if (regionInNcr(region)) void load(bboxParam(region));
+          // Wait for the map to settle after a pan or zoom.
+          clearTimeout(timer.current);
+          if (regionInNcr(region))
+            timer.current = setTimeout(() => void load(bboxParam(region)), MAP_DEBOUNCE_MS);
         });
       },
       () => live && setStatus('error'),
     );
     return () => {
       live = false;
+      clearTimeout(timer.current);
     };
   }, [webMapKey, load, attempt]);
 
@@ -133,6 +142,9 @@ export function DiscoverMap() {
             {t('discover.map.retry')}
           </Button>
         </>
+      ) : null}
+      {status === 'ready' && pinsCapped(pins.length) ? (
+        <p className="muted small">{t('discover.map.zoomIn')}</p>
       ) : null}
       {status === 'ready' && groups.length === 0 ? (
         <p className="muted">{t('discover.map.empty')}</p>
