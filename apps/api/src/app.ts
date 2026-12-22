@@ -676,7 +676,14 @@ export async function buildApp({
 
   // Work and college email verification (T3.3). Links open the web app's confirm page.
   if (meRepo && emailVerificationRepo) {
-    const mailer = emailProvider ?? createEmailProvider(env.EMAIL_PROVIDER);
+    const mailer =
+      emailProvider ??
+      createEmailProvider(
+        env.EMAIL_PROVIDER,
+        env.RESEND_API_KEY && env.EMAIL_FROM
+          ? { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM, replyTo: env.EMAIL_REPLY_TO }
+          : undefined,
+      );
     await app.register(emailVerificationRoutes, {
       prefix: '/v1',
       repo: emailVerificationRepo,
