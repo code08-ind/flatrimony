@@ -30,7 +30,7 @@ session in browser storage, while the website keeps it in HttpOnly cookies (docs
 | FR-BIO-10 (P2) Shareable Flat Biodata card | Not built | Done (Android app): Profile → "Share my Flat Biodata" previews the card and opens the share sheet (`GET /v1/me/biodata-card.png`, docs/05; [#146](https://github.com/code08-ind/flatrimony/pull/146)) |
 | FR-CHAT-10 (P2) Group chat for 3+ | Not built | Done (Android app): Ghar → "Home chat" for everyone living in a stay (`/stays/{stayId}/chat`, docs/05 §8.20; migration 0053) |
 | FR-SAFE-06 (P1, v1.1) Live video tour in chat | Built against a test provider (API, Android and the website: offered when one of the two is relocating); the real vendor is not chosen | **Blocked** (founder: vendor); works with the mock locally |
-| FR-DISC-01 Map view | List and deck exist; the map waits on the maps key (T2.8) | Blocked (vendor key) |
+| FR-DISC-01 Map view | List and deck exist; the map is built (T16.5): Android with a Maps key, website behind a flag; both hidden until the keys are set | Built, waits on the Maps keys (T2.8) |
 
 ## The website (member features, in progress)
 

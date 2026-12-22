@@ -16,6 +16,7 @@ import {
   EmptyHints,
   LikesReceived,
   LikesReceivedCount,
+  MapPins,
   ProfileDetail,
   RewindResponse,
   SwipeResponse,
@@ -218,5 +219,20 @@ export async function fetchLikesCount(): Promise<number | null> {
     return res.status === 200 && parsed.success ? parsed.data.count : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Approximate room pins inside a box (`GET /discover/map`, docs/05 §8.7): the same visibility and
+ * ranking as the deck, at the rooms' ~500 m public grid points. Null when the API cannot answer.
+ */
+export async function fetchMapPins(bbox: string): Promise<MapPins | null> {
+  try {
+    const res = await api(`/discover/map?mode=rooms&bbox=${bbox}`);
+    const parsed = MapPins.safeParse(res.body);
+    return res.status === 200 && parsed.success ? parsed.data : null;
+  } catch (err) {
+    if (err instanceof NetworkError) return null;
+    throw err;
   }
 }

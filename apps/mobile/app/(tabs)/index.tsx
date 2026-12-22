@@ -6,6 +6,7 @@ import {
   defaultMode,
   hintAction,
   modesFor,
+  showMapToggle,
   type SwipeProblem,
   type SwipeTarget,
 } from '@flatrimony/client';
@@ -19,6 +20,7 @@ import {
   takePendingMatch,
 } from '../../src/discover/api';
 import { DeckCardView } from '../../src/discover/DeckCardView';
+import { DiscoverMap, mapAvailable } from '../../src/discover/DiscoverMap';
 import { EmptyDeck, LimitSheet, MatchSheet, SuperLikeSheet } from '../../src/discover/Sheets';
 import { Segmented } from '../../src/discover/Segmented';
 import { DeckButtons, SwipeDeck, type SwipeDeckHandle } from '../../src/discover/SwipeDeck';
@@ -28,11 +30,11 @@ import { saveMe } from '../../src/onboarding/save';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { SecondaryButton } from '../../src/ui/buttons';
-import { CardsThree, ListBullets } from '../../src/ui/icons';
+import { CardsThree, ListBullets, MapTrifold } from '../../src/ui/icons';
 import { Notice } from '../../src/ui/Notice';
 import { Screen } from '../../src/ui/Screen';
 
-type View_ = 'deck' | 'list';
+type View_ = 'deck' | 'list' | 'map';
 
 /**
  * Discover (T4.6; FR-DISC-01, 04, 06, 08, 11, 12; docs/06 §8.4; designs "Discover room card",
@@ -44,7 +46,7 @@ export default function DiscoverScreen() {
   const { me, etag, set, refresh } = useMe();
   const modes = me ? modesFor(me.intent) : (['rooms'] as DiscoveryMode[]);
   const [mode, setMode] = useState<DiscoveryMode>(me ? defaultMode(me.intent) : 'rooms');
-  const [view, setView] = useState<View_>('deck');
+  const [chosenView, setView] = useState<View_>('deck');
   const [matched, setMatched] = useState<{ card: SwipeTarget; answer: SwipeResponse } | null>(null);
   /** The like limit sheet, opened once the limit the API enforces is known (FR-DISC-08). */
   const [likeLimit, setLikeLimit] = useState<number | null>(null);
@@ -55,6 +57,9 @@ export default function DiscoverScreen() {
   const movePass = me?.entitlements.movePass.active ?? false;
   const [superLiking, setSuperLiking] = useState(false);
   const deckRef = useRef<SwipeDeckHandle>(null);
+  // The map is for rooms: switching to people (or a build without a key) falls back to the deck.
+  const view: View_ =
+    chosenView === 'map' && !showMapToggle(mapAvailable, mode) ? 'deck' : chosenView;
 
   const handlers = useMemo(
     () => ({
@@ -213,6 +218,21 @@ export default function DiscoverScreen() {
               <ListBullets size={20} color={on ? theme.color.white : theme.color.text.secondary} />
             ),
           },
+          // Only in Android builds made with a Maps key, and only for rooms (FR-DISC-01).
+          ...(showMapToggle(mapAvailable, mode)
+            ? [
+                {
+                  value: 'map' as const,
+                  label: t('discover.views.map'),
+                  icon: (on: boolean) => (
+                    <MapTrifold
+                      size={20}
+                      color={on ? theme.color.white : theme.color.text.secondary}
+                    />
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
     </View>
@@ -285,7 +305,23 @@ export default function DiscoverScreen() {
 
   return (
     <>
-      {view === 'list' && !empty && deck.status === 'ready' ? (
+      {view === 'map' ? (
+        // A map cannot sit inside a scrolling Screen (its drags would fight the scroll).
+        <SafeAreaView style={styles.list} edges={['top']}>
+          <View style={styles.mapScreen}>
+            {title}
+            {header}
+            <DiscoverMap
+              onOpen={(pin) =>
+                router.push({
+                  pathname: '/profiles/[id]',
+                  params: { id: pin.ownerId, listing: pin.listingId },
+                })
+              }
+            />
+          </View>
+        </SafeAreaView>
+      ) : view === 'list' && !empty && deck.status === 'ready' ? (
         // Below the status bar like every Screen: on Android (edge to edge) the header with the
         // deck/list switch would otherwise sit under it, out of reach.
         <SafeAreaView style={styles.list} edges={['top']}>
@@ -400,6 +436,13 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   muted: { color: theme.color.text.secondary },
   list: { flex: 1, backgroundColor: theme.color.bg.app },
+  mapScreen: {
+    flex: 1,
+    paddingHorizontal: theme.layout.screenPaddingMobile,
+    paddingTop: theme.space['4'],
+    paddingBottom: theme.layout.dockReserve,
+    gap: theme.space['3'],
+  },
   listContent: {
     paddingHorizontal: theme.layout.screenPaddingMobile,
     paddingTop: theme.space['4'],

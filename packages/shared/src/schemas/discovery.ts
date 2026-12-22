@@ -89,6 +89,8 @@ export const MapPins = z.object({
     z
       .object({
         listingId: Uuid,
+        /** The room's owner, so a pin opens the same profile screen as a card. */
+        ownerId: Uuid,
         approxLocation: LatLng,
         rentPerPersonInr: z.number().int(),
         score: z.number().int().min(0).max(100),
