@@ -53,6 +53,9 @@ variable "secret_ids" {
     "HASH_PEPPER",
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
+    # AWS Rekognition (photo moderation, selfie liveness and face match; T16.3): an IAM user key pair for the API.
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
     # 100ms live video tours (T16.4); VIDEO_PROVIDER=hms needs all four.
     "HMS_ACCESS_KEY",
     "HMS_APP_SECRET",

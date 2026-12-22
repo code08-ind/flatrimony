@@ -54,3 +54,24 @@ describe('content security policy', () => {
     expect(newNonce()).not.toBe(a);
   });
 });
+
+describe('content security policy of the selfie check page (T16.3)', () => {
+  const parse = (csp: string) =>
+    Object.fromEntries(csp.split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
+
+  it('adds AWS, WebAssembly and the camera stream there, and nowhere else', () => {
+    const d = parse(contentSecurityPolicy('n', config, { liveness: { region: 'ap-south-1' } }));
+    expect(d['script-src']).toContain("'wasm-unsafe-eval'");
+    expect(d['connect-src']).toEqual(
+      expect.arrayContaining([
+        'https://cognito-identity.ap-south-1.amazonaws.com',
+        'wss://streaming-rekognition.ap-south-1.amazonaws.com',
+      ]),
+    );
+    expect(d['media-src']).toEqual(["'self'", 'blob:']);
+    const plain = parse(contentSecurityPolicy('n', config));
+    expect(plain['script-src']).not.toContain("'wasm-unsafe-eval'");
+    expect(plain['media-src']).toBeUndefined();
+    expect(plain['connect-src'].join(' ')).not.toContain('amazonaws');
+  });
+});
