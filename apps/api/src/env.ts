@@ -270,10 +270,12 @@ export const EnvSchema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   R2_BUCKET: z.string().min(1).default('r2-walkthroughs'),
   /**
-   * Play Integrity verification of walkthrough uploads (T3.6). Only `mock` exists until the Play
-   * Console project and its service account exist (docs/07 T3.6, Blocked); refused in production.
+   * Play Integrity verification of walkthrough uploads (T3.6): `mock` (default; refused in
+   * production) or `google`, which decodes tokens with Google's Play Integrity API. It needs
+   * GOOGLE_PLAY_PACKAGE_NAME and signs in like Play Billing: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, or
+   * the runtime's service account (Cloud Run) without it.
    */
-  PLAY_INTEGRITY_PROVIDER: z.enum(['mock']).default('mock'),
+  PLAY_INTEGRITY_PROVIDER: z.enum(['mock', 'google']).default('mock'),
   /**
    * Transactional email for work/college email links (T3.3). `mock` (default) keeps messages in
    * memory and is refused in production; `resend` (T16.6) needs RESEND_API_KEY and EMAIL_FROM and a
@@ -317,6 +319,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (env.PLAY_BILLING_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME) {
     throw new Error('PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
+  }
+  if (env.PLAY_INTEGRITY_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME) {
+    throw new Error('PLAY_INTEGRITY_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
   }
   if (env.APP_ENV === 'production' && env.PLACES_PROVIDER === 'mock') {
     throw new Error('PLACES_PROVIDER=mock is not allowed in production');

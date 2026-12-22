@@ -4,19 +4,13 @@
  *   POST .../applications/{package}/purchases/products/{productId}/tokens/{token}:acknowledge
  * https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/get
  * https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.products/acknowledge
- * Scope https://www.googleapis.com/auth/androidpublisher. Auth is a service account key JSON
- * (the OAuth 2.0 JWT bearer flow, https://developers.google.com/identity/protocols/oauth2/service-account)
- * or, without a key, the runtime's own service account from the metadata server (Cloud Run).
+ * Scope https://www.googleapis.com/auth/androidpublisher; signing in is lib/google-api.ts.
  * Neither the purchase token nor the member's ids are logged.
  */
-import { importPKCS8, SignJWT } from 'jose';
+import { googleApi } from '../../lib/google-api.js';
 
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-// Cloud Run / GCE metadata server (Google Cloud docs: "Authenticate using the metadata server").
-const METADATA_TOKEN_URL =
-  'http://metadata.google.internal/computeMetadata/v1/instance/service-account/default/token';
 
 /** What we use of Google's `ProductPurchase`. States: purchaseState 0 purchased, 1 canceled, 2 pending. */
 export interface PlayPurchase {
@@ -58,67 +52,14 @@ export interface GooglePlayOptions {
 }
 
 export function googlePlayClient(opts: GooglePlayOptions): PlayBillingClient {
-  const doFetch = opts.fetchImpl ?? fetch;
-  const now = opts.now ?? Date.now;
-  const timeout = (signal?: AbortSignal) => {
-    const t = AbortSignal.timeout(opts.timeoutMs ?? 5_000);
-    return signal ? AbortSignal.any([signal, t]) : t;
-  };
-  const key = opts.serviceAccountJson
-    ? (JSON.parse(opts.serviceAccountJson) as { client_email: string; private_key: string })
-    : null;
-  let cached: { token: string; expiresAt: number } | null = null;
-
-  const send = async (url: string, init: RequestInit, signal?: AbortSignal) => {
-    try {
-      return await doFetch(url, { ...init, signal: timeout(signal) });
-    } catch (err) {
-      throw new PlayUnavailable(`google unreachable: ${(err as Error).name}`);
-    }
-  };
-
-  async function accessToken(signal?: AbortSignal): Promise<string> {
-    if (cached && cached.expiresAt - 60_000 > now()) return cached.token;
-    let res: Response;
-    if (key) {
-      const iat = Math.floor(now() / 1000);
-      const assertion = await new SignJWT({ scope: SCOPE })
-        .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
-        .setIssuer(key.client_email)
-        .setAudience(TOKEN_URL)
-        .setIssuedAt(iat)
-        .setExpirationTime(iat + 3600)
-        .sign(await importPKCS8(key.private_key, 'RS256'));
-      res = await send(
-        TOKEN_URL,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({
-            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            assertion,
-          }).toString(),
-        },
-        signal,
-      );
-    } else {
-      res = await send(
-        `${METADATA_TOKEN_URL}?${new URLSearchParams({ scopes: SCOPE }).toString()}`,
-        { headers: { 'Metadata-Flavor': 'Google' } },
-        signal,
-      );
-    }
-    if (!res.ok) throw new PlayUnavailable(`google auth answered ${res.status}`);
-    const body = (await res.json().catch(() => null)) as {
-      access_token?: unknown;
-      expires_in?: unknown;
-    } | null;
-    if (typeof body?.access_token !== 'string')
-      throw new PlayUnavailable('google auth answered without a token');
-    const ttl = typeof body.expires_in === 'number' ? body.expires_in : 300;
-    cached = { token: body.access_token, expiresAt: now() + ttl * 1000 };
-    return body.access_token;
-  }
+  const google = googleApi({
+    scope: SCOPE,
+    serviceAccountJson: opts.serviceAccountJson,
+    unavailable: (message) => new PlayUnavailable(message),
+    fetchImpl: opts.fetchImpl,
+    timeoutMs: opts.timeoutMs,
+    now: opts.now,
+  });
 
   const url = (sku: string, token: string, suffix = '') =>
     `${API}/${encodeURIComponent(opts.packageName)}/purchases/products/${encodeURIComponent(sku)}/tokens/${encodeURIComponent(token)}${suffix}`;
@@ -126,14 +67,9 @@ export function googlePlayClient(opts: GooglePlayOptions): PlayBillingClient {
   return {
     name: 'google',
     async get(sku, token, signal) {
-      const res = await send(
-        url(sku, token),
-        { headers: { authorization: `Bearer ${await accessToken(signal)}` } },
-        signal,
-      );
+      const res = await google(url(sku, token), {}, signal);
       // An unknown or invalid token is "no such purchase"; auth and quota problems are Google's.
       if (res.status === 404 || res.status === 410 || res.status === 400) return null;
-      if (res.status === 401) cached = null;
       if (!res.ok) throw new PlayUnavailable(`google answered ${res.status}`);
       const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       const state = b?.purchaseState;
@@ -155,19 +91,11 @@ export function googlePlayClient(opts: GooglePlayOptions): PlayBillingClient {
       };
     },
     async acknowledge(sku, token, signal) {
-      const res = await send(
+      const res = await google(
         url(sku, token, ':acknowledge'),
-        {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${await accessToken(signal)}`,
-            'content-type': 'application/json',
-          },
-          body: '{}',
-        },
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
         signal,
       );
-      if (res.status === 401) cached = null;
       if (!res.ok) throw new PlayUnavailable(`google acknowledge answered ${res.status}`);
     },
   };
