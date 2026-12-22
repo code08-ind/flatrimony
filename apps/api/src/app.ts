@@ -76,6 +76,8 @@ import {
 } from '@flatrimony/field-crypto';
 import type { IdentifierHasher } from './lib/hashing.js';
 import { devDigiLockerRoutes } from './modules/verification/dev-routes.js';
+import { messageCentralDigiLockerProvider } from './modules/verification/messagecentral.js';
+import { digilockerReturnRoutes } from './modules/verification/return-route.js';
 import { devLivenessRoutes } from './modules/verification/selfie-dev-routes.js';
 import {
   livenessCompleteRoutes,
@@ -286,6 +288,24 @@ function placesFromEnv(env: Env, repo: SystemRepository): PlacesProvider {
   return mockPlacesProvider(async (locale) => (await repo.referenceData(locale)).areas);
 }
 
+/** Message Central's DigiLocker from env (never a silent fallback to the mock). */
+function messageCentralFromEnv(env: Env, now?: () => number): DigiLockerProvider {
+  if (
+    !env.MESSAGE_CENTRAL_EKYC_API_KEY ||
+    !env.MESSAGE_CENTRAL_EKYC_CUSTOMER_ID ||
+    !env.PUBLIC_API_URL
+  )
+    throw new Error(
+      'DIGILOCKER_PROVIDER=messagecentral needs its API key, customer id and PUBLIC_API_URL',
+    );
+  return messageCentralDigiLockerProvider({
+    apiKey: env.MESSAGE_CENTRAL_EKYC_API_KEY,
+    customerId: env.MESSAGE_CENTRAL_EKYC_CUSTOMER_ID,
+    redirectionUrl: `${env.PUBLIC_API_URL.replace(/\/+$/, '')}/digilocker/return`,
+    ...(now ? { now } : {}),
+  });
+}
+
 /** Builds the JWT verifier from env; undefined when auth is not configured (local only). */
 export function verifierFromEnv(env: Env): JwtVerifier | undefined {
   if (!env.SUPABASE_JWT_ISSUER || !(env.SUPABASE_JWKS_URL || env.SUPABASE_JWT_SECRET))
@@ -492,10 +512,12 @@ export async function buildApp({
   // (FIELD_ENCRYPTION_KEY, built above).
   const dlProvider: DigiLockerProvider =
     digilocker ??
-    mockDigiLockerProvider({
-      publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080',
-      ...(now ? { now } : {}),
-    });
+    (env.DIGILOCKER_PROVIDER === 'messagecentral'
+      ? messageCentralFromEnv(env, now)
+      : mockDigiLockerProvider({
+          publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080',
+          ...(now ? { now } : {}),
+        }));
   // Webhook keys (required outside local); locally a throwaway one that only the mock knows.
   const dlKeys = env.DIGILOCKER_WEBHOOK_SECRETS
     ? parseWebhookSecrets(env.DIGILOCKER_WEBHOOK_SECRETS)
@@ -608,6 +630,7 @@ export async function buildApp({
       provider: dlProvider,
       ...(now ? { now } : {}),
     });
+    if (dlProvider.pollsResult) await app.register(digilockerReturnRoutes);
     await app.register(digilockerWebhookRoutes, {
       repo: verifications,
       provider: dlProvider,
@@ -694,7 +717,14 @@ export async function buildApp({
 
   // Work and college email verification (T3.3). Links open the web app's confirm page.
   if (meRepo && emailVerificationRepo) {
-    const mailer = emailProvider ?? createEmailProvider(env.EMAIL_PROVIDER);
+    const mailer =
+      emailProvider ??
+      createEmailProvider(
+        env.EMAIL_PROVIDER,
+        env.RESEND_API_KEY && env.EMAIL_FROM
+          ? { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM, replyTo: env.EMAIL_REPLY_TO }
+          : undefined,
+      );
     await app.register(emailVerificationRoutes, {
       prefix: '/v1',
       repo: emailVerificationRepo,

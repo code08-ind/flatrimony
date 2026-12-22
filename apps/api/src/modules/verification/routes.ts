@@ -22,8 +22,8 @@ import {
 import { verifyWebhook } from '../../lib/standard-webhooks.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MeRepository } from '../me/repository.js';
-import { istToday } from '../me/routes.js';
 import { DigiLockerUnavailable, type DigiLockerProvider } from './provider.js';
+import { settleAttempt } from './settle.js';
 import { StartInProgress, type VerificationRepository } from './repository.js';
 
 export interface VerificationRoutesOptions {
@@ -128,8 +128,25 @@ export const verificationRoutes: FastifyPluginAsyncZod<VerificationRoutesOptions
       schema: { params: z.object({ verificationId: z.uuid() }), response: { 200: Verification } },
     },
     async (req) => {
-      const found = await repo.get(req.user!.id, req.params.verificationId);
+      const userId = req.user!.id;
+      let found = await repo.get(userId, req.params.verificationId);
       if (!found) throw new ApiError('not_found', { title: 'Verification not found' });
+      // A provider without a webhook (Message Central) is asked while the app polls; if it cannot
+      // be reached just now the attempt stays pending and the next poll asks again.
+      if (provider.pollsResult && found.status === 'pending') {
+        const pending = await repo.findPendingOf(userId, found.id);
+        if (pending) {
+          const settled = await settleAttempt({
+            repo,
+            provider,
+            attempt: pending,
+            providerRef: pending.providerRef,
+            now: opts.now ?? Date.now,
+            log: req.log,
+          });
+          if (settled === 'decided') found = (await repo.get(userId, found.id)) ?? found;
+        }
+      }
       return found;
     },
   );
@@ -185,40 +202,15 @@ export const digilockerWebhookRoutes: FastifyPluginAsync<DigiLockerWebhookOption
     // Unknown or already decided: acknowledge so the provider stops retrying.
     if (!attempt) return { received: true };
 
-    let result;
-    try {
-      result = await opts.provider.result(providerRef);
-    } catch (err) {
-      if (err instanceof DigiLockerUnavailable) {
-        req.log.warn({ err: err.message }, 'digilocker result fetch failed');
-        return reply.code(503).send({ error: 'try again' }); // the provider retries
-      }
-      throw err;
-    }
-    if (!result || result.state === 'pending') return { received: true };
-
-    if (result.state === 'failed') {
-      await opts.repo.fail(attempt.id, result.reason);
-      req.log.info(
-        { verificationId: attempt.id, status: 'failed', failureCode: result.reason },
-        'verification finished',
-      );
-      return { received: true };
-    }
-    const outcome = await opts.repo.complete(attempt.id, result.identity, {
-      today: istToday(now()),
+    const settled = await settleAttempt({
+      repo: opts.repo,
+      provider: opts.provider,
+      attempt,
+      providerRef,
+      now,
+      log: req.log,
     });
-    req.log.info(
-      {
-        verificationId: attempt.id,
-        status: outcome.status,
-        ...(outcome.status === 'failed' ? { failureCode: outcome.failureCode } : {}),
-        ...(outcome.status === 'verified' && outcome.categoryChanged
-          ? { categoryChanged: true }
-          : {}),
-      },
-      'verification finished',
-    );
+    if (settled === 'unavailable') return reply.code(503).send({ error: 'try again' }); // retried
     return { received: true };
   });
 };
