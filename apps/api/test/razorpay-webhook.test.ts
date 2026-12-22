@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
@@ -5,7 +6,7 @@ import { paymentsRoutes } from '../src/modules/payments/routes.js';
 import { mockPaymentProvider, signRazorpay } from '../src/modules/payments/provider.js';
 import type { PaymentsRepository } from '../src/modules/payments/repository.js';
 
-const SECRET = 'whsec_0123456789abcdef';
+const SECRET = randomBytes(16).toString('hex');
 
 async function setup(apply: string, refund = 'refunded') {
   const repo = {
