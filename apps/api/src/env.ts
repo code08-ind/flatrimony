@@ -68,15 +68,23 @@ export const EnvSchema = z.object({
       }
     }),
   /**
-   * DigiLocker identity provider (T3.1). Only `mock` exists until the founder picks a licensed
-   * provider (T0.7, OQ-02); refused in production.
+   * DigiLocker identity provider (T3.1, T16.2): `mock` (default; refused in production) or
+   * `messagecentral` (Message Central eKYCNow; needs MESSAGE_CENTRAL_EKYC_API_KEY and
+   * MESSAGE_CENTRAL_EKYC_CUSTOMER_ID).
    */
-  DIGILOCKER_PROVIDER: z.enum(['mock']).default('mock'),
+  DIGILOCKER_PROVIDER: z.enum(['mock', 'messagecentral']).default('mock'),
+  /** eKYCNow API key (console → Developers Guide → API Key), without the "Bearer " prefix. */
+  MESSAGE_CENTRAL_EKYC_API_KEY: z.string().min(1).optional(),
+  /** eKYCNow Customer ID (console → Settings). */
+  MESSAGE_CENTRAL_EKYC_CUSTOMER_ID: z.string().min(1).optional(),
   /**
-   * Payments (v1.1, FR-PAY). Only `mock` exists until the founder's Razorpay account (T0.9) and the
-   * Play Billing decision (OQ-04); refused in production.
+   * Payments (v1.1, FR-PAY). `razorpay` (T16.7: the website; needs RAZORPAY_KEY_ID,
+   * RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET) or `mock`, which production refuses.
    */
-  PAYMENTS_PROVIDER: z.enum(['mock']).default('mock'),
+  PAYMENTS_PROVIDER: z.enum(['mock', 'razorpay']).default('mock'),
+  /** Razorpay's public key id (sent to Checkout) and its secret (orders, refunds, signatures). */
+  RAZORPAY_KEY_ID: z.string().min(1).optional(),
+  RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   /**
    * The video provider for live video tours in chat (FR-SAFE-06): `hms` (100ms, T16.4; needs the
    * HMS_* settings) or `mock` (refused in production). Unset: `mock` in local development,
@@ -196,10 +204,15 @@ export const EnvSchema = z.object({
    */
   PLAY_INTEGRITY_PROVIDER: z.enum(['mock']).default('mock'),
   /**
-   * Transactional email for work/college email links (T3.3). Only `mock` exists until the founder
-   * picks a vendor and sets up the sending domain (docs/07 T3.3, Blocked); refused in production.
+   * Transactional email for work/college email links (T3.3). `mock` (default) keeps messages in
+   * memory and is refused in production; `resend` (T16.6) needs RESEND_API_KEY and EMAIL_FROM and a
+   * verified sending domain (docs/runbooks/email-resend.md).
    */
-  EMAIL_PROVIDER: z.enum(['mock']).default('mock'),
+  EMAIL_PROVIDER: z.enum(['mock', 'resend']).default('mock'),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  /** Sender, e.g. `Flatrimony <no-reply@flatrimony.in>`. Its domain must be verified in Resend. */
+  EMAIL_FROM: z.string().min(3).optional(),
+  EMAIL_REPLY_TO: z.string().min(3).optional(),
   /**
    * The web app's public origin: email links open its confirm page (`/{locale}/verify-email`).
    * Required outside local; local default http://localhost:3000.
@@ -234,6 +247,17 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.PLACES_PROVIDER === 'mock') {
     throw new Error('PLACES_PROVIDER=mock is not allowed in production');
   }
+  if (
+    env.DIGILOCKER_PROVIDER === 'messagecentral' &&
+    (!env.MESSAGE_CENTRAL_EKYC_API_KEY || !env.MESSAGE_CENTRAL_EKYC_CUSTOMER_ID)
+  ) {
+    throw new Error(
+      'DIGILOCKER_PROVIDER=messagecentral needs MESSAGE_CENTRAL_EKYC_API_KEY and MESSAGE_CENTRAL_EKYC_CUSTOMER_ID',
+    );
+  }
+  if (env.DIGILOCKER_PROVIDER === 'messagecentral' && !env.PUBLIC_API_URL) {
+    throw new Error('DIGILOCKER_PROVIDER=messagecentral needs PUBLIC_API_URL (the return page)');
+  }
   if (env.APP_ENV === 'production' && env.DIGILOCKER_PROVIDER === 'mock') {
     throw new Error('DIGILOCKER_PROVIDER=mock is not allowed in production');
   }
@@ -254,6 +278,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.IMAGE_MODERATION_PROVIDER === 'mock') {
     throw new Error('IMAGE_MODERATION_PROVIDER=mock is not allowed in production');
   }
+  if (
+    env.PAYMENTS_PROVIDER === 'razorpay' &&
+    !(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET)
+  ) {
+    throw new Error(
+      'PAYMENTS_PROVIDER=razorpay needs RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET',
+    );
+  }
   if (env.APP_ENV === 'production' && env.PAYMENTS_PROVIDER === 'mock') {
     throw new Error('PAYMENTS_PROVIDER=mock is not allowed in production');
   }
@@ -267,6 +299,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error(
       'R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required in production',
     );
+  }
+  if (env.EMAIL_PROVIDER === 'resend' && !(env.RESEND_API_KEY && env.EMAIL_FROM)) {
+    throw new Error('EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM');
   }
   if (env.APP_ENV === 'production' && env.EMAIL_PROVIDER === 'mock') {
     throw new Error('EMAIL_PROVIDER=mock is not allowed in production');
@@ -292,7 +327,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       throw new Error('FIELD_ENCRYPTION_KEY is required outside local development');
     if (!env.PUBLIC_API_URL)
       throw new Error('PUBLIC_API_URL is required outside local development');
-    if (!env.DIGILOCKER_WEBHOOK_SECRETS)
+    // Message Central sends no webhook (its result is polled), so it has no secret to set.
+    if (!env.DIGILOCKER_WEBHOOK_SECRETS && env.DIGILOCKER_PROVIDER !== 'messagecentral')
       throw new Error('DIGILOCKER_WEBHOOK_SECRETS is required outside local development');
     // Work/college email links open the web app (T3.3).
     if (!env.WEB_APP_URL) throw new Error('WEB_APP_URL is required outside local development');

@@ -1715,7 +1715,7 @@ The existing queue, SLA and decisions apply. `remove_content` on such a report s
   - a boost names its listing; amounts are above zero; currency is INR.
   - `provider` may be `mock`, used until the Razorpay account exists.
 - **`user_id`:** set null when an account is purged, so purchase records are kept.
-- **Webhook events:** one row per provider event id (idempotency); the payload is kept for audit.
+- **Webhook events:** one row per provider event id (idempotency); the payload is kept for audit. It is Razorpay's raw body, so it can hold masked card or UPI details and contact details: API-only, never logged; retention is the "Payment events" row of §12 (no purge job yet).
 - **Access:** API-only.
 - **Products:** `ref.products` stays empty until an admin sets a price (FR-PAY-01; prices are the founder's, nothing is seeded).
 - **Entitlements:**

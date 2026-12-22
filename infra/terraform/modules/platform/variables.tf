@@ -76,15 +76,22 @@ variable "secret_ids" {
     "HMS_APP_SECRET",
     "HMS_TEMPLATE_ID",
     "HMS_SUBDOMAIN",
+    # Razorpay (T16.7): key id (public, sent to Checkout), key secret, and the webhook signing secret.
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "RAZORPAY_WEBHOOK_SECRET",
     # Shared by the web app's server and the API: the API rate-limits web users by their own IP.
     "WEB_PROXY_SECRET",
     # Standard Webhooks secret(s) the DigiLocker provider signs its webhooks with (T3.1).
     "DIGILOCKER_WEBHOOK_SECRETS",
+    # Message Central eKYCNow API key and Customer ID for DigiLocker verification (T16.2).
+    "MESSAGE_CENTRAL_EKYC_API_KEY",
+    "MESSAGE_CENTRAL_EKYC_CUSTOMER_ID",
     # Cloudflare R2 API token (S3 access key pair) for walkthrough videos (T3.6; docs/runbooks/r2-walkthroughs.md).
     "R2_ACCESS_KEY_ID",
     "R2_SECRET_ACCESS_KEY",
-    # Transactional email vendor key for work/college email links (T3.3; vendor not chosen yet).
-    "EMAIL_API_KEY",
+    # Resend API key for work/college email links (T3.3, T16.6; docs/runbooks/email-resend.md).
+    "RESEND_API_KEY",
   ]
 }
 

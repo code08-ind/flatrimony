@@ -1,6 +1,6 @@
 /**
- * The work/college email link message (T3.3), in the member's language. Plain text only: no
- * tracking, no images, no name (whoever reads the mailbox may not be the member who asked).
+ * The work/college email link message (T3.3), in the member's language. Plain text plus a simple HTML
+ * alternative: no tracking, no images, no name (whoever reads the mailbox may not be the member who asked).
  * Hindi is a draft for the founder's language review (T0.12).
  */
 import type { EmailVerificationType } from '@flatrimony/shared';
@@ -66,13 +66,25 @@ export function emailVerificationMessage(args: {
   type: EmailVerificationType;
   locale: string;
   link: string;
+  idempotencyKey?: string;
 }): EmailMessage {
   const locale: Locale = args.locale === 'hi' ? 'hi' : 'en';
   const c = COPY[locale];
   const kind = c[args.type];
+  const esc = (v: string) =>
+    v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const html = [
+    `<p>${esc(kind.intro)}</p>`,
+    `<p><a href="${esc(args.link)}">${esc(args.link)}</a></p>`,
+    `<p>${esc(c.once)} ${esc(kind.badge)}</p>`,
+    `<p>${esc(c.ignore)}</p>`,
+    `<p>— ${esc(c.sign)}</p>`,
+  ].join('\n');
   return {
     to: args.to,
     subject: kind.subject,
+    html,
+    ...(args.idempotencyKey ? { idempotencyKey: args.idempotencyKey } : {}),
     text: [kind.intro, '', args.link, '', c.once, kind.badge, '', c.ignore, '', `— ${c.sign}`].join(
       '\n',
     ),

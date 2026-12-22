@@ -20,6 +20,7 @@ import {
   fetchPurchases,
   mockPay,
 } from '../lib/client/payments';
+import { openCheckout } from '../lib/client/razorpay-checkout';
 import { MemberShell } from './member/MemberShell';
 import { Button, Notice } from './ui';
 
@@ -41,8 +42,8 @@ export function MovePassScreen({ listingId }: { listingId?: string }) {
  * Move Pass and listing boosts on the website (v1.1; FR-PAY-01..04; docs/05 §8.19), as on
  * Android. With `?listing=` it offers a boost for that listing; otherwise Move Pass. The
  * entitlement starts only once the payment provider confirms the payment to the API (the page
- * waits for it). Payments are mocked until the Razorpay account exists: a test checkout stands in
- * for Razorpay Checkout.
+ * waits for it). With the razorpay provider the page opens Razorpay Checkout (UPI, cards); with
+ * the mock provider (local and CI) a test checkout stands in for it.
  */
 function MovePass({ listingId }: { listingId?: string }) {
   const { t, locale } = useT();
@@ -55,6 +56,7 @@ function MovePass({ listingId }: { listingId?: string }) {
   const [order, setOrder] = useState<OrderCreated | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -91,6 +93,7 @@ function MovePass({ listingId }: { listingId?: string }) {
     setBusy(true);
     setError(null);
     setTimedOut(false);
+    setPending(false);
     try {
       // What is active now must be known first: only a change to it shows a payment arrived.
       if (!ent) {
@@ -101,29 +104,36 @@ function MovePass({ listingId }: { listingId?: string }) {
       const res = await createOrder(
         boost ? { product: code, listingId: listingId! } : { product: code },
       );
-      // Only the mock provider has a checkout on the website until Razorpay Checkout is built.
-      if (res.ok && res.data.provider === 'mock') setOrder(res.data);
-      else setError('movePass.error');
+      if (!res.ok) return setError('movePass.error');
+      if (res.data.provider === 'mock') return setOrder(res.data);
+      // Razorpay Checkout; the entitlement still starts only from its webhook.
+      const before = activeUntil;
+      let result;
+      try {
+        result = await openCheckout({
+          keyId: res.data.keyId,
+          providerOrderId: res.data.providerOrderId,
+          amountPaise: res.data.amountPaise,
+          name: 'Flatrimony',
+        });
+      } catch {
+        return setError('movePass.error');
+      }
+      if (result === 'failed') return setError('movePass.failed');
+      if (result === 'paid') await waitForEntitlement(before);
+      // Closed without a result: a UPI payment can still be pending. Look once more, then say so.
+      if (result === 'dismissed' && !(await waitForEntitlement(before, 2))) setPending(true);
     } finally {
       setBusy(false);
     }
   };
 
   /** The webhook arrives on its own; the page checks a few times for the entitlement. */
-  const confirm = async (outcome: 'paid' | 'failed') => {
-    if (!order) return;
-    setBusy(true);
-    setTimedOut(false);
-    // Already active (or boosted)? Then only a new expiry shows the payment arrived.
-    const before = activeUntil;
+  const waitForEntitlement = async (before: string | undefined, tries = 10): Promise<boolean> => {
+    setWaiting(true);
     try {
-      const res = await mockPay(order.providerOrderId, outcome);
-      setOrder(null);
-      if (!res.ok) return setError('movePass.error');
-      if (outcome === 'failed') return setError('movePass.failed');
-      setWaiting(true);
       let arrived = false;
-      for (let i = 0; i < 10 && !arrived && alive.current; i += 1) {
+      for (let i = 0; i < tries && !arrived && alive.current; i += 1) {
         const e = await fetchEntitlements();
         if (e.ok) {
           setEnt(e.data);
@@ -136,14 +146,31 @@ function MovePass({ listingId }: { listingId?: string }) {
         }
         if (!arrived) await new Promise((r) => setTimeout(r, 1000));
       }
-      if (!alive.current) return;
-      setTimedOut(!arrived);
+      if (!alive.current) return arrived;
+      setTimedOut(!arrived && tries === 10);
       const h = await fetchPurchases();
       if (h.ok) setHistory(h.data);
       // The profile carries the entitlements (Discover's undo and super like, who liked you).
       void refresh();
+      return arrived;
     } finally {
       setWaiting(false);
+    }
+  };
+
+  const confirm = async (outcome: 'paid' | 'failed') => {
+    if (!order) return;
+    setBusy(true);
+    setTimedOut(false);
+    // Already active (or boosted)? Then only a new expiry shows the payment arrived.
+    const before = activeUntil;
+    try {
+      const res = await mockPay(order.providerOrderId, outcome);
+      setOrder(null);
+      if (!res.ok) return setError('movePass.error');
+      if (outcome === 'failed') return setError('movePass.failed');
+      await waitForEntitlement(before);
+    } finally {
       setBusy(false);
     }
   };
@@ -226,6 +253,7 @@ function MovePass({ listingId }: { listingId?: string }) {
           </div>
         </section>
       ) : null}
+      {pending ? <Notice tone="info">{t('movePass.pending')}</Notice> : null}
       {waiting || timedOut ? (
         <p className="muted" role="status">
           {t('movePass.waiting')}
