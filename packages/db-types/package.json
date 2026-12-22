@@ -22,7 +22,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "kysely": "^0.29.8"
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@flatrimony/config": "workspace:*",
