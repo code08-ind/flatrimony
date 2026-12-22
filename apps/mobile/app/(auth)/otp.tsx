@@ -106,7 +106,7 @@ export default function OtpScreen() {
   }, [code]);
 
   const left = secondsLeft(sentAt, now);
-  const resend = async () => {
+  const resend = async (channel: 'whatsapp' | 'sms' = 'whatsapp') => {
     if (!phone || !supabase || left > 0 || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
@@ -122,6 +122,7 @@ export default function OtpScreen() {
           platform: Platform.OS === 'web' ? 'web' : 'android',
         },
         phone,
+        { channel, language: locale },
       );
       if (result.ok) {
         const at = Date.now();
@@ -129,7 +130,10 @@ export default function OtpScreen() {
         setSentAt(at);
         setCode('');
         startFresh.current = false;
-        setMessage({ tone: 'info', text: t('auth.otp.resent') });
+        setMessage({
+          tone: 'info',
+          text: t(channel === 'sms' ? 'auth.otp.resentBySms' : 'auth.otp.resent'),
+        });
       } else if (result.reason === 'rate_limited') {
         setMessage({
           tone: 'error',
@@ -197,6 +201,9 @@ export default function OtpScreen() {
         <Text style={textStyle('display', locale)} accessibilityRole="header">
           {t('auth.otp.title')}
         </Text>
+        <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
+          {t('auth.otp.checkWhatsApp')}
+        </Text>
         <View style={styles.sentRow}>
           <Text style={[textStyle('body', locale), { color: theme.color.text.secondary }]}>
             {t('auth.otp.sentTo', { phone: displayE164(phone) })}
@@ -226,15 +233,31 @@ export default function OtpScreen() {
               {t('auth.otp.resendIn', { time: formatCountdown(left) })}
             </Text>
           ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy }}
-              onPress={() => void resend()}
-              disabled={busy}
-              style={styles.target}
-            >
-              <Text style={[textStyle('label', locale), styles.link]}>{t('auth.otp.resend')}</Text>
-            </Pressable>
+            <View style={styles.resendChoices}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                onPress={() => void resend()}
+                disabled={busy}
+                style={styles.target}
+              >
+                <Text style={[textStyle('label', locale), styles.link]}>
+                  {t('auth.otp.resend')}
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="send-by-sms"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                onPress={() => void resend('sms')}
+                disabled={busy}
+                style={styles.target}
+              >
+                <Text style={[textStyle('label', locale), styles.link]}>
+                  {t('auth.otp.sendBySms')}
+                </Text>
+              </Pressable>
+            </View>
           )}
         </View>
       </View>
@@ -267,5 +290,6 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   /** Text links get a 48 dp tall target (docs/06 §6). */
   target: { minHeight: 48, justifyContent: 'center' },
+  resendChoices: { gap: theme.space['2'] },
   resendKey: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
 });

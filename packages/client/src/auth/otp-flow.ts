@@ -2,7 +2,7 @@
  * Phone OTP sign-in flow (FR-AUTH-01/02/08; docs/05 §2). Pure orchestration with injected
  * dependencies so it is unit-tested without React Native, Supabase or the network.
  *
- *   requestOtp: POST /v1/auth/otp-guard  →  supabase.auth.signInWithOtp({ phone })
+ *   requestOtp: POST /v1/auth/otp-guard (says WhatsApp or SMS)  →  supabase.auth.signInWithOtp({ phone })
  *   verifyOtp:  supabase.auth.verifyOtp({ phone, token, type: 'sms' })
  *
  * Results are typed outcomes the screens map to translated messages; raw server text is never
@@ -76,7 +76,18 @@ export function clearsCode(reason: Exclude<VerifyOtpResult, { ok: true }>['reaso
   return reason === 'wrong_or_expired_code' || reason === 'too_many_attempts';
 }
 
-export async function requestOtp(deps: FlowDeps, phoneE164: string): Promise<RequestOtpResult> {
+export interface RequestOtpOptions {
+  /** `sms` when the member asked for the code by SMS (default: WhatsApp, which falls back to SMS). */
+  channel?: 'whatsapp' | 'sms';
+  /** The member's language, for the WhatsApp message. */
+  language?: 'en' | 'hi';
+}
+
+export async function requestOtp(
+  deps: FlowDeps,
+  phoneE164: string,
+  options: RequestOtpOptions = {},
+): Promise<RequestOtpResult> {
   // 1. Our guard: bans and per phone/device/IP limits (advisory; the hook enforces server-side).
   let guard;
   try {
@@ -87,7 +98,12 @@ export async function requestOtp(deps: FlowDeps, phoneE164: string): Promise<Req
         'x-app-platform': deps.platform,
         'x-app-version': deps.appVersion,
       },
-      body: JSON.stringify({ phone: phoneE164, deviceId: deps.deviceId }),
+      body: JSON.stringify({
+        phone: phoneE164,
+        deviceId: deps.deviceId,
+        ...(options.channel ? { channel: options.channel } : {}),
+        ...(options.language ? { language: options.language } : {}),
+      }),
     });
   } catch {
     return { ok: false, reason: 'network' };

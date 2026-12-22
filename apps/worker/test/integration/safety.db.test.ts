@@ -11,12 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFieldCipher } from '@flatrimony/field-crypto';
 import { createDatabase, type Database } from '../../src/db.js';
 import { createLogger } from '../../src/log.js';
-import {
-  MAX_ATTEMPTS,
-  safetyAlertRetries,
-  safetyPurge,
-  type SafetyTexter,
-} from '../../src/tasks/safety.js';
+import { MAX_ATTEMPTS, safetyAlertRetries, safetyPurge } from '../../src/tasks/safety.js';
+import type { SafetyMessage, SafetyTexter } from '@flatrimony/texting';
 
 const URL = process.env.DATABASE_URL;
 const cipher = createFieldCipher(randomBytes(32));
@@ -31,8 +27,8 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
     signal: new AbortController().signal,
   });
 
-  function texter(fail = false): SafetyTexter & { texts: { phone: string; text: string }[] } {
-    const texts: { phone: string; text: string }[] = [];
+  function texter(fail = false): SafetyTexter & { texts: SafetyMessage[] } {
+    const texts: SafetyMessage[] = [];
     return {
       name: 'test',
       texts,
@@ -172,6 +168,13 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
     expect(mine[0]!.phone).toBe('+919822222222');
     expect(mine[0]!.text).toContain(`${WEB}/en/s#${s.token}`);
     expect(mine[0]!.text).toContain('Meera');
+    // The parts the WhatsApp template needs.
+    expect(mine[0]).toMatchObject({
+      kind: 'visit',
+      name: 'Meera',
+      url: `${WEB}/en/s#${s.token}`,
+      locale: 'en',
+    });
     expect(await alertRow(due)).toMatchObject({ status: 'sent', attempts: 2 });
     expect(await alertRow(waiting)).toMatchObject({ status: 'pending', attempts: 2 });
     expect(await alertRow(removed)).toMatchObject({ status: 'failed' });

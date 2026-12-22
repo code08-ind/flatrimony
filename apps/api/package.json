@@ -31,6 +31,7 @@
     "@flatrimony/matching": "workspace:*",
     "@flatrimony/routing": "workspace:*",
     "@flatrimony/shared": "workspace:*",
+    "@flatrimony/texting": "workspace:*",
     "@supabase/storage-js": "2.119.0",
     "aws4fetch": "1.0.20",
     "fastify": "^5.12.8",

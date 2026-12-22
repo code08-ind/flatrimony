@@ -11,7 +11,7 @@ import { BanAppealVerified } from '@flatrimony/shared';
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { mockSmsProvider } from '../../src/lib/sms.js';
+import { mockSmsProvider } from '@flatrimony/texting';
 import { pgBanAppealsRepository } from '../../src/modules/ban-appeals/repository.js';
 
 const url = process.env.DATABASE_URL;

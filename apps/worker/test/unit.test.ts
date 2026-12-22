@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv, workerId } from '../src/env.js';
 import { createLogger, errorFields } from '../src/log.js';
 import { backoffMinutes } from '../src/queue.js';
+import { tasksFor } from '../src/schedule.js';
 
 describe('configuration', () => {
   it('prefers the direct database URL and names missing settings without values', () => {
@@ -86,5 +87,38 @@ describe('backoff (docs/04 §11)', () => {
   it('waits 2^attempts minutes, at most a day', () => {
     expect([1, 2, 3, 5].map(backoffMinutes)).toEqual([2, 4, 8, 32]);
     expect(backoffMinutes(20)).toBe(24 * 60);
+  });
+});
+
+describe('safety text retries (T16.1)', () => {
+  const base = {
+    DATABASE_URL: 'postgres://x',
+    SUPABASE_URL: 'https://x.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'k',
+    FIELD_ENCRYPTION_KEY: `v1:${Buffer.alloc(32, 1).toString('base64')}`,
+    WEB_APP_URL: 'https://app.example.com',
+  };
+  const whatsapp = {
+    SMS_PROVIDER: 'whatsapp',
+    WHATSAPP_ACCESS_TOKEN: 'a',
+    WHATSAPP_PHONE_NUMBER_ID: '1',
+    WHATSAPP_OTP_TEMPLATE: 'o',
+    WHATSAPP_SAFETY_VISIT_TEMPLATE: 'v',
+    WHATSAPP_SAFETY_SOS_TEMPLATE: 's',
+  };
+  const retries = (env: Record<string, string>) =>
+    tasksFor(loadEnv({ ...base, ...env })).tasks.tick.some((t) => t.name === 'safety.alerts');
+
+  it('run in every environment with a real provider, and with the mock only in local', () => {
+    expect(retries({ APP_ENV: 'local' })).toBe(true);
+    expect(retries({ APP_ENV: 'staging' })).toBe(false);
+    expect(retries({ APP_ENV: 'production' })).toBe(false);
+    expect(retries({ APP_ENV: 'staging', ...whatsapp })).toBe(true);
+    expect(retries({ APP_ENV: 'production', ...whatsapp })).toBe(true);
+  });
+
+  it('refuse to start without a route for an SOS', () => {
+    const noSos = { ...whatsapp, WHATSAPP_SAFETY_SOS_TEMPLATE: undefined };
+    expect(() => loadEnv({ ...base, ...noSos })).toThrow(/WHATSAPP_SAFETY_SOS_TEMPLATE/);
   });
 });

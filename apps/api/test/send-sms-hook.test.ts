@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
-import { mockSmsProvider, type SmsProvider } from '../src/lib/sms.js';
+import { mockSmsProvider, type SmsProvider } from '@flatrimony/texting';
 import { parseWebhookSecrets, signWebhook, verifyWebhook } from '../src/lib/standard-webhooks.js';
 import { normaliseIndianMobile, sendSmsHookRoutes } from '../src/modules/auth-hooks/routes.js';
 

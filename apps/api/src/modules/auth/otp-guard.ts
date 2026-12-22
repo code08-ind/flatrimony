@@ -25,11 +25,14 @@ import {
   type SlidingWindowStore,
 } from '../../lib/sliding-window.js';
 import type { BansRepository } from './bans.js';
+import { savePref, type OtpChannelPrefs } from './otp-channel.js';
 
 export interface OtpGuardOptions {
   hasher: IdentifierHasher;
   bans: BansRepository;
   store: SlidingWindowStore;
+  /** Remembers where the code should go for the Send SMS hook (T16.1). */
+  channels?: OtpChannelPrefs;
   now?: () => number;
 }
 
@@ -79,6 +82,15 @@ export const otpGuardRoutes: FastifyPluginAsyncZod<OtpGuardOptions> = async (app
         req.log.info({ ban: true }, 'otp-guard: banned identity');
         throw new ApiError('auth.banned', { title: 'Not allowed', detail: BANNED_MESSAGE });
       }
+      await savePref(
+        opts.channels,
+        req.body.phone,
+        {
+          channel: req.body.channel ?? 'whatsapp',
+          ...(req.body.language ? { language: req.body.language } : {}),
+        },
+        (error) => req.log.warn({ error }, 'otp-guard: channel not saved'),
+      );
       return { allowed: true as const };
     },
   );

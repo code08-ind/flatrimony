@@ -14,6 +14,7 @@
 import { sql } from 'kysely';
 import type { FieldCipher } from '@flatrimony/field-crypto';
 import { t } from '@flatrimony/i18n';
+import type { SafetyTexter } from '@flatrimony/texting';
 import type { Task } from '../runner.js';
 
 export const BATCH = 500;
@@ -50,26 +51,6 @@ export function safetyPurge(batch = BATCH): Task {
         points: Number(points.numAffectedRows ?? 0),
         alerts: Number(alerts.numAffectedRows ?? 0),
       };
-    },
-  };
-}
-
-export interface SafetyTexter {
-  readonly name: string;
-  send(message: { phone: string; text: string }, signal?: AbortSignal): Promise<void>;
-}
-
-/** The only texter until the SMS vendor's DLT registration (T0.6): records that it "sent". */
-export function mockSafetyTexter(): SafetyTexter & { readonly sent: number } {
-  let sent = 0;
-  return {
-    name: 'mock',
-    async send(_message, signal) {
-      signal?.throwIfAborted();
-      sent += 1;
-    },
-    get sent() {
-      return sent;
     },
   };
 }
@@ -143,11 +124,13 @@ export function safetyAlertRetries(deps: {
         try {
           const phone = deps.cipher.decrypt(r.phone_enc, r.user_id);
           const token = deps.cipher.decrypt(r.token_enc, r.session_id);
-          const text = t(r.locale, r.type === 'sos' ? 'sms.safety.sos' : 'sms.safety.visit', {
-            name: r.first_name,
-            url: `${deps.webAppUrl}/${r.locale}/s#${token}`,
-          });
-          await deps.texter.send({ phone, text }, AbortSignal.timeout(deps.sendTimeoutMs ?? 5_000));
+          const parts = { name: r.first_name, url: `${deps.webAppUrl}/${r.locale}/s#${token}` };
+          const text = t(r.locale, r.type === 'sos' ? 'sms.safety.sos' : 'sms.safety.visit', parts);
+          // The parts are for the WhatsApp template, the text for SMS.
+          await deps.texter.send(
+            { phone, text, kind: r.type, locale: r.locale, ...parts },
+            AbortSignal.timeout(deps.sendTimeoutMs ?? 5_000),
+          );
           await record(r.id, 'sent');
           sent += 1;
         } catch (err) {

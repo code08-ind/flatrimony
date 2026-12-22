@@ -65,6 +65,10 @@ describe.skipIf(!URL)('API store purge (Postgres)', () => {
     const open = await counter(-1);
     const old = await response(25);
     const fresh = await response(1);
+    const [gone, kept] = [randomBytes(32), randomBytes(32)];
+    await sql`insert into private.otp_channel_prefs (phone_hash, channel, expires_at)
+      values (${gone}, 'sms', now() - interval '1 second'),
+             (${kept}, 'sms', now() + interval '1 hour')`.execute(db);
     const result = await apiStorePurge().run(ctx());
     expect(result).toMatchObject({ counters: expect.any(Number), responses: expect.any(Number) });
     expect(await hasCounter(spent)).toBe(false);
@@ -72,5 +76,9 @@ describe.skipIf(!URL)('API store purge (Postgres)', () => {
     expect(await hasCounter(open)).toBe(true);
     expect(await hasResponse(old)).toBe(false);
     expect(await hasResponse(fresh)).toBe(true);
+    const left = await sql<{ phone_hash: Buffer }>`
+      delete from private.otp_channel_prefs where phone_hash in (${gone}, ${kept})
+      returning phone_hash`.execute(db);
+    expect(left.rows.map((r) => r.phone_hash)).toEqual([kept]);
   });
 });
