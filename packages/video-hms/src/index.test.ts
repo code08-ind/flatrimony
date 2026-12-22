@@ -1,11 +1,11 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { decodeRef, encodeRef, HmsError, hmsConfig, hmsProvider } from './index.js';
 
 const ok = (body: unknown = {}) => new Response(JSON.stringify(body), { status: 200 });
 const cfg = {
   accessKey: 'ak',
-  appSecret: 'secret',
+  appSecret: randomBytes(16).toString('hex'),
   templateId: 'tpl1',
   subdomain: 'flatrimony',
   now: () => 1_700_000_000_000,
@@ -37,7 +37,7 @@ describe('100ms video provider', () => {
     const [h, b, sig] = (calls[0]!.init.headers as Record<string, string>)
       .authorization!.replace('Bearer ', '')
       .split('.');
-    expect(sig).toBe(createHmac('sha256', 'secret').update(`${h}.${b}`).digest('base64url'));
+    expect(sig).toBe(createHmac('sha256', cfg.appSecret).update(`${h}.${b}`).digest('base64url'));
     expect(claims(`${h}.${b}.${sig}`)).toMatchObject({
       access_key: 'ak',
       type: 'management',

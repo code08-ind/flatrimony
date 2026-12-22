@@ -1141,6 +1141,9 @@ export interface VideoTours {
   id: Generated<string>;
   match_id: string;
   provider: string;
+  /**
+   * When the room was closed at the provider; null while it may still be open (the worker retries).
+   */
   room_closed_at: Timestamp | null;
   room_ref: string;
   started_at: Generated<Timestamp>;
