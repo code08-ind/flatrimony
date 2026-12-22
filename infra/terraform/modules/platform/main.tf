@@ -327,7 +327,7 @@ resource "google_cloud_run_v2_service" "routing" {
     }
   }
 
-  # routing-build.yml rolls out new images; Terraform must not revert them.
+  # routing-build.yml (staging) and deploy-production.yml roll out new images; Terraform must not revert them.
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,

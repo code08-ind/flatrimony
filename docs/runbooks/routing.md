@@ -51,6 +51,16 @@ Then point the API and the worker at it with `ROUTING_URL=http://localhost:8002`
 - **Build:** `.github/workflows/routing-build.yml` runs monthly (2nd, 02:30 IST) and on demand. It
   builds, smoke-tests, pushes `routing:<sha>-<date>` and deploys the `routing` Cloud Run service
   (2 vCPU, 4 GiB, 0–2 instances). It needs `STAGING_ENABLED` and the GCP secrets (T1.10/T1.12).
+- **Production:** every release (`deploy-production.yml`, job `routing`) builds it again with a fresh
+  map, tests it, pushes `routing:<version>-<date>-<run>` and moves the traffic only once the new
+  revision has started (`scripts/deploy-routing.sh`). To refresh the map between releases, run the
+  workflow by hand on the latest release's tag; only the routing service is touched:
+
+  ```bash
+  gh workflow run deploy-production.yml --ref v1.4.0
+  ```
+
+  Both wait for the founder's approval of the `production` environment.
 - **Access:** no public invoker. Only `api-sa` and `worker-sa` may call it, with Google ID tokens
   from the metadata server (`@flatrimony/routing` `googleIdToken`). Ingress is "all" until both
   callers have Direct VPC egress; then switch it to internal (docs/03 §4).

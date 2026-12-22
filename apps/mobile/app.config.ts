@@ -56,7 +56,7 @@ const config: ExpoConfig = {
   // 'web' is ONLY the local design-preview target for QA in a browser (there is no Android SDK on
   // the dev machine yet); the product web app is apps/web (Next.js).
   platforms: ['android', 'web'],
-  // Flatrimony's own mark (assets/brand/mark.svg, original artwork): a home with two flatmates.
+  // The logo on the app's screens (docs/assets/logo), drawn by scripts/brand-images.mjs.
   icon: './assets/brand/icon.png',
   android: {
     adaptiveIcon: {

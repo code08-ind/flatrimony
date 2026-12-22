@@ -76,6 +76,7 @@ in the `staging` environment (`deploy-staging.yml`, `routing-build.yml`).
    | Promote            | All traffic to the new api, web and admin; the worker job's new image; smoke tests on the public URLs                                                               | Rolled back                                |
    | Marker and notes   | A `deploy.completed` log entry, the GitHub release with generated notes                                                                                             | —                                          |
    | Mobile             | EAS Update to 10% of the production channel (the `--rollout-percentage` flag is unchecked until the first run with the Expo account)                                | Republish the previous update              |
+   | Routing | Beside the steps above: a fresh map is built and tested (about 15 minutes), then the `routing` service moves to it once it has started ([routing.md](routing.md)) | The old one keeps serving; the release goes on. Re-run the `routing` job |
 
 4. Afterwards: watch the dashboard and alerts for an hour. Widen the mobile update to 50%, then
    100%, over the next days (`eas update:edit` with a new rollout percentage, or the Expo
@@ -112,11 +113,6 @@ in the `staging` environment (`deploy-staging.yml`, `routing-build.yml`).
   security.
 
 ## Not done yet
-
-- The production routing image: no workflow builds or deploys `routing` in production yet (its
-  monthly build deploys staging only), so commute previews in production need it done by hand
-  (push the staging-built image to the production registry and `gcloud run deploy routing`) until
-  a production routing pipeline exists.
 
 - Sentry is off until its DSNs are set, and source maps until its token is ([monitoring.md](monitoring.md)).
 - Terraform plan on pull requests and apply from CI (docs/03 §10.6): Terraform is applied by hand

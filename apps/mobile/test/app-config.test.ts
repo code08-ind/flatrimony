@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExpoConfig } from 'expo/config';
+import { LOGO_MARK_SVG } from '../src/ui/logo-mark';
 
 /** Loads app.config.ts as a build with this APP_ENV would. */
 async function configFor(appEnv: string | undefined): Promise<ExpoConfig & { mods?: unknown }> {
@@ -66,8 +67,11 @@ describe('app.config: the icon and launch screen are our own artwork (T0.13)', (
       expect(f).toBeTruthy();
       expect(existsSync(join(root, f!)), f).toBe(true);
     }
-    const mark = readFileSync(join(root, 'assets/brand/mark.svg'), 'utf8');
+    // The icons are drawn from this file (scripts/brand-images.mjs), the logo on the app's screens.
+    const mark = readFileSync(join(root, '../../docs/assets/logo/flatrimony-mark.svg'), 'utf8');
     expect(mark).not.toMatch(/href|<image|url\(/);
+    const shapes = (svg: string) => svg.match(/ d="[^"]+"/g);
+    expect(shapes(LOGO_MARK_SVG)).toEqual(shapes(mark));
   });
 });
 

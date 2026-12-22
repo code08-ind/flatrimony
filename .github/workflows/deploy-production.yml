@@ -18,6 +18,8 @@ name: deploy-production
 on:
   push:
     tags: ['v*']
+  # By hand, on an existing v* tag: only the routing service, to refresh its map between releases.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,7 +40,7 @@ env:
 jobs:
   deploy:
     name: deploy
-    if: vars.PRODUCTION_ENABLED == 'true'
+    if: vars.PRODUCTION_ENABLED == 'true' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: production
@@ -196,6 +198,54 @@ jobs:
           gcloud logging write deploys \
             "{\"event\":\"deploy.completed\",\"version\":\"$VERSION\",\"sha\":\"$GITHUB_SHA\"}" \
             --payload-type=json --severity=NOTICE --project "$PROJECT"
+
+  # The routing service (commute zones; docs/03 §10.5) with a fresh map, beside the release and never
+  # holding it up: until it is replaced the old one serves, and without one commute zones are a radius.
+  # The same approval as the deploy job covers it. It is in this file because Google only trusts
+  # this workflow in production (infra/terraform/modules/platform).
+  routing:
+    name: routing
+    if: vars.PRODUCTION_ENABLED == 'true' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Free disk space (OpenStreetMap extracts and tiles)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tag is a release on main
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must be vX.Y.Z"; exit 1; }
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$VERSION is not on main"; exit 1; }
+      # Built and tested before any credentials exist on the runner, like the other images.
+      - name: Build the image (download, extract NCR, build tiles)
+        run: docker build -t routing:release apps/routing
+      - name: Smoke test (a real isochrone in Gurugram)
+        run: |
+          docker run -d --name routing -p 8002:8080 routing:release
+          apps/routing/smoke.sh http://localhost:8002
+      - name: Routing log
+        if: failure()
+        run: docker logs routing 2>&1 | tail -n 100 || true
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Push and deploy
+        env:
+          PROJECT: ${{ secrets.GCP_PROJECT_ID }}
+        run: scripts/deploy-routing.sh
 
   # 9. Release notes: may write to the repository, holds no Google credentials.
   release:

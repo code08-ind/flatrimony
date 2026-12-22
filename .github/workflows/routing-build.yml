@@ -2,7 +2,7 @@
 # OpenStreetMap extract. Rebuilt monthly and on demand; pull requests that change apps/routing build
 # and smoke-test it without pushing. Deploying needs the staging GCP project (T1.10/T1.12): skipped
 # unless the repository variable STAGING_ENABLED is "true" (see deploy-staging.yml for the secrets).
-# Production's routing image is not deployed by any workflow yet (docs/runbooks/release.md).
+# Production gets its own fresh build with each release (deploy-production.yml, job `routing`).
 name: routing-build
 
 on:
