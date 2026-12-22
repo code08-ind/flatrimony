@@ -668,10 +668,27 @@ create table public.stay_members (
   user_id      uuid not null references public.profiles(id) on delete cascade,
   joined_on    date not null,
   left_on      date,
+  leaving_on   date,                             -- 0067: a later day they plan to move out
   confirmed_at timestamptz,
   primary key (stay_id, user_id)
 );
 create index stay_members_user_idx on public.stay_members (user_id) where left_on is null;
+
+-- 0067: housemates who want a member removed, and the chosen replacement's own answer (§15.52)
+create table public.stay_removal_votes (
+  stay_id    uuid not null references public.stays(id) on delete cascade,
+  target_id  uuid not null references public.profiles(id) on delete cascade,
+  voter_id   uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (stay_id, target_id, voter_id)
+);
+create table public.replacement_answers (
+  request_id   uuid not null references public.replacement_requests(id) on delete cascade,
+  candidate_id uuid not null references public.profiles(id) on delete cascade,
+  accepted     boolean not null,
+  decided_at   timestamptz not null default now(),
+  primary key (request_id, candidate_id)
+);
 
 create table public.review_rounds (
   id          uuid primary key default gen_random_uuid(),
@@ -1312,7 +1329,7 @@ returning j.*;
 
 On failure: set `locked_at = null`, `last_error`, and `run_after = now() + (2 ^ attempts) * interval '1 minute'`. After `max_attempts`, leave `done_at` null and alert. Stale locks older than 15 minutes are released by the next run.
 
-Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry and reminders; meet-up reminders; "Still interested?" prompts; review round reveal; safety session expiry and location purge; deck cache cleanup. Daily tasks (02:30 IST): retention purges, commute zone refresh (> 30 days), broker score recompute, backup verification marker.
+Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry and reminders; meet-up reminders; "Still interested?" prompts; review round reveal; safety session expiry and location purge; deck cache cleanup; planned move-outs whose day is over (`stays.move-out`); refunds made in Google Play (`payments.play-refunds`). Daily tasks (02:30 IST): retention purges, commute zone refresh (> 30 days), broker score recompute, backup verification marker.
 
 ## 12. Data retention and deletion
 
@@ -1569,7 +1586,7 @@ PRD §9.3: a risk score above a threshold pauses the account pending review. `pu
 
 `private.data_exports` (API and worker only; RLS on, no client grants): one row per export request, `status` `pending` → `ready` (or `failed`) → `expired`, `files` as `[{ path, kind: data | photo }]` in the private `data-exports` bucket, `ready_at` and `expires_at` (7 days later) set together when ready. At most one pending request per member (a partial unique index) and 3 requests in 7 days (checked by the API under a lock on the profile). The worker's `export.build` job writes `data.json` (the member's phone number and their own rows, section by section, from an allow-list of columns per table: never encrypted numbers and addresses, exact locations, token, device and photo hashes, push tokens, the Rishta breakdown, moderators' notes and risk scores, or anyone else's messages; a test fails when a migration adds a column nobody has classified, and another when a migration adds a table pointing at a member that is neither exported nor listed with a reason in `NOT_EXPORTED`, apps/worker `privacy.ts`) and copies of their profile and listing photos, then notifies them. A request that runs out of attempts becomes `failed` (its files removed), so the member can ask again; nothing is built for a deleted account. `exports.expire` (every tick) deletes the files once their 7 days are over, and fails a request still pending after a day (its job lost or never run).
 
-Deletion (FR-PRIV-02): in one transaction the API sets `profiles.deleted_at`, closes open matches with `closed_reason = 'account_deleted'` (the other member gets a plain "Rishta ended" notification), removes their listings, clears their push tokens, ends live safety sessions (their points and alert tokens go), deletes their `auth.sessions`, writes `account.deletion_requested` to the audit log and queues the `account.purge` job for 29 days later (within the 30 days, whatever the worker's delay) (dedupe key per member, so asking again keeps the first date). The purge removes their storage objects (profile and listing photos, exports), writes `account.purged` and deletes the auth user, so everything of theirs cascades; walkthrough videos in Cloudflare R2 are counted on the audit line (`metadata.videosLeft`) for removal there until the worker has R2 access; ban records and the audit log stay (§12). A member whose `deleted_at` is cleared by support before then is left alone (checked again under a lock just before the delete).
+Deletion (FR-PRIV-02): in one transaction the API sets `profiles.deleted_at`, closes open matches with `closed_reason = 'account_deleted'` (the other member gets a plain "Rishta ended" notification), removes their listings, clears their push tokens, ends live safety sessions (their points and alert tokens go), deletes their `auth.sessions`, writes `account.deletion_requested` to the audit log and queues the `account.purge` job for 29 days later (within the 30 days, whatever the worker's delay) (dedupe key per member, so asking again keeps the first date). The purge removes their storage objects (profile and listing photos, exports), writes `account.purged` and deletes the auth user, so everything of theirs cascades; their walkthrough videos are removed from Cloudflare R2 with the API's own R2 settings (a worker without them counts the videos on the audit line instead, `metadata.videosLeft`, for removal by hand); ban records and the audit log stay (§12). A member whose `deleted_at` is cleared by support before then is left alone (checked again under a lock just before the delete).
 
 Retention tasks (§12): passed swipes older than 90 days (daily `swipes.purge`) and deck caches older than 24 hours (every tick, `deck_cache.purge`).
 
@@ -1861,3 +1878,14 @@ Two members can match as people (`kind = 'person'`), not through a room; an owne
 
 `private.otp_channel_prefs (phone_hash, channel, language, expires_at)`: WhatsApp or SMS for the next code, one row per phone. The app tells one API instance just before Supabase Auth's Send SMS hook asks another, so it cannot live in an instance's memory. The phone is only its HMAC under `HASH_PEPPER` (32 bytes, checked). A row counts for 3 minutes, and a new choice replaces it. It is only a preference: if Postgres fails or takes over 0.4 s, the code goes the default way (WhatsApp, then SMS). API-only (RLS on, no grants), not in the data export, purged by the worker's `api.purge-stores`.
 `public.video_tours` (one open tour per match, at most 30 minutes; the provider's room id in `room_ref`, never a name or number; nothing of the call) gets `room_closed_at` in migration file 0063 (T16.4): when the provider's room was closed. It stays null while the room may be open; the worker's `video.close-rooms` sweep (every tick) closes the rooms of ended or expired tours and records it, so a failed close is retried.
+
+### 15.52 Leaving, replacing and removing a housemate; refunds (migration file 0067)
+
+- **Planned move-out:** `stay_members.leaving_on` is a later day the member plans to leave. `left_on` stays null, so everything that asks who lives there is unchanged until the day is over (IST); then the worker applies it.
+- **`private.leave_stay(stay, user, day, reveal_days)`** is the one way out of an active stay, used by the API (leaving, a replacement, a removal) and the worker (`private.apply_due_leaves`). It sets `left_on`, opens the move-out review round, cancels the member's open replacement request and its draft, clears removal votes, takes the member out of the chore rotations, ends the stay when fewer than two are left, and notifies the others.
+- **`replacement_answers`:** the chosen candidate's own yes or no; they join only after a yes.
+- **`stay_removal_votes`:** one row per housemate who agrees to remove a member. Everyone else living there must agree, and at least two. The votes on a person go when they leave.
+- **`stay_messages.deleted_at`:** a home chat message a moderator removed. The home no longer sees it; moderators do.
+- **`private.refund_purchase(purchase, reason, by)`** ends a paid purchase once: the admin refund, Razorpay's `refund.processed` and Google Play's voided purchases all use it. Passes or boosts bought on top start that much earlier.
+
+Both tables are for the API and worker only (RLS on, no client grants). The data export holds a member's own answers, and that they voted and when, never whom about.
