@@ -339,12 +339,13 @@ export function ReportView({ id }: { id: string }) {
             )}
             {d.messages.length > 0 && (
               <section className="card">
-                <h2>The chat around it</h2>
+                <h2>{d.homeChat ? 'The home chat around it' : 'The chat around it'}</h2>
                 <ol className="chat" data-testid="report-chat">
                   {d.messages.map((m) => (
                     <li key={m.id} className={m.reported ? 'reported' : ''}>
                       <span className="muted small">
-                        {m.senderId === r.target?.id ? 'Reported member' : 'Other member'} ·{' '}
+                        {d.homeChat && m.senderName ? `${m.senderName}, ` : ''}
+                        {m.senderId === r.target?.id ? 'reported member' : 'other member'} ·{' '}
                         {when(m.createdAt)}
                         {m.deleted ? ' · deleted' : ''}
                         {m.reported ? ' · reported' : ''}

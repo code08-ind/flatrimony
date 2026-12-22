@@ -61,6 +61,10 @@ export function webRouteFor(deepLink: string | null | undefined, locale: string)
     'flatrimony://verify': 'verify',
     'flatrimony://my-flat': 'my-flat',
     'flatrimony://rishtas': 'rishtas',
+    'flatrimony://stay': 'profile/stay',
+    'flatrimony://review': 'profile/review',
+    'flatrimony://ghar': 'ghar',
+    'flatrimony://ghar/chat': 'ghar/chat',
   };
   const page = deepLink ? pages[deepLink] : undefined;
   return page ? `/${locale}/${page}` : null;

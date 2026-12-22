@@ -17,7 +17,7 @@ import {
 } from './labels';
 import { MemberPurchases } from './Payments';
 import { ActionList, REASONS } from './Reports';
-import { act, Loaded, PageHeader, ReasonForm, useLoad, when } from './ui';
+import { act, day, Loaded, MemberLink, PageHeader, ReasonForm, useLoad, when } from './ui';
 
 type View = z.infer<typeof AdminMemberView>;
 
@@ -103,6 +103,43 @@ export function MemberView({ id }: { id: string }) {
               </ul>
             )}
           </section>
+          {v.stay && (
+            <section className="card" data-testid="member-stay">
+              <h2>Home</h2>
+              <p>
+                {v.stay.status === 'active' ? 'Lives' : 'Waiting to confirm a stay'} with{' '}
+                {v.stay.others.map((o, i) => (
+                  <span key={o.id}>
+                    {i > 0 && ', '}
+                    <MemberLink member={o} />
+                  </span>
+                ))}{' '}
+                <span className="muted">
+                  since {day(v.stay.joinedOn)}
+                  {v.stay.leavingOn ? `, moving out on ${day(v.stay.leavingOn)}` : ''}
+                </span>
+              </p>
+              {staff.role === 'admin' && (
+                <>
+                  <p className="muted small">
+                    Removing them closes the home, its chat and its bills for them at once, and
+                    tells everyone there. With fewer than two people left, the stay ends. A ban does
+                    not do this by itself.
+                  </p>
+                  <ReasonForm
+                    label="Remove from this home"
+                    danger
+                    testId="remove-from-stay"
+                    submit={async (reason) => {
+                      const err = await act(`/users/${id}/remove-from-stay`, { reason });
+                      if (!err) reload();
+                      return err;
+                    }}
+                  />
+                </>
+              )}
+            </section>
+          )}
           <section className="card">
             <h2>Verifications</h2>
             {v.verifications.length === 0 ? (

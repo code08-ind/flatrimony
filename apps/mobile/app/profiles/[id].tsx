@@ -12,6 +12,7 @@ import {
   setPendingLimit,
   setPendingMatch,
 } from '../../src/discover/api';
+import { WalkthroughVideo } from '../../src/discover/WalkthroughVideo';
 import { RoundButton } from '../../src/discover/RoundButton';
 import { passportFacts } from '../../src/discover/passport';
 import { ChatActions } from '../../src/moderation/ChatActions';
@@ -46,7 +47,7 @@ export default function ProfileDetailScreen() {
 
   useEffect(() => {
     let live = true;
-    void fetchProfile(params.id, locale).then((res) => {
+    void fetchProfile(params.id, locale, params.listing).then((res) => {
       if (!live) return;
       if (res.ok) {
         setDetail(res.detail);
@@ -56,17 +57,21 @@ export default function ProfileDetailScreen() {
     return () => {
       live = false;
     };
-  }, [params.id, locale, attempt]);
+  }, [params.id, params.listing, locale, attempt]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   // A member opened by link (no remembered card) can still be liked or passed: the API checks the
-  // person is in the caller's deck. A room needs its card (docs/05 has no room detail yet).
+  // person is in the caller's deck. A room opened by link comes with the profile, while it is live.
+  const room = detail?.room;
   const target: SwipeTarget | undefined = matched
     ? undefined
     : (card ??
-      (detail && !params.listing
-        ? { person: { id: params.id, displayName: detail.profile.displayName } }
+      (detail && (!params.listing || room)
+        ? {
+            person: { id: params.id, displayName: detail.profile.displayName },
+            ...(room ? { listing: room.listing } : {}),
+          }
         : undefined));
 
   const answer = async (action: 'like' | 'pass') => {
@@ -126,7 +131,13 @@ export default function ProfileDetailScreen() {
     );
 
   const { profile, rishta } = detail;
-  const listing = card?.listing;
+  const listing = room?.listing ?? card?.listing;
+  const roomPhotos = room?.photoUrls.length
+    ? room.photoUrls
+    : listing?.coverPhotoUrl
+      ? [listing.coverPhotoUrl]
+      : [];
+  const photos = [...roomPhotos, ...profile.photos.map((p) => p.url)];
   const verified = profile.badges.some((b) => b.type === 'identity_verified');
   const habits: [MessageKey, string | undefined][] = [
     ['profile.attributes.bedtime', timeOfDay(profile.lifestyle.bedtime, locale)],
@@ -175,25 +186,32 @@ export default function ProfileDetailScreen() {
           onEnded={() => router.replace(matched ? '/rishtas' : '/')}
         />
       </View>
-      {(listing?.coverPhotoUrl ?? profile.photos[0]?.url) ? (
+      {photos.length ? (
         <ScrollView
           horizontal
           pagingEnabled
           style={styles.gallery}
           showsHorizontalScrollIndicator={false}
         >
-          {[
-            ...(listing?.coverPhotoUrl ? [listing.coverPhotoUrl] : []),
-            ...profile.photos.map((p) => p.url),
-          ].map((uri) => (
+          {photos.map((uri, i) => (
             <Image
               key={uri}
               source={{ uri }}
               style={styles.photo}
               accessibilityIgnoresInvertColors
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={t('discover.detail.photoOf', {
+                number: i + 1,
+                total: photos.length,
+                name: profile.displayName,
+              })}
             />
           ))}
         </ScrollView>
+      ) : null}
+      {params.listing && !listing ? (
+        <Notice tone="info" locale={locale} message={t('discover.detail.roomGone')} />
       ) : null}
       <View style={styles.nameRow}>
         <Text style={textStyle('display', locale)} accessibilityRole="header" testID="detail-name">
@@ -250,6 +268,7 @@ export default function ProfileDetailScreen() {
         <View style={styles.card} testID="detail-room">
           <Text style={[textStyle('h2', locale), styles.primary]}>{t('discover.detail.room')}</Text>
           <Text style={[textStyle('h3', locale), styles.primary]}>{listing.title}</Text>
+          {room?.videoUrl ? <WalkthroughVideo uri={room.videoUrl} /> : null}
           <Fact
             label={t('discover.detail.allIn')}
             value={formatINR(listing.trueMonthlyPerPersonInr, locale)}

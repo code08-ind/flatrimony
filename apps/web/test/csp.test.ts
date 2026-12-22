@@ -20,6 +20,13 @@ describe('content security policy', () => {
       'https://api.flatrimony.test',
       'https://abc.supabase.co',
     ]);
+    // Walkthrough videos: signed links to R2 (or Storage), and no other host.
+    expect(d['media-src']).toEqual([
+      "'self'",
+      'blob:',
+      'https://abc.supabase.co',
+      'https://*.r2.cloudflarestorage.com',
+    ]);
     expect(d['frame-ancestors']).toEqual(["'none'"]);
     expect(d['object-src']).toEqual(["'none'"]);
     expect(csp).toContain('upgrade-insecure-requests');
@@ -97,10 +104,8 @@ describe('content security policy of the selfie check page (T16.3)', () => {
         'wss://streaming-rekognition.ap-south-1.amazonaws.com',
       ]),
     );
-    expect(d['media-src']).toEqual(["'self'", 'blob:']);
     const plain = parse(contentSecurityPolicy('n', config));
     expect(plain['script-src']).not.toContain("'wasm-unsafe-eval'");
-    expect(plain['media-src']).toBeUndefined();
     expect(plain['connect-src'].join(' ')).not.toContain('amazonaws');
   });
 });

@@ -29,8 +29,24 @@ const log: MoveInLog = {
 const stay = {
   startedOn: '2026-12-01',
   members: [
-    { userId: id(4), displayName: 'Asha', joinedOn: '2026-12-01', leftOn: null, confirmed: true },
-    { userId: id(5), displayName: 'Meera', joinedOn: '2026-12-01', leftOn: null, confirmed: true },
+    {
+      userId: id(4),
+      displayName: 'Asha',
+      joinedOn: '2026-12-01',
+      leftOn: null,
+      leavingOn: null,
+      removal: null,
+      confirmed: true,
+    },
+    {
+      userId: id(5),
+      displayName: 'Meera',
+      joinedOn: '2026-12-01',
+      leftOn: null,
+      leavingOn: null,
+      removal: null,
+      confirmed: true,
+    },
   ],
 };
 const render = (locale: 'en' | 'hi', l: MoveInLog = log) =>

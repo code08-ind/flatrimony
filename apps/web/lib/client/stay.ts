@@ -32,6 +32,7 @@ import {
   PhotoUploadUrlResponse,
   QueuedPhotoStatus,
   type PutDepositSharesInput,
+  ReplacementOffers,
   ReplacementRequest,
   Stay,
   HomeChatPage,
@@ -77,15 +78,35 @@ export const startStay = (matchId: string, startedOn: string) =>
   call('/stays', { method: 'POST', body: { matchId, startedOn } }, stay);
 export const confirmStay = (stayId: string) =>
   call(`/stays/${stayId}/confirm`, { method: 'POST' }, stay);
+const done = () => true as const;
+
 export const leaveStay = (stayId: string, leftOn: string) =>
   call(`/stays/${stayId}/members/me/leave`, { method: 'POST', body: { leftOn } }, current);
+
+/** Takes a planned move-out back (docs/05 §8.16). */
+export const stayOn = (stayId: string) =>
+  call(`/stays/${stayId}/members/me/leave`, { method: 'DELETE' }, stay);
+/** Agrees that a housemate is removed, or takes that back. */
+export const voteRemoval = (stayId: string, userId: string, agree: boolean) =>
+  call(
+    `/stays/${stayId}/members/${userId}/removal-vote`,
+    { method: agree ? 'PUT' : 'DELETE' },
+    stay,
+  );
+
+/** Homes that chose the caller as a replacement and wait for their answer (FR-REPL-03). */
+export const fetchReplacementOffers = () =>
+  call('/me/replacement-offers', {}, (b) => {
+    const p = ReplacementOffers.safeParse(b);
+    return p.success ? p.data.data : undefined;
+  });
+export const answerReplacementOffer = (requestId: string, accept: boolean) =>
+  call(`/replacements/${requestId}/answer`, { method: 'POST', body: { accept } }, done);
 
 const round = (b: unknown) => {
   const p = CurrentReviewRound.safeParse(b);
   return p.success ? p.data.data : undefined;
 };
-const done = () => true as const;
-
 export const fetchReviewRound = (locale: 'en' | 'hi') =>
   call('/review-rounds/current', { locale }, round);
 export const submitConfirmations = (

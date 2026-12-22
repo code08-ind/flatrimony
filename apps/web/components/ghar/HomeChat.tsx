@@ -17,6 +17,7 @@ import {
   sendHomeMessage,
   STAY_UNREADABLE,
 } from '../../lib/client/stay';
+import { ReportDialog } from '../chat/ChatActions';
 import { MemberShell } from '../member/MemberShell';
 import { Notice } from '../ui';
 import { StayUnreadable } from './pieces';
@@ -45,6 +46,7 @@ function HomeChat({ me }: { me: Me }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState<Outgoing | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
+  const [reporting, setReporting] = useState<HomeMessage | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const atBottom = useRef(true);
 
@@ -188,10 +190,32 @@ function HomeChat({ me }: { me: Me }) {
                 <p>{m.body}</p>
                 <span className="msg-meta">{messageTime(m.createdAt, locale)}</span>
               </div>
+              {!mine && m.senderId ? (
+                <button
+                  type="button"
+                  className="icon-button msg-report"
+                  aria-label={t('homeChat.report', { name: m.senderName ?? t('homeChat.someone') })}
+                  onClick={() => setReporting(m)}
+                  data-testid={`home-report-${m.id}`}
+                >
+                  <span aria-hidden="true">⚑</span>
+                </button>
+              ) : null}
             </li>
           );
         })}
       </ol>
+      {reporting?.senderId ? (
+        <ReportDialog
+          open
+          name={reporting.senderName ?? t('homeChat.someone')}
+          otherId={reporting.senderId}
+          target={{ type: 'message', id: reporting.id }}
+          blockByDefault={false}
+          onClose={() => setReporting(null)}
+          onBlocked={() => setReporting(null)}
+        />
+      ) : null}
       <div className="chat-foot">
         {problem ? <Notice tone="error">{t(problem)}</Notice> : null}
         {stay && !active ? (

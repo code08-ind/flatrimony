@@ -7,22 +7,28 @@ import { formatDate, type MessageKey } from '@flatrimony/i18n';
 import {
   REVIEW_LIMITS,
   type Me,
+  type ReplacementOffer,
   type ReplacementRequest,
   type ReviewRound,
   type Stay,
+  type StayMember,
 } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import { fetchMatch } from '../../lib/client/chat';
 import {
+  answerReplacementOffer,
   cancelReplacement,
   confirmStay,
   decideCandidate,
   fetchReplacement,
+  fetchReplacementOffers,
   fetchReviewRound,
   leaveStay,
   startReplacement,
   startStay,
+  stayOn,
   submitConfirmations,
+  voteRemoval,
   writeReference,
   type StayResult,
 } from '../../lib/client/stay';
@@ -42,6 +48,7 @@ const STAY_ERRORS: Record<string, MessageKey> = {
   'stay.invalid_date': 'stay.error.invalidDate',
   'stay.already_in_stay': 'stay.error.alreadyInStay',
   'stay.not_moving_in': 'stay.error.notMovingIn',
+  'replacement.closed': 'stay.error.replaced',
   'verification.required': 'stay.error.verify',
   'verification.other_party_pending': 'stay.error.otherVerify',
   network: 'stay.error.network',
@@ -54,8 +61,10 @@ export function StayScreen({ matchId }: { matchId?: string }) {
 /**
  * Your stay on the website (v1.1; FR-PASS-02; docs/06 §8.12, §8.14), as on Android: start one from
  * a Rishta pakka chat (`?match=`), confirm one a flatmate started, see who lives there, move out
- * (or call off a stay not yet confirmed), and the open review round after moving out. Stays you
- * moved out of count on your Flatmate Passport.
+ * (or call off a stay not yet confirmed), and the open review round after moving out. A later day is
+ * a plan: the home stays open until it is over, and the plan can be taken back. Everyone else
+ * living there can agree to remove a housemate. A home that chose the caller as a replacement shows
+ * here for their answer. Stays you moved out of count on your Flatmate Passport.
  */
 function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
   const { t, locale } = useT();
@@ -99,6 +108,7 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
 
   const mine = stay?.members.find((m) => m.userId === me.id);
   const others = stay?.members.filter((m) => m.userId !== me.id) ?? [];
+  const removable = others.filter((m) => m.removal && !m.leftOn);
   const name = otherName || others[0]?.displayName || '';
   const window = stay ? dayWindow(today, mine?.joinedOn) : dayWindow(today);
   // The picked day, kept inside the window (moving out never before moving in).
@@ -108,7 +118,7 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
     if (!stay) return;
     const yes = await confirm({
       title: t('stay.moveOutTitle', { date: day(chosen) }),
-      body: t('stay.moveOutBody'),
+      body: t(chosen > today ? 'stay.moveOutLaterBody' : 'stay.moveOutBody'),
       confirmLabel: t('stay.moveOut'),
     });
     if (!yes) return;
@@ -116,6 +126,28 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
     // Moving out opens a review round (FR-PASS-03).
     const r = await fetchReviewRound(locale);
     if (r.ok) setRound(r.data);
+  };
+  const takeBack = async () => {
+    if (!stay) return;
+    const yes = await confirm({
+      title: t('stay.stayOnTitle'),
+      body: t('stay.stayOnBody'),
+      confirmLabel: t('stay.stayOn'),
+    });
+    if (yes) await run(() => stayOn(stay.id));
+  };
+  const voteOn = async (m: StayMember) => {
+    if (!stay || !m.removal) return;
+    if (m.removal.mine) return run(() => voteRemoval(stay.id, m.userId, false));
+    const last = m.removal.votes + 1 >= m.removal.needed;
+    const yes = await confirm({
+      title: t('stay.remove.title', { name: m.displayName }),
+      body: `${t('stay.remove.body', { name: m.displayName })}${
+        last ? ` ${t('stay.remove.last', { name: m.displayName })}` : ''
+      }`,
+      confirmLabel: t('stay.remove.confirm'),
+    });
+    if (yes) await run(() => voteRemoval(stay.id, m.userId, true));
   };
   const callOff = async () => {
     if (!stay) return;
@@ -135,6 +167,7 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
     <GharPage title={t('stay.title')} back="home" failed={unreadable ? open : undefined}>
       {dialog}
       {error ? <Notice tone="error">{t(error)}</Notice> : null}
+      <Offers confirm={confirm} onMoved={open} />
       {round && !round.submitted ? (
         <section className="panel stack" data-testid="stay-review">
           <p>{t('review.openSub', { trigger: t(`review.trigger.${round.trigger}`) })}</p>
@@ -182,14 +215,30 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
                 <span className="muted small">
                   {m.leftOn
                     ? t('stay.movedOut', { date: day(m.leftOn) })
-                    : m.confirmed
-                      ? t('stay.confirmed')
-                      : t('stay.notConfirmed')}
+                    : m.leavingOn
+                      ? t('stay.leavingOn', { date: day(m.leavingOn) })
+                      : m.confirmed
+                        ? t('stay.confirmed')
+                        : t('stay.notConfirmed')}
                 </span>
               </li>
             ))}
           </ul>
           <p className="muted small">{t('stay.pastNote')}</p>
+        </section>
+      ) : null}
+      {mine?.leavingOn ? (
+        <section className="panel stack" data-testid="stay-leaving">
+          <h2 className="h3">{t('stay.leavingTitle', { date: day(mine.leavingOn) })}</h2>
+          <p className="muted">{t('stay.leavingBody')}</p>
+          <Button
+            variant="secondary"
+            busy={busy}
+            onClick={() => void takeBack()}
+            testId="stay-take-back"
+          >
+            {t('stay.stayOn')}
+          </Button>
         </section>
       ) : null}
       {stay?.status === 'pending_confirmation' && mine && !mine.confirmed ? (
@@ -248,11 +297,145 @@ function YourStay({ me, matchId }: { me: Me; matchId?: string }) {
             onClick={() => void moveOut()}
             testId="stay-move-out-button"
           >
-            {t('stay.moveOut')}
+            {t(mine?.leavingOn ? 'stay.changeDay' : 'stay.moveOut')}
           </Button>
         </section>
       ) : null}
+      {removable.length ? (
+        <section className="panel stack" data-testid="stay-removals">
+          {removable.map((m) => (
+            <div key={m.userId} data-testid={`stay-removal-${m.userId}`}>
+              {m.removal && m.removal.votes > 0 ? (
+                <p>
+                  {t('stay.remove.votes', {
+                    votes: m.removal.votes,
+                    needed: m.removal.needed,
+                    name: m.displayName,
+                  })}
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-text"
+                disabled={busy}
+                onClick={() => void voteOn(m)}
+                data-testid={`stay-remove-${m.userId}`}
+              >
+                {t(m.removal?.mine ? 'stay.remove.undo' : 'stay.remove.action', {
+                  name: m.displayName,
+                })}
+              </button>
+            </div>
+          ))}
+        </section>
+      ) : null}
     </GharPage>
+  );
+}
+
+const OFFER_ERRORS: Record<string, MessageKey> = {
+  'stay.already_in_stay': 'stay.offer.busy',
+  'verification.required': 'stay.offer.verify',
+  not_found: 'stay.offer.gone',
+  network: 'stay.error.network',
+};
+
+/**
+ * Homes that chose the caller for a room (FR-REPL-03): nobody joins a home without saying yes, and
+ * everyone in one is verified.
+ */
+function Offers({
+  confirm,
+  onMoved,
+}: {
+  /** The page's own "Are you sure?": one dialog on the page. */
+  confirm: ReturnType<typeof useConfirm>['confirm'];
+  onMoved: () => void;
+}) {
+  const { t, locale } = useT();
+  const [offers, setOffers] = useState<ReplacementOffer[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const day = useDay();
+  const load = useCallback(async () => {
+    const r = await fetchReplacementOffers();
+    if (r.ok) setOffers(r.data);
+  }, []);
+  useOnOpen(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
+
+  const answer = async (o: ReplacementOffer, accept: boolean) => {
+    const yes = await confirm({
+      title: t(accept ? 'stay.offer.acceptTitle' : 'stay.offer.declineTitle'),
+      body: t(accept ? 'stay.offer.acceptBody' : 'stay.offer.declineBody'),
+      confirmLabel: t(accept ? 'stay.offer.accept' : 'stay.offer.decline'),
+    });
+    if (!yes) return;
+    setBusy(true);
+    const r = await answerReplacementOffer(o.requestId, accept);
+    setBusy(false);
+    setError(r.ok ? null : r.code);
+    if (r.ok && accept) {
+      setMoved(o.moveInOn);
+      onMoved();
+    }
+    // Not on a refusal the member can fix: the room is still theirs to take.
+    if (r.ok || r.code === 'not_found') void load();
+  };
+
+  return (
+    <>
+      {moved ? (
+        <Notice tone="info">
+          <span data-testid="offer-done">{t('stay.offer.done', { date: day(moved) })}</span>
+        </Notice>
+      ) : null}
+      {error ? (
+        <Notice tone="error">{t(OFFER_ERRORS[error] ?? 'stay.error.generic')}</Notice>
+      ) : null}
+      {error === 'verification.required' ? (
+        <Link className="btn btn-primary" href={`/${locale}/verify`} data-testid="offer-verify">
+          {t('stay.offer.verifyAction')}
+        </Link>
+      ) : null}
+      {offers.map((o) => (
+        <section
+          key={o.requestId}
+          className="panel stack"
+          aria-labelledby={`offer-${o.requestId}`}
+          data-testid="stay-offer"
+        >
+          <h2 id={`offer-${o.requestId}`} className="h3">
+            {t('stay.offer.title')}
+          </h2>
+          <p>
+            {t('stay.offer.body', {
+              room: o.listingTitle,
+              area: o.area,
+              names: new Intl.ListFormat(locale === 'hi' ? 'hi-IN' : 'en-IN').format(o.flatmates),
+              date: day(o.moveInOn),
+            })}
+          </p>
+          <div className="actions">
+            <Button busy={busy} onClick={() => void answer(o, true)} testId="offer-accept">
+              {t('stay.offer.accept')}
+            </Button>
+            <Button
+              variant="secondary"
+              busy={busy}
+              onClick={() => void answer(o, false)}
+              testId="offer-decline"
+            >
+              {t('stay.offer.decline')}
+            </Button>
+          </div>
+        </section>
+      ))}
+    </>
   );
 }
 
@@ -431,8 +614,8 @@ export function ReplacementScreen() {
 /**
  * Find a replacement on the website (v1.1; FR-REPL-01..03; docs/01 §12), as on Android: the member
  * moving out picks a date; the stay's listing is copied as their draft to finish and publish;
- * people who like it appear; every member staying says yes or no to each; when all say yes, they
- * join on that date.
+ * people who like it appear; every member staying says yes or no to each; when all say yes, the
+ * person is asked, and joins on that date once they (verified) agree.
  */
 function Replacement({ me }: { me: Me }) {
   const { t, locale } = useT();
@@ -588,11 +771,14 @@ function Replacement({ me }: { me: Me }) {
                 <li key={c.userId} className="panel" data-testid={`candidate-${c.userId}`}>
                   <p className="label">{c.displayName}</p>
                   <p className="muted small">{t(`replacement.${c.status}`)}</p>
+                  {!c.verified && c.status !== 'declined' ? (
+                    <p className="muted small">{t('replacement.notVerified')}</p>
+                  ) : null}
                   <Link className="link" href={`/${locale}/profiles/${c.userId}`}>
                     {t('replacement.profile')}
                     <span className="visually-hidden">: {c.displayName}</span>
                   </Link>
-                  {staying ? (
+                  {staying && c.status !== 'declined' ? (
                     <div className="actions">
                       <Button
                         busy={busy}

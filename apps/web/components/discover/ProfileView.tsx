@@ -56,7 +56,7 @@ export function ProfileView({ userId }: { userId: string }) {
 
   useEffect(() => {
     let live = true;
-    void fetchProfile(userId, locale).then((res) => {
+    void fetchProfile(userId, locale, listingId).then((res) => {
       if (!live) return;
       if (res.ok) {
         setDetail(res.detail);
@@ -66,14 +66,18 @@ export function ProfileView({ userId }: { userId: string }) {
     return () => {
       live = false;
     };
-  }, [userId, locale, attempt]);
+  }, [userId, locale, listingId, attempt]);
 
   // A member opened by link (no remembered card) can still be liked or passed: the API checks the
-  // person is in the caller's deck. A room needs its card (docs/05 has no room detail yet).
+  // person is in the caller's deck. A room opened by link comes with the profile, while it is live.
+  const room = detail?.room;
   const target: SwipeTarget | undefined =
     card ??
-    (detail && !listingId
-      ? { person: { id: userId, displayName: detail.profile.displayName } }
+    (detail && (!listingId || room)
+      ? {
+          person: { id: userId, displayName: detail.profile.displayName },
+          ...(room ? { listing: room.listing } : {}),
+        }
       : undefined);
 
   const answer = async (action: 'like' | 'pass') => {
@@ -130,7 +134,7 @@ export function ProfileView({ userId }: { userId: string }) {
     );
 
   const { profile, rishta } = detail;
-  const listing = card?.listing;
+  const listing = room?.listing ?? card?.listing;
   const verified = profile.badges.some((b) => b.type === 'identity_verified');
   const habits: [MessageKey, string | undefined][] = [
     ['profile.attributes.bedtime', timeOfDay(profile.lifestyle.bedtime, locale)],
@@ -141,7 +145,11 @@ export function ProfileView({ userId }: { userId: string }) {
     ['profile.attributes.food', habitLabel(t, 'food', profile.lifestyle.food)],
   ];
   const photos = [
-    ...(listing?.coverPhotoUrl ? [listing.coverPhotoUrl] : []),
+    ...(room?.photoUrls.length
+      ? room.photoUrls
+      : listing?.coverPhotoUrl
+        ? [listing.coverPhotoUrl]
+        : []),
     ...profile.photos.map((p) => p.url),
   ];
   const facts = passportFacts(profile.passport, t);
@@ -163,7 +171,12 @@ export function ProfileView({ userId }: { userId: string }) {
         />
       </div>
       {photos.length ? (
-        <ul className="gallery">
+        // Scrolls sideways: focusable, so the arrow keys reach every photo.
+        <ul
+          className="gallery"
+          tabIndex={0}
+          aria-label={t('discover.detail.photos', { name: profile.displayName })}
+        >
           {photos.map((src, i) => (
             <li key={src}>
               <img
@@ -178,6 +191,7 @@ export function ProfileView({ userId }: { userId: string }) {
           ))}
         </ul>
       ) : null}
+      {listingId && !listing ? <Notice tone="info">{t('discover.detail.roomGone')}</Notice> : null}
       <div className="deck-name">
         <h1 data-testid="detail-name">
           {profile.age !== null
@@ -228,6 +242,7 @@ export function ProfileView({ userId }: { userId: string }) {
         <section className="panel" data-testid="detail-room" aria-labelledby="room-title">
           <h2 id="room-title">{t('discover.detail.room')}</h2>
           <p className="h3">{listing.title}</p>
+          {room?.videoUrl ? <WalkthroughVideo src={room.videoUrl} /> : null}
           <dl className="facts">
             <Fact
               label={t('discover.detail.allIn')}
@@ -342,6 +357,27 @@ export function ProfileView({ userId }: { userId: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The owner's walkthrough, filmed in the app (FR-LST-04): plays when asked to, never by itself. */
+function WalkthroughVideo({ src }: { src: string }) {
+  const { t } = useT();
+  const [failed, setFailed] = useState(false);
+  if (failed) return <p className="muted">{t('discover.detail.videoError')}</p>;
+  return (
+    <figure className="walkthrough">
+      <figcaption className="label">{t('discover.detail.video')}</figcaption>
+      <video
+        src={src}
+        controls
+        playsInline
+        preload="metadata"
+        aria-label={t('discover.detail.video')}
+        onError={() => setFailed(true)}
+        data-testid="detail-video"
+      />
+    </figure>
   );
 }
 

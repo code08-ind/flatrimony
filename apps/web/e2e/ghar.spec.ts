@@ -19,6 +19,7 @@ import {
   cleanUp,
   member,
   query,
+  room,
   setVerified,
   shot,
   signedInMember,
@@ -222,7 +223,7 @@ test('ghar: agreement, nudge, home chat, move-in log, replacement, moving out', 
       (window as unknown as { printed: boolean }).printed = true;
     };
   });
-  const { asha, stayId, asAsha } = await livingTogether(page, browser, baseURL!, 'Ritu');
+  const { viewer, asha, stayId, asAsha } = await livingTogether(page, browser, baseURL!, 'Ritu');
 
   await test.step('the house agreement: written and signed, waiting for Asha', async () => {
     await page.goto('/en/ghar/agreement');
@@ -274,6 +275,27 @@ test('ghar: agreement, nudge, home chat, move-in log, replacement, moving out', 
     await expect(page.getByTestId('home-chat-list')).toContainText('Asha');
     await accessible(page);
     await shot(page, 'home-chat');
+  });
+
+  await test.step('her message is reported; blocking stays off, they still share a home', async () => {
+    await page.locator('[data-testid^="home-report-"]').first().click();
+    await expect(page.getByTestId('report-sheet')).toContainText(
+      en.moderation.reportMessageTitle.replace('{name}', 'Asha'),
+    );
+    await expect(page.getByTestId('report-also-block')).not.toBeChecked();
+    await page.getByTestId('reason-harassment').check();
+    await accessible(page);
+    await shot(page, 'home-chat-report');
+    await page.getByTestId('report-send').click();
+    await expect(page.getByText(en.moderation.sent)).toBeVisible();
+    const report = await query(
+      `select target_type::text, target_user_id,
+              (select count(*)::int from public.blocks where blocker_id = $1) as blocks
+         from public.reports where reporter_id = $1`,
+      [viewer.id],
+    );
+    expect(report.rows).toEqual([{ target_type: 'message', target_user_id: asha.id, blocks: 0 }]);
+    await query('delete from public.reports where reporter_id = $1', [viewer.id]);
   });
 
   await test.step('the move-in log: a photo, signed, and the printable page', async () => {
@@ -334,6 +356,37 @@ test('ghar: agreement, nudge, home chat, move-in log, replacement, moving out', 
     await expect(page.getByTestId('replacement-start')).toBeVisible();
   });
 
+  await test.step('moving out later is a plan, which can be taken back; a housemate is voted out', async () => {
+    const riya = await member('Riya');
+    await query(
+      `insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
+       values ($1, $2, current_date, now())`,
+      [stayId, riya],
+    );
+    await page.goto('/en/profile/stay');
+    await page.getByTestId('stay-move-out').getByRole('button', { name: en.stay.later }).click();
+    await page.getByTestId('stay-move-out-button').click();
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.getByTestId('stay-leaving')).toBeVisible();
+    await expect(page.getByTestId('stay-card')).toContainText('Moving out on');
+    await accessible(page);
+    await shot(page, 'stay-leaving');
+    await page.getByTestId('stay-take-back').click();
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.getByTestId('stay-leaving')).toHaveCount(0);
+
+    await page.getByTestId(`stay-remove-${riya}`).click();
+    await page.getByTestId('confirm-yes').click();
+    await expect(page.getByTestId(`stay-removal-${riya}`)).toContainText('1 of 2');
+    await shot(page, 'stay-removal');
+    // Asha agrees on her phone: Riya is out, and only then told.
+    const agreed = await asAsha('put', `/stays/${stayId}/members/${riya}/removal-vote`, {});
+    expect(agreed.ok(), `vote: ${agreed.status()}`).toBe(true);
+    await page.reload();
+    await expect(page.getByTestId('stay-card')).toContainText('Moved out');
+    await expect(page.getByTestId(`stay-removal-${riya}`)).toHaveCount(0);
+  });
+
   await test.step('moving out ends the stay and opens the review', async () => {
     await page.goto('/en/profile/stay');
     await accessible(page);
@@ -359,4 +412,58 @@ test('ghar: agreement, nudge, home chat, move-in log, replacement, moving out', 
     await expect(page.getByTestId('nav-discover')).toBeVisible();
     await expect(page.getByTestId('nav-ghar')).toHaveCount(0);
   });
+});
+
+test('a home that chose me: verify first, then say yes and move in', async ({ page, baseURL }) => {
+  const viewer = await signedInMember(page, baseURL!, { name: 'Ritu', intent: 'need_room' });
+  const dev = await member('Dev', 'have_room');
+  const esha = await member('Esha', 'have_room');
+  const listing = await room(esha);
+  const stayId = (
+    await query(
+      `insert into public.stays (status, started_on, activated_at, listing_id)
+       values ('active', current_date - 100, now(), $1) returning id`,
+      [listing],
+    )
+  ).rows[0]!.id as string;
+  await query(
+    `insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at) values
+       ($1, $2, current_date - 100, now()), ($1, $3, current_date - 100, now())`,
+    [stayId, dev, esha],
+  );
+  const request = (
+    await query(
+      `insert into public.replacement_requests (stay_id, leaving_user, listing_id, move_out_on)
+       values ($1, $2, $3, current_date + 20) returning id`,
+      [stayId, esha, listing],
+    )
+  ).rows[0]!.id as string;
+  await query(
+    `insert into public.swipes (swiper_id, target_id, listing_id, action) values ($1, $2, $3, 'like')`,
+    [viewer.id, esha, listing],
+  );
+  await query(
+    `insert into public.replacement_approvals (request_id, candidate_id, approver_id, verdict)
+     values ($1, $2, $3, 'approved')`,
+    [request, viewer.id, dev],
+  );
+
+  await page.goto('/en/profile/stay');
+  await expect(page.getByTestId('stay-offer')).toContainText('Sunny room near Cyber Hub');
+  await expect(page.getByTestId('stay-offer')).toContainText('Dev');
+  await accessible(page);
+  await shot(page, 'stay-offer');
+  await page.getByTestId('offer-accept').click();
+  await page.getByTestId('confirm-yes').click();
+  await expect(page.getByTestId('offer-verify')).toHaveAttribute('href', '/en/verify');
+  await expect(page.getByTestId('stay-offer')).toBeVisible();
+
+  await setVerified(viewer.id, true);
+  await page.getByTestId('offer-accept').click();
+  await page.getByTestId('confirm-yes').click();
+  await expect(page.getByTestId('offer-done')).toBeVisible();
+  await expect(page.getByTestId('stay-offer')).toHaveCount(0);
+  await expect(page.getByTestId('stay-card')).toContainText('Dev');
+  await expect(page.getByTestId('stay-card')).toContainText('Moving out on');
+  await accessible(page);
 });

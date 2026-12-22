@@ -15,13 +15,14 @@ import { randomUUID } from 'expo-crypto';
 import { type MessageKey } from '@flatrimony/i18n';
 import { messageTime, CHAT_POLL_MS, MESSAGE_MAX_CHARS } from '@flatrimony/client';
 import type { HomeMessage, Stay } from '@flatrimony/shared';
+import { ReportSheet } from '../../../src/moderation/ChatActions';
 import { useMe } from '../../../src/me';
 import { fetchHomeChat, sendHomeMessage } from '../../../src/stay/api';
 import { refreshStay } from '../../../src/stay/status';
 import { textStyle, theme } from '../../../src/theme';
 import { useT } from '../../../src/useT';
 import { BackButton } from '../../../src/ui/buttons';
-import { PaperPlaneRight } from '../../../src/ui/icons';
+import { Flag, PaperPlaneRight } from '../../../src/ui/icons';
 import { Notice } from '../../../src/ui/Notice';
 
 /** Newest first, one per id; incoming copies replace older ones. */
@@ -49,6 +50,7 @@ export default function HomeChatScreen() {
     null,
   );
   const [problem, setProblem] = useState<MessageKey | null>(null);
+  const [reporting, setReporting] = useState<HomeMessage | null>(null);
   const focused = useRef(false);
   const paged = useRef(false);
 
@@ -175,19 +177,45 @@ export default function HomeChatScreen() {
                       {item.senderName ?? t('homeChat.someone')}
                     </Text>
                   ) : null}
-                  <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-                    <Text style={[textStyle('bodyLg', locale), styles.text]} selectable>
-                      {item.body}
-                    </Text>
-                    <Text style={[textStyle('caption', locale), styles.secondary, styles.time]}>
-                      {messageTime(item.createdAt, locale)}
-                    </Text>
+                  <View style={styles.line}>
+                    <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+                      <Text style={[textStyle('bodyLg', locale), styles.text]} selectable>
+                        {item.body}
+                      </Text>
+                      <Text style={[textStyle('caption', locale), styles.secondary, styles.time]}>
+                        {messageTime(item.createdAt, locale)}
+                      </Text>
+                    </View>
+                    {!mine && item.senderId ? (
+                      <Pressable
+                        onPress={() => setReporting(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('homeChat.report', {
+                          name: item.senderName ?? t('homeChat.someone'),
+                        })}
+                        style={styles.report}
+                        testID={`home-report-${item.id}`}
+                      >
+                        <Flag size={18} color={theme.color.text.secondary} />
+                      </Pressable>
+                    ) : null}
                   </View>
                 </View>
               );
             }}
           />
         )}
+        {reporting?.senderId ? (
+          <ReportSheet
+            open
+            name={reporting.senderName ?? t('homeChat.someone')}
+            otherId={reporting.senderId}
+            target={{ type: 'message', id: reporting.id }}
+            blockByDefault={false}
+            onClose={() => setReporting(null)}
+            onBlocked={() => setReporting(null)}
+          />
+        ) : null}
         {problem ? <Notice tone="error" locale={locale} message={t(problem)} /> : null}
         {stay && !active ? (
           <Text style={[textStyle('caption', locale), styles.ended]}>{t('homeChat.ended')}</Text>
@@ -239,7 +267,10 @@ const styles = StyleSheet.create({
   rowMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   rowTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   name: { color: theme.color.text.secondary, marginLeft: theme.space['2'] },
+  line: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%' },
+  report: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   bubble: {
+    flexShrink: 1,
     borderRadius: theme.radius.lg,
     paddingHorizontal: theme.space['3'],
     paddingVertical: theme.space['2'],

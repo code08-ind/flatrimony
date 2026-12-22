@@ -5,6 +5,7 @@ import type {
   AdminBrokerQueue,
   AdminFailedVerificationQueue,
   AdminListingQueue,
+  AdminPhotoQueue,
 } from '@flatrimony/shared';
 import { useState } from 'react';
 import { ROOM_TYPES, VERIFICATION_TYPES } from './labels';
@@ -141,6 +142,141 @@ export function ListingQueue() {
         }
       </Loaded>
     </>
+  );
+}
+
+type Photo = z.infer<typeof AdminPhotoQueue>['data'][number];
+
+/**
+ * Profile photos waiting for a moderator (FR-PROF-03): members see only approved ones, so this queue
+ * decides who can be recognised. Approving takes one click; rejecting needs a reason, and the
+ * member is told and can appeal.
+ */
+export function PhotoQueue() {
+  const { state, reload } = useLoad<z.infer<typeof AdminPhotoQueue>>('/photos/review-queue');
+  return (
+    <>
+      <PageHeader
+        title="Photos to check"
+        description="New profile photos, oldest first. Nobody else sees a photo until it is approved. Approve a clear photo of the member; reject anything that shows contact details, nudity, someone else or no person at all."
+        {...(state.kind === 'ok' ? { count: state.data.total } : {})}
+      />
+      <Loaded state={state}>
+        {(d) =>
+          d.data.length === 0 ? (
+            <EmptyState icon="idCard" title="No photos to check">
+              New profile photos wait here until someone approves them.
+            </EmptyState>
+          ) : (
+            <PhotoCards photos={d.data} total={d.total} reload={reload} />
+          )
+        }
+      </Loaded>
+    </>
+  );
+}
+
+/** Decided photos leave the page at once; the next ones load when this page is done. */
+function PhotoCards({
+  photos,
+  total,
+  reload,
+}: {
+  photos: Photo[];
+  total: number;
+  reload: () => void;
+}) {
+  const [decided, setDecided] = useState<string[]>([]);
+  const left = photos.filter((p) => !decided.includes(p.id));
+  const done = (id: string) => {
+    if (left.length === 1) reload();
+    else setDecided((now) => [...now, id]);
+  };
+  return (
+    <>
+      <ul className="photo-review" data-testid="photo-queue">
+        {left.map((p) => (
+          <PhotoCard key={p.id} photo={p} done={() => done(p.id)} />
+        ))}
+      </ul>
+      {total > photos.length && (
+        <p className="muted small">{total - photos.length} more load when these are decided.</p>
+      )}
+    </>
+  );
+}
+
+function PhotoCard({ photo, done }: { photo: Photo; done: () => void }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = photo.owner.displayName;
+  const decide = async (path: 'approve' | 'reject', body: object) => {
+    setBusy(true);
+    setError(null);
+    const err = await act(`/photos/${photo.id}/${path}`, body);
+    setBusy(false);
+    if (!err) done();
+    return err;
+  };
+  return (
+    <li className="card" data-testid={`photo-${photo.id}`}>
+      {photo.url ? (
+        <a href={photo.url} target="_blank" rel="noreferrer">
+          <img src={photo.url} alt={`Photo ${name} added`} />
+        </a>
+      ) : (
+        <p className="photo-missing muted small">The photo did not load. Reload the page.</p>
+      )}
+      <p>
+        <MemberLink member={photo.owner} />
+        <span className="muted small">
+          {photo.isMain ? 'Main photo · ' : ''}
+          {when(photo.createdAt)}
+        </span>
+      </p>
+      {photo.hasFace === false && <p className="tag danger">No face found</p>}
+      {rejecting ? (
+        <div className="stack">
+          <ReasonForm
+            label="Reject the photo"
+            reasonLabel={`Why ${name}'s photo is rejected`}
+            danger
+            testId={`reject-photo-${photo.id}`}
+            submit={(reason) => decide('reject', { reason })}
+          />
+          <button type="button" className="secondary" onClick={() => setRejecting(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="row">
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || !photo.url}
+            aria-label={`Approve ${name}'s photo`}
+            onClick={() => void decide('approve', {}).then(setError)}
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            aria-label={`Reject ${name}'s photo`}
+            onClick={() => setRejecting(true)}
+          >
+            Reject
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 

@@ -148,6 +148,7 @@ export function ReportDialog({
   matchId,
   otherId,
   target = { type: 'user', id: otherId },
+  blockByDefault = true,
   onClose,
   onBlocked,
 }: {
@@ -156,13 +157,15 @@ export function ReportDialog({
   matchId?: string;
   otherId: string;
   target?: ReportTarget;
+  /** Off between housemates: they still share a home, its bills and its chat. */
+  blockByDefault?: boolean;
   onClose: () => void;
   onBlocked: () => void;
 }) {
   const { t } = useT();
   const [reason, setReason] = useState<Reason | null>(null);
   const [details, setDetails] = useState('');
-  const [alsoBlock, setAlsoBlock] = useState(true);
+  const [alsoBlock, setAlsoBlock] = useState(blockByDefault);
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<'form' | 'sent' | 'error' | 'pick' | 'blockFailed'>('form');
   const [key, setKey] = useState(() => crypto.randomUUID());
@@ -170,7 +173,7 @@ export function ReportDialog({
   const reset = () => {
     setReason(null);
     setDetails('');
-    setAlsoBlock(true);
+    setAlsoBlock(blockByDefault);
     setState('form');
     setKey(crypto.randomUUID());
   };
