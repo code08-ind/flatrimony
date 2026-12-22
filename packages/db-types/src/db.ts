@@ -785,6 +785,13 @@ export interface PrivateNudgeQuota {
   user_id: string;
 }
 
+export interface PrivateOtpChannelPrefs {
+  channel: string;
+  expires_at: Timestamp;
+  language: string | null;
+  phone_hash: Buffer;
+}
+
 export interface PrivatePaymentEvents {
   event_id: string;
   event_type: string;
@@ -800,13 +807,6 @@ export interface PrivatePhoneChangeGrants {
   expires_at: Timestamp;
   new_phone_hash: Buffer;
   user_id: string;
-}
-
-export interface PrivateOtpChannelPrefs {
-  channel: string;
-  expires_at: Timestamp;
-  language: string | null;
-  phone_hash: Buffer;
 }
 
 export interface PrivateRateLimits {
@@ -1210,9 +1210,9 @@ export interface DB {
   'private.message_tombstones': PrivateMessageTombstones;
   'private.moderation_actions': PrivateModerationActions;
   'private.nudge_quota': PrivateNudgeQuota;
+  'private.otp_channel_prefs': PrivateOtpChannelPrefs;
   'private.payment_events': PrivatePaymentEvents;
   'private.phone_change_grants': PrivatePhoneChangeGrants;
-  'private.otp_channel_prefs': PrivateOtpChannelPrefs;
   'private.rate_limits': PrivateRateLimits;
   'private.review_accounts': PrivateReviewAccounts;
   'private.safety_alerts': PrivateSafetyAlerts;
