@@ -18,7 +18,7 @@
  * the text as QUERY parameters, so they can appear in vendor-side request logs; nothing here logs
  * them, and errors are named `MessageCentralError<code>` only.
  */
-import type { SafetyTexter, SmsProvider } from './sms.js';
+import type { SafetyTexter, SmsProvider } from './index.js';
 
 export interface MessageCentralConfig {
   customerId: string;
@@ -29,7 +29,9 @@ export interface MessageCentralConfig {
   otpMessage: string;
   templateId?: string;
   entityId?: string;
+  /** One send (default 1.4 s) and one token call (1.2 s): see the time budget in index.ts. */
   timeoutMs?: number;
+  tokenTimeoutMs?: number;
   now?: () => number;
   fetchImpl?: typeof fetch;
 }
@@ -48,8 +50,8 @@ function createSender(cfg: MessageCentralConfig) {
   const now = cfg.now ?? Date.now;
   let token: { value: string; at: number } | undefined;
 
-  async function call(url: string, init: RequestInit, signal?: AbortSignal) {
-    const timeout = AbortSignal.timeout(cfg.timeoutMs ?? 2_000);
+  async function call(url: string, init: RequestInit, timeoutMs: number, signal?: AbortSignal) {
+    const timeout = AbortSignal.timeout(timeoutMs);
     try {
       return await doFetch(url, {
         ...init,
@@ -72,6 +74,7 @@ function createSender(cfg: MessageCentralConfig) {
     const res = await call(
       `${BASE}/auth/v1/authentication/token?${q}`,
       { method: 'GET', headers: { accept: '*/*' } },
+      cfg.tokenTimeoutMs ?? 1_200,
       signal,
     );
     const body = (await res.json().catch(() => null)) as {
@@ -105,6 +108,7 @@ function createSender(cfg: MessageCentralConfig) {
       return call(
         `${BASE}/verification/v3/send?${q}`,
         { method: 'POST', headers: { authToken: t } },
+        cfg.timeoutMs ?? 1_400,
         signal,
       );
     };

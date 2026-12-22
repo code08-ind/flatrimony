@@ -3,6 +3,7 @@ import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
 import { createMediaRunner } from './lib/media-runner.js';
 import { pgMediaUploads } from './modules/me/media-uploads.js';
+import { pgOtpChannelPrefs } from './modules/auth/otp-channel.js';
 import { pgIdempotencyStore, pgRateLimitStore } from './lib/pg-stores.js';
 import { pgSystemRepository } from './modules/system/pg-repository.js';
 import { pgBansRepository } from './modules/auth/bans.js';
@@ -57,6 +58,7 @@ const app = await buildApp({
         // A signed-out or revoked session's token stops working (docs/05 §2).
         sessionLookup: cachedSessionLookup(pgSessionLookup(db)),
         // Shared by every instance (docs/04 §6.9): limits hold and retries replay across them.
+        otpChannels: (deps) => pgOtpChannelPrefs(db, deps),
         rateLimitStore: (deps) => pgRateLimitStore(db, deps),
         idempotencyStore: ({ cipher }) =>
           pgIdempotencyStore(db, { cipher, ttlMs: IDEMPOTENCY_TTL_MS }),

@@ -28,7 +28,8 @@ import { meetupCompletion, meetupReminders, staleProposals } from './tasks/meetu
 import { reviewRoundsOpen, reviewRoundsReveal } from './tasks/reviews.js';
 import { moveInRetention } from './tasks/move-in-retention.js';
 import { createFieldCipher, parseFieldKey } from '@flatrimony/field-crypto';
-import { mockSafetyTexter, safetyAlertRetries, safetyPurge } from './tasks/safety.js';
+import { createSafetyTexter } from '@flatrimony/texting';
+import { safetyAlertRetries, safetyPurge } from './tasks/safety.js';
 import { notificationPush } from './tasks/notifications.js';
 import { chatPurge } from './tasks/chat-purge.js';
 import { brokerRisk } from './tasks/broker-risk.js';
@@ -90,6 +91,7 @@ export function tasksFor(env: WorkerEnv): {
   daily.push(cardImpressionRetention());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
   // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
+  const retriesTexts = env.SMS_PROVIDER !== 'mock' || env.APP_ENV === 'local';
   const tick: Task[] = [
     // Deck caches older than a day (T6.5; docs/04 §12).
     deckCacheRetention(),
@@ -109,13 +111,12 @@ export function tasksFor(env: WorkerEnv): {
     reviewRoundsOpen(),
     reviewRoundsReveal(),
     // Safety (T5.6): retry texts first (while their session is live), then end and purge.
-    // Never the mock in production: it would mark texts sent that nobody received.
-    ...(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL && env.APP_ENV !== 'production'
+    // Never the mock outside local: it would mark texts sent that nobody received.
+    ...(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL && retriesTexts
       ? [
           safetyAlertRetries({
             cipher: createFieldCipher(parseFieldKey(env.FIELD_ENCRYPTION_KEY)),
-            // Only the mock exists until the SMS vendor's DLT registration (T0.6).
-            texter: mockSafetyTexter(),
+            texter: createSafetyTexter(env),
             webAppUrl: env.WEB_APP_URL,
           }),
         ]
@@ -137,7 +138,6 @@ export function tasksFor(env: WorkerEnv): {
   ];
   if (env.PUSH_PROVIDER !== 'expo' && env.APP_ENV === 'production')
     skipped.push('notifications.push');
-  if (!(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL) || env.APP_ENV === 'production')
-    skipped.push('safety.alerts');
+  if (!(env.FIELD_ENCRYPTION_KEY && env.WEB_APP_URL && retriesTexts)) skipped.push('safety.alerts');
   return { tasks: { tick, daily }, skipped };
 }

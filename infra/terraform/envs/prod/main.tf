@@ -17,6 +17,7 @@ module "platform" {
   secret_ids               = var.secret_ids
   supabase_url             = var.supabase_url
   web_app_url              = var.web_app_url
+  texting_env              = var.texting_env
   cloudflare_account_id    = var.cloudflare_account_id
   cloudflare_team_domain   = var.cloudflare_team_domain
   admin_hostname           = var.admin_hostname

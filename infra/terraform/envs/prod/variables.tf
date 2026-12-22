@@ -80,6 +80,12 @@ variable "web_app_url" {
   default     = ""
 }
 
+variable "texting_env" {
+  description = "Who sends safety text retries from the worker (T16.1): SMS_PROVIDER and the non-secret WHATSAPP_* and MESSAGE_CENTRAL_* settings, the same values as the API's. The token and key come from Secret Manager and must have a value first. Empty: the worker skips the retries."
+  type        = map(string)
+  default     = {}
+}
+
 # --- Cloudflare Access for the admin app (T6.3; cloudflare.tf) ---------------------------------
 variable "cloudflare_account_id" {
   description = "Cloudflare account id. Empty: no Access application yet, and the admin app refuses every request."

@@ -17,7 +17,7 @@
  * Never logs or puts in an error: the number, the code, the text, the token. Errors are named
  * `WhatsAppError<code>` (Meta's numeric error code when there is one, else the HTTP status).
  */
-import type { SafetyTexter, SmsProvider } from './sms.js';
+import type { SafetyTexter, SmsProvider } from './index.js';
 
 export interface WhatsAppConfig {
   accessToken: string;
@@ -28,6 +28,7 @@ export interface WhatsAppConfig {
   visitTemplate?: string;
   sosTemplate?: string;
   apiVersion?: string;
+  /** Default 1.2 s: see the time budget in index.ts. */
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -53,7 +54,7 @@ function createSender(cfg: WhatsAppConfig) {
     signal?: AbortSignal,
   ): Promise<void> {
     signal?.throwIfAborted();
-    const timeout = AbortSignal.timeout(cfg.timeoutMs ?? 1_500);
+    const timeout = AbortSignal.timeout(cfg.timeoutMs ?? 1_200);
     let res: Response;
     try {
       res = await doFetch(url, {

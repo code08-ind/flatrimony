@@ -31,7 +31,7 @@ import {
   TrustedContact,
   TrustedContactList,
 } from '@flatrimony/shared';
-import type { MockSafetyTexter, SafetyTexter } from '../../lib/sms.js';
+import type { MockSafetyTexter, SafetyTexter } from '@flatrimony/texting';
 import { localeOf } from '../../lib/locale.js';
 import { ApiError } from '../../plugins/errors.js';
 import { isToken, type Outgoing, type SafetyRepository, type SessionRow } from './repository.js';

@@ -802,6 +802,13 @@ export interface PrivatePhoneChangeGrants {
   user_id: string;
 }
 
+export interface PrivateOtpChannelPrefs {
+  channel: string;
+  expires_at: Timestamp;
+  language: string | null;
+  phone_hash: Buffer;
+}
+
 export interface PrivateRateLimits {
   bucket: Buffer;
   count: Generated<number>;
@@ -1205,6 +1212,7 @@ export interface DB {
   'private.nudge_quota': PrivateNudgeQuota;
   'private.payment_events': PrivatePaymentEvents;
   'private.phone_change_grants': PrivatePhoneChangeGrants;
+  'private.otp_channel_prefs': PrivateOtpChannelPrefs;
   'private.rate_limits': PrivateRateLimits;
   'private.review_accounts': PrivateReviewAccounts;
   'private.safety_alerts': PrivateSafetyAlerts;

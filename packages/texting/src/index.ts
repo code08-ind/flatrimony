@@ -1,7 +1,12 @@
 /**
  * Delivery of sign-in codes (FR-AUTH-01) and safety texts: a mock for local and CI, WhatsApp
- * (Meta Cloud API, lib/whatsapp.ts) and Message Central SMS (lib/message-central.ts, the
- * fallback; it sends under its own DLT registration). The mock is refused in production at startup.
+ * (Meta Cloud API, whatsapp.ts) and Message Central SMS (message-central.ts, the fallback; it sends
+ * under its own DLT registration). The API sends both kinds; the worker retries the safety texts.
+ * The mock is refused in production at startup.
+ *
+ * Time budget: Supabase Auth gives the Send SMS hook 5 s and the hook gives the
+ * provider 4 s. WhatsApp 1.2 s, then a Message Central token 1.2 s and its send 1.4 s is 3.8 s, so
+ * the fallback still finishes when every call is slow.
  *
  * Never log phone numbers or OTPs (docs/03 §13.1).
  */
@@ -160,6 +165,35 @@ function messageCentralConfig(
   };
 }
 
+/** What is wrong with the settings (names only), or null. The API and the worker refuse to start. */
+export function smsSettingsProblem(s: SmsSettings): string | null {
+  const mc = [
+    s.MESSAGE_CENTRAL_CUSTOMER_ID,
+    s.MESSAGE_CENTRAL_KEY,
+    s.MESSAGE_CENTRAL_SENDER_ID,
+    s.MESSAGE_CENTRAL_OTP_MESSAGE,
+  ];
+  if (
+    s.SMS_PROVIDER === 'whatsapp' &&
+    !(s.WHATSAPP_ACCESS_TOKEN && s.WHATSAPP_PHONE_NUMBER_ID && s.WHATSAPP_OTP_TEMPLATE)
+  )
+    return 'SMS_PROVIDER=whatsapp needs WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE';
+  if (s.SMS_PROVIDER === 'message_central' && !mc.every(Boolean))
+    return 'SMS_PROVIDER=message_central needs MESSAGE_CENTRAL_CUSTOMER_ID, MESSAGE_CENTRAL_KEY, MESSAGE_CENTRAL_SENDER_ID and MESSAGE_CENTRAL_OTP_MESSAGE';
+  if (s.SMS_PROVIDER !== 'mock' && mc.some(Boolean) && !mc.every(Boolean))
+    return 'MESSAGE_CENTRAL_* settings are incomplete';
+  if (!s.MESSAGE_CENTRAL_TEMPLATE_ID !== !s.MESSAGE_CENTRAL_ENTITY_ID)
+    return 'MESSAGE_CENTRAL_TEMPLATE_ID and MESSAGE_CENTRAL_ENTITY_ID go together';
+  // Without a template a WhatsApp safety text always fails, so an SOS would reach nobody.
+  if (
+    s.SMS_PROVIDER === 'whatsapp' &&
+    !(s.WHATSAPP_SAFETY_VISIT_TEMPLATE && s.WHATSAPP_SAFETY_SOS_TEMPLATE) &&
+    !mc.every(Boolean)
+  )
+    return 'SMS_PROVIDER=whatsapp needs WHATSAPP_SAFETY_VISIT_TEMPLATE and WHATSAPP_SAFETY_SOS_TEMPLATE, or the MESSAGE_CENTRAL_* settings, for safety texts';
+  return null;
+}
+
 /** Picks the provider named by SMS_PROVIDER. */
 export function createSmsProvider(
   settings: SmsSettings | 'mock',
@@ -268,3 +302,10 @@ export function mockSafetyTexter(
 export function isMockSafetyTexter(t: SafetyTexter): t is MockSafetyTexter {
   return t.name === 'mock' && typeof (t as Partial<MockSafetyTexter>).latest === 'function';
 }
+
+export {
+  messageCentralOtpProvider,
+  messageCentralSafetyTexter,
+  type MessageCentralConfig,
+} from './message-central.js';
+export { whatsappOtpProvider, whatsappSafetyTexter, type WhatsAppConfig } from './whatsapp.js';

@@ -33,7 +33,7 @@ import {
   isMockSmsProvider,
   type SafetyTexter,
   type SmsProvider,
-} from './lib/sms.js';
+} from '@flatrimony/texting';
 import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { moderationRoutes } from './modules/moderation/routes.js';
@@ -50,7 +50,7 @@ import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
 import { memoryBansRepository, type BansRepository } from './modules/auth/bans.js';
 import { createSendSmsGate, otpGuardRoutes } from './modules/auth/otp-guard.js';
-import { memoryOtpChannelPrefs } from './modules/auth/otp-channel.js';
+import { memoryOtpChannelPrefs, type OtpChannelPrefs } from './modules/auth/otp-channel.js';
 import {
   createPhoneChangeGate,
   memoryPhoneChangeRepository,
@@ -168,6 +168,8 @@ export interface BuildOptions {
   now?: () => number;
   /** OTP SMS provider (defaults to the one named by SMS_PROVIDER; tests inject their own). */
   smsProvider?: SmsProvider;
+  /** Where codes should go, shared by every instance (default: in memory). */
+  otpChannels?: (deps: { hasher: IdentifierHasher }) => OtpChannelPrefs;
   /** Ban appeals from the sign-in screen (Postgres; docs/07 S5). */
   banAppealsRepo?: BanAppealsRepository;
   /** Banned identities (Postgres in server.ts; in-memory default). */
@@ -319,6 +321,7 @@ export async function buildApp({
   idempotencyStore,
   now,
   smsProvider,
+  otpChannels,
   banAppealsRepo,
   bansRepo,
   phoneChangeRepo,
@@ -477,13 +480,14 @@ export async function buildApp({
   const otpCounters = otpStore ?? memorySlidingWindowStore();
   const phoneChanges = phoneChangeRepo ?? memoryPhoneChangeRepository();
   // Where the next code should go (WhatsApp or SMS): said to the guard, read by the Send SMS hook.
-  const otpChannels = memoryOtpChannelPrefs({ hasher, ...(now ? { now } : {}) });
+  const channelPrefs =
+    otpChannels?.({ hasher }) ?? memoryOtpChannelPrefs({ hasher, ...(now ? { now } : {}) });
   await app.register(otpGuardRoutes, {
     prefix: '/v1',
     hasher,
     bans,
     store: otpCounters,
-    channels: otpChannels,
+    channels: channelPrefs,
     ...(now ? { now } : {}),
   });
 
@@ -883,7 +887,7 @@ export async function buildApp({
     await app.register(sendSmsHookRoutes, {
       keys,
       provider: sms,
-      channels: otpChannels,
+      channels: channelPrefs,
       gate: createSendSmsGate({ hasher, bans, store: otpCounters, ...(now ? { now } : {}) }),
       phoneChange: createPhoneChangeGate({
         repo: phoneChanges,

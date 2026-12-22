@@ -4,6 +4,7 @@
  * none are ever committed (see .env.example).
  */
 import { z } from 'zod';
+import { smsSettingsProblem } from '@flatrimony/texting';
 import { parseFieldKey } from '@flatrimony/field-crypto';
 import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 
@@ -283,30 +284,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.SMS_PROVIDER === 'mock') {
     throw new Error('SMS_PROVIDER=mock is not allowed in production');
   }
-  if (env.SMS_PROVIDER === 'whatsapp') {
-    if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_OTP_TEMPLATE) {
-      throw new Error(
-        'SMS_PROVIDER=whatsapp needs WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE',
-      );
-    }
-  }
-  const mcSet = [
-    env.MESSAGE_CENTRAL_CUSTOMER_ID,
-    env.MESSAGE_CENTRAL_KEY,
-    env.MESSAGE_CENTRAL_SENDER_ID,
-    env.MESSAGE_CENTRAL_OTP_MESSAGE,
-  ];
-  if (env.SMS_PROVIDER === 'message_central' && mcSet.some((v) => !v)) {
-    throw new Error(
-      'SMS_PROVIDER=message_central needs MESSAGE_CENTRAL_CUSTOMER_ID, MESSAGE_CENTRAL_KEY, MESSAGE_CENTRAL_SENDER_ID and MESSAGE_CENTRAL_OTP_MESSAGE',
-    );
-  }
-  if (env.SMS_PROVIDER !== 'mock' && mcSet.some(Boolean) && mcSet.some((v) => !v)) {
-    throw new Error('MESSAGE_CENTRAL_* settings are incomplete');
-  }
-  if (!env.MESSAGE_CENTRAL_TEMPLATE_ID !== !env.MESSAGE_CENTRAL_ENTITY_ID) {
-    throw new Error('MESSAGE_CENTRAL_TEMPLATE_ID and MESSAGE_CENTRAL_ENTITY_ID go together');
-  }
+  const smsProblem = smsSettingsProblem(env);
+  if (smsProblem) throw new Error(smsProblem);
   if (env.APP_ENV !== 'local') {
     if (!env.DATABASE_URL) throw new Error('DATABASE_URL is required outside local development');
     if (!env.SUPABASE_JWT_ISSUER || !(env.SUPABASE_JWKS_URL || env.SUPABASE_JWT_SECRET)) {

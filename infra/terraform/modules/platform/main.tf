@@ -135,7 +135,15 @@ resource "google_secret_manager_secret" "secrets" {
 locals {
   # Least privilege (docs/03 §4): the worker reads only the secrets it uses.
   # FIELD_ENCRYPTION_KEY: retrying texts to trusted contacts (T5.6) decrypts their numbers and links.
-  worker_secret_ids = ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"]
+  # The senders' secrets (T16.1): the same retries, only for the providers texting_env turns on.
+  texting_secret_ids = concat(
+    lookup(var.texting_env, "SMS_PROVIDER", "") == "whatsapp" ? ["WHATSAPP_ACCESS_TOKEN"] : [],
+    contains(keys(var.texting_env), "MESSAGE_CENTRAL_CUSTOMER_ID") ? ["MESSAGE_CENTRAL_KEY"] : [],
+  )
+  worker_secret_ids = concat(
+    ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"],
+    local.texting_secret_ids,
+  )
   # The web app's server holds no database or service-role access, only the proxy secret.
   web_secret_ids = ["WEB_PROXY_SECRET"]
   secret_access = concat(
@@ -362,6 +370,26 @@ resource "google_cloud_run_v2_job" "worker" {
             secret_key_ref {
               secret  = google_secret_manager_secret.secrets["FIELD_ENCRYPTION_KEY"].secret_id
               version = "latest"
+            }
+          }
+        }
+        # Who sends those retries (T16.1): WhatsApp, with Message Central SMS as the fallback.
+        dynamic "env" {
+          for_each = var.texting_env
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+        dynamic "env" {
+          for_each = local.texting_secret_ids
+          content {
+            name = env.value
+            value_source {
+              secret_key_ref {
+                secret  = google_secret_manager_secret.secrets[env.value].secret_id
+                version = "latest"
+              }
             }
           }
         }

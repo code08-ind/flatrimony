@@ -101,7 +101,7 @@ Request:
 { "phone": "+919812345678", "deviceId": "b7c1…", "integrityToken": "eyJ…", "channel": "whatsapp", "language": "en" }
 ```
 
-`channel` (`whatsapp` default, or `sms`) and `language` (`en` default, or `hi`) say where the next code goes (T16.1). Supabase's Send SMS hook payload carries no channel, so the API keeps this choice for three minutes, keyed by the phone's HMAC, and the hook reads it: WhatsApp (Meta authentication template, copy-code button) first, Message Central SMS when the member asked for SMS or WhatsApp fails at once.
+`channel` (`whatsapp` default, or `sms`) and `language` (`en` default, or `hi`) say where the next code goes (T16.1). Supabase's Send SMS hook payload carries no channel, so the API keeps this choice in Postgres for three minutes, keyed by the phone's HMAC (`private.otp_channel_prefs`, every instance shares it; without it the code goes by WhatsApp first), and the hook reads it: WhatsApp (Meta authentication template, copy-code button) first, Message Central SMS when the member asked for SMS or WhatsApp fails at once.
 
 Response `200`:
 

@@ -8,7 +8,7 @@
  * Response contract (Supabase auth hooks): 200 `{}` on success; otherwise
  * `{ "error": { "http_code", "message" } }` with Content-Type application/json. 429/503 are
  * retried by Auth when `retry-after` is present; 400/403 surface to the client as 500. Auth gives
- * the whole hook (including retries) 5 seconds, so the provider call is aborted after 2 s.
+ * the whole hook (including retries) 5 seconds, so the provider call is aborted after 4 s.
  *
  * This plugin must stay encapsulated (no fastify-plugin wrapper): its raw-body JSON parser would
  * otherwise apply to every route. Never logs the phone number or the OTP.
@@ -16,11 +16,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { verifyWebhook } from '../../lib/standard-webhooks.js';
-import type { MockSmsProvider, SmsProvider } from '../../lib/sms.js';
+import type { MockSmsProvider, SmsProvider } from '@flatrimony/texting';
 import { normaliseIndianMobile } from '../../lib/phone.js';
 import type { SendSmsGate } from '../auth/otp-guard.js';
 import type { PhoneChangeGate } from '../auth/phone-change.js';
-import type { OtpChannelPrefs } from '../auth/otp-channel.js';
+import { readPref, type OtpChannelPrefs } from '../auth/otp-channel.js';
 
 // Supabase sends a 6-digit OTP (Auth's SMS OTP length, default 6). If that setting ever changes,
 // change this pattern with it, or every hook call fails and nobody can sign in.
@@ -93,7 +93,7 @@ function hookError(reply: FastifyReply, httpCode: number, message: string, retry
 
 export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookOptions) {
   const nowSeconds = opts.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
-  // Auth gives the hook 5 s: WhatsApp gets ~1.5 s, then the SMS fallback the rest.
+  // Auth gives the hook 5 s: WhatsApp 1.2 s, then the SMS fallback 2.6 s (packages/texting).
   const timeoutMs = opts.providerTimeoutMs ?? 4_000;
   const maxFailures = opts.maxFailuresPerMinute ?? 30;
 
@@ -239,14 +239,14 @@ export async function sendSmsHookRoutes(app: FastifyInstance, opts: SendSmsHookO
         }
       }
 
+      const pref = await readPref(opts.channels, phone, (error) =>
+        req.log.warn({ error }, 'send-sms hook: channel not read'),
+      );
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(new Error('sms_provider_timeout')), timeoutMs);
       try {
         await Promise.race([
-          opts.provider.sendOtp(
-            { phone, otp: payload.sms.otp, ...opts.channels?.get(phone) },
-            abort.signal,
-          ),
+          opts.provider.sendOtp({ phone, otp: payload.sms.otp, ...pref }, abort.signal),
           new Promise<never>((_resolve, reject) => {
             abort.signal.addEventListener('abort', () => reject(abort.signal.reason), {
               once: true,
