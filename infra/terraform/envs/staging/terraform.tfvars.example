@@ -17,6 +17,8 @@ supabase_url = "https://<project-ref>.supabase.co"
 #   SUPABASE_URL         = "https://<project-ref>.supabase.co"
 #   SUPABASE_JWT_ISSUER  = "https://<project-ref>.supabase.co/auth/v1"
 #   SUPABASE_JWKS_URL    = "https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json"
+#   # Error reports (docs/runbooks/monitoring.md); the worker gets the same.
+#   SENTRY_DSN = "https://<key>@<host>.sentry.io/<project>"
 #   # One line or more per provider, for example Resend:
 #   EMAIL_PROVIDER = "resend"
 #   EMAIL_FROM     = "Flatrimony <no-reply@<domain>>"

@@ -34,14 +34,14 @@ pnpm --filter @flatrimony/worker daily   # or: tick
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Storage tasks (the upload sweep). Required outside local: the worker refuses to start without them (exit 2); locally the sweep is skipped with a warning |
 | `WORKER_BUDGET_SECONDS`                     | Stop claiming jobs after this long (default 480, at most 540: a run must end before a lock counts as stale)                                              |
 | `LOG_LEVEL`                                 | `debug`, `info` (default), `warn`, `error`                                                                                                               |
+| `SENTRY_DSN` | Sends failed tasks and jobs to Sentry (docs/runbooks/monitoring.md); unset sends nothing |
 
 Logs are JSON lines with `severity` and `message`; they never contain personal data.
 
 ## Alerts and failures
 
 - **Jobs out of attempts:** every run logs `"message":"jobs out of attempts"` with
-  `"alert":"jobs.dead"`, the kind and the count. Create a log-based alert on `jsonPayload.alert="jobs.dead"`
-  (Cloud Monitoring) once staging exists. Look at the jobs:
+  `"alert":"jobs.dead"`, the kind and the count. Terraform's alert watches for it (docs/runbooks/monitoring.md). Look at the jobs:
   `select id, kind, attempts, last_error, created_at from private.jobs where done_at is null and locked_at is null and attempts >= max_attempts;`
   Fix the cause, then retry with
   `update private.jobs set attempts = 0, run_after = now() where id = <id>;`
@@ -52,7 +52,6 @@ Logs are JSON lines with `severity` and `message`; they never contain personal d
   values).
 - **Unknown job kind** (for example after a rollback): retried with backoff like any failure, so a
   newer image picks it up; it is dead only after its attempts.
-- **Backlog:** alert when `backlogOldestMinutes` stays above 30 (docs/03 §13; set up with staging
-  monitoring, T6.9).
+- **Backlog:** alert when `backlogOldestMinutes` stays above 30 (docs/03 §13; docs/runbooks/monitoring.md).
 - **Rollback:** `gcloud run jobs update worker --region asia-south1 --image <previous digest>`
   (docs/03 §11).

@@ -103,6 +103,10 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           APP_ENV: staging
+          # The same values as the staging build (docs/runbooks/monitoring.md): part of its fingerprint.
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           pnpm turbo run build --filter=@flatrimony/mobile^...
           npx --yes eas-cli@27.5.0 update --channel staging --message "$GITHUB_SHA" --non-interactive

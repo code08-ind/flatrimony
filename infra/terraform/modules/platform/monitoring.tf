@@ -3,11 +3,12 @@
 # SOS, safety reports, OTP abuse; docs/03 §13.3) also go to the Google Cloud mobile app's channels
 # listed in alert_mobile_channel_ids (the app creates that channel; see the runbook). Without either
 # the policies still open incidents in the console. Log-based alerts read the structured logs the
-# API and the worker write (ids and counts only): the worker's `jobs.dead` and `worker run done`
-# lines, and the API's `event` tags `safety.sos`, `safety.report` and `otp.sent`.
+# API and the worker write (ids and counts only): the worker's `jobs.dead`, `task failed` and `worker
+# run done` lines, and the API's `request completed` lines and `event` tags `safety.sos`,
+# `safety.report` and `otp.sent`.
 #
-# Not here: database metrics (Supabase's own dashboard and its log drain), crash-free sessions
-# (Sentry, not set up), the product funnel (PostHog, not set up; the admin dashboard shows the daily
+# Not here: database metrics (Supabase's own dashboard and its log drain), errors with their stack and
+# crash-free sessions (Sentry: docs/runbooks/monitoring.md), the product funnel (PostHog, not set up; the admin dashboard shows the daily
 # numbers), and the budget alerts (main.tf).
 
 locals {
@@ -42,7 +43,7 @@ resource "google_monitoring_alert_policy" "api_errors" {
   }
 
   documentation {
-    content   = "The API answers more than 2% of requests with a server error (and at least 3 in 5 minutes). Check Cloud Run logs for the api service (jsonPayload.level>=50), the latest deploy, and Supabase status. Runbook: docs/runbooks/monitoring.md."
+    content   = "The API answers more than 2% of requests with a server error (and at least 3 in 5 minutes). Check Sentry, the Cloud Run logs for the api service (severity>=ERROR), the latest deploy, and Supabase status. Runbook: docs/runbooks/monitoring.md."
     mime_type = "text/markdown"
   }
 
@@ -64,7 +65,7 @@ resource "google_monitoring_alert_policy" "api_latency" {
   }
 
   documentation {
-    content   = "API p95 latency (NFR-PERF-01 asks for 300 ms on reads) has been over 800 ms for 10 minutes, with at least 6 requests a minute (so the uptime checks alone and a quiet cold start do not page; they are still in the p95). Check the slowest routes in the logs (responseTime), database load, and cold starts. Runbook: docs/runbooks/monitoring.md."
+    content   = "API p95 latency (NFR-PERF-01 asks for 300 ms on reads) has been over 800 ms for 10 minutes, with at least 6 requests a minute (so the uptime checks alone and a quiet cold start do not page; they are still in the p95). Check the slowest routes on the operations dashboard (latencyMs in the logs), database load, and cold starts. Runbook: docs/runbooks/monitoring.md."
     mime_type = "text/markdown"
   }
 
@@ -117,6 +118,112 @@ resource "google_monitoring_alert_policy" "api_uptime" {
 
   documentation {
     content   = "The API's /healthz fails from at least 2 regions. The service may be down or failing to start: check Cloud Run revisions and logs. Runbook: docs/runbooks/monitoring.md."
+    mime_type = "text/markdown"
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+# --- API: per route (docs/03 §13.2) ------------------------------------------------------------------
+# From the API's `request completed` lines (apps/api/src/plugins/logging.ts): Cloud Run's own metrics
+# do not know the routes. `route` is the pattern (/v1/listings/:id), so there are few values.
+
+resource "google_logging_metric" "route_latency" {
+  name            = "api_route_latency_ms"
+  filter          = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND jsonPayload.message=\"request completed\""
+  value_extractor = "EXTRACT(jsonPayload.latencyMs)"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "DISTRIBUTION"
+    unit        = "ms"
+
+    labels {
+      key        = "route"
+      value_type = "STRING"
+    }
+  }
+
+  label_extractors = { route = "EXTRACT(jsonPayload.route)" }
+
+  bucket_options {
+    explicit_buckets {
+      bounds = [25, 50, 100, 200, 300, 500, 800, 1200, 2000, 5000, 10000]
+    }
+  }
+
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_logging_metric" "route_errors" {
+  name   = "api_route_server_errors"
+  filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND jsonPayload.message=\"request completed\" AND jsonPayload.status>=500"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+
+    labels {
+      key        = "route"
+      value_type = "STRING"
+    }
+  }
+
+  label_extractors = { route = "EXTRACT(jsonPayload.route)" }
+
+  depends_on = [google_project_service.apis]
+}
+
+# SOS and safety reports over time, for the dashboard; the alerts on them are below.
+resource "google_logging_metric" "safety_events" {
+  name   = "api_safety_events"
+  filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND jsonPayload.event=(\"safety.sos\" OR \"safety.report\")"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+
+    labels {
+      key        = "event"
+      value_type = "STRING"
+    }
+  }
+
+  label_extractors = { event = "EXTRACT(jsonPayload.event)" }
+
+  depends_on = [google_project_service.apis]
+}
+
+# --- Scheduled tasks: a purge or a refresh that failed ------------------------------------------------
+# Such a run still logs `worker run done`, so the worker-stopped alert below stays quiet. The daily
+# tasks run once a day: without this a failing data purge would go unnoticed.
+
+resource "google_monitoring_alert_policy" "task_failed" {
+  display_name          = "Worker scheduled task failed (${var.environment})"
+  combiner              = "OR"
+  notification_channels = local.alert_channels
+
+  conditions {
+    display_name = "A failed task"
+
+    condition_matched_log {
+      filter = "resource.type=\"cloud_run_job\" AND jsonPayload.message=\"task failed\""
+
+      label_extractors = { task = "EXTRACT(jsonPayload.task)" }
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+    auto_close = "86400s"
+  }
+
+  documentation {
+    content   = "A scheduled worker task (data purges, exports, refreshes) failed; the log line and Sentry carry its name and the error. The 5-minute tasks run again by themselves; a daily one waits until the next night: fix the cause, then start the worker job with the argument daily. Runbook: docs/runbooks/worker.md."
     mime_type = "text/markdown"
   }
 
