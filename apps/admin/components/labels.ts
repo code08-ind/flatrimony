@@ -67,7 +67,7 @@ export const SETTINGS: Record<string, { name: string; help: string }> = {
   },
   'payments.event_retention_days': {
     name: 'Days payment events are kept',
-    help: 'Raw messages from Razorpay older than this are deleted every night (at least 90 days). Purchases themselves are kept. Ask your accountant first. Empty keeps everything.',
+    help: 'Payment messages from Razorpay older than this are deleted every night (at least 90 days). Empty keeps them for 8 years after the financial year, like the purchases.',
   },
   min_supported_app_version: {
     name: 'Oldest app version allowed',

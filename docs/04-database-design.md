@@ -1347,8 +1347,8 @@ Scheduled tasks (worker `tick`, every 5 minutes) enqueue/perform: listing expiry
 | Expired email verification tokens                                            | 7 days                                                                                                | Daily job                                                                    |
 | Move-in logs and photos                                                      | 2 years after stay ends                                                                               | Daily job                                                                    |
 | Deleted accounts                                                             | Purged within 30 days of request; keep `banned_identities` and minimal `audit_log` as legally advised | `account.purge` job                                                          |
-| Purchases (`public.purchases`) | 8 years after the financial year of the payment (Privacy Policy, section 6) | **No job yet:** needed before the first ones are due, in April 2035 for payments made by March 2027 |
-| Payment events (`private.payment_events`) | Kept until the setting `payments.event_retention_days` is given (at least 90; **confirm with the CA**). Events never handled are kept | Daily job `payments.purge-events`; `public.purchases` is not touched |
+| Purchases (`public.purchases`) | 8 years after the financial year of the payment, or of its refund (Privacy Policy, section 6); the first are due in April 2035 | Daily job `payments.purge-records` |
+| Payment events (`private.payment_events`) | The same 8 years; sooner once handled if the setting `payments.event_retention_days` is given (at least 90) | Daily jobs `payments.purge-records`, `payments.purge-events` |
 | Audit log                                                                    | As legally advised (confirm CERT-In and other obligations)                                            | —                                                                            |
 
 **Account deletion flow:** mark `profiles.deleted_at`, hide immediately (all queries filter `deleted_at is null`), close matches with reason `account_deleted`, enqueue `account.purge` with `run_after = now() + 30 days` (grace period for mistaken deletions only if the user asks to restore), then delete the auth user (cascades) and storage objects.
@@ -1894,6 +1894,6 @@ Both tables are for the API and worker only (RLS on, no client grants). The data
 ### 15.53 Statement time limit, payment event retention, usage events (migration file 0068)
 
 - **Time limit:** `statement_timeout = 15s` on the role that runs the migrations (the one the API signs in as), in this database only. It is a role setting because the API uses the transaction-mode pooler, which does not keep a client's own settings. The worker's direct connection asks for 5 minutes. **A later migration with a slow statement must start with `set statement_timeout = 0;`.** If the API is ever given a role of its own, set the limit on that role too.
-- **`payments.event_retention_days`** in `ref.app_config`: null (keep everything) until the accountant has answered; the admin panel's settings page changes it.
+- **`payments.event_retention_days`** in `ref.app_config`: null keeps events as long as the purchases (§12); a number deletes handled ones sooner. The admin panel's settings page changes it.
 - **`purchases.paid_at`:** when the payment was confirmed, stamped by a trigger. Null for purchases paid before 0068.
 - **`private.analytics_cursor`:** one row, up to when usage events were sent (PRD §11, docs/runbooks/analytics.md). Server only.

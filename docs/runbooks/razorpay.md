@@ -38,4 +38,5 @@ Razorpay sells Move Pass and boosts on the **website only**. The Android app use
 
 Payment records are kept for 8 years after the financial year of the payment (founder's decision,
 22 Dec 2026; the Privacy Policy says so). Webhook events hold references, amounts and statuses only,
-and are all kept while `payments.event_retention_days` is empty (docs/04 §12).
+and are kept as long, unless `payments.event_retention_days` says sooner. The worker deletes both
+once their time is over (docs/04 §12).

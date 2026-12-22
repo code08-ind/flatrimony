@@ -38,6 +38,7 @@ import { brokerRisk } from './tasks/broker-risk.js';
 import { apiStorePurge } from './tasks/api-stores.js';
 import { posthogSender, usageAnalytics } from './tasks/analytics.js';
 import { paymentEventPurge } from './tasks/payment-events.js';
+import { paymentRecordPurge } from './tasks/payment-records.js';
 import { hmsConfig, hmsProvider } from '@flatrimony/video-hms';
 import { videoRoomSweep } from './tasks/video-rooms.js';
 import { expoPushSender, mockPushSender } from './push.js';
@@ -106,8 +107,8 @@ export function tasksFor(env: WorkerEnv): {
   daily.push(homeChatRetention());
   // Card impressions after the new-member boost's 14 days (migration 0051).
   daily.push(cardImpressionRetention());
-  // Raw payment events, once the founder's accountant has said how long (migration 0068).
-  daily.push(paymentEventPurge());
+  // Payment records 8 years after their financial year; their events sooner if the setting says so.
+  daily.push(paymentRecordPurge(), paymentEventPurge());
   // Remind first, then expire: a listing never expires without its reminder having had a chance.
   // Meet-ups (T5.5): reminders, unanswered proposals, then "Still interested?" after the meet-up.
   const retriesTexts = env.SMS_PROVIDER !== 'mock' || env.APP_ENV === 'local';

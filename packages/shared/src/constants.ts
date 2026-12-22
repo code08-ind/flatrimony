@@ -117,6 +117,11 @@ export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60_000;
  * again after this long. Longer than any idempotent request runs: database statements stop at 15 s.
  */
 export const IDEMPOTENCY_IN_FLIGHT_MS = 60_000;
+/**
+ * Payment records are kept for this many years after the financial year (April to March, India) of
+ * the payment, then deleted: the Privacy Policy, section 6, promises it.
+ */
+export const PAYMENT_RECORD_YEARS = 8;
 /** Raw payment events are never deleted sooner: providers repeat them, and disputes come late. */
 export const PAYMENT_EVENT_MIN_DAYS = 90;
 
