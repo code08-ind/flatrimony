@@ -773,15 +773,16 @@ export async function buildApp({
       mockCheckout: env.APP_ENV === 'local' && env.PAYMENTS_PROVIDER === 'mock',
     });
   // Google Play Billing for the Android app (T16.8): its own order and verify routes.
-  if (paymentsRepo) {
-    if (env.PLAY_BILLING_PROVIDER === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
+  const playProvider = env.PLAY_BILLING_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none');
+  if (paymentsRepo && (playBillingClient || playProvider !== 'none')) {
+    if (playProvider === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
       throw new Error('PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
     await app.register(playBillingRoutes, {
       prefix: '/v1',
       repo: paymentsRepo,
       client:
         playBillingClient ??
-        (env.PLAY_BILLING_PROVIDER === 'google'
+        (playProvider === 'google'
           ? googlePlayClient({
               packageName: env.GOOGLE_PLAY_PACKAGE_NAME!,
               serviceAccountJson: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,

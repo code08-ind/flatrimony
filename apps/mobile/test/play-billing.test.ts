@@ -148,6 +148,20 @@ describe('recoverPlayPurchases', () => {
     expect(f.iap.finishTransaction).toHaveBeenCalledWith({ purchase: held, isConsumable: true });
   });
 
+  it('waits for a purchase in progress: they share one Play connection', async () => {
+    let answer: () => void = () => undefined;
+    const buying = fakeIap({ onRequest: (e) => (answer = () => e.purchase(bought)) });
+    const paid = async () => ({ ok: true as const, data: { status: 'paid' as const } });
+    const purchase = buyOnPlay(order('google'), buying.deps(paid));
+    const other = fakeIap({ available: [held] });
+    const recovery = recoverPlayPurchases(other.deps(paid));
+    await vi.waitFor(() => expect(buying.iap.requestPurchase).toHaveBeenCalled());
+    expect(other.iap.initConnection).not.toHaveBeenCalled();
+    answer();
+    expect(await purchase).toBe('paid');
+    expect(await recovery).toBe(1);
+  });
+
   it('leaves pending and rejected ones, and never throws', async () => {
     const f = fakeIap({ available: [held] });
     const pending = async () => ({ ok: true as const, data: { status: 'pending' as const } });

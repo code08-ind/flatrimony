@@ -46,6 +46,23 @@ describe('Google Play Developer API client', () => {
     obfuscatedExternalProfileId: 'prof',
   };
 
+  it('a pending purchase has no order id; a purchased one must have it', async () => {
+    let body: unknown;
+    const client = googlePlayClient({
+      packageName: 'in.flatrimony.app',
+      serviceAccountJson: json,
+      fetchImpl: (async (url: string | URL | Request) =>
+        String(url).includes('oauth2')
+          ? reply({ access_token: 'tok', expires_in: 3600 })
+          : reply(body)) as unknown as typeof fetch,
+    });
+    const noId = { ...purchase, orderId: undefined }; // left out of the JSON
+    body = { ...noId, purchaseState: 2 };
+    expect(await client.get(SKU, 't')).toMatchObject({ purchaseState: 2, orderId: null });
+    body = noId;
+    await expect(client.get(SKU, 't')).rejects.toBeInstanceOf(PlayUnavailable);
+  });
+
   it('signs in with the service account, reads the purchase and acknowledges it', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
@@ -488,7 +505,7 @@ describe('Play Billing routes', () => {
   it('a pending payment waits and grants nothing yet', async () => {
     const { order, bought, verify, m, acked } = await setup();
     const { body } = await order();
-    bought(body, USER, { purchaseState: 2 });
+    bought(body, USER, { purchaseState: 2, orderId: null }); // Google has no order id yet
     const res = await verify(body);
     expect(res.statusCode).toBe(200);
     expect(res.json().status).toBe('pending');
@@ -514,6 +531,24 @@ describe('Play Billing routes', () => {
     bought(o2);
     expect((await verify(o2)).statusCode).toBe(200);
     expect(m.entitlements).toHaveLength(1);
+  });
+
+  it('is not on sale when the provider is none', async () => {
+    app = await buildApp({
+      env: loadEnv({ NODE_ENV: 'test', PLAY_BILLING_PROVIDER: 'none' }),
+      jwtVerifier: async () => ({ id: USER, appRole: 'user' }),
+      systemRepo: inMemorySystemRepository({
+        reference: { areas: [], habitTags: [], scenarioQuestions: [], products: [] },
+      }),
+      paymentsRepo: memoryRepo().repo,
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/v1/payments/play/orders',
+      headers: { authorization: 'Bearer a.b.c', 'idempotency-key': randomUUID() },
+      payload: { product: 'move_pass_30d' },
+    });
+    expect(res.statusCode).toBe(404);
   });
 
   it('works with the mock client end to end (no Google)', async () => {
@@ -549,8 +584,8 @@ describe('Play Billing routes', () => {
 });
 
 describe('Play Billing env', () => {
-  it('mock by default, refused in production; google needs the package name', () => {
-    expect(loadEnv({ NODE_ENV: 'test' }).PLAY_BILLING_PROVIDER).toBe('mock');
+  it('refuses the mock outside local; google needs the package name', () => {
+    expect(loadEnv({ NODE_ENV: 'test' }).PLAY_BILLING_PROVIDER).toBeUndefined();
     expect(() => loadEnv({ NODE_ENV: 'test', PLAY_BILLING_PROVIDER: 'google' })).toThrow(
       /GOOGLE_PLAY_PACKAGE_NAME/,
     );
@@ -565,9 +600,8 @@ describe('Play Billing env', () => {
       loadEnv({ NODE_ENV: 'test', GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: '{"nope":1}' }),
     ).toThrow(/GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
     expect(() => loadEnv({ NODE_ENV: 'test', GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: 'x' })).toThrow();
-    // Every other mock is switched off, so the Play mock is the one refused.
-    const production = {
-      APP_ENV: 'production',
+    const staging = {
+      APP_ENV: 'staging',
       NODE_ENV: 'production',
       DATABASE_URL: 'postgres://x',
       SUPABASE_JWT_ISSUER: 'https://x.supabase.co/auth/v1',
@@ -575,7 +609,16 @@ describe('Play Billing env', () => {
       HASH_PEPPER: 'p'.repeat(40),
       SEND_SMS_HOOK_SECRETS: `v1,whsec_${Buffer.alloc(32).toString('base64')}`,
       CORS_ALLOWED_ORIGINS: 'https://app.example.com',
+      FIELD_ENCRYPTION_KEY: `v1:${Buffer.alloc(32, 1).toString('base64')}`,
+      PUBLIC_API_URL: 'https://api.example.com',
+      WEB_APP_URL: 'https://app.example.com',
+      DIGILOCKER_WEBHOOK_SECRETS: `v1,whsec_${Buffer.alloc(32).toString('base64')}`,
+      SUPABASE_URL: 'https://x.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'k'.repeat(40),
     };
-    expect(() => loadEnv(production)).toThrow(/is not allowed in production/);
+    expect(() => loadEnv({ ...staging, PLAY_BILLING_PROVIDER: 'mock' })).toThrow(
+      /PLAY_BILLING_PROVIDER=mock is not allowed outside local/,
+    );
+    expect(loadEnv(staging).PLAY_BILLING_PROVIDER).toBeUndefined();
   });
 });

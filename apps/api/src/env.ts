@@ -108,12 +108,14 @@ export const EnvSchema = z.object({
    */
   IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock']).default('none'),
   /**
-   * Google Play Billing for Move Pass and boosts bought in the Android app (T16.8). `mock` lets
-   * local development and CI buy without Google (refused in production); `google` verifies each
+   * Google Play Billing for Move Pass and boosts bought in the Android app (T16.8). `none`: not
+   * on sale in the app. `mock` lets local development and CI buy without Google; its tokens can be
+   * made up by anyone, so it is refused outside local. Unset: `mock` in local, `none` elsewhere
+   * (the website can open before the Play Console account exists). `google` verifies each
    * purchase token with the Google Play Developer API and needs GOOGLE_PLAY_PACKAGE_NAME. Without
    * GOOGLE_PLAY_SERVICE_ACCOUNT_JSON it uses the runtime's service account (Cloud Run).
    */
-  PLAY_BILLING_PROVIDER: z.enum(['mock', 'google']).default('mock'),
+  PLAY_BILLING_PROVIDER: z.enum(['none', 'mock', 'google']).optional(),
   GOOGLE_PLAY_PACKAGE_NAME: z.string().min(1).optional(),
   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z
     .string()
@@ -270,8 +272,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.PLAY_INTEGRITY_PROVIDER === 'mock') {
     throw new Error('PLAY_INTEGRITY_PROVIDER=mock is not allowed in production');
   }
-  if (env.APP_ENV === 'production' && env.PLAY_BILLING_PROVIDER === 'mock') {
-    throw new Error('PLAY_BILLING_PROVIDER=mock is not allowed in production');
+  if (env.APP_ENV !== 'local' && env.PLAY_BILLING_PROVIDER === 'mock') {
+    throw new Error('PLAY_BILLING_PROVIDER=mock is not allowed outside local development');
   }
   if (
     env.APP_ENV === 'production' &&

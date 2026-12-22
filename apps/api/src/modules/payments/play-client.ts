@@ -21,8 +21,11 @@ const METADATA_TOKEN_URL =
 /** What we use of Google's `ProductPurchase`. States: purchaseState 0 purchased, 1 canceled, 2 pending. */
 export interface PlayPurchase {
   productId: string;
-  /** Google's order id (GPA.xxxx-xxxx-xxxx-xxxxx): unique per purchase. */
-  orderId: string;
+  /**
+   * Google's order id (GPA.xxxx-xxxx-xxxx-xxxxx): unique per purchase. Null while the payment is
+   * pending (Purchase.getOrderId: Google gives one only once it is purchased).
+   */
+  orderId: string | null;
   purchaseState: 0 | 1 | 2;
   /** 0 not yet acknowledged, 1 acknowledged. */
   acknowledgementState: 0 | 1;
@@ -134,11 +137,13 @@ export function googlePlayClient(opts: GooglePlayOptions): PlayBillingClient {
       if (!res.ok) throw new PlayUnavailable(`google answered ${res.status}`);
       const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       const state = b?.purchaseState;
-      if (!b || typeof b.orderId !== 'string' || (state !== 0 && state !== 1 && state !== 2))
+      const orderId = typeof b?.orderId === 'string' && b.orderId ? b.orderId : null;
+      // Only a purchased one must have an order id: it is what stops a purchase paying twice.
+      if (!b || (state !== 0 && state !== 1 && state !== 2) || (state === 0 && !orderId))
         throw new PlayUnavailable('google answered with an unexpected purchase');
       return {
         productId: typeof b.productId === 'string' ? b.productId : sku,
-        orderId: b.orderId,
+        orderId,
         purchaseState: state,
         acknowledgementState: b.acknowledgementState === 1 ? 1 : 0,
         quantity: typeof b.quantity === 'number' ? b.quantity : 1,
@@ -181,7 +186,7 @@ export function mockPlayClient(): PlayBillingClient {
       if (tag !== 'mock' || !sku || !account || !profile || !nonce) return null;
       return {
         productId: sku,
-        orderId: `GPA.mock-${nonce}`,
+        orderId: nonce.startsWith('pending') ? null : `GPA.mock-${nonce}`,
         purchaseState: nonce.startsWith('pending') ? 2 : nonce.startsWith('canceled') ? 1 : 0,
         acknowledgementState: 0,
         quantity: 1,

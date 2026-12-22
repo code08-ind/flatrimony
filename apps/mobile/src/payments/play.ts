@@ -30,11 +30,22 @@ type PlayPurchaseLike = {
 };
 const asPlay = (p: unknown) => p as PlayPurchaseLike;
 
+/**
+ * Play's connection is shared by the whole app: a recovery ending it in the middle of a purchase
+ * would lose the purchase's answer, so the two take turns.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const next = queue.then(run, run);
+  queue = next.catch(() => undefined);
+  return next;
+}
+
 /** Buys the order's Play product. Resolves once the outcome is known; never throws. */
-export async function buyOnPlay(
-  order: PlayOrderCreated,
-  deps: PlayDeps = {},
-): Promise<PlayOutcome> {
+export const buyOnPlay = (order: PlayOrderCreated, deps: PlayDeps = {}): Promise<PlayOutcome> =>
+  inTurn(() => buy(order, deps));
+
+async function buy(order: PlayOrderCreated, deps: PlayDeps): Promise<PlayOutcome> {
   const verify = deps.verify ?? verifyPlayPurchase;
   if (order.provider === 'mock') {
     const token = [
@@ -98,11 +109,15 @@ export async function buyOnPlay(
 }
 
 /**
- * Purchases Play still holds unconsumed (the app closed after paying, or the network dropped):
+ * Purchases Play still holds unconsumed (a payment that cleared later, the app closed after paying,
+ * or the network dropped):
  * each carries our purchase id as its profile id, so the API can finish them. Returns how many
  * started an entitlement now. Never throws.
  */
-export async function recoverPlayPurchases(deps: PlayDeps = {}): Promise<number> {
+export const recoverPlayPurchases = (deps: PlayDeps = {}): Promise<number> =>
+  inTurn(() => recover(deps));
+
+async function recover(deps: PlayDeps): Promise<number> {
   const verify = deps.verify ?? verifyPlayPurchase;
   let iap: Iap;
   try {

@@ -155,12 +155,14 @@ export const playBillingRoutes: FastifyPluginAsyncZod<PlayRoutesOptions> = async
         throw invalid();
       }
       if (purchase.purchaseState === 2) return { status: 'pending' as const, purchaseId: order.id };
+      const paymentId = purchase.orderId;
+      if (!paymentId) throw invalid(); // a purchased one always has it (play-client.ts)
 
       if (order.status === 'paid') {
         // A retry: it must be the very purchase that paid.
-        if (order.providerPaymentId !== purchase.orderId) throw invalid();
+        if (order.providerPaymentId !== paymentId) throw invalid();
       } else {
-        if (await repo.paymentIdTaken(purchase.orderId, order.id)) {
+        if (await repo.paymentIdTaken(paymentId, order.id)) {
           req.log.warn({ purchaseId: order.id }, 'play purchase replayed');
           throw invalid();
         }
@@ -168,7 +170,7 @@ export const playBillingRoutes: FastifyPluginAsyncZod<PlayRoutesOptions> = async
         try {
           outcome = await repo.applyPayment({
             orderId: order.providerOrderId,
-            paymentId: purchase.orderId,
+            paymentId,
             amountPaise: order.amountPaise,
             captured: true,
           });
@@ -180,13 +182,13 @@ export const playBillingRoutes: FastifyPluginAsyncZod<PlayRoutesOptions> = async
         if (outcome !== 'paid') {
           // Lost a race with a retry of the same order: fine if it is paid by this purchase.
           const now = await repo.playOrder(userId, order.providerOrderId);
-          if (now?.status !== 'paid' || now.providerPaymentId !== purchase.orderId) throw invalid();
+          if (now?.status !== 'paid' || now.providerPaymentId !== paymentId) throw invalid();
         }
-        const eventId = `play:${purchase.orderId}`;
+        const eventId = `play:${paymentId}`;
         if (
           await repo.recordEvent('play_billing', eventId, 'purchase.verified', {
             productId: purchase.productId,
-            orderId: purchase.orderId,
+            orderId: paymentId,
             purchaseType: purchase.purchaseType,
           })
         )
