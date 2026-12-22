@@ -152,6 +152,7 @@ export const emailVerificationRoutes: FastifyPluginAsyncZod<
             type,
             locale: badges.locale,
             link: emailLink(opts.webAppUrl, badges.locale === 'hi' ? 'hi' : 'en', token),
+            idempotencyKey: `email-verification-${id}`,
           }),
           AbortSignal.timeout(SEND_TIMEOUT_MS),
         );

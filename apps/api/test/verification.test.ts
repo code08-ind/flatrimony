@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Verification, VerificationFailureCode } from '@flatrimony/shared';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
@@ -17,6 +17,7 @@ import {
   mockDigiLockerProvider,
   type DigiLockerIdentity,
   type DigiLockerProvider,
+  type ProviderResult,
 } from '../src/modules/verification/provider.js';
 import {
   StartInProgress,
@@ -221,6 +222,12 @@ function memoryRepo() {
         (x) => x.providerRef === providerRef && x.status === 'pending',
       );
       return r ? { id: r.id, userId: r.userId } : null;
+    },
+    async findPendingOf(userId, id) {
+      const r = rows.get(id);
+      return r && r.userId === userId && r.status === 'pending'
+        ? { id: r.id, userId: r.userId, providerRef: r.providerRef }
+        : null;
     },
     async fail(id, code) {
       const r = rows.get(id);
@@ -663,5 +670,77 @@ describe('configuration', () => {
         WEB_APP_URL: 'https://app.staging.test',
       }),
     ).toThrow(/DIGILOCKER_PROVIDER=mock/);
+  });
+});
+
+describe('a provider without a webhook (Message Central): the status poll asks it', () => {
+  const polled = (result: () => Promise<ProviderResult | null>) => {
+    const base = mockDigiLockerProvider({ publicApiUrl: 'http://localhost:8080', now: () => NOW });
+    const calls = { n: 0 };
+    const provider: DigiLockerProvider = {
+      name: 'messagecentral',
+      pollsResult: true,
+      start: (o) => base.start(o),
+      result: async () => {
+        calls.n++;
+        return result();
+      },
+    };
+    return { provider, calls };
+  };
+
+  it('completes the attempt when the member has consented, and says so', async () => {
+    const { provider } = polled(async () => ({ state: 'consented', identity }));
+    const { app, mem, start, auth } = await setup({ provider });
+    const id = (await start()).json().verificationId as string;
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/verifications/${id}`,
+      headers: auth(),
+    });
+    expect(res.json().status).toBe('verified');
+    expect(mem.completed).toHaveLength(1);
+    await app.close();
+  });
+
+  it('records a cancellation, stays pending while waiting or when the provider is down', async () => {
+    let answer: () => Promise<ProviderResult | null> = async () => ({ state: 'pending' });
+    const { provider, calls } = polled(() => answer());
+    const { app, mem, start, auth } = await setup({ provider });
+    const id = (await start()).json().verificationId as string;
+    const get = async () =>
+      (await app.inject({ method: 'GET', url: `/v1/verifications/${id}`, headers: auth() })).json();
+    expect((await get()).status).toBe('pending');
+    answer = async () => {
+      throw new DigiLockerUnavailable('down');
+    };
+    expect((await get()).status).toBe('pending');
+    answer = async () => ({ state: 'failed', reason: 'user_cancelled' });
+    const done = await get();
+    expect(done).toMatchObject({ status: 'failed', failureCode: 'user_cancelled' });
+    const before = calls.n;
+    await get(); // decided: the provider is not asked again
+    expect(calls.n).toBe(before);
+    expect(mem.completed).toHaveLength(0);
+    await app.close();
+  });
+
+  it('never asks a webhook provider (the mock) on a status poll, and serves the return page', async () => {
+    const { app, mock, start, auth } = await setup();
+    const spy = vi.spyOn(mock, 'result');
+    const id = (await start()).json().verificationId as string;
+    await app.inject({ method: 'GET', url: `/v1/verifications/${id}`, headers: auth() });
+    expect(spy).not.toHaveBeenCalled();
+    await app.close();
+
+    const { provider } = polled(async () => ({ state: 'pending' }));
+    const s2 = await setup({ provider });
+    const page = await s2.app.inject({ method: 'GET', url: '/digilocker/return?x=<script>' });
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    expect(page.body).not.toContain('<script>');
+    expect(page.headers['x-content-type-options']).toBe('nosniff');
+    expect(page.headers['referrer-policy']).toBe('no-referrer');
+    await s2.app.close();
   });
 });
