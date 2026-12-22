@@ -17,8 +17,18 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
+import * as ScreenCapture from 'expo-screen-capture';
 import { useSession } from '../auth/session';
 import { storage } from '../storage';
 import { textStyle, theme } from '../theme';
@@ -54,7 +64,7 @@ async function deviceCanLock(): Promise<boolean> {
 
 export function AppLockProvider({ children }: { children: ReactNode }) {
   const { t } = useT();
-  const { session } = useSession();
+  const { session, loading } = useSession();
   const signedIn = !!session;
   const [available, setAvailable] = useState(false);
   const [enabled, setEnabledState] = useState(false);
@@ -72,20 +82,31 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
       setReady(true);
     })();
   }, []);
+  const started = ready && !loading;
   useEffect(() => {
-    if (ready && lockOnStart(enabled, signedIn)) setLocked(true);
-    // Only when the app starts (ready flips once) and when someone signs in later.
+    if (started && lockOnStart(enabled, signedIn)) setLocked(true);
+    // Once, when both the setting and the session have been read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [started]);
 
-  // Signing out turns the lock off (the next person to sign in on this phone decides).
+  // Signing out turns the lock off (the next person to sign in on this phone decides). Not while
+  // the session is still being read: the app starts without one.
   useEffect(() => {
-    if (ready && !signedIn && enabled) {
+    if (started && !signedIn && enabled) {
       void storage.removeItem(APP_LOCK_KEY).catch(() => {});
       setEnabledState(false);
       setLocked(false);
     }
-  }, [ready, signedIn, enabled]);
+  }, [started, signedIn, enabled]);
+
+  // With the lock on, the app's picture in the recent apps list is blank too.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !enabled || !signedIn) return;
+    void ScreenCapture.preventScreenCaptureAsync(APP_LOCK_KEY).catch(() => {});
+    return () => {
+      void ScreenCapture.allowScreenCaptureAsync(APP_LOCK_KEY).catch(() => {});
+    };
+  }, [enabled, signedIn]);
 
   // Back from the background after more than a minute: lock.
   useEffect(() => {
@@ -142,7 +163,12 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
   return (
     <AppLockContext.Provider value={{ available, enabled, setEnabled }}>
       {children}
-      {locked && signedIn ? <LockScreen onUnlock={() => void unlock()} /> : null}
+      {/* Until the setting is known, nothing of the app is shown. A window of its own (Modal)
+          covers the app's other sheets and dialogs as well. */}
+      {!ready ? <View style={styles.cover} /> : null}
+      <Modal visible={locked && signedIn} animationType="none" onRequestClose={() => {}}>
+        <LockScreen onUnlock={() => void unlock()} />
+      </Modal>
     </AppLockContext.Provider>
   );
 }
@@ -194,14 +220,14 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  cover: { ...StyleSheet.absoluteFill, backgroundColor: theme.color.bg.app },
   screen: {
-    ...StyleSheet.absoluteFill,
+    flex: 1,
     backgroundColor: theme.color.bg.app,
     padding: theme.layout.screenPaddingMobile,
     justifyContent: 'space-between',
     paddingTop: theme.space['10'],
     paddingBottom: theme.space['8'],
-    zIndex: 1000,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: theme.space['4'] },
   hero: {

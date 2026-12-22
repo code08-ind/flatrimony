@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatTime, type MessageKey } from '@flatrimony/i18n';
-import { receiptOf, type PendingMessage, type Receipt } from '@flatrimony/client';
+import { type MessageKey } from '@flatrimony/i18n';
+import { messageTime, receiptOf, type PendingMessage, type Receipt } from '@flatrimony/client';
 import type { Message } from '@flatrimony/shared';
 import { textStyle, theme } from '../theme';
 import { useT } from '../useT';
@@ -17,10 +17,13 @@ export function MessageBubble({
   message,
   me,
   otherName,
+  onReport,
 }: {
   message: Message;
   me: string;
   otherName: string;
+  /** Reports this message (FR-CHAT-06). */
+  onReport: (messageId: string) => void;
 }) {
   const { t, locale } = useT();
   // Pehli Mulaqat changes and system events: notes in the middle (a proposal itself is a card,
@@ -92,6 +95,19 @@ export function MessageBubble({
       </Text>
     );
   const mine = message.senderId === me;
+  const report =
+    mine || message.deleted ? null : (
+      <Pressable
+        onPress={() => onReport(message.id)}
+        accessibilityRole="button"
+        hitSlop={12}
+        testID={`report-${message.id}`}
+      >
+        <Text style={[textStyle('caption', locale), styles.muted]}>
+          {t('moderation.reportMessage')}
+        </Text>
+      </Pressable>
+    );
   if (message.kind === 'image' && !message.deleted)
     return (
       <View
@@ -108,6 +124,7 @@ export function MessageBubble({
           />
           <Meta time={message.createdAt} receipt={mine ? receiptOf(message) : null} />
         </View>
+        {report}
       </View>
     );
   return (
@@ -132,6 +149,7 @@ export function MessageBubble({
           </Text>
         </View>
       ) : null}
+      {report}
       {message.masked ? (
         <View style={styles.note} testID={`masked-${message.id}`}>
           <LockSimple size={14} color={theme.color.text.secondary} />
@@ -267,9 +285,9 @@ function Meta({ time, receipt }: { time: string; receipt: Receipt | null }) {
     <View
       style={styles.meta}
       accessible
-      accessibilityLabel={[formatTime(time, locale), label].filter(Boolean).join(', ')}
+      accessibilityLabel={[messageTime(time, locale), label].filter(Boolean).join(', ')}
     >
-      <Text style={[textStyle('caption', locale), styles.muted]}>{formatTime(time, locale)}</Text>
+      <Text style={[textStyle('caption', locale), styles.muted]}>{messageTime(time, locale)}</Text>
       {receipt === 'sending' ? <Clock size={14} color={theme.color.text.secondary} /> : null}
       {receipt === 'sent' ? <Check size={14} color={theme.color.text.secondary} /> : null}
       {receipt === 'delivered' ? <Checks size={14} color={theme.color.text.secondary} /> : null}

@@ -32,7 +32,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.space['3'],
-    borderRadius: theme.radius.full,
+    borderRadius: theme.radius.lg,
     paddingHorizontal: theme.space['5'],
     paddingVertical: theme.space['3'],
   },

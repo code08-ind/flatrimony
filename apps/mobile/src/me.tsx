@@ -13,6 +13,7 @@ import { api, problemCode } from './api';
 import { useSession } from './auth/session';
 import { resetDraft } from './onboarding/draft';
 import { readMe } from '@flatrimony/client';
+import { resetStay } from './stay/status';
 import { supabase } from './supabase';
 
 /**
@@ -88,9 +89,10 @@ export function MeProvider({ children }: { children: ReactNode }) {
   // before loading, so nothing of one person can reach another's screens.
   useEffect(() => {
     resetDraft();
+    resetStay(!!userId);
     setState({ status: 'idle', me: null });
     void refresh();
-  }, [refresh]);
+  }, [refresh, userId]);
 
   const set = useCallback((me: Me, etag?: string) => {
     latest.current += 1; // a save's answer is newer than any load still in flight

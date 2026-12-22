@@ -126,6 +126,19 @@ describe.skipIf(!url)('deposit shares (Postgres)', () => {
     );
     expect(again.data.map((d) => d.acknowledged)).toEqual([false, true]);
 
+    // Recording the same shares again wipes nobody's acknowledgement and tells nobody.
+    await ack(asha, s);
+    const same = [
+      { userId: asha, amountInr: 20000, paidTo: 'The owner' },
+      { userId: meera, amountInr: 30000, paidTo: 'The owner' },
+    ];
+    const before = await sql<{ n: number }>`select count(*)::int as n from public.notifications
+      where user_id = ${asha} and type = 'stay.deposit_recorded'`.execute(db);
+    expect(DepositShares.parse((await put(meera, s, same)).json()).allAcknowledged).toBe(true);
+    const after = await sql<{ n: number }>`select count(*)::int as n from public.notifications
+      where user_id = ${asha} and type = 'stay.deposit_recorded'`.execute(db);
+    expect(after.rows).toEqual(before.rows);
+
     // Past members read; strangers and past members cannot write.
     expect(DepositShares.parse((await get(past, s)).json()).data).toHaveLength(2);
     expect((await get(stranger, s)).statusCode).toBe(404);

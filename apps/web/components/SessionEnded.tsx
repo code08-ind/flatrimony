@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useT } from '../lib/client/app-context';
 import { signOut } from '../lib/client/auth';
+import { signInPath } from '../lib/return-to';
 import { Button, Frame, Notice } from './ui';
 
 /**
@@ -20,7 +21,8 @@ export function SessionEnded() {
     let live = true;
     void signOut().then((ok) => {
       if (!live) return;
-      if (ok) router.replace(`/${locale}/sign-in`);
+      if (ok)
+        router.replace(signInPath(locale, `${window.location.pathname}${window.location.search}`));
       else setFailed(true);
     });
     return () => {

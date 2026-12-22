@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { LIST_POLL_MS, previewOf, rishtaSections } from '@flatrimony/client';
+import { lastMessageTime, LIST_POLL_MS, previewOf, rishtaSections } from '@flatrimony/client';
 import { formatDate, formatTime } from '@flatrimony/i18n';
 import type { MatchSummary, Me, Meetup } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
@@ -195,7 +195,7 @@ function ChatRow({ match, me, href }: { match: MatchSummary; me: string; href: s
             ) : null}
           </strong>
           {match.lastMessageAt ? (
-            <span className="muted small">{formatTime(match.lastMessageAt, locale)}</span>
+            <span className="muted small">{lastMessageTime(match.lastMessageAt, locale)}</span>
           ) : null}
         </span>
         <span className="row-top">

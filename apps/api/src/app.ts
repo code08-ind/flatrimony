@@ -3,7 +3,7 @@ import type { HomeChatRepository } from './modules/stays/home-chat-repository.js
 import { banAppealRoutes } from './modules/ban-appeals/routes.js';
 import type { BanAppealsRepository } from './modules/ban-appeals/repository.js';
 import { randomBytes } from 'node:crypto';
-import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
+import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import {
   serializerCompiler,
@@ -23,6 +23,8 @@ import {
   type IdempotencyStore,
   type RateLimitStore,
 } from './lib/stores.js';
+import type { ErrorReporter } from '@flatrimony/error-reporting';
+import { loggerOptions, requestLogPlugin } from './plugins/logging.js';
 import { genReqId } from './plugins/request-id.js';
 import { healthRoutes, v1SystemRoutes } from './modules/system/routes.js';
 import { devSmsOutboxRoutes, sendSmsHookRoutes } from './modules/auth-hooks/routes.js';
@@ -57,6 +59,7 @@ import {
   phoneChangeRoutes,
   type PhoneChangeRepository,
 } from './modules/auth/phone-change.js';
+import { refuseSuspendedWrites } from './plugins/suspension.js';
 import { memorySlidingWindowStore, type SlidingWindowStore } from './lib/sliding-window.js';
 import { inMemorySystemRepository, type SystemRepository } from './modules/system/repository.js';
 import { meRoutes } from './modules/me/routes.js';
@@ -242,7 +245,7 @@ export interface BuildOptions {
   nudgesRepo?: NudgesRepository;
   /** The home chat (FR-CHAT-10). */
   homeChatRepo?: HomeChatRepository;
-  replacementsRepo?: ReplacementsRepository;
+  replacementsRepo?: (deps: { cipher: FieldCipher }) => ReplacementsRepository;
   paymentsRepo?: PaymentsRepository;
   /** Google Play Developer API client (T16.8); built from env when not given. */
   playBillingClient?: PlayBillingClient;
@@ -294,6 +297,8 @@ export interface BuildOptions {
   commutePreview?: CommutePreview;
   /** Capture logs (tests assert that no personal data is logged). */
   logStream?: { write(line: string): void };
+  /** Sentry, when it is set up (server.ts): every line logged at error level goes there too. */
+  errorReporter?: ErrorReporter;
 }
 
 /** Place search from env: Google with its key, or the mock (never a silent fallback). */
@@ -413,15 +418,22 @@ export async function buildApp({
   commutePreview,
   placesProvider,
   logStream,
+  errorReporter,
 }: BuildOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: {
+      ...loggerOptions(errorReporter),
       level: logStream ? 'debug' : env.NODE_ENV === 'test' ? 'silent' : env.LOG_LEVEL,
       redact: REDACT,
       ...(logStream ? { stream: logStream } : {}),
     },
     genReqId,
     requestIdHeader: false,
+    // One line per request, without its address (plugins/logging.ts), instead of Fastify's two.
+    logController: new LogController({
+      requestIdLogLabel: 'requestId',
+      disableRequestLogging: true,
+    }),
     bodyLimit: 100 * 1024, // docs/03 §14: body ≤ 100 KB
     // Trust exactly TRUST_PROXY_HOPS proxies (hop 0 = the nearest), never the client-supplied rest.
     trustProxy: (_address: string, hop: number) => hop < env.TRUST_PROXY_HOPS,
@@ -438,6 +450,7 @@ export async function buildApp({
   });
 
   await app.register(errorsPlugin);
+  await app.register(requestLogPlugin);
   // Browsers may call the API only from listed origins (web app, admin, local previews). Native apps
   // send no Origin and are unaffected. No credentials: tokens travel in the Authorization header.
   await app.register(cors, {
@@ -528,6 +541,7 @@ export async function buildApp({
     hasher,
     bans,
     store: otpCounters,
+    ...(typeof rateLimitStore === 'function' ? { shared: limiter } : {}),
     channels: channelPrefs,
     ...(now ? { now } : {}),
   });
@@ -836,18 +850,39 @@ export async function buildApp({
       ...(now ? { now } : {}),
     });
 
-  // Stays (v1.1; FR-PASS-02).
-  if (staysRepo && reviewsRepo)
-    await app.register(staysRoutes, { prefix: '/v1', repo: staysRepo, reviews: reviewsRepo });
-  if (depositsRepo) await app.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
-  if (agreementsRepo) await app.register(agreementsRoutes, { prefix: '/v1', repo: agreementsRepo });
-  if (choresRepo) await app.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
-  if (billsRepo) await app.register(billsRoutes, { prefix: '/v1', repo: billsRepo({ cipher }) });
-  if (nudgesRepo) await app.register(nudgesRoutes, { prefix: '/v1', repo: nudgesRepo });
-  // The home chat (FR-CHAT-10): a group chat for the people living in a stay.
-  if (homeChatRepo) await app.register(homeChatRoutes, { prefix: '/v1', repo: homeChatRepo });
-  if (replacementsRepo)
-    await app.register(replacementsRoutes, { prefix: '/v1', repo: replacementsRepo });
+  // A home's shared tools (v1.1; FR-PASS, FR-MOVE, FR-HOME, FR-REPL): a suspended member reads them only.
+  await app.register(async (home) => {
+    if (meRepo)
+      refuseSuspendedWrites(
+        home,
+        async (id) => (await meRepo.profileState(id))?.suspendedUntil ?? null,
+      );
+    if (staysRepo && reviewsRepo)
+      await home.register(staysRoutes, { prefix: '/v1', repo: staysRepo, reviews: reviewsRepo });
+    if (depositsRepo) await home.register(depositsRoutes, { prefix: '/v1', repo: depositsRepo });
+    if (agreementsRepo)
+      await home.register(agreementsRoutes, { prefix: '/v1', repo: agreementsRepo });
+    if (choresRepo) await home.register(choresRoutes, { prefix: '/v1', repo: choresRepo });
+    if (billsRepo) await home.register(billsRoutes, { prefix: '/v1', repo: billsRepo({ cipher }) });
+    if (nudgesRepo) await home.register(nudgesRoutes, { prefix: '/v1', repo: nudgesRepo });
+    // The home chat (FR-CHAT-10): a group chat for the people living in a stay.
+    if (homeChatRepo) await home.register(homeChatRoutes, { prefix: '/v1', repo: homeChatRepo });
+    if (replacementsRepo)
+      await home.register(replacementsRoutes, {
+        prefix: '/v1',
+        repo: replacementsRepo({ cipher }),
+      });
+
+    if (moveInRepo)
+      await home.register(moveInRoutes, {
+        prefix: '/v1',
+        repo: moveInRepo,
+        ...(moveInStorage ? { photos: moveInStorage } : {}),
+        ...(mediaUploadsRepo && media ? { uploads: mediaUploadsRepo, media } : {}),
+        moderator,
+        ...(now ? { now } : {}),
+      });
+  });
 
   // Payments (v1.1, FR-PAY): mock provider only until the Razorpay account exists. Outside local
   // the routes need the webhook secret (no secret, no payments).
@@ -856,19 +891,25 @@ export async function buildApp({
     (env.APP_ENV === 'local' ? 'local-razorpay-webhook-secret' : undefined);
   // PAYMENTS_PROVIDER=razorpay (T16.7) uses the real API; env.ts has checked its three values.
   const paymentProvider =
-    env.PAYMENTS_PROVIDER === 'razorpay' && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET
-      ? razorpayPaymentProvider({ keyId: env.RAZORPAY_KEY_ID, keySecret: env.RAZORPAY_KEY_SECRET })
-      : mockPaymentProvider();
-  if (paymentsRepo && paymentsSecret)
+    env.PAYMENTS_PROVIDER === 'none'
+      ? null
+      : env.PAYMENTS_PROVIDER === 'razorpay' && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET
+        ? razorpayPaymentProvider({
+            keyId: env.RAZORPAY_KEY_ID,
+            keySecret: env.RAZORPAY_KEY_SECRET,
+          })
+        : mockPaymentProvider();
+  const playProvider = env.PLAY_BILLING_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none');
+  if (paymentsRepo && (paymentsSecret || !paymentProvider))
     await app.register(paymentsRoutes, {
       prefix: '/v1',
       repo: paymentsRepo,
       provider: paymentProvider,
-      webhookSecret: paymentsSecret,
+      webhookSecret: paymentsSecret ?? '',
+      onSale: !!paymentProvider || playProvider !== 'none',
       mockCheckout: env.APP_ENV === 'local' && env.PAYMENTS_PROVIDER === 'mock',
     });
   // Google Play Billing for the Android app (T16.8): its own order and verify routes.
-  const playProvider = env.PLAY_BILLING_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none');
   if (paymentsRepo && (playBillingClient || playProvider !== 'none')) {
     if (playProvider === 'google' && !env.GOOGLE_PLAY_PACKAGE_NAME)
       throw new Error('PLAY_BILLING_PROVIDER=google needs GOOGLE_PLAY_PACKAGE_NAME');
@@ -889,15 +930,6 @@ export async function buildApp({
       },
     });
   }
-  if (moveInRepo)
-    await app.register(moveInRoutes, {
-      prefix: '/v1',
-      repo: moveInRepo,
-      ...(moveInStorage ? { photos: moveInStorage } : {}),
-      ...(mediaUploadsRepo && media ? { uploads: mediaUploadsRepo, media } : {}),
-      moderator,
-      ...(now ? { now } : {}),
-    });
 
   // Safety: trusted contacts, live location sharing, SOS and the contacts' page (T5.6).
   if (safetyRepo) {
@@ -939,8 +971,10 @@ export async function buildApp({
     await app.register(adminRoutes, {
       prefix: '/v1',
       repo: adminRepo({ hasher, cipher }),
-      payments: paymentProvider,
+      ...(paymentProvider ? { payments: paymentProvider } : {}),
       ...(chatImageStorage ? { chatImages: chatImageStorage } : {}),
+      ...(listingPhotoStorage ? { listingPhotos: listingPhotoStorage } : {}),
+      ...(videoStorage ? { videos: videoStorage } : {}),
       ...(now ? { now } : {}),
     });
 

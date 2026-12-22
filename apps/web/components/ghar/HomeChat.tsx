@@ -2,8 +2,13 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CHAT_POLL_MS, MESSAGE_MAX_CHARS, mergeHomeMessages } from '@flatrimony/client';
-import { formatTime, type MessageKey } from '@flatrimony/i18n';
+import {
+  messageTime,
+  CHAT_POLL_MS,
+  MESSAGE_MAX_CHARS,
+  mergeHomeMessages,
+} from '@flatrimony/client';
+import { type MessageKey } from '@flatrimony/i18n';
 import type { HomeMessage, Me, Stay } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import {
@@ -181,7 +186,7 @@ function HomeChat({ me }: { me: Me }) {
               <div className="bubble">
                 {!mine ? <p className="sender">{m.senderName ?? t('homeChat.someone')}</p> : null}
                 <p>{m.body}</p>
-                <span className="msg-meta">{formatTime(m.createdAt, locale)}</span>
+                <span className="msg-meta">{messageTime(m.createdAt, locale)}</span>
               </div>
             </li>
           );

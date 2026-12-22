@@ -3,14 +3,8 @@ import { StyleSheet, Text, TextInput } from 'react-native';
 import { router } from 'expo-router';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { BanAppealVerified } from '@flatrimony/shared';
-import {
-  getBanAppealPhone,
-  sendBanAppeal,
-  sendBanAppealCode,
-  verifyBanAppealCode,
-  type Failure,
-} from '../../src/banAppeal';
-import { formatNational } from '@flatrimony/client';
+import { banAppeal, getBanAppealPhone } from '../../src/banAppeal';
+import { BAN_APPEAL_FAILURE_KEY as FAILURE_KEY, formatNational } from '@flatrimony/client';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
@@ -23,15 +17,6 @@ type Step =
   | { kind: 'write'; ticket: string }
   | { kind: 'status'; appeal: NonNullable<BanAppealVerified['appeal']> }
   | { kind: 'sent' };
-
-const FAILURE_KEY: Record<Failure, MessageKey> = {
-  invalid: 'banAppeal.codeInvalid',
-  rate_limited: 'banAppeal.tooMany',
-  expired: 'banAppeal.expired',
-  already: 'banAppeal.already',
-  network: 'banAppeal.error',
-  error: 'banAppeal.error',
-};
 
 /**
  * Appeal a ban from the sign-in screen (docs/07 S5), as other apps do: prove the number is yours
@@ -61,7 +46,7 @@ export default function BanAppealScreen() {
   const sendCode = () =>
     run(async () => {
       if (!phone) return;
-      const r = await sendBanAppealCode(phone);
+      const r = await banAppeal.sendCode(phone);
       if (!r.ok) return setProblem(FAILURE_KEY[r.failure]);
       setCode('');
       setStep({ kind: 'code' });
@@ -70,7 +55,7 @@ export default function BanAppealScreen() {
   const verify = () =>
     run(async () => {
       if (!phone || !/^\d{6}$/.test(code)) return setProblem('banAppeal.codeInvalid');
-      const r = await verifyBanAppealCode(phone, code);
+      const r = await banAppeal.verify(phone, code);
       if (!r.ok) return setProblem(FAILURE_KEY[r.failure]);
       setStep(
         r.data.appeal
@@ -82,7 +67,7 @@ export default function BanAppealScreen() {
   const submit = (ticket: string) =>
     run(async () => {
       if (message.trim().length === 0) return setProblem('banAppeal.tooShort');
-      const r = await sendBanAppeal(ticket, message.trim());
+      const r = await banAppeal.appeal(ticket, message.trim());
       if (r.ok) return setStep({ kind: 'sent' });
       if (r.failure === 'expired') setStep({ kind: 'start' });
       setProblem(FAILURE_KEY[r.failure]);
@@ -199,7 +184,7 @@ const styles = StyleSheet.create({
   input: {
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     padding: theme.space['3'],
     color: theme.color.text.primary,
     backgroundColor: theme.color.bg.surface,

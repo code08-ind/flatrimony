@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -5,6 +6,9 @@ import { isLocale } from '@flatrimony/i18n';
 import { AppProvider } from '../../../lib/client/app-context';
 import { publicConfig, webConfig } from '../../../lib/server/config';
 import '../../ui.css';
+
+/** Members' pages and sign-in are nobody's search result. */
+export const metadata: Metadata = { robots: { index: false } };
 
 /**
  * Signed-in and sign-in pages: rendered per request (they read the session cookie and the runtime

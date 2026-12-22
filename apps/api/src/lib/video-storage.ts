@@ -71,7 +71,10 @@ export function s3VideoStorage(settings: S3Settings): VideoStorage {
   async function call(input: string, init: RequestInit = {}): Promise<Response> {
     let res: Response;
     try {
-      res = await aws.fetch(input, init);
+      res = await aws.fetch(input, {
+        ...init,
+        signal: AbortSignal.timeout(init.method ? 15_000 : 120_000), // a download is up to 60 MB
+      });
     } catch (err) {
       throw new VideoStorageUnavailable(`video storage unreachable: ${(err as Error).name}`);
     }

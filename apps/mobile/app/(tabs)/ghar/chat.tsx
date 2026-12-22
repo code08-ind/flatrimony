@@ -2,19 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardSpace } from '../../../src/ui/KeyboardSpace';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
-import { formatTime, type MessageKey } from '@flatrimony/i18n';
-import { CHAT_POLL_MS, MESSAGE_MAX_CHARS } from '@flatrimony/client';
+import { type MessageKey } from '@flatrimony/i18n';
+import { messageTime, CHAT_POLL_MS, MESSAGE_MAX_CHARS } from '@flatrimony/client';
 import type { HomeMessage, Stay } from '@flatrimony/shared';
 import { useMe } from '../../../src/me';
 import { fetchHomeChat, sendHomeMessage } from '../../../src/stay/api';
@@ -127,10 +126,7 @@ export default function HomeChatScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardSpace>
         <View style={styles.header}>
           <BackButton
             label={t('common.back')}
@@ -184,7 +180,7 @@ export default function HomeChatScreen() {
                       {item.body}
                     </Text>
                     <Text style={[textStyle('caption', locale), styles.secondary, styles.time]}>
-                      {formatTime(item.createdAt, locale)}
+                      {messageTime(item.createdAt, locale)}
                     </Text>
                   </View>
                 </View>
@@ -220,7 +216,7 @@ export default function HomeChatScreen() {
             </Pressable>
           </View>
         ) : null}
-      </KeyboardAvoidingView>
+      </KeyboardSpace>
     </SafeAreaView>
   );
 }
@@ -237,7 +233,7 @@ const styles = StyleSheet.create({
   },
   list: { paddingHorizontal: theme.layout.screenPaddingMobile, paddingVertical: theme.space['3'] },
   empty: { color: theme.color.text.secondary, textAlign: 'center', marginTop: theme.space['6'] },
-  older: { alignSelf: 'center', minHeight: 44, justifyContent: 'center' },
+  older: { alignSelf: 'center', minHeight: 48, justifyContent: 'center' },
   link: { color: theme.color.brand.primary },
   row: { maxWidth: '82%', gap: theme.space['1'], marginVertical: theme.space['1'] },
   rowMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
@@ -272,7 +268,7 @@ const styles = StyleSheet.create({
     maxHeight: 140,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     paddingVertical: theme.space['2'],
     color: theme.color.text.primary,

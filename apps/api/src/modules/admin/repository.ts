@@ -26,6 +26,7 @@ import type { DB } from '@flatrimony/db-types';
 import type { Database } from '../../lib/db.js';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import { ApiError } from '../../plugins/errors.js';
+import { closeRefundGapIn } from '../payments/repository.js';
 
 export interface Staff {
   id: string;
@@ -102,6 +103,8 @@ export interface AdminRepository {
     reason: string,
   ): Promise<'ok' | 'not_found' | 'already_reviewed'>;
   member(userId: string, now: Date): Promise<MemberViewRow | null>;
+  /** The member with this number, the search audited; null if nobody has it. */
+  findByPhone(staff: Staff, phone: string, reason: string): Promise<string | null>;
   revealPii(
     staff: Staff,
     userId: string,
@@ -262,6 +265,15 @@ export interface ListingReviewRow {
   reviewNotes: string | null;
   rentPerPersonInr: number;
   updatedAt: Date;
+  description: string | null;
+  area: string;
+  bhk: number;
+  roomType: string;
+  depositPerPersonInr: number;
+  monthlyCostsInr: number;
+  availableFrom: string;
+  photos: { id: string; key: string }[];
+  videoKey: string | null;
 }
 
 export interface BrokerRow {
@@ -862,10 +874,26 @@ export function pgAdminRepository(
         review_notes: string | null;
         rent_per_person_inr: number;
         updated_at: Date;
+        description: string | null;
+        area: string;
+        bhk: number;
+        room_type: string;
+        deposit_per_person_inr: number;
+        monthly_costs_inr: number;
+        available_from: string;
+        media: { id: string; kind: 'photo' | 'walkthrough_video'; key: string }[];
       }>`
-        select l.id, l.title, l.owner_id, p.display_name as owner_name, p.deleted_at is not null as owner_deleted,
+        select l.description, a.name_en as area, l.bhk, l.room_type::text as room_type,
+               l.deposit_per_person_inr, coalesce(c.recurring_costs_per_person_inr, 0) as monthly_costs_inr,
+               l.available_from::text as available_from,
+               coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'kind', m.kind, 'key', m.storage_key)
+                                          order by m.kind, m.position)
+                           from public.listing_media m where m.listing_id = l.id), '[]'::jsonb) as media,
+               l.id, l.title, l.owner_id, p.display_name as owner_name, p.deleted_at is not null as owner_deleted,
                l.risk_score, l.review_notes, l.rent_per_person_inr, l.updated_at
           from public.listings l join public.profiles p on p.id = l.owner_id
+          join ref.areas a on a.id = l.area_id
+          left join public.listing_costs c on c.listing_id = l.id
          where l.status = 'pending_review' and l.deleted_at is null
          order by l.risk_score desc nulls last, l.updated_at
          limit 100`.execute(db);
@@ -877,6 +905,15 @@ export function pgAdminRepository(
         reviewNotes: l.review_notes,
         rentPerPersonInr: l.rent_per_person_inr,
         updatedAt: l.updated_at,
+        description: l.description,
+        area: l.area,
+        bhk: l.bhk,
+        roomType: l.room_type,
+        depositPerPersonInr: l.deposit_per_person_inr,
+        monthlyCostsInr: l.monthly_costs_inr,
+        availableFrom: l.available_from,
+        photos: l.media.filter((m) => m.kind === 'photo').map(({ id, key }) => ({ id, key })),
+        videoKey: l.media.find((m) => m.kind === 'walkthrough_video')?.key ?? null,
       }));
     },
 
@@ -1068,6 +1105,31 @@ export function pgAdminRepository(
         broker,
         actions,
       };
+    },
+
+    async findByPhone(staff, phone, reason) {
+      return db.transaction().execute(async (tx) => {
+        await actAs(tx, staff);
+        const found = (
+          await sql<{ id: string }>`
+            select u.id from auth.users u join public.profiles p on p.id = u.id
+             where u.phone = ${phone.replace(/^\+/, '')}`.execute(tx)
+        ).rows[0];
+        if (!found) return null;
+        await tx
+          .insertInto('private.audit_log')
+          .values({
+            actor_id: staff.id,
+            actor_role: staff.role,
+            action: 'admin.member.lookup',
+            target_type: 'user',
+            target_id: found.id,
+            // The reason, never the number (docs/03 §13.1).
+            metadata: JSON.stringify({ reason }),
+          })
+          .execute();
+        return found.id;
+      });
     },
 
     async revealPii(staff, userId, field, reason, listingId) {
@@ -1563,6 +1625,7 @@ export function pgAdminRepository(
         await sql`update public.purchases set status = 'refunded', refunded_at = now(),
                      refund_reason = ${reason}, refunded_by = ${staff.id}
                    where id = ${purchaseId}`.execute(tx);
+        await closeRefundGapIn(tx, purchaseId);
         // A refunded boost stops: the listing keeps only boosts still paid.
         if (pu.product === 'listing_boost_7d' && pu.listing_id)
           await sql`update public.listings set boost_until = (

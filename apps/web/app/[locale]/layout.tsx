@@ -6,6 +6,8 @@ import { Noto_Sans_Devanagari, Plus_Jakarta_Sans } from 'next/font/google';
 import { isLocale, locales, t } from '@flatrimony/i18n';
 import '@flatrimony/design-tokens/tokens.css';
 import '../globals.css';
+import { ErrorReports } from '../../components/ErrorReports';
+import { webConfig } from '../../lib/server/config';
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -50,7 +52,10 @@ export default async function LocaleLayout({
   await headers();
   return (
     <html lang={locale} className={`${jakarta.variable} ${devanagari.variable}`}>
-      <body data-locale={locale}>{children}</body>
+      <body data-locale={locale}>
+        <ErrorReports options={webConfig().errorReports} />
+        {children}
+      </body>
     </html>
   );
 }

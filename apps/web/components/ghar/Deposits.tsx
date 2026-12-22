@@ -108,6 +108,11 @@ function Deposits({ me }: { me: Me }) {
           {t('state.loading')}
         </p>
       ) : null}
+      {shares && !draft && shares.data.length === 0 ? (
+        <p className="muted" data-testid="deposits-none">
+          {t('deposits.none')}
+        </p>
+      ) : null}
       {shares && !draft ? (
         <ul className="cards-list">
           {shares.data.map((s) => (
@@ -131,7 +136,7 @@ function Deposits({ me }: { me: Me }) {
       ) : null}
       {shares && !draft && stay?.status === 'active' ? (
         <Button variant="secondary" onClick={edit} testId="deposit-edit">
-          {t('deposits.edit')}
+          {t(shares.data.length ? 'deposits.edit' : 'deposits.add')}
         </Button>
       ) : null}
       {draft ? (

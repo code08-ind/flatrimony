@@ -68,11 +68,24 @@ describe('logging', () => {
     log.warn('released stale job locks', { count: 2 });
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0]!)).toMatchObject({
-      severity: 'WARN',
+      severity: 'WARNING',
       message: 'released stale job locks',
       worker: 'w1',
       count: 2,
     });
+  });
+
+  it('hands error lines, and only those, to the error reports', () => {
+    const errors: unknown[] = [];
+    const log = createLogger(
+      'info',
+      () => undefined,
+      { mode: 'daily' },
+      (m, f) => errors.push([m, f]),
+    );
+    log.warn('job failed');
+    log.error('task failed', { task: 'purge' });
+    expect(errors).toEqual([['task failed', { mode: 'daily', task: 'purge' }]]);
   });
 
   it('logs errors by name and a bounded message', () => {

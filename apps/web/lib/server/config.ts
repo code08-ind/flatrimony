@@ -23,6 +23,11 @@ export interface WebConfig {
   /** Secure cookies everywhere except plain-http local development (APP_ENV=local). */
   secureCookies: boolean;
   /**
+   * Error reports (docs/runbooks/monitoring.md); undefined: nothing is sent. Public by design: a DSN only
+   * lets a client send events, and browsers send theirs through /api/error-reports.
+   */
+  errorReports?: { dsn: string; environment: string; release?: string };
+  /**
    * Discover's map on the website (T16.5; FR-DISC-01). Off unless WEB_MAP_ENABLED=true and a
    * browser key is set: every web map load is billed by Google (the Android app's map is free),
    * so the founder turns it on deliberately (docs/launch/lean-launch-plan.md). The key is public
@@ -55,6 +60,15 @@ export function webConfig(env: Record<string, string | undefined> = process.env)
     trustProxyHops: Number.isInteger(hops) && hops >= 0 && hops <= 5 ? hops : 0,
     // Secure unless explicitly local (http://localhost); a missing APP_ENV is never "local".
     secureCookies: env.APP_ENV !== 'local',
+    ...(env.SENTRY_DSN?.trim()
+      ? {
+          errorReports: {
+            dsn: env.SENTRY_DSN.trim(),
+            environment: env.APP_ENV ?? 'production',
+            ...(env.K_REVISION ? { release: env.K_REVISION } : {}),
+          },
+        }
+      : {}),
     webMapKey:
       env.WEB_MAP_ENABLED === 'true' && (env.GOOGLE_MAPS_WEB_API_KEY ?? '').trim() !== ''
         ? (env.GOOGLE_MAPS_WEB_API_KEY ?? '').trim()

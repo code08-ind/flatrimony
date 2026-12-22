@@ -42,6 +42,10 @@ export interface SafetyState {
   refresh(): Promise<void>;
   /** The last SOS's result, shown full screen until dismissed (`response` null: not sent). */
   sosResult: { response: SosResponse | null } | null;
+  /** An SOS is on its way: the full screen says so, with 112 already on it. */
+  sosSending: boolean;
+  /** "I'm safe" did not reach the API: sharing goes on. */
+  endFailed: boolean;
   dismissSos(): void;
 }
 
@@ -94,6 +98,9 @@ export function SafetyProvider({ children }: { children: ReactNode }) {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [locationOff, setLocationOff] = useState(false);
   const [sosResult, setSosResult] = useState<{ response: SosResponse | null } | null>(null);
+  const [sosSending, setSosSending] = useState(false);
+  const sendingSos = useRef(false);
+  const [endFailed, setEndFailed] = useState(false);
   const buffer = useRef<SafetyPoint[]>([]);
   const lastFlush = useRef(Date.now());
   const signedIn = !!auth;
@@ -214,15 +221,22 @@ export function SafetyProvider({ children }: { children: ReactNode }) {
 
   const end = useCallback(async () => {
     if (!session) return;
+    setEndFailed(false);
     const r = await endSharing(session.id);
+    // Still sharing: say so, and keep the button to try again.
+    if (!r.ok && r.status !== 404 && r.status !== 410) return setEndFailed(true);
     buffer.current = [];
-    if (r.ok) setSession(null);
+    setSession(null);
     setShareUrl(null);
     void refresh();
   }, [session, refresh]);
 
   const sos = useCallback(
     async (meetupId?: string) => {
+      // One alert at a time: a second hold while the first is on its way is the same emergency.
+      if (sendingSos.current) return null;
+      sendingSos.current = true;
+      setSosSending(true);
       const key = newSosKey();
       const fix = await oneFix(3_000, false);
       const body = {
@@ -255,6 +269,9 @@ export function SafetyProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // Falls through to "We couldn't send the alert. Call 112 now."
+      } finally {
+        sendingSos.current = false;
+        setSosSending(false);
       }
       setSosResult({ response: null });
       return null;
@@ -273,9 +290,24 @@ export function SafetyProvider({ children }: { children: ReactNode }) {
       sos,
       refresh,
       sosResult,
+      sosSending,
+      endFailed,
       dismissSos,
     }),
-    [live, session, shareUrl, locationOff, start, end, sos, refresh, sosResult, dismissSos],
+    [
+      live,
+      session,
+      shareUrl,
+      locationOff,
+      start,
+      end,
+      sos,
+      refresh,
+      sosResult,
+      sosSending,
+      endFailed,
+      dismissSos,
+    ],
   );
   return <SafetyContext.Provider value={value}>{children}</SafetyContext.Provider>;
 }

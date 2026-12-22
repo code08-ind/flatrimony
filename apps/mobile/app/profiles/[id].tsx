@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
+import { formatDate, formatINR, formatTimeOfDay, type MessageKey } from '@flatrimony/i18n';
 import type { SwipeTarget } from '@flatrimony/client';
 import type { Lifestyle, ProfileDetail } from '@flatrimony/shared';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../../src/discover/api';
 import { RoundButton } from '../../src/discover/RoundButton';
 import { passportFacts } from '../../src/discover/passport';
+import { ChatActions } from '../../src/moderation/ChatActions';
 import { languageName } from '../../src/profile/logic';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
@@ -32,7 +33,11 @@ export default function ProfileDetailScreen() {
   const { t, locale } = useT();
   // Screenshots off on other members' profiles (FR-CHAT-08).
   useSecureScreen();
-  const params = useLocalSearchParams<{ id: string; listing?: string }>();
+  const params = useLocalSearchParams<{ id: string; listing?: string; match?: string }>();
+  // Opened from a chat: already a match, so nothing to like or pass.
+  const matched = !!params.match;
+  const backLabel = t(matched ? 'chat.back' : 'discover.detail.back');
+  const [attempt, setAttempt] = useState(0);
   const card = rememberedCard(params.id, params.listing);
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'gone' | 'error'>('loading');
@@ -51,17 +56,18 @@ export default function ProfileDetailScreen() {
     return () => {
       live = false;
     };
-  }, [params.id, locale]);
+  }, [params.id, locale, attempt]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   // A member opened by link (no remembered card) can still be liked or passed: the API checks the
   // person is in the caller's deck. A room needs its card (docs/05 has no room detail yet).
-  const target: SwipeTarget | undefined =
-    card ??
-    (detail && !params.listing
-      ? { person: { id: params.id, displayName: detail.profile.displayName } }
-      : undefined);
+  const target: SwipeTarget | undefined = matched
+    ? undefined
+    : (card ??
+      (detail && !params.listing
+        ? { person: { id: params.id, displayName: detail.profile.displayName } }
+        : undefined));
 
   const answer = async (action: 'like' | 'pass') => {
     if (!target) return;
@@ -97,12 +103,25 @@ export default function ProfileDetailScreen() {
   if (status !== 'ready' || !detail)
     return (
       <Screen>
-        <BackButton label={t('discover.detail.back')} onPress={close} />
+        <BackButton label={backLabel} onPress={close} />
         <Notice
           tone={status === 'gone' ? 'info' : 'error'}
           locale={locale}
-          message={t(status === 'gone' ? 'discover.detail.notFound' : 'discover.errors.load')}
+          message={t(
+            status === 'gone' ? 'discover.detail.notFound' : 'discover.errors.loadProfile',
+          )}
         />
+        {status === 'error' ? (
+          <SecondaryButton
+            label={t('common.retry')}
+            onPress={() => {
+              setStatus('loading');
+              setAttempt((a) => a + 1);
+            }}
+            locale={locale}
+            trailingArrow={false}
+          />
+        ) : null}
       </Screen>
     );
 
@@ -110,8 +129,8 @@ export default function ProfileDetailScreen() {
   const listing = card?.listing;
   const verified = profile.badges.some((b) => b.type === 'identity_verified');
   const habits: [MessageKey, string | undefined][] = [
-    ['profile.attributes.bedtime', profile.lifestyle.bedtime],
-    ['profile.attributes.wake_time', profile.lifestyle.wakeTime],
+    ['profile.attributes.bedtime', timeOfDay(profile.lifestyle.bedtime, locale)],
+    ['profile.attributes.wake_time', timeOfDay(profile.lifestyle.wakeTime, locale)],
     ['profile.attributes.cleaning', habitLabel(t, 'cleaning', profile.lifestyle.cleaning)],
     ['profile.attributes.smoking', habitLabel(t, 'smoking', profile.lifestyle.smoking)],
     ['profile.attributes.pets', habitLabel(t, 'pets', profile.lifestyle.pets)],
@@ -145,7 +164,17 @@ export default function ProfileDetailScreen() {
         ) : undefined
       }
     >
-      <BackButton label={t('discover.detail.back')} onPress={close} />
+      <View style={styles.top}>
+        <BackButton label={backLabel} onPress={close} />
+        <ChatActions
+          matchId={params.match}
+          otherId={params.id}
+          name={profile.displayName}
+          listingId={listing?.id}
+          open={false}
+          onEnded={() => router.replace(matched ? '/rishtas' : '/')}
+        />
+      </View>
       {(listing?.coverPhotoUrl ?? profile.photos[0]?.url) ? (
         <ScrollView
           horizontal
@@ -279,15 +308,15 @@ export default function ProfileDetailScreen() {
       <Passport passport={profile.passport} />
       {detail?.references?.length ? <References items={detail.references} /> : null}
       {!target ? (
-        <SecondaryButton
-          label={t('discover.detail.back')}
-          onPress={close}
-          locale={locale}
-          trailingArrow={false}
-        />
+        <SecondaryButton label={backLabel} onPress={close} locale={locale} trailingArrow={false} />
       ) : null}
     </Screen>
   );
+}
+
+/** "11:00 PM", as everywhere else; the answer as it is if it is not a time. */
+function timeOfDay(value: string | undefined, locale: 'en' | 'hi') {
+  return value && /^\d\d:\d\d$/.test(value) ? formatTimeOfDay(value, locale) : value;
 }
 
 function habitLabel(
@@ -387,6 +416,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   gallery: { borderRadius: theme.radius.lg },
   photo: {
     width: 320,
@@ -417,7 +447,7 @@ const styles = StyleSheet.create({
   chip: {
     borderRadius: theme.radius.full,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     paddingVertical: theme.space['1'],
   },

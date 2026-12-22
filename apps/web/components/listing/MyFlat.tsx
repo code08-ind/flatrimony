@@ -13,7 +13,8 @@ import { formatINR, type MessageKey } from '@flatrimony/i18n';
 import type { OwnerListing } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import { actOn, deleteListing, useMyListings } from '../../lib/client/listings';
-import { Button, Frame, Notice } from '../ui';
+import { Button, Notice } from '../ui';
+import { MemberShell } from '../member/MemberShell';
 import { ConfirmDialog } from './pieces';
 
 /**
@@ -21,7 +22,31 @@ import { ConfirmDialog } from './pieces';
  * owner's listings with their status ("Active · expires in 4 days", "Draft · step 5 of 6"), the
  * one-tap "Still available" (FR-LST-07), continue or edit, pause or resume, and delete.
  */
-export function MyFlat() {
+export function MyFlatScreen() {
+  const { t, locale } = useT();
+  return (
+    <MemberShell wide>
+      {(me) =>
+        me.intent === 'have_room' ? (
+          <MyFlat />
+        ) : (
+          <div className="stack">
+            <header className="step-header">
+              <p className="overline">{t('listing.myFlat.overline')}</p>
+              <h1>{t('listing.myFlat.notHaveRoomTitle')}</h1>
+              <p className="subtitle">{t('listing.myFlat.notHaveRoomBody')}</p>
+            </header>
+            <Link className="btn btn-primary" href={`/${locale}/discover`}>
+              {t('tabs.discover')}
+            </Link>
+          </div>
+        )
+      }
+    </MemberShell>
+  );
+}
+
+function MyFlat() {
   const { t, locale } = useT();
   const mine = useMyListings();
   const [busy, setBusy] = useState<string | null>(null);
@@ -55,7 +80,7 @@ export function MyFlat() {
   const listings = mine.listings ?? [];
   const newListing = `/${locale}/listings/edit`;
   return (
-    <Frame wide>
+    <div className="stack">
       <header className="step-header">
         <p className="overline">{t('listing.myFlat.overline')}</p>
         <h1>{t('listing.myFlat.heading')}</h1>
@@ -126,7 +151,7 @@ export function MyFlat() {
         }}
         onCancel={() => setDeleting(null)}
       />
-    </Frame>
+    </div>
   );
 }
 

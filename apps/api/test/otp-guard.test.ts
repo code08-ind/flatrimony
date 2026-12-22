@@ -6,6 +6,7 @@ import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
 import { createIdentifierHasher } from '../src/lib/hashing.js';
 import { ipKey, memorySlidingWindowStore } from '../src/lib/sliding-window.js';
+import { memoryRateLimitStore } from '../src/lib/stores.js';
 import { mockSmsProvider, type SmsProvider } from '@flatrimony/texting';
 import { signWebhook } from '../src/lib/standard-webhooks.js';
 import { memoryBansRepository, type BansRepository } from '../src/modules/auth/bans.js';
@@ -425,5 +426,29 @@ describe('helpers', () => {
     expect(store.size).toBeLessThanOrEqual(1_000);
     for (let i = 0; i < 200; i++) store.record(`late${i}`, limit, 120_000); // old keys expired → swept
     expect(store.size).toBeLessThanOrEqual(200 + 100);
+  });
+});
+
+describe('POST /v1/auth/otp-guard: several instances', () => {
+  it('share one count per phone', async () => {
+    const shared = memoryRateLimitStore();
+    const instance = async () => {
+      const app = await buildApp({
+        env: loadEnv({ NODE_ENV: 'test', HASH_PEPPER: PEPPER }),
+        now: () => START,
+        rateLimitStore: () => shared,
+      });
+      open.push(app);
+      return app;
+    };
+    const apps = [await instance(), await instance()];
+    const number = phone();
+    const codes: number[] = [];
+    for (let i = 0; i < OTP_LIMITS.perPhone.max + 1; i++)
+      codes.push(
+        (await guard(apps[i % 2]!, { phone: number, deviceId: device() }, `10.9.0.${i + 1}`))
+          .statusCode,
+      );
+    expect(codes).toEqual([...Array(OTP_LIMITS.perPhone.max).fill(200), 429]);
   });
 });

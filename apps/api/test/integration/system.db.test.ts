@@ -42,7 +42,7 @@ describe.skipIf(!url)('system endpoints on Postgres', () => {
     expect(PublicConfig.parse(res.json())).toMatchObject({
       dailyLikeLimit: 50,
       features: { videoTours: false, houseAgreement: false },
-      minSupportedAppVersion: '1.0.0',
+      minSupportedAppVersion: '0.1.0',
     });
     // supabase/seed.sql (local and CI only; production waits for T0.15).
     expect(res.json().legalVersions).toMatchObject({ terms: 'dev-draft', privacy: 'dev-draft' });

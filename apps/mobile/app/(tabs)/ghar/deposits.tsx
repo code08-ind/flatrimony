@@ -111,6 +111,11 @@ export default function DepositsScreen() {
       {notice && !error ? <Notice tone="info" message={t(notice)} locale={locale} /> : null}
       {shares === null && !error ? <ActivityIndicator color={theme.color.brand.primary} /> : null}
 
+      {shares && !draft && shares.data.length === 0 ? (
+        <Text style={[textStyle('body', locale), styles.secondary]} testID="deposits-none">
+          {t('deposits.none')}
+        </Text>
+      ) : null}
       {shares && !draft
         ? shares.data.map((s) => (
             <View key={s.userId} style={styles.card} testID={`deposit-${s.userId}`}>
@@ -145,7 +150,7 @@ export default function DepositsScreen() {
       ) : null}
       {shares && !draft && stay?.status === 'active' ? (
         <SecondaryButton
-          label={t('deposits.edit')}
+          label={t(shares.data.length ? 'deposits.edit' : 'deposits.add')}
           onPress={edit}
           disabled={busy}
           locale={locale}
@@ -217,7 +222,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     color: theme.color.text.primary,
     backgroundColor: theme.color.bg.app,

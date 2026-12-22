@@ -355,13 +355,20 @@ export function Landing({
             <nav aria-label={m('footer.legal')}>
               <p className="lp-footer-title">{m('footer.legal')}</p>
               <ul>
-                {(['tenancy-guidelines', 'privacy', 'terms', 'community-standards'] as const).map(
-                  (p) => (
-                    <li key={p}>
-                      <Link href={`/${locale}/${p}`}>{t(locale, `web.legalPage.titles.${p}`)}</Link>
-                    </li>
-                  ),
-                )}
+                {(
+                  [
+                    'tenancy-guidelines',
+                    'privacy',
+                    'terms',
+                    'community-standards',
+                    'refund-policy',
+                    'grievance',
+                  ] as const
+                ).map((p) => (
+                  <li key={p}>
+                    <Link href={`/${locale}/${p}`}>{t(locale, `web.legalPage.titles.${p}`)}</Link>
+                  </li>
+                ))}
                 <li>
                   <Link href={`/${locale}/delete-account`}>
                     {t(locale, 'web.deleteAccount.footerLink')}

@@ -182,6 +182,17 @@ export const AdminListingReview = z
     reviewNotes: z.string().nullable(),
     rentPerPersonInr: z.number().int(),
     updatedAt: IsoDateTime,
+    description: z.string().nullable(),
+    area: z.string(),
+    bhk: z.number().int(),
+    roomType: z.string(),
+    depositPerPersonInr: z.number().int(),
+    /** Every monthly cost besides the rent, a person. */
+    monthlyCostsInr: z.number().int(),
+    availableFrom: z.string(),
+    /** One-hour links, in the owner's order; a file the storage did not answer for is null. */
+    photos: z.array(z.object({ id: Uuid, url: z.string().nullable() }).strict()),
+    videoUrl: z.string().nullable(),
   })
   .strict();
 
@@ -521,6 +532,19 @@ export const AdminPhoneChangeRequest = z
   })
   .strict();
 export type AdminPhoneChangeRequest = z.infer<typeof AdminPhoneChangeRequest>;
+
+/**
+ * Finding a member who writes in to support, by their exact number (admin only). The search is
+ * audited with its reason and the member found, never the number.
+ */
+export const AdminMemberLookup = z
+  .object({
+    phone: z.string().regex(/^\+91[6-9]\d{9}$/, 'An Indian mobile number'),
+    reason: Reason,
+  })
+  .strict();
+export type AdminMemberLookup = z.infer<typeof AdminMemberLookup>;
+export const AdminMemberFound = z.object({ userId: Uuid }).strict();
 
 export const AdminPhoneChanged = z
   .object({ sessionsEnded: z.number().int().nonnegative() })

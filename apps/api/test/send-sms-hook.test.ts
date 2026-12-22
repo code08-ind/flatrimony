@@ -238,7 +238,7 @@ describe('Send SMS hook', () => {
     await post(app, body, headers); // replayed delivery: not sent again, not counted again
     const sent = logs.map((l) => JSON.parse(l)).filter((l) => l.event === 'otp.sent');
     expect(sent).toHaveLength(1);
-    expect(sent[0].msg).toBe('OTP SMS sent');
+    expect(sent[0].message).toBe('OTP SMS sent');
     expect(JSON.stringify(sent[0])).not.toMatch(/\+91|otp":/);
   });
 

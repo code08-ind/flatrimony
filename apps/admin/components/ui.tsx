@@ -8,12 +8,13 @@ export type Load<T> =
   | { kind: 'loading' }
   | { kind: 'ok'; data: T }
   | { kind: 'missing' }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; retry: () => void };
 
 /** GETs an admin path; `reload` fetches it again (after an action). */
 export function useLoad<T>(path: string): { state: Load<T>; reload: () => void } {
-  const [state, setState] = useState<Load<T>>({ kind: 'loading' });
   const [n, setN] = useState(0);
+  const reload = useCallback(() => setN((x) => x + 1), []);
+  const [state, setState] = useState<Load<T>>({ kind: 'loading' });
   useEffect(() => {
     let live = true;
     setState({ kind: 'loading' });
@@ -23,14 +24,17 @@ export function useLoad<T>(path: string): { state: Load<T>; reload: () => void }
         if (r.status === 401) return toSignIn();
         if (r.status === 200) setState({ kind: 'ok', data: r.body });
         else if (r.status === 404) setState({ kind: 'missing' });
-        else setState({ kind: 'error', message: problemTitle(r.body) });
+        else setState({ kind: 'error', message: problemTitle(r.body), retry: reload });
       })
-      .catch(() => live && setState({ kind: 'error', message: 'No connection. Try again.' }));
+      .catch(
+        () =>
+          live && setState({ kind: 'error', message: 'No connection. Try again.', retry: reload }),
+      );
     return () => {
       live = false;
     };
-  }, [path, n]);
-  return { state, reload: useCallback(() => setN((x) => x + 1), []) };
+  }, [path, n, reload]);
+  return { state, reload };
 }
 
 /** Loading, not found and error states around a loaded value. */
@@ -42,12 +46,23 @@ export function Loaded<T>({
   children: (data: T) => ReactNode;
 }) {
   if (state.kind === 'loading') return <p className="muted">Loading…</p>;
-  if (state.kind === 'missing') return <p className="muted">Not found.</p>;
+  if (state.kind === 'missing')
+    return (
+      <>
+        <h1>Not found</h1>
+        <p className="muted">It does not exist, or it has been deleted.</p>
+      </>
+    );
   if (state.kind === 'error')
     return (
-      <p role="alert" className="error">
-        {state.message}
-      </p>
+      <div className="stack">
+        <p role="alert" className="error">
+          {state.message}
+        </p>
+        <button type="button" className="secondary" onClick={state.retry}>
+          Try again
+        </button>
+      </div>
     );
   return <>{children(state.data)}</>;
 }
@@ -59,9 +74,23 @@ export function when(iso: string | null | undefined): string {
     timeZone: 'Asia/Kolkata',
     day: 'numeric',
     month: 'short',
-    hour: '2-digit',
+    // The year only when it is not this one.
+    ...(yearOf(iso) === yearOf(new Date().toISOString()) ? {} : { year: 'numeric' }),
+    hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(iso));
+}
+const yearOf = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric' });
+
+/** A date without a time ("2026-12-25"), as "25 Dec 2026". */
+export function day(isoDate: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
 export function MemberLink({

@@ -314,7 +314,7 @@ Until decided, staging uses the default `run.app` URLs.
 | `MESSAGE_CENTRAL_EKYC_API_KEY`, `MESSAGE_CENTRAL_EKYC_CUSTOMER_ID`      | With `messagecentral` | eKYCNow API key (console, Developers Guide, API Key, without `Bearer `) and Customer ID (Settings); Secret Manager. The API also needs `PUBLIC_API_URL` (the return page `/digilocker/return`); `DIGILOCKER_WEBHOOK_SECRETS` is not needed with it |
 | `RAZORPAY_KEY_ID`                                                        | No            | Public key id                                                                                                                                                                                                                                                                  |
 | `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`                         | Yes           | Payments                                                                                                                                                                                                                                                                       |
-| `PAYMENTS_PROVIDER`                                                      | No            | `mock` (default; refused in production) or `razorpay`, which needs the three `RAZORPAY_*` values (T16.7) |
+| `PAYMENTS_PROVIDER`                                                      | No            | `mock` (default; refused in production), `none` (nothing is sold on the website: a launch without paid plans) or `razorpay`, which needs the three `RAZORPAY_*` values (T16.7) |
 | `PUSH_PROVIDER` | No | Worker: `mock` (default) or `expo` (Expo Push). In production `mock` sends nothing and the push task is skipped. Set with Terraform's `push_provider` |
 | `EXPO_ACCESS_TOKEN` | Yes | Worker: Expo Push token, needed when the Expo project enforces push security. Mounted with Terraform's `push_access_token = true` |
 | `RESEND_API_KEY` | With `resend` | Resend API key (Secret Manager); sending access for the verified domain (T16.6, docs/runbooks/email-resend.md) |
@@ -843,7 +843,7 @@ Rules:
 
 ### 13.1 Logging
 
-- Structured JSON logs (Fastify's `pino`) with fields: `ts`, `level`, `msg`, `requestId`, `userId` (UUID only), `route`, `status`, `latencyMs`, `appVersion`, `platform`.
+- Structured JSON logs (Fastify's `pino`) with fields: `time`, `severity`, `message`, `requestId`, `userId` (UUID only), `route` (the pattern, never the address), `status`, `latencyMs`, `appVersion`, `platform`, `ip`.
 - **Never log**: phone numbers, OTPs, tokens, names, addresses, message bodies, DigiLocker payloads, payment details. A redaction list in the logger config enforces this.
 - Request ID: accept `X-Request-Id` from clients or generate one; return it in responses and include it in Sentry events.
 - Retention: Cloud Logging default retention for application logs; security/audit events go to the database `private.audit_log` (append-only) and are retained per legal advice.
@@ -869,6 +869,7 @@ Rules:
 | Job backlog    | Oldest pending job > 30 min               | Email                       |
 | SOS triggered  | Any `safety.sos` event                    | Push to founder immediately |
 | Safety report  | New safety report                         | Push                        |
+| Task failed    | A scheduled worker task fails             | Email                       |
 | Crash spike    | Crash-free sessions < 99% for a release   | Email                       |
 | Budget         | 50/80/100% of monthly budget              | Email                       |
 | Auth abuse     | OTP requests > threshold per 10 min       | Push                        |

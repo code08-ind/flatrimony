@@ -297,6 +297,13 @@ export const decideCandidate = (
     { method: 'POST', body: { candidateId, verdict } },
     replacementReq,
   );
+/** Links the listing just made to the caller's own request, so candidates can like it. */
+export const linkReplacementListing = (requestId: string, listingId: string) =>
+  call(
+    `/replacements/${requestId}/listing`,
+    { method: 'PUT', body: { listingId } },
+    replacementReq,
+  );
 export const cancelReplacement = (requestId: string) =>
   call(`/replacements/${requestId}/cancel`, { method: 'POST' }, done);
 

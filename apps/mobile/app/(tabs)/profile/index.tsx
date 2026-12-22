@@ -541,7 +541,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.color.brand.primary,
     borderRadius: theme.radius.full,
     paddingHorizontal: theme.space['4'],
-    minHeight: 44,
+    minHeight: 48,
   },
   tiles: { flexDirection: 'row', gap: theme.space['3'] },
   tile: {

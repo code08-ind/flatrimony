@@ -94,3 +94,13 @@ body[data-locale='hi'] {
     transition: none;
   }
 }
+
+/* Checkboxes and radio buttons in the brand's colour. */
+:root {
+  accent-color: var(--color-brand-primary);
+}
+
+/* Headings focused by a script (a new step, a result) are for screen readers: no ring. */
+h1[tabindex='-1']:focus {
+  outline: none;
+}

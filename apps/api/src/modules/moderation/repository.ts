@@ -157,17 +157,22 @@ export function pgModerationRepository(db: Database): ModerationRepository {
           return { status: 'ok', created: false, escalated, reportId: existing.id };
         }
         const made = inserted[0];
-        // A broker report is a broker signal too (FR-CHAT-05; docs/04 §6.10).
-        if (r.reason === 'broker' && t.userId)
-          await tx
-            .insertInto('private.broker_signals')
-            .values({
-              user_id: t.userId,
-              signal: 'report',
-              weight: 20,
-              details: JSON.stringify({ reportId: made.id }),
-            })
-            .execute();
+        // A broker report is a broker signal too (FR-CHAT-05; docs/04 §6.10): one per reporter and
+        // member, however many of their listings and messages are reported, so that the three it
+        // takes to pause an account (migration 0058) are three different people.
+        if (r.reason === 'broker' && t.userId) {
+          await sql`select pg_advisory_xact_lock(hashtextextended(${`broker:${reporterId}:${t.userId}`}, 0))`.execute(
+            tx,
+          );
+          await sql`
+            insert into private.broker_signals (user_id, signal, weight, details)
+            select ${t.userId}, 'report', 20, jsonb_build_object('reportId', ${made.id}::text)
+             where not exists (
+               select 1 from private.broker_signals b
+                 join public.reports p on p.id::text = b.details->>'reportId'
+                where b.user_id = ${t.userId} and b.signal = 'report'
+                  and p.reporter_id = ${reporterId})`.execute(tx);
+        }
         return { status: 'ok', created: true, escalated: false, reportId: made.id };
       });
     },

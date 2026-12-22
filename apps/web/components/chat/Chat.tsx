@@ -31,7 +31,7 @@ import { ConfirmDialog } from '../listing/pieces';
 import { MemberShell } from '../member/MemberShell';
 import { VideoTourBar } from './VideoTour';
 import { Notice } from '../ui';
-import { ChatActions } from './ChatActions';
+import { ChatActions, ReportDialog } from './ChatActions';
 import { DecisionCard, MeetupCard, MeetupPlanner } from './Meetups';
 import { MessageItem, PendingItem } from './Message';
 import { Avatar } from './Rishtas';
@@ -81,6 +81,7 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
 
   // What each member shared: on open, and again when a share note arrives or the match changes.
   const [sharing, setSharing] = useState<SharingState | null>(null);
+  const [reported, setReported] = useState<string | null>(null);
   const [sharingBusy, setSharingBusy] = useState(false);
   const [asking, setAsking] = useState<Pending | null>(null);
   const shareNotes = chat.messages.filter((m) => m.kind === 'contact_share').length;
@@ -267,7 +268,7 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
         {match ? (
           <>
             <Link
-              href={`/${locale}/profiles/${match.other.id}`}
+              href={`/${locale}/profiles/${match.other.id}?match=${match.id}`}
               className="chat-who"
               aria-label={t('chat.viewProfile', { name })}
               data-testid="chat-header"
@@ -295,6 +296,15 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
               name={name}
               open={match.status !== 'closed'}
               onEnded={() => router.replace(back)}
+            />
+            <ReportDialog
+              open={reported !== null}
+              name={name}
+              matchId={match.id}
+              otherId={match.other.id}
+              target={{ type: 'message', id: reported ?? '' }}
+              onClose={() => setReported(null)}
+              onBlocked={() => router.replace(back)}
             />
           </>
         ) : null}
@@ -359,7 +369,13 @@ export function Chat({ me, matchId }: { me: Me; matchId: string }) {
               onShareLocation={() => void shareLocation(proposal.id)}
             />
           ) : (
-            <MessageItem key={m.id} message={m} me={me.id} otherName={name} />
+            <MessageItem
+              key={m.id}
+              message={m}
+              me={me.id}
+              otherName={name}
+              onReport={setReported}
+            />
           );
         })}
         {pending.map((p) => (

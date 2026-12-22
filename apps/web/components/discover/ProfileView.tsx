@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { languageName, passportFacts, type SwipeTarget } from '@flatrimony/client';
-import { formatDate, formatINR, type MessageKey } from '@flatrimony/i18n';
+import { formatDate, formatINR, formatTimeOfDay, type MessageKey } from '@flatrimony/i18n';
 import type { Lifestyle, ProfileDetail } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
 import {
@@ -16,7 +16,8 @@ import {
   setPendingMatch,
 } from '../../lib/client/discover';
 import { MemberShell } from '../member/MemberShell';
-import { Notice } from '../ui';
+import { MemberMenu } from '../member/MemberMenu';
+import { Button, Notice } from '../ui';
 
 /** The profile page: the member's pages frame around a profile. */
 export function ProfileScreen({ userId }: { userId: string }) {
@@ -40,13 +41,18 @@ export function ProfileScreen({ userId }: { userId: string }) {
 export function ProfileView({ userId }: { userId: string }) {
   const { t, locale } = useT();
   const router = useRouter();
-  const listingId = useSearchParams().get('listing');
+  const params = useSearchParams();
+  const listingId = params.get('listing');
+  // Opened from a chat: already a match, so nothing to like or pass, and back means the chat.
+  const match = params.get('match');
+  const matchId = match && /^[0-9a-f-]{36}$/i.test(match) ? match : null;
   const card = rememberedCard(userId, listingId);
   const [detail, setDetail] = useState<ProfileDetail | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'gone' | 'error'>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
-  const back = `/${locale}/discover`;
+  const back = matchId ? `/${locale}/chat/${matchId}` : `/${locale}/discover`;
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -60,7 +66,7 @@ export function ProfileView({ userId }: { userId: string }) {
     return () => {
       live = false;
     };
-  }, [userId, locale]);
+  }, [userId, locale, attempt]);
 
   // A member opened by link (no remembered card) can still be liked or passed: the API checks the
   // person is in the caller's deck. A room needs its card (docs/05 has no room detail yet).
@@ -83,7 +89,7 @@ export function ProfileView({ userId }: { userId: string }) {
       return router.push(back);
     }
     if (res.problem.kind === 'verify') return router.push(`/${locale}/verify`);
-    if (res.problem.kind === 'profile') return setError('web.member.appOnly');
+    if (res.problem.kind === 'profile') return router.push(`/${locale}/profile/biodata`);
     if (res.problem.kind === 'limit') {
       setPendingLimit();
       return router.push(back);
@@ -94,7 +100,7 @@ export function ProfileView({ userId }: { userId: string }) {
   const backLink = (
     <Link className="back-link" href={back}>
       <span aria-hidden="true">←</span>
-      {t('discover.detail.back')}
+      {t(matchId ? 'chat.back' : 'discover.detail.back')}
     </Link>
   );
 
@@ -108,7 +114,18 @@ export function ProfileView({ userId }: { userId: string }) {
     return (
       <div className="stack">
         {backLink}
-        <h1>{t(status === 'gone' ? 'discover.detail.notFound' : 'discover.errors.load')}</h1>
+        <h1>{t(status === 'gone' ? 'discover.detail.notFound' : 'discover.errors.loadProfile')}</h1>
+        {status === 'error' ? (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setStatus('loading');
+              setAttempt((a) => a + 1);
+            }}
+          >
+            {t('common.retry')}
+          </Button>
+        ) : null}
       </div>
     );
 
@@ -116,8 +133,8 @@ export function ProfileView({ userId }: { userId: string }) {
   const listing = card?.listing;
   const verified = profile.badges.some((b) => b.type === 'identity_verified');
   const habits: [MessageKey, string | undefined][] = [
-    ['profile.attributes.bedtime', profile.lifestyle.bedtime],
-    ['profile.attributes.wake_time', profile.lifestyle.wakeTime],
+    ['profile.attributes.bedtime', timeOfDay(profile.lifestyle.bedtime, locale)],
+    ['profile.attributes.wake_time', timeOfDay(profile.lifestyle.wakeTime, locale)],
     ['profile.attributes.cleaning', habitLabel(t, 'cleaning', profile.lifestyle.cleaning)],
     ['profile.attributes.smoking', habitLabel(t, 'smoking', profile.lifestyle.smoking)],
     ['profile.attributes.pets', habitLabel(t, 'pets', profile.lifestyle.pets)],
@@ -136,12 +153,27 @@ export function ProfileView({ userId }: { userId: string }) {
 
   return (
     <div className="profile-view">
-      {backLink}
+      <div className="profile-top">
+        {backLink}
+        <MemberMenu
+          userId={userId}
+          name={profile.displayName}
+          listingId={listing?.id}
+          onBlocked={() => router.push(matchId ? `/${locale}/rishtas` : `/${locale}/discover`)}
+        />
+      </div>
       {photos.length ? (
         <ul className="gallery">
-          {photos.map((src) => (
+          {photos.map((src, i) => (
             <li key={src}>
-              <img src={src} alt="" />
+              <img
+                src={src}
+                alt={t('discover.detail.photoOf', {
+                  number: i + 1,
+                  total: photos.length,
+                  name: profile.displayName,
+                })}
+              />
             </li>
           ))}
         </ul>
@@ -282,7 +314,7 @@ export function ProfileView({ userId }: { userId: string }) {
         </section>
       ) : null}
 
-      {target ? (
+      {target && !matchId ? (
         <div className="detail-actions">
           {error ? <Notice tone="error">{t(error)}</Notice> : null}
           <div className="deck-actions">
@@ -311,6 +343,11 @@ export function ProfileView({ userId }: { userId: string }) {
       ) : null}
     </div>
   );
+}
+
+/** "11:00 PM", as everywhere else; the answer as it is if it is not a time. */
+function timeOfDay(value: string | undefined, locale: 'en' | 'hi') {
+  return value && /^\d\d:\d\d$/.test(value) ? formatTimeOfDay(value, locale) : value;
 }
 
 function habitLabel(

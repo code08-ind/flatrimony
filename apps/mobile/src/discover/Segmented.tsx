@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
   stretch: { alignSelf: 'stretch' },
   flex: { flex: 1 },
   segment: {
-    minHeight: 40,
+    minHeight: 48,
     paddingHorizontal: theme.space['4'],
     borderRadius: theme.radius.full,
     flexDirection: 'row',

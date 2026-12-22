@@ -1,9 +1,7 @@
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { ProfileScreen } from '../../../../../components/discover/ProfileView';
 import { MeProvider } from '../../../../../lib/client/me';
 import { titled } from '../../../../../lib/metadata';
-import { REFRESH_COOKIE } from '../../../../../lib/server/session';
+import { requireSession } from '../../../../../lib/server/require-session';
 import '../../../../discover.css';
 
 export const generateMetadata = titled('discover.detail.rishta');
@@ -15,7 +13,7 @@ export default async function ProfilePage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
-  if (!(await cookies()).has(REFRESH_COOKIE)) redirect(`/${locale}/sign-in`);
+  await requireSession(locale);
   return (
     <MeProvider>
       <ProfileScreen userId={id} />

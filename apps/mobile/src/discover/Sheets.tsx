@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: theme.radius.lg,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     color: theme.color.text.primary,
     backgroundColor: theme.color.bg.app,
@@ -347,7 +347,7 @@ const styles = StyleSheet.create({
   },
   chip: {
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     borderRadius: theme.radius.full,
     paddingHorizontal: theme.space['3'],
     paddingVertical: theme.space['1'],

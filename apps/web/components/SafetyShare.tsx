@@ -37,8 +37,13 @@ export function SafetyShare({ locale }: { locale: Locale }) {
       });
       if (res.status === 410 || res.status === 404) return setState({ status: 'ended' });
       const parsed = PublicSafetyView.safeParse(await res.json());
-      setState(
-        res.ok && parsed.success ? { status: 'live', view: parsed.data } : { status: 'error' },
+      // A refused refresh keeps the last location on screen.
+      setState((s) =>
+        res.ok && parsed.success
+          ? { status: 'live', view: parsed.data }
+          : s.status === 'live'
+            ? s
+            : { status: 'error' },
       );
     } catch {
       setState((s) => (s.status === 'live' ? s : { status: 'error' }));
@@ -76,7 +81,7 @@ export function SafetyShare({ locale }: { locale: Locale }) {
         <h1>
           {state.status === 'ended'
             ? t(locale, 'safety.page.ended')
-            : t(locale, 'safety.share.error')}
+            : t(locale, 'safety.page.loadError')}
         </h1>
         {state.status === 'ended' && <p className="muted">{t(locale, 'safety.page.endedBody')}</p>}
         <p>{t(locale, 'safety.page.call')}</p>

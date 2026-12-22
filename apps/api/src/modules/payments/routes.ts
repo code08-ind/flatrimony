@@ -27,7 +27,10 @@ import type { PaymentsRepository, PurchaseRow } from './repository.js';
 
 export interface PaymentsRoutesOptions {
   repo: PaymentsRepository;
-  provider: PaymentProvider;
+  /** Null while nothing is sold here (PAYMENTS_PROVIDER=none): no orders, no webhook. */
+  provider: PaymentProvider | null;
+  /** Whether anything can be bought at all, here or on Google Play. */
+  onSale: boolean;
   webhookSecret: string;
   /** Serve the mock checkout (local development, mock provider). */
   mockCheckout?: boolean;
@@ -84,7 +87,9 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
   app.get(
     '/products',
     { onRequest: app.requireUser, schema: { response: { 200: ProductList } } },
-    async (req) => ({ data: await repo.products(localeOf(req.headers['accept-language'])) }),
+    async (req) => ({
+      data: opts.onSale ? await repo.products(localeOf(req.headers['accept-language'])) : [],
+    }),
   );
 
   app.get(
@@ -118,6 +123,8 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
       schema: { body: CreateOrderRequest, response: { 200: OrderCreated, 201: OrderCreated } },
     },
     async (req, reply) => {
+      if (!provider)
+        throw new ApiError('payment.not_available', { title: 'This is not on sale yet' });
       const userId = req.user!.id;
       const key = req.headers['idempotency-key'];
       if (typeof key !== 'string' || !z.uuid().safeParse(key).success)
@@ -181,6 +188,7 @@ export const paymentsRoutes: FastifyPluginAsyncZod<PaymentsRoutesOptions> = asyn
     },
   );
 
+  if (!provider) return;
   // The provider's webhook: the exact bytes for the signature.
   await app.register(async (hook) => {
     hook.addContentTypeParser(

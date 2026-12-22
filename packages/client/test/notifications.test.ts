@@ -9,7 +9,7 @@ describe('notifications', () => {
       params: { matchId: id.toLowerCase() },
     });
     expect(routeFor('flatrimony://safety')).toBe('/profile/safety');
-    expect(routeFor('flatrimony://verify')).toBe('/verify');
+    expect(routeFor('flatrimony://verify')).toBe('/profile/verify');
     expect(routeFor('flatrimony://my-flat')).toBe('/my-flat');
     expect(routeFor('flatrimony://rishtas')).toBe('/rishtas');
     expect(routeFor('flatrimony://privacy')).toBe('/profile/privacy');

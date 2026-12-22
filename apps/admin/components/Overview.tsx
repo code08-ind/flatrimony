@@ -12,6 +12,7 @@ import { useStaff } from './context';
 import { act, EmptyState, Icon, Loaded, PageHeader, Pager, ReasonForm, useLoad, when } from './ui';
 import { ScenarioQuestions } from './Scenarios';
 import { Products } from './Payments';
+import { SETTINGS } from './labels';
 
 /** The dashboard (FR-ADM-06): what needs attention now, and the last 14 days. */
 export function Dashboard() {
@@ -80,38 +81,40 @@ export function Dashboard() {
                 </li>
               ))}
             </ul>
-            <table className="queue days">
-              <thead>
-                <tr>
-                  <th>Day</th>
-                  <th>Sign-ups</th>
-                  <th>Verifications</th>
-                  <th>Matches</th>
-                  <th>Reports</th>
-                  <th>Listings published</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...m.days].reverse().map((d) => (
-                  <tr key={d.day}>
-                    <td className="when">{dayLabel(d.day)}</td>
-                    {(
-                      [
-                        d.signups,
-                        d.verifications,
-                        d.matches,
-                        d.reports,
-                        d.listingsPublished,
-                      ] as const
-                    ).map((n, i) => (
-                      <td key={i} className={n === 0 ? 'num zero' : 'num'}>
-                        {n}
-                      </td>
-                    ))}
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Table">
+              <table className="queue days">
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Sign-ups</th>
+                    <th>Verifications</th>
+                    <th>Matches</th>
+                    <th>Reports</th>
+                    <th>Listings published</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {[...m.days].reverse().map((d) => (
+                    <tr key={d.day}>
+                      <td className="when">{dayLabel(d.day)}</td>
+                      {(
+                        [
+                          d.signups,
+                          d.verifications,
+                          d.matches,
+                          d.reports,
+                          d.listingsPublished,
+                        ] as const
+                      ).map((n, i) => (
+                        <td key={i} className={n === 0 ? 'num zero' : 'num'}>
+                          {n}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </Loaded>
@@ -145,10 +148,8 @@ export function Settings() {
           <ul className="cards">
             {d.data.map((c) => (
               <li key={c.key} className="card">
-                <h2>
-                  <code>{c.key}</code> {c.isPublic && <span className="tag">public</span>}
-                </h2>
-                {c.description && <p className="muted small">{c.description}</p>}
+                <h2>{SETTINGS[c.key]?.name ?? c.key}</h2>
+                <p className="muted small">{SETTINGS[c.key]?.help ?? c.description}</p>
                 <p>
                   Now: <code data-testid={`value-${c.key}`}>{JSON.stringify(c.value)}</code>
                   {c.updatedAt && (
@@ -278,7 +279,12 @@ function ReviewAccounts() {
 }
 
 function ConfigEdit({ k, value, done }: { k: string; value: unknown; done: () => void }) {
-  const [text, setText] = useState(JSON.stringify(value));
+  // On or off, a number or a version: the box takes it as people write it. Anything else is JSON.
+  const plain = typeof value !== 'object' || value === null;
+  const onOff = typeof value === 'boolean';
+  const [text, setText] = useState(
+    value === null ? '' : typeof value === 'string' ? value : JSON.stringify(value),
+  );
   return (
     <ReasonForm
       label="Save"
@@ -286,9 +292,14 @@ function ConfigEdit({ k, value, done }: { k: string; value: unknown; done: () =>
       submit={async (reason) => {
         let parsed: unknown;
         try {
-          parsed = JSON.parse(text);
+          parsed =
+            plain && text.trim() === ''
+              ? null
+              : typeof value === 'string'
+                ? text.trim()
+                : JSON.parse(text);
         } catch {
-          return 'Write the value as JSON: a number, true/false, "text" in quotes, or null.';
+          return plain ? 'Enter a number.' : 'The value is not valid JSON.';
         }
         const err = await act(`/config/${encodeURIComponent(k)}`, { value: parsed, reason }, 'PUT');
         if (!err) done();
@@ -296,12 +307,23 @@ function ConfigEdit({ k, value, done }: { k: string; value: unknown; done: () =>
       }}
     >
       <label>
-        New value (JSON)
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          data-testid={`config-${k}-value`}
-        />
+        {plain ? 'New value' : 'New value (JSON)'}
+        {onOff ? (
+          <select
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            data-testid={`config-${k}-value`}
+          >
+            <option value="true">On</option>
+            <option value="false">Off</option>
+          </select>
+        ) : (
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            data-testid={`config-${k}-value`}
+          />
+        )}
       </label>
     </ReasonForm>
   );
@@ -325,6 +347,8 @@ const AUDIT_ACTIONS: Record<string, string> = {
   'admin.staff.revoke': 'Removed a staff role',
   'admin.pii.phone': 'Revealed a phone number',
   'admin.pii.address': 'Revealed an address',
+  'admin.member.lookup': 'Looked up a member by number',
+  'admin.phone.change': 'Changed a member’s number',
   'admin.review_account.mark': 'Marked a Play review account',
   'account.deletion_requested': 'Asked to delete their account',
   'pii.share.phone': 'Shared their number in a chat',
@@ -357,56 +381,60 @@ export function AuditLog() {
             <EmptyState icon="list" title="Nothing recorded yet" />
           ) : (
             <>
-              <table className="queue" data-testid="audit">
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>Who</th>
-                    <th>What</th>
-                    <th>On</th>
-                    <th>Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.data.map((e) => (
-                    <tr key={e.id}>
-                      <td className="when">{when(e.createdAt)}</td>
-                      <td>
-                        <span className={`role role-${e.actorRole}`}>{e.actorRole}</span>
-                        {e.actorId ? (
-                          <span className="muted small mono"> {e.actorId.slice(0, 8)}</span>
-                        ) : null}
-                      </td>
-                      <td>
-                        {AUDIT_ACTIONS[e.action] ?? e.action}
-                        {AUDIT_ACTIONS[e.action] && (
-                          <span className="muted small mono block">{e.action}</span>
-                        )}
-                      </td>
-                      <td>
-                        {e.targetType === 'user' && e.targetId ? (
-                          <Link href={`/users/${e.targetId}`}>Member</Link>
-                        ) : (
-                          <span className="muted small">
-                            {e.targetType} <span className="mono">{e.targetId?.slice(0, 8)}</span>
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        {e.metadata && typeof e.metadata === 'object' ? (
-                          <ul className="chips">
-                            {Object.entries(e.metadata as Record<string, unknown>).map(([k, v]) => (
-                              <li key={k}>
-                                <span className="muted">{k}</span> {short(v)}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </td>
+              <div className="table-scroll" tabIndex={0} role="region" aria-label="Table">
+                <table className="queue" data-testid="audit">
+                  <thead>
+                    <tr>
+                      <th>When</th>
+                      <th>Who</th>
+                      <th>What</th>
+                      <th>On</th>
+                      <th>Details</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {d.data.map((e) => (
+                      <tr key={e.id}>
+                        <td className="when">{when(e.createdAt)}</td>
+                        <td>
+                          <span className={`role role-${e.actorRole}`}>{e.actorRole}</span>
+                          {e.actorId ? (
+                            <span className="muted small mono"> {e.actorId.slice(0, 8)}</span>
+                          ) : null}
+                        </td>
+                        <td>
+                          {AUDIT_ACTIONS[e.action] ?? e.action}
+                          {AUDIT_ACTIONS[e.action] && (
+                            <span className="muted small mono block">{e.action}</span>
+                          )}
+                        </td>
+                        <td>
+                          {e.targetType === 'user' && e.targetId ? (
+                            <Link href={`/users/${e.targetId}`}>Member</Link>
+                          ) : (
+                            <span className="muted small">
+                              {e.targetType} <span className="mono">{e.targetId?.slice(0, 8)}</span>
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {e.metadata && typeof e.metadata === 'object' ? (
+                            <ul className="chips">
+                              {Object.entries(e.metadata as Record<string, unknown>).map(
+                                ([k, v]) => (
+                                  <li key={k}>
+                                    <span className="muted">{k}</span> {short(v)}
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <Pager
                 older={!!d.page.nextCursor}
                 atNewest={!cursor}

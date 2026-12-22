@@ -28,7 +28,7 @@ The text uses a small Markdown subset:
 
 - headings (`#`, `##`, `###`);
 - paragraphs (a line break inside one is kept);
-- lists (`- `, one nested level with `  - `);
+- lists (`- `, one nested level with ` -`);
 - tables;
 - `**bold**`;
 - `[links](/page)` (site links get the page's language).

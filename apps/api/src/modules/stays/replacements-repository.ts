@@ -14,8 +14,10 @@
  *   * Cancel: the leaving member; a copied draft goes with it.
  */
 import { STAY_LIMITS } from '@flatrimony/shared';
+import type { FieldCipher } from '@flatrimony/field-crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../lib/db.js';
+import { dropFromChoresIn } from './chores-repository.js';
 import { openRoundIn } from './reviews-repository.js';
 
 export interface ReplacementRow {
@@ -198,7 +200,32 @@ async function notify(tx: Database, userIds: string[], stayId: string, type: str
       from unnest(${userIds}::uuid[]) as u`.execute(tx);
 }
 
-export function pgReplacementsRepository(db: Database): ReplacementsRepository {
+/** Ends an open request; a draft copied for it goes too (a published listing stays its owner's). */
+async function cancelIn(tx: Database, requestId: string, listingId: string | null) {
+  await sql`update public.replacement_requests set status = 'cancelled', decided_at = now()
+             where id = ${requestId}`.execute(tx);
+  if (listingId)
+    await sql`update public.listings set status = 'removed', deleted_at = now()
+               where id = ${listingId} and status = 'draft' and deleted_at is null`.execute(tx);
+}
+
+/**
+ * Cancels a stay's open request when it can no longer be filled: the leaving member has left
+ * without a replacement (`leavingUser`), or the stay ended (null). Run inside the leave.
+ */
+export async function closeReplacementIn(tx: Database, stayId: string, leavingUser: string | null) {
+  const { rows } = await sql<{ id: string; listing_id: string | null }>`
+    select id, listing_id from public.replacement_requests
+     where stay_id = ${stayId} and status = 'open'
+       and (${leavingUser}::uuid is null or leaving_user = ${leavingUser}::uuid)
+     for update`.execute(tx);
+  for (const r of rows) await cancelIn(tx, r.id, r.listing_id);
+}
+
+export function pgReplacementsRepository(
+  db: Database,
+  deps: { cipher: FieldCipher },
+): ReplacementsRepository {
   return {
     async current(stayId, callerId) {
       const member = await sql`select 1 from public.stay_members
@@ -244,11 +271,11 @@ export function pgReplacementsRepository(db: Database): ReplacementsRepository {
         if (s.listing_id) {
           const copied = await sql<{ id: string }>`
             insert into public.listings
-              (owner_id, status, title, description, area_id, location_exact, address_enc, bhk,
+              (owner_id, status, title, description, area_id, location_exact, bhk,
                room_type, furnishing, available_from, min_lease_months, total_flatmates,
                current_flatmates, rent_per_person_inr, deposit_per_person_inr, offers_video_tour)
             select ${callerId}, 'draft', l.title, l.description, l.area_id, l.location_exact,
-                   l.address_enc, l.bhk, l.room_type, l.furnishing,
+                   l.bhk, l.room_type, l.furnishing,
                    greatest(${moveOutOn}::date, ${IST_TODAY}), l.min_lease_months, l.total_flatmates,
                    least(l.current_flatmates, l.total_flatmates - 1), l.rent_per_person_inr,
                    l.deposit_per_person_inr, l.offers_video_tour
@@ -256,6 +283,18 @@ export function pgReplacementsRepository(db: Database): ReplacementsRepository {
             returning id`.execute(tx);
           const listingId = copied.rows[0]?.id;
           if (listingId) {
+            // The address is encrypted for its own listing (listings/repository.ts): sealed again.
+            const from = await sql<{ address_enc: Buffer | null }>`
+              select address_enc from public.listings where id = ${s.listing_id}`.execute(tx);
+            const sealed = from.rows[0]?.address_enc;
+            if (sealed) {
+              const address = deps.cipher.encrypt(
+                deps.cipher.decrypt(sealed, s.listing_id),
+                listingId,
+              );
+              await sql`update public.listings set address_enc = ${address}
+                         where id = ${listingId}`.execute(tx);
+            }
             await sql`insert into public.listing_rules
                         (listing_id, bachelors_allowed, food_rule, guests_rule, pets_allowed, smoking_allowed, gender_rule)
                       select ${listingId}, bachelors_allowed, food_rule, guests_rule, pets_allowed, smoking_allowed, gender_rule
@@ -320,9 +359,12 @@ export function pgReplacementsRepository(db: Database): ReplacementsRepository {
         const livedTogether = [r.leaving_user, ...after.remaining.map((m) => m.userId)].filter(
           (u): u is string => !!u,
         );
-        if (r.leaving_user)
+        if (r.leaving_user) {
           await sql`update public.stay_members set left_on = greatest(joined_on, ${r.move_out_on}::date)
                      where stay_id = ${r.stay_id} and user_id = ${r.leaving_user}`.execute(tx);
+          // As when a member leaves (repository.ts): the others share the chores without them.
+          await dropFromChoresIn(tx, r.stay_id, r.leaving_user);
+        }
         await openRoundIn(tx, r.stay_id, 'move_out', r.move_out_on, livedTogether);
         await sql`insert into public.stay_members (stay_id, user_id, joined_on, confirmed_at)
                   values (${r.stay_id}, ${candidateId}, ${r.move_out_on}::date, now())`.execute(tx);
@@ -352,14 +394,7 @@ export function pgReplacementsRepository(db: Database): ReplacementsRepository {
         const r = await lockRequest(tx, requestId, callerId);
         if (!r || r.leaving_user !== callerId) return { status: 'not_found' as const };
         if (r.status !== 'open') return { status: 'closed' as const };
-        await sql`update public.replacement_requests set status = 'cancelled', decided_at = now()
-                   where id = ${requestId}`.execute(tx);
-        // A draft copied for it goes too (a published listing stays the member's to manage).
-        if (r.listing_id)
-          await sql`update public.listings set status = 'removed', deleted_at = now()
-                     where id = ${r.listing_id} and status = 'draft' and deleted_at is null`.execute(
-            tx,
-          );
+        await cancelIn(tx, requestId, r.listing_id);
         return { status: 'ok' as const };
       });
     },

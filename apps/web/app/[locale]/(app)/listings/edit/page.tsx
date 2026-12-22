@@ -1,11 +1,9 @@
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { LISTING_STEPS, type ListingStep } from '@flatrimony/client';
 import { ListingEditor } from '../../../../../components/listing/ListingEditor';
 import { ListingGate } from '../../../../../components/listing/pieces';
 import { MeProvider } from '../../../../../lib/client/me';
 import { titled } from '../../../../../lib/metadata';
-import { REFRESH_COOKIE } from '../../../../../lib/server/session';
+import { requireSession } from '../../../../../lib/server/require-session';
 import '../../../../listing.css';
 
 export const generateMetadata = titled('listing.editor.title');
@@ -26,17 +24,25 @@ export default async function ListingEditPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale } = await params;
-  if (!(await cookies()).has(REFRESH_COOKIE)) redirect(`/${locale}/sign-in`);
+  await requireSession(locale);
   const { id, step, replacement } = await searchParams;
   const listingId = typeof id === 'string' && UUID.test(id) ? id : undefined;
+  // From the replacement page: `1` with its draft, or the request a new listing is for.
+  const request =
+    !listingId && typeof replacement === 'string' && UUID.test(replacement)
+      ? replacement
+      : undefined;
+  const forReplacement = (replacement === '1' && !!listingId) || !!request;
   return (
     <MeProvider>
-      <ListingGate replacement={replacement === '1' && !!listingId}>
+      <ListingGate replacement={forReplacement}>
         <ListingEditor
           // A new key per listing: "List another room" from an open draft starts clean.
           key={listingId ?? 'new'}
           id={listingId}
           initialStep={isListingStep(step) ? step : undefined}
+          replacement={forReplacement}
+          replacementRequest={request}
         />
       </ListingGate>
     </MeProvider>

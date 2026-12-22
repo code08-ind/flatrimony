@@ -215,7 +215,8 @@ jobs:
           gh release create "$VERSION" --repo "$REPO" --verify-tag --generate-notes
 
   # 10. Mobile JS update to 10% of the production channel; widen it by hand (runbook). Installs
-  #     packages, so it holds only the Expo token. Source maps go to Sentry once Sentry exists.
+  #     packages, so it holds only the Expo token. Before setting Sentry's token for Android
+  #     builds, set the same three SENTRY_* values here (docs/runbooks/monitoring.md): they are part of the fingerprint.
   mobile:
     name: mobile
     needs: deploy
@@ -240,6 +241,9 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           APP_ENV: production
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           pnpm turbo run build --filter=@flatrimony/mobile^...
           npx --yes eas-cli@27.5.0 update --channel production --message "$VERSION" \

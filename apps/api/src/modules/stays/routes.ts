@@ -155,7 +155,7 @@ export const staysRoutes: FastifyPluginAsyncZod<StaysRoutesOptions> = async (app
     '/stays/:stayId/members/me/leave',
     {
       onRequest: app.requireUser,
-      config: writeLimit,
+      config: { ...writeLimit, whileSuspended: true },
       schema: { params: StayParams, body: LeaveStayRequest, response: { 200: CurrentStay } },
     },
     async (req) => {

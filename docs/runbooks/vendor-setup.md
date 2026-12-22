@@ -14,6 +14,7 @@ is switched on with settings. Do **staging first**, check it, then production.
 | Google Play Billing | Payments in the Android app | [play-billing.md](play-billing.md) | `PLAY_BILLING_PROVIDER=google` |
 | Google Play Integrity | Checks walkthrough videos come from our app on a genuine phone | [play-billing.md](play-billing.md#play-integrity-walkthrough-videos-t36) | `PLAY_INTEGRITY_PROVIDER=google` |
 | Google Maps | Place search and the Discover map | [google-maps.md](google-maps.md) | `PLACES_PROVIDER=google` and two map keys |
+| Sentry | Errors and crashes of every part, without personal data | [monitoring.md](monitoring.md#sentry-errors-and-crashes) | `SENTRY_DSN`, `EXPO_PUBLIC_SENTRY_DSN` |
 | Cloudflare R2 | Walkthrough videos | [r2-walkthroughs.md](r2-walkthroughs.md) | the `R2_*` settings |
 
 Every setting is listed in docs/03 §5.2. Before paying for anything, get the written confirmations
@@ -23,7 +24,8 @@ in docs/launch/lean-launch-plan.md, step 3.
 
 The production API refuses to start while any of these is still the test provider: `SMS_PROVIDER`,
 `DIGILOCKER_PROVIDER`, `PAYMENTS_PROVIDER`, `EMAIL_PROVIDER`, `PLACES_PROVIDER`,
-`PLAY_INTEGRITY_PROVIDER`. It also needs the three `R2_*` values. Video tours, the selfie check, the
+`PLAY_INTEGRITY_PROVIDER`. To launch without paid plans, set `PAYMENTS_PROVIDER=none`: no Razorpay account
+is needed, and nothing is offered for sale. It also needs the three `R2_*` values. Video tours, the selfie check, the
 automatic photo check, Play Billing and the maps can stay off: leave their settings unset, never
 `mock`.
 

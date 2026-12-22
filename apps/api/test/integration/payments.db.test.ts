@@ -243,4 +243,31 @@ describe.skipIf(!url)('payments (Postgres)', () => {
       where user_id = ${asha} order by created_at`.execute(db);
     expect(statuses.rows.map((r) => r.status)).toEqual(['failed', 'paid']);
   });
+
+  it('with payments off, nothing is on sale and nothing can be ordered', async () => {
+    const asha = await member('Asha');
+    const off = await buildApp({
+      env: loadEnv({
+        ...process.env,
+        NODE_ENV: 'test',
+        APP_ENV: 'local',
+        PAYMENTS_PROVIDER: 'none',
+        PLAY_BILLING_PROVIDER: 'none',
+      }),
+      jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
+      paymentsRepo: pgPaymentsRepository(db),
+    });
+    const get = (path: string) =>
+      off.inject({ method: 'GET', url: `/v1${path}`, headers: as(asha) });
+    expect((await get('/products')).json()).toEqual({ data: [] });
+    expect((await get('/me/entitlements')).json().movePass).toEqual({ active: false });
+    const res = await off.inject({
+      method: 'POST',
+      url: '/v1/payments/orders',
+      headers: { ...as(asha), 'idempotency-key': randomUUID() },
+      payload: { product: 'move_pass_30d' },
+    });
+    expect(res.json().code).toBe('payment.not_available');
+    await off.close();
+  });
 });

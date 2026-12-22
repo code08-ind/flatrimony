@@ -442,6 +442,14 @@ resource "google_cloud_run_v2_job" "worker" {
             }
           }
         }
+        # Error reports (docs/runbooks/monitoring.md): the API's project, so that both are in one place.
+        dynamic "env" {
+          for_each = lookup(var.api_env, "SENTRY_DSN", "") != "" ? [var.api_env["SENTRY_DSN"]] : []
+          content {
+            name  = "SENTRY_DSN"
+            value = env.value
+          }
+        }
         dynamic "env" {
           for_each = var.web_app_url != "" ? [var.web_app_url] : []
           content {

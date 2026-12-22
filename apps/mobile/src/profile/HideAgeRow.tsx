@@ -33,7 +33,7 @@ export function HideAgeRow() {
           onValueChange={(hideAge) =>
             void saving.save('/me', 'PATCH', { hideAge }, { leave: false })
           }
-          trackColor={{ false: theme.color.border.default, true: theme.color.brand.primary }}
+          trackColor={{ false: theme.color.border.strong, true: theme.color.brand.primary }}
           thumbColor={Platform.OS === 'android' ? theme.color.white : undefined}
         />
       </View>

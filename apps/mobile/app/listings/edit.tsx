@@ -46,7 +46,9 @@ import {
 import { DatePicker } from '../../src/listing/DatePicker';
 import { LocationSearch } from '../../src/listing/LocationSearch';
 import { textStyle, theme } from '../../src/theme';
+import { useUnsavedChangesGuard } from '../../src/profile/EditScreen';
 import { useMe } from '../../src/me';
+import { linkReplacementListing } from '../../src/stay/api';
 import { useT } from '../../src/useT';
 import { PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
 import { AreaPicker } from '../../src/ui/biodata/AreaPicker';
@@ -69,6 +71,14 @@ import { Screen } from '../../src/ui/Screen';
 
 const isStep = (s: unknown): s is ListingStep =>
   typeof s === 'string' && (LISTING_STEPS as readonly string[]).includes(s);
+
+type Drafts = { basics: BasicsDraft; money: MoneyDraft; rules: ListingRules };
+const DRAFT_STEPS = ['basics', 'money', 'rules'] as const;
+const draftsFrom = (listing: OwnerListing | null): Drafts => ({
+  basics: basicsFrom(listing),
+  money: moneyFrom(listing),
+  rules: listing?.rules ?? DEFAULT_RULES,
+});
 
 /**
  * The listing editor (T3.9; docs/06 §8.12; designs M28–M33): Basics → Money → Rules → Photos →
@@ -93,6 +103,13 @@ export default function ListingEditor() {
   const [loadFailed, setLoadFailed] = useState<MessageKey | null>(null);
   /** A live listing whose edit the automatic checks held for review (told once). */
   const [held, setHeld] = useState(false);
+  /** What is saved of each step, as it was typed: anything else on screen is unsaved. */
+  const [kept, setKept] = useState<Drafts>(() => draftsFrom(null));
+  const [leaving, setLeaving] = useState(false);
+  /** The replacement request a new listing is for, until the two are linked (FR-REPL-01). */
+  const toLink = useRef(
+    params.id || !params.replacement || params.replacement === '1' ? null : params.replacement,
+  );
   const saving = useRef(false);
   const statusRef = useRef<OwnerListing['status'] | null>(null);
   const { me } = useMe();
@@ -104,9 +121,11 @@ export default function ListingEditor() {
     setListing(r.listing);
     setEtag(r.etag);
     if (drafts) {
-      setBasics(basicsFrom(r.listing));
-      setMoney(moneyFrom(r.listing));
-      setRules(r.listing.rules ?? DEFAULT_RULES);
+      const loaded = draftsFrom(r.listing);
+      setBasics(loaded.basics);
+      setMoney(loaded.money);
+      setRules(loaded.rules);
+      setKept(loaded);
     }
   }, []);
 
@@ -162,10 +181,20 @@ export default function ListingEditor() {
     if (!loading && !listing && !params.id && step !== 'basics') setStep('basics');
   }, [loading, listing, params.id, step]);
 
+  // Typed but not saved yet: leaving asks first (each step's button saves that step).
+  const drafts: Drafts = { basics, money, rules };
+  const unsaved = DRAFT_STEPS.some((k) => JSON.stringify(drafts[k]) !== JSON.stringify(kept[k]));
+  useUnsavedChangesGuard(!loading && !busy && !outcome && !leaving && unsaved);
+
   const leave = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/my-flat');
   }, []);
+
+  // After "Save draft", once the guard above has seen that nothing is unsaved.
+  useEffect(() => {
+    if (leaving) leave();
+  }, [leaving, leave]);
 
   /** Saves the current step; true when it may go on. */
   const save = useCallback(async (): Promise<boolean> => {
@@ -220,6 +249,18 @@ export default function ListingEditor() {
         stamp.current++;
         adopt(r);
       }
+      if (step === 'basics' || step === 'money' || step === 'rules')
+        setKept((k) => ({ ...k, [step]: { basics, money, rules }[step] }));
+      const made = r?.listing.id ?? listing?.id;
+      if (toLink.current && made) {
+        const linked = await linkReplacementListing(toLink.current, made);
+        // The draft is kept; pressing the button again tries the link again.
+        if (!linked.ok) {
+          setError('listing.editor.errors.generic');
+          return false;
+        }
+        toLink.current = null;
+      }
       return true;
     } finally {
       saving.current = false;
@@ -233,7 +274,7 @@ export default function ListingEditor() {
     if (i < LISTING_STEPS.length - 1) setStep(LISTING_STEPS[i + 1]!);
   };
   const saveDraft = async () => {
-    if (await save()) leave();
+    if (await save()) setLeaving(true);
   };
   const back = () => {
     const i = stepIndex(step);
@@ -1191,7 +1232,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     backgroundColor: theme.color.bg.app,
     color: theme.color.text.primary,
@@ -1221,7 +1262,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    borderColor: theme.color.border.default,
+    borderColor: theme.color.border.strong,
     paddingHorizontal: theme.space['3'],
     backgroundColor: theme.color.bg.app,
   },

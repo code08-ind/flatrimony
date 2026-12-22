@@ -1,9 +1,7 @@
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import { HouseRulesScreen } from '../../../../../../components/chat/HouseRules';
 import { MeProvider } from '../../../../../../lib/client/me';
 import { titled } from '../../../../../../lib/metadata';
-import { REFRESH_COOKIE } from '../../../../../../lib/server/session';
+import { requireSession } from '../../../../../../lib/server/require-session';
 import '../../../../../discover.css';
 import '../../../../../chat.css';
 
@@ -16,7 +14,7 @@ export default async function HouseRulesPage({
   params: Promise<{ locale: string; matchId: string }>;
 }) {
   const { locale, matchId } = await params;
-  if (!(await cookies()).has(REFRESH_COOKIE)) redirect(`/${locale}/sign-in`);
+  await requireSession(locale);
   return (
     <MeProvider>
       <HouseRulesScreen matchId={matchId} />

@@ -7,6 +7,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { webConfig } from './lib/server/config';
 import { contentSecurityPolicy, newNonce } from './lib/server/csp';
+import { PAGE_HEADER } from './lib/server/require-session';
 import { livenessConfig } from './lib/server/liveness';
 
 export function proxy(request: NextRequest) {
@@ -23,6 +24,7 @@ export function proxy(request: NextRequest) {
   });
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);
+  headers.set(PAGE_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
   headers.set('Content-Security-Policy', policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set('Content-Security-Policy', policy);

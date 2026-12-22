@@ -118,7 +118,7 @@ in the `staging` environment (`deploy-staging.yml`, `routing-build.yml`).
   (push the staging-built image to the production registry and `gcloud run deploy routing`) until
   a production routing pipeline exists.
 
-- Source maps to Sentry and release names in Sentry (Sentry is not set up).
+- Sentry is off until its DSNs are set, and source maps until its token is ([monitoring.md](monitoring.md)).
 - Terraform plan on pull requests and apply from CI (docs/03 §10.6): Terraform is applied by hand
   until the projects exist; CI checks formatting and validates both environments.
 - Per-pull-request preview environments (docs/03 §4.1).

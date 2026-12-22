@@ -67,8 +67,6 @@ export function Discover({ me }: { me: Me }) {
   const [superLiking, setSuperLiking] = useState(false);
   const movePass = me.entitlements.movePass.active;
 
-  // Editing the profile is only in the Android app for now.
-  const appOnly = () => setNotice({ tone: 'info', key: 'web.member.appOnly' });
   const verify = () => router.push(`/${locale}/verify`);
 
   const handlers = useMemo(
@@ -77,7 +75,7 @@ export function Discover({ me }: { me: Me }) {
       problem: (_card: Card, problem: SwipeProblem) => {
         if (problem.kind === 'limit') void dailyLikeLimit().then(setLikeLimit);
         else if (problem.kind === 'verify') router.push(`/${locale}/verify`);
-        else if (problem.kind === 'profile') setNotice({ tone: 'info', key: 'web.member.appOnly' });
+        else if (problem.kind === 'profile') router.push(`/${locale}/profile/biodata`);
         else if (problem.kind === 'retry') setNotice({ tone: 'error', key: problem.message });
       },
     }),
@@ -167,7 +165,8 @@ export function Discover({ me }: { me: Me }) {
   const applyHint = async (hint: EmptyHint) => {
     const action = hintAction(hint, me.preferences);
     if (action.kind === 'verify') return verify();
-    if (action.kind === 'profile' || action.kind === 'areas') return appOnly();
+    if (action.kind === 'profile') return router.push(`/${locale}/profile/biodata`);
+    if (action.kind === 'areas') return router.push(`/${locale}/profile/edit/areas`);
     if (action.kind !== 'preferences') return;
     setApplying(true);
     const saved = await saveMe('/me/preferences', 'PUT', action.preferences, locale);

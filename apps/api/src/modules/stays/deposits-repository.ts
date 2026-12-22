@@ -2,7 +2,8 @@
  * Deposit shares in Postgres (v1.1; FR-MOVE-03; docs/05 §8.17; docs/04 §15.35).
  *
  * A member living in an active stay records every member's share and to whom it was paid; that
- * replaces the earlier record and clears acknowledgements (the recorder's own counts as given).
+ * replaces the earlier record. A share that stays exactly as its member acknowledged it keeps that; a
+ * changed one waits for them again (the recorder's own counts as given).
  * Each member acknowledges their own share. Any member of the stay (past ones too) reads them.
  */
 import { sql } from 'kysely';
@@ -98,7 +99,23 @@ export function pgDepositsRepository(db: Database): DepositsRepository {
             return { status: 'not_member' as const, index };
           seen.add(share.userId);
         }
-        await sql`delete from public.deposit_shares where stay_id = ${stayId}`.execute(tx);
+        const earlier = new Map(
+          (
+            await sql<{
+              user_id: string;
+              amount_inr: number;
+              paid_to: string;
+              acknowledged_at: Date | null;
+            }>`delete from public.deposit_shares where stay_id = ${stayId}
+               returning user_id, amount_inr, paid_to, acknowledged_at`.execute(tx)
+          ).rows.map((r) => [r.user_id, r]),
+        );
+        const acknowledged = (x: (typeof shares)[number]) => {
+          const was = earlier.get(x.userId);
+          return was && was.amount_inr === x.amountInr && was.paid_to === x.paidTo
+            ? was.acknowledged_at
+            : null;
+        };
         await tx
           .insertInto('deposit_shares')
           .values(
@@ -108,7 +125,7 @@ export function pgDepositsRepository(db: Database): DepositsRepository {
               amount_inr: x.amountInr,
               paid_to: x.paidTo,
               recorded_by: callerId,
-              acknowledged_at: x.userId === callerId ? sql<Date>`now()` : null,
+              acknowledged_at: x.userId === callerId ? sql<Date>`now()` : acknowledged(x),
             })),
           )
           .execute();
@@ -116,9 +133,9 @@ export function pgDepositsRepository(db: Database): DepositsRepository {
           insert into public.notifications (user_id, type, title_key, params, deep_link)
           select u, 'stay.deposit_recorded', 'notifications.stay.depositRecorded',
                  jsonb_build_object('stayId', ${stayId}::text), 'flatrimony://ghar'
-            from unnest(${shares.map((x) => x.userId).filter((u) => u !== callerId)}::uuid[]) as u`.execute(
-          tx,
-        );
+            from unnest(${shares
+              .filter((x) => x.userId !== callerId && !acknowledged(x))
+              .map((x) => x.userId)}::uuid[]) as u`.execute(tx);
         return { status: 'ok' as const, shares: await rows(tx, stayId) };
       });
     },

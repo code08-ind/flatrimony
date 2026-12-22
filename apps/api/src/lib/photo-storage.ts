@@ -4,6 +4,7 @@
  * through short-lived signed URLs; they never get storage credentials.
  */
 import { StorageClient } from '@supabase/storage-js';
+import { timedFetch } from './timed-fetch.js';
 
 export const PHOTO_BUCKET = 'profile-photos';
 /** Signed view URLs (docs/04 §7.1: 1 hour). */
@@ -30,10 +31,11 @@ export function supabasePhotoStorage(
   /** How long signed download links work (data exports: 24 hours). */
   urlTtlSeconds: number = PHOTO_URL_TTL_SECONDS,
 ): PhotoStorage {
-  const client = new StorageClient(`${supabaseUrl.replace(/\/$/, '')}/storage/v1`, {
-    apikey: serviceRoleKey,
-    authorization: `Bearer ${serviceRoleKey}`,
-  });
+  const client = new StorageClient(
+    `${supabaseUrl.replace(/\/$/, '')}/storage/v1`,
+    { apikey: serviceRoleKey, authorization: `Bearer ${serviceRoleKey}` },
+    timedFetch(30_000),
+  );
   const bucket = () => client.from(bucketName);
   return {
     async createUploadUrl(key) {

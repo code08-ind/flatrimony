@@ -24,6 +24,7 @@ import {
   type SlidingWindowLimit,
   type SlidingWindowStore,
 } from '../../lib/sliding-window.js';
+import type { RateLimitStore } from '../../lib/stores.js';
 import type { BansRepository } from './bans.js';
 import { savePref, type OtpChannelPrefs } from './otp-channel.js';
 
@@ -31,6 +32,11 @@ export interface OtpGuardOptions {
   hasher: IdentifierHasher;
   bans: BansRepository;
   store: SlidingWindowStore;
+  /**
+   * Counts across all API instances and restarts (fixed windows). `store` is exact but in one
+   * instance's memory: with several, each would allow the full number of codes.
+   */
+  shared?: RateLimitStore;
   /** Remembers where the code should go for the Send SMS hook (T16.1). */
   channels?: OtpChannelPrefs;
   now?: () => number;
@@ -65,17 +71,25 @@ export const otpGuardRoutes: FastifyPluginAsyncZod<OtpGuardOptions> = async (app
         [`${NS}:device:${deviceHash.toString('hex')}`, OTP_LIMITS.perDevice],
         [`${NS}:phone:${phoneHash.toString('hex')}`, OTP_LIMITS.perPhone],
       ];
+      const tooMany = (wait: number): never => {
+        reply.header('retry-after', wait);
+        throw new ApiError('auth.otp_rate_limited', {
+          title: 'Too many OTP requests',
+          detail: waitMessage(wait),
+          retryAfterSeconds: wait,
+        });
+      };
       for (const [key, limit] of buckets) {
         const wait = opts.store.peek(key, limit, t);
-        if (wait > 0) {
-          reply.header('retry-after', wait);
-          throw new ApiError('auth.otp_rate_limited', {
-            title: 'Too many OTP requests',
-            detail: waitMessage(wait),
-            retryAfterSeconds: wait,
-          });
-        }
+        if (wait > 0) tooMany(wait);
       }
+      // One by one, stopping at the first that is full: a caller over their own IP or device budget
+      // still cannot use up someone else's phone's.
+      if (opts.shared)
+        for (const [key, limit] of buckets) {
+          const { count, resetAt } = await opts.shared.hit(key, limit.windowMs, t);
+          if (count > limit.max) tooMany(Math.max(1, Math.ceil((resetAt - t) / 1000)));
+        }
       for (const [key, limit] of buckets) opts.store.record(key, limit, t);
 
       if (await opts.bans.isBanned({ phoneHash, deviceHash })) {

@@ -87,9 +87,16 @@
   width: 100%;
   min-height: 48px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-default);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
   font: inherit;
   background: var(--color-bg-app);
   color: var(--color-text-primary);
+}
+
+/* Phones: the member bar is two rows there (discover.css), so the banner scrolls with the page. */
+@media (max-width: 720px) {
+  .safety-banner {
+    position: static;
+  }
 }

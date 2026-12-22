@@ -32,7 +32,7 @@ export function PauseRow() {
           onValueChange={(isPaused) =>
             void saving.save('/me', 'PATCH', { isPaused }, { leave: false })
           }
-          trackColor={{ false: theme.color.border.default, true: theme.color.brand.primary }}
+          trackColor={{ false: theme.color.border.strong, true: theme.color.brand.primary }}
           thumbColor={Platform.OS === 'android' ? theme.color.white : undefined}
         />
       </View>
