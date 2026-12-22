@@ -786,7 +786,7 @@ Rules:
 
 ### 10.5 Routing service pipeline
 
-`apps/routing` is rebuilt monthly (or when OpenStreetMap data needs refreshing) by `routing-build.yml`: download Geofabrik's India Northern and Central Zones (MD5-checked) → merge and cut to `LIMITS.ncrBounds` with osmium → build Valhalla tiles (pinned image) → bake into the image → smoke-test an isochrone → push → deploy `routing`. Pull requests that change `apps/routing` build and smoke-test without pushing. The worker's daily `commute.refresh` redraws commute zones older than 30 days, missing ones and road-mode approximations (500 a day). Runbook: docs/runbooks/routing.md.
+`apps/routing` is rebuilt monthly (or when OpenStreetMap data needs refreshing) by `routing-build.yml`: download Geofabrik's India Northern and Central Zones (MD5-checked) → merge and cut to `LIMITS.ncrBounds` with osmium → build Valhalla tiles (pinned image) → bake into the image → smoke-test an isochrone → push → deploy `routing`. Production builds its own with each release, or by hand on a release tag (`deploy-production.yml`, job `routing`). Pull requests that change `apps/routing` build and smoke-test without pushing. The worker's daily `commute.refresh` redraws commute zones older than 30 days, missing ones and road-mode approximations (500 a day). Runbook: docs/runbooks/routing.md.
 
 ### 10.6 Infrastructure pipeline (Terraform)
 

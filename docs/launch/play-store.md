@@ -115,9 +115,12 @@ the only emergency number, no numbers or claims about users, prices or results.
 
 | Asset             | Spec (Play)                      | Source                                                                                                                                                                                                                          | Status                                     |
 | ----------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| App icon          | 512 × 512 PNG, 32-bit            | Design system (docs/design-system)                                                                                                                                                                                              | To export                                  |
-| Feature graphic   | 1024 × 500 JPG or PNG            | From the landing hero (W01), no stock photo of a person (docs/09 #5)                                                                                                                                                            | To make                                    |
+| App icon | 512 × 512 PNG, 32-bit | [icon-512.png](play/icon-512.png), the logo on the app's screens (docs/06 §2.2) | Done |
+| Feature graphic | 1024 × 500 JPG or PNG | [English](play/feature-graphic-en.png) and [Hindi](play/feature-graphic-hi.png): the landing page's headline and the same logo, no photo of a person (docs/09 #5) | Done |
 | Phone screenshots | 2–8, 9:16, each side 320–3840 px | From a production-like build with **synthetic test members** (never real people): welcome, Discover card, Rishta report, listing with video, chat with the safety bubble, Pehli Mulaqat sharing, verification, privacy settings | Blocked: needs an EAS build (Expo account) |
+
+`node scripts/brand-images.mjs` draws the icon and the feature graphics again, from the logo,
+the app's fonts and the landing page's text.
 
 ## 2. Data safety form
 
@@ -183,7 +186,7 @@ sign up). Not designed for children; not in the Families programme.
 ## 5. Gaps before submitting
 
 - The Privacy Policy URL, support email and website (T6.11, S2, T0.3).
-- Screenshots and the feature graphic from a real build.
+- Screenshots from a real build.
 - Fluent review of the Hindi listing (T0.12).
 
 ## 6. App access: the review accounts
