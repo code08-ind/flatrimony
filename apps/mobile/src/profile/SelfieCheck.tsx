@@ -1,8 +1,8 @@
 /**
  * The selfie liveness check (FR-VER-04, P1), shown on the verify screen after DigiLocker: the
  * provider's page opens in the in-app browser; when it closes (or the app comes back) the card asks
- * for the result every 2 s. A pass shows the "Selfie checked" badge. The vendor is Blocked: locally
- * a test page stands in for it.
+ * for the result every 2 s. A pass shows the "Selfie checked" badge. No vendor is chosen, so it is
+ * hidden at launch; locally a test page stands in for one.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
@@ -30,6 +30,7 @@ export function SelfieCheck() {
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [offered, setOffered] = useState(false);
   const run = useRef(0);
   const live = useRef(true);
   useEffect(() => {
@@ -61,6 +62,19 @@ export function SelfieCheck() {
     },
     [locale, refresh],
   );
+
+  // Offered only when the API has a provider for it; otherwise this card is not shown.
+  useEffect(() => {
+    if (checked) return;
+    void api('/config', { locale })
+      .then((res) => {
+        const config = PublicConfig.safeParse(res.body);
+        if (live.current) setOffered(config.success && config.data.features.selfieCheck);
+      })
+      .catch(() => undefined);
+    // Once, when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Opened again: pick up a selfie check still with the provider.
   useEffect(() => {
@@ -120,6 +134,7 @@ export function SelfieCheck() {
     }
   };
 
+  if (!checked && !offered) return null;
   return (
     <View style={styles.card} testID="selfie-check">
       <Text style={[textStyle('h3', locale), styles.primary]} accessibilityRole="header">

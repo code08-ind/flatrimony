@@ -7,6 +7,11 @@ export interface SystemRoutesOptions {
   repo: SystemRepository;
 }
 
+export interface V1SystemRoutesOptions extends SystemRoutesOptions {
+  /** Whether a selfie check provider is set up (FR-VER-04): the apps hide the check otherwise. */
+  selfieCheck: boolean;
+}
+
 export const healthRoutes: FastifyPluginAsyncZod<SystemRoutesOptions> = async (app, { repo }) => {
   app.get(
     '/healthz',
@@ -36,10 +41,14 @@ export const healthRoutes: FastifyPluginAsyncZod<SystemRoutesOptions> = async (a
   );
 };
 
-export const v1SystemRoutes: FastifyPluginAsyncZod<SystemRoutesOptions> = async (app, { repo }) => {
+export const v1SystemRoutes: FastifyPluginAsyncZod<V1SystemRoutesOptions> = async (
+  app,
+  { repo, selfieCheck },
+) => {
   app.get('/config', { schema: { response: { 200: PublicConfig } } }, async (_req, reply) => {
     reply.header('cache-control', 'public, max-age=60');
-    return repo.publicConfig();
+    const config = await repo.publicConfig();
+    return { ...config, features: { ...config.features, selfieCheck } };
   });
 
   app.get('/reference', { schema: { response: { 200: ReferenceData } } }, async (req, reply) => {

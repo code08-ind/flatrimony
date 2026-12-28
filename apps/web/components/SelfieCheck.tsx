@@ -19,7 +19,7 @@ import { Button, Notice } from './ui';
  * The selfie liveness check on the website (FR-VER-04, P1), after DigiLocker: the provider's page
  * opens in a new tab (opened during the click, for popup blockers); this card asks for the result
  * every 2 s and again when the member comes back to the tab. A pass shows the "Selfie checked"
- * badge. The vendor is Blocked: locally a test page stands in for it.
+ * badge. No vendor is chosen, so it is hidden at launch; locally a test page stands in for one.
  */
 export function SelfieCheck({ me }: { me: Me }) {
   const { t, locale } = useT();
@@ -28,6 +28,7 @@ export function SelfieCheck({ me }: { me: Me }) {
   const [pending, setPending] = useState<{ id: string; url: string | null } | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; key: MessageKey } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [offered, setOffered] = useState(false);
   const run = useRef(0);
   const live = useRef(true);
   useEffect(() => {
@@ -59,6 +60,19 @@ export function SelfieCheck({ me }: { me: Me }) {
     },
     [locale, refresh],
   );
+
+  // Offered only when the API has a provider for it; otherwise this card is not shown.
+  useEffect(() => {
+    if (checked) return;
+    void api('/config', { locale })
+      .then((res) => {
+        const config = PublicConfig.safeParse(res.body);
+        if (live.current) setOffered(config.success && config.data.features.selfieCheck);
+      })
+      .catch(() => undefined);
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Opened again: pick up a selfie check still with the provider.
   useEffect(() => {
@@ -123,6 +137,7 @@ export function SelfieCheck({ me }: { me: Me }) {
     }
   };
 
+  if (!checked && !offered) return null;
   return (
     <section className="panel stack" data-testid="selfie-check" aria-labelledby="selfie-title">
       <h2 id="selfie-title" className="h3">

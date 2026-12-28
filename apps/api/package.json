@@ -22,7 +22,6 @@
     "perf:load": "tsx --env-file-if-exists=.env.local perf/load.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-rekognition": "^3.1190.0",
     "@fastify/cors": "^11.4.3",
     "@flatrimony/db-types": "workspace:*",
     "@flatrimony/error-reporting": "workspace:*",

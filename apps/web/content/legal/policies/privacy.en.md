@@ -47,6 +47,7 @@ We use your data with your consent. When you sign in you agree to our Terms and 
 | {{SMS_PROVIDER}}          | Sign-in codes and safety texts                              |
 | {{EMAIL_PROVIDER}}        | Emails, such as work email links and data exports           |
 | Google (Maps and Places)  | Searching for your office or college                        |
+| Google (Cloud Vision)     | Checking photos for explicit content and a face; this may happen outside India |
 | Expo and Google Firebase  | Push notifications                                          |
 | Sentry and PostHog        | Crash reports; analytics only if you allow it               |
 

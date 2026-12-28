@@ -10,10 +10,9 @@
  * pass sets the profile's selfie badge (migration 0060). No selfie image or face data is stored or
  * logged here.
  *
- * The vendor is **Blocked** on the founder (HyperVerge, IDfy, Signzy, AWS Rekognition Face
- * Liveness…). Until then only a mock exists (`LIVENESS_PROVIDER=mock`, refused in production): it
- * keeps sessions in memory and serves a local test page (selfie-dev-routes.ts) where a tester picks
- * the outcome.
+ * No vendor is chosen (founder, 28 Dec 2026: off at launch). Until one is, only a mock exists
+ * (`LIVENESS_PROVIDER=mock`, refused in production): it keeps sessions in memory and serves a local
+ * test page (selfie-dev-routes.ts) where a tester picks the outcome.
  */
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
@@ -26,9 +25,7 @@ import {
   StartDigiLockerResponse,
   type VerificationFailureCode,
 } from '@flatrimony/shared';
-import type { Locale } from '@flatrimony/i18n';
 import type { Database } from '../../lib/db.js';
-import { localeOf } from '../../lib/locale.js';
 import { verifyWebhook } from '../../lib/standard-webhooks.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MeRepository } from '../me/repository.js';
@@ -43,19 +40,13 @@ export type LivenessResult =
 export interface LivenessProvider {
   /** Stored in verifications.provider. */
   name: string;
-  /** `locale`: the language of the provider's page, where it has one. */
-  start(opts: { verificationId: string; locale?: Locale }): Promise<{
+  start(opts: { verificationId: string }): Promise<{
     providerRef: string;
     redirectUrl: string;
     expiresAt: Date;
   }>;
   /** null when the provider does not know the reference. */
   result(providerRef: string): Promise<LivenessResult | null>;
-  /**
-   * True when the provider sends no webhook: the page that ran the check tells the API it is done
-   * (POST /v1/liveness/complete) and the API asks the provider for the result.
-   */
-  clientCompletes?: boolean;
 }
 
 /** The provider could not be reached: try again later (503). */
@@ -131,11 +122,6 @@ export interface SelfieRepository {
   start(userId: string, write: StartWrite): Promise<void>;
   /** The pending, unexpired selfie attempt a provider reference belongs to. */
   findPending(provider: string, providerRef: string): Promise<{ id: string } | null>;
-  /**
-   * The storage paths of the approved profile photos of the member a pending attempt belongs to
-   * (at most 3, first photo first): what the selfie is compared with.
-   */
-  approvedPhotoPaths(provider: string, providerRef: string): Promise<string[]>;
   /** Decides the attempt: verified (the badge is set) or failed with a code. */
   finish(id: string, outcome: 'verified' | VerificationFailureCode): Promise<boolean>;
 }
@@ -178,15 +164,6 @@ export function pgSelfieRepository(db: Database): SelfieRepository {
          where type = 'selfie' and provider = ${provider} and provider_ref = ${providerRef}
            and status = 'pending' and (expires_at is null or expires_at > now())`.execute(db);
       return r.rows[0] ?? null;
-    },
-    async approvedPhotoPaths(provider, providerRef) {
-      const r = await sql<{ storage_path: string }>`select ph.storage_path
-          from public.verifications v
-          join public.profile_photos ph on ph.user_id = v.user_id and ph.moderation_status = 'approved'
-         where v.type = 'selfie' and v.provider = ${provider} and v.provider_ref = ${providerRef}
-           and v.status = 'pending'
-         order by ph.position limit 3`.execute(db);
-      return r.rows.map((x) => x.storage_path);
     },
     async finish(id, outcome) {
       return db.transaction().execute(async (tx) => {
@@ -288,10 +265,7 @@ export const selfieRoutes: FastifyPluginAsyncZod<SelfieRoutesOptions> = async (a
       const id = randomUUID();
       let session;
       try {
-        session = await provider.start({
-          verificationId: id,
-          locale: localeOf(req.headers['accept-language']),
-        });
+        session = await provider.start({ verificationId: id });
       } catch (err) {
         if (err instanceof LivenessUnavailable) {
           req.log.warn({ err: err.message }, 'liveness start failed');
@@ -392,31 +366,3 @@ export async function settleSelfie(
   log.info({ verificationId: attempt.id, outcome }, 'selfie check finished');
   return 'ok';
 }
-
-/**
- * POST /v1/liveness/complete { sessionId }: for a provider without webhooks (AWS Rekognition) the
- * check page says the member finished. Public, because the Android app opens the page in a browser
- * without the member's session. It cannot forge an outcome: it only makes the API fetch the
- * result from the provider, for a pending attempt whose unguessable session id the caller holds.
- */
-export const livenessCompleteRoutes: FastifyPluginAsyncZod<{
-  repo: SelfieRepository;
-  provider: LivenessProvider;
-}> = async (app, opts) => {
-  app.post(
-    '/liveness/complete',
-    {
-      config: { rateLimit: { bucket: 'liveness-complete', limit: 30, windowMs: 60_000 } },
-      schema: { body: z.object({ sessionId: z.string().min(8).max(200) }) },
-    },
-    async (req) => {
-      const settled = await settleSelfie(opts.repo, opts.provider, req.body.sessionId, req.log);
-      if (settled === 'unavailable')
-        throw new ApiError('upstream.unavailable', {
-          title: 'The selfie check is not available',
-          detail: 'Try again in a moment.',
-        });
-      return { received: true };
-    },
-  );
-};

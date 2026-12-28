@@ -91,6 +91,24 @@ describe.skipIf(!url)('the selfie liveness check (Postgres)', () => {
     await db?.destroy();
   });
 
+  it('the public config says whether the check is offered', async () => {
+    const offered = async (a: FastifyInstance) =>
+      (await a.inject({ method: 'GET', url: '/v1/config' })).json().features.selfieCheck;
+    expect(await offered(app)).toBe(true);
+    const off = await buildApp({
+      env: loadEnv({
+        ...process.env,
+        NODE_ENV: 'test',
+        APP_ENV: 'local',
+        LIVENESS_PROVIDER: 'none',
+      }),
+      meRepo: pgMeRepository(db),
+      selfieRepo: pgSelfieRepository(db),
+    });
+    expect(await offered(off)).toBe(false);
+    await off.close();
+  });
+
   it('comes after DigiLocker and a profile photo', async () => {
     const unverified = await member({ verified: false, photo: true });
     expect((await start(unverified)).json().code).toBe('verification.required');

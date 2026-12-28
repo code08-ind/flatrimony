@@ -14,7 +14,7 @@ export interface SystemRepository {
 /** Mirrors the production seed in migration 0003 (docs/04 §14). */
 export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   dailyLikeLimit: 50,
-  features: { videoTours: false, houseAgreement: false },
+  features: { videoTours: false, houseAgreement: false, selfieCheck: false },
   minSupportedAppVersion: '1.0.0',
   legalVersions: {}, // set by the founder with the published legal documents (T0.15)
 };

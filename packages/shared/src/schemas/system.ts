@@ -15,7 +15,12 @@ export const ReadyResponse = z.object({
 /** `GET /v1/config` — only `is_public` keys from ref.app_config. */
 export const PublicConfig = z.object({
   dailyLikeLimit: z.number().int().positive(),
-  features: z.object({ videoTours: z.boolean(), houseAgreement: z.boolean() }),
+  features: z.object({
+    videoTours: z.boolean(),
+    houseAgreement: z.boolean(),
+    /** Set by the API when a selfie check provider is configured (FR-VER-04), not in the table. */
+    selfieCheck: z.boolean().default(false),
+  }),
   minSupportedAppVersion: SemVer,
   /**
    * Policy version a user must accept now, per consent purpose (FR-AUTH-09). Empty until the

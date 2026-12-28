@@ -23,7 +23,6 @@ describe('content security policy', () => {
     // Walkthrough videos: signed links to R2 (or Storage), and no other host.
     expect(d['media-src']).toEqual([
       "'self'",
-      'blob:',
       'https://abc.supabase.co',
       'https://*.r2.cloudflarestorage.com',
     ]);
@@ -88,24 +87,5 @@ describe('the website map switch (T16.5)', () => {
     const c = webConfig({ WEB_MAP_ENABLED: 'true', GOOGLE_MAPS_WEB_API_KEY: ' k ' });
     expect(c.webMapKey).toBe('k');
     expect(publicConfig(c).webMapKey).toBe('k');
-  });
-});
-
-describe('content security policy of the selfie check page (T16.3)', () => {
-  const parse = (csp: string) =>
-    Object.fromEntries(csp.split('; ').map((x) => [x.split(' ')[0], x.split(' ').slice(1)]));
-
-  it('adds AWS, WebAssembly and the camera stream there, and nowhere else', () => {
-    const d = parse(contentSecurityPolicy('n', config, { liveness: { region: 'ap-south-1' } }));
-    expect(d['script-src']).toContain("'wasm-unsafe-eval'");
-    expect(d['connect-src']).toEqual(
-      expect.arrayContaining([
-        'https://cognito-identity.ap-south-1.amazonaws.com',
-        'wss://streaming-rekognition.ap-south-1.amazonaws.com',
-      ]),
-    );
-    const plain = parse(contentSecurityPolicy('n', config));
-    expect(plain['script-src']).not.toContain("'wasm-unsafe-eval'");
-    expect(plain['connect-src'].join(' ')).not.toContain('amazonaws');
   });
 });
