@@ -362,7 +362,7 @@ describe('system contracts', () => {
         minSupportedAppVersion: '1.0.0',
         legalVersions: { terms: '2026-11-01', privacy: '2026-11-01' },
       }),
-    ).toBeTruthy();
+    ).toMatchObject({ features: { selfieCheck: false } });
     expect(
       PublicConfig.safeParse({
         dailyLikeLimit: 50,

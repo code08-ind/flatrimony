@@ -21,6 +21,8 @@ locals {
     "billingbudgets.googleapis.com",
     "monitoring.googleapis.com",
     "logging.googleapis.com",
+    # The automatic photo check (IMAGE_MODERATION_PROVIDER=google, T16.3).
+    "vision.googleapis.com",
   ])
 
   service_accounts = {

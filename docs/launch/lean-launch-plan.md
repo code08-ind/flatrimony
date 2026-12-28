@@ -15,9 +15,9 @@ exclude GST unless stated. Nothing here is tax or legal advice.
 | --- | --- | --- | --- |
 | Sign-in codes | WhatsApp authentication messages through Meta's Cloud API; SMS fallback through Message Central VerifyNow (sends under its own DLT registration) | ~₹160 | No DLT registration of our own. About ₹0.115 per WhatsApp code (Meta rate card from 1 Oct 2026); fallback SMS about ₹0.10–0.20. Safety texts (trusted contacts, SOS) use the same route. |
 | Identity (DigiLocker only) | Message Central eKYCNow | ₹250–1,000 | ₹2.49 per check on its pricing page; another of its pages says ₹10. Confirm before signing up. Setu (₹4) is the fallback. |
-| Selfie liveness and face match | AWS Rekognition Face Liveness + CompareFaces | ~₹60 | About $0.016 per check; about 40% of members. |
+| Selfie liveness and face match | None at launch (28 Dec 2026; was AWS Rekognition) | ₹0 | Optional in the PRD (P1); DigiLocker verifies identity. |
 | Live video tours | 100ms | ₹0 | 10,000 free participant-minutes a month. Daily.co is the equal alternative. |
-| Photo moderation | AWS Rekognition (moderation labels, face detection) | ₹0 in year one | 1,000 free images a month for the first 12 months, then about $0.001 per image. |
+| Photo moderation | Google Cloud Vision (28 Dec 2026; was AWS Rekognition) | ₹0 | 1,000 free uses of each check every month, about 1,000 photos; then about $3 per 1,000 photos. No extra account. |
 | Maps and place search | Google Maps Platform, India pricing | ₹0 | Far inside the free monthly caps; place autocomplete is free when the session ends in a place-details call. |
 | Database, sign-in, storage | Supabase free plan: one live project and one staging project | ₹0 | Free projects pause after a week without activity and have no daily backups. Move the live project to Pro ($25 a month, ~₹26,400 a year) once real members depend on the data. |
 | API, worker, website | Google Cloud Run free monthly allowance, live and staging | ~₹0 | Check the small charges for container storage, secrets and schedulers; budget alerts catch anything else. |
@@ -59,7 +59,7 @@ mock is still refused in production.
 1. WhatsApp OTP (Meta Cloud API) with the Message Central SMS fallback, in the Send SMS hook and the
    safety texts.
 2. DigiLocker through Message Central.
-3. AWS Rekognition: selfie liveness, face match and photo moderation.
+3. Google Cloud Vision: photo moderation (replaced AWS Rekognition on 28 Dec 2026).
 4. 100ms for video tours.
 5. Google Maps: check the place-search connection and add the map view keys.
 6. Resend for verification emails.
@@ -82,7 +82,7 @@ Items 1–8 do not depend on each other. Each gets tests and a review, and merge
    - **Meta:** an individual can run a WhatsApp Business account. If not, Firebase Phone Auth (about
      ₹6 per code, first 10 a day free) becomes the main route, about ₹7,800 a year at 100 members.
    - **Message Central:** the DigiLocker price per check, and that it accepts an individual.
-2. Free accounts: Message Central, AWS, 100ms, Resend, Google Cloud (with Maps), two Supabase
+2. Free accounts: Message Central, 100ms, Resend, Google Cloud (with Maps), two Supabase
    projects.
 3. Paid: the domain, the WhatsApp number, the Google Play developer account.
 
@@ -98,7 +98,7 @@ Items 1–8 do not depend on each other. Each gets tests and a review, and merge
 
 - **Maps:** website map views are what cost money; map views in the Android app's native map are
   listed as free. Keep the map mainly in the app.
-- **Photo moderation:** after the AWS free year, check profile and listing photos only, not every
+- **Photo moderation:** above about 1,000 photos a month, check profile and listing photos only, not every
   chat photo, which cuts that cost by about two-thirds.
 - **Database:** move the live Supabase project to Pro when members depend on it and daily backups
   matter.

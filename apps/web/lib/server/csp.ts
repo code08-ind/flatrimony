@@ -35,16 +35,7 @@ const RAZORPAY = {
 export function contentSecurityPolicy(
   nonce: string,
   config: Pick<WebConfig, 'apiUrl' | 'supabaseUrl' | 'secureCookies'> & { webMapKey?: string },
-  {
-    dev = false,
-    razorpay = false,
-    liveness,
-  }: {
-    dev?: boolean;
-    razorpay?: boolean;
-    /** The selfie check page only (T16.3): what AWS's Face Liveness detector talks to. */
-    liveness?: { region: string };
-  } = {},
+  { dev = false, razorpay = false }: { dev?: boolean; razorpay?: boolean } = {},
 ): string {
   const api = origin(config.apiUrl);
   const supabase = origin(config.supabaseUrl);
@@ -65,14 +56,7 @@ export function contentSecurityPolicy(
     // Development only: React's dev build needs eval for its tooling.
     [
       'script-src',
-      [
-        "'self'",
-        `'nonce-${nonce}'`,
-        "'strict-dynamic'",
-        ...(dev ? ["'unsafe-eval'"] : []),
-        // The face-detection model runs as WebAssembly (selfie check page only).
-        ...(liveness ? ["'wasm-unsafe-eval'"] : []),
-      ],
+      ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(dev ? ["'unsafe-eval'"] : [])],
     ],
     // Next.js and React set inline style attributes; styles cannot run code.
     ['style-src', ["'self'", "'unsafe-inline'", ...map.style]],
@@ -82,25 +66,7 @@ export function contentSecurityPolicy(
       ["'self'", 'blob:', 'data:', ...remote, ...map.img, ...(razorpay ? RAZORPAY.img : [])],
     ],
     ['font-src', ["'self'", ...map.font]],
-    // The selfie check page also reaches Cognito (credentials), Rekognition (the liveness stream)
-    // and AWS's CDN (face-detection model and WebAssembly).
-    [
-      'connect-src',
-      [
-        "'self'",
-        ...remote,
-        ...map.connect,
-        ...(razorpay ? RAZORPAY.connect : []),
-        ...(liveness
-          ? [
-              `https://cognito-identity.${liveness.region}.amazonaws.com`,
-              `https://rekognition.${liveness.region}.amazonaws.com`,
-              `wss://streaming-rekognition.${liveness.region}.amazonaws.com`,
-              'https://cdn.liveness.rekognition.amazonaws.com',
-            ]
-          : []),
-      ],
-    ],
+    ['connect-src', ["'self'", ...remote, ...map.connect, ...(razorpay ? RAZORPAY.connect : [])]],
     ...(razorpay ? ([['frame-src', ["'self'", ...RAZORPAY.frame]]] as [string, string[]][]) : []),
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
@@ -108,13 +74,11 @@ export function contentSecurityPolicy(
     ['frame-ancestors', ["'none'"]],
     ['manifest-src', ["'self'"]],
     ['worker-src', ["'self'", 'blob:']],
-    // Walkthrough videos through signed links: Cloudflare R2, or Supabase Storage. blob: is the
-    // camera's own video on the selfie check page.
+    // Walkthrough videos through signed links: Cloudflare R2, or Supabase Storage.
     [
       'media-src',
       [
         "'self'",
-        'blob:',
         ...(supabase && supabase !== 'null' ? [supabase] : []),
         'https://*.r2.cloudflarestorage.com',
       ],

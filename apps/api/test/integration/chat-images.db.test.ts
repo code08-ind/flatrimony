@@ -18,7 +18,7 @@ import {
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { ImageModerationUnavailable } from '../../src/lib/image-moderation-aws.js';
+import { ImageModerationUnavailable } from '../../src/lib/image-moderation-google.js';
 import { mockImageModerator } from '../../src/lib/image-moderation.js';
 import { memoryPhotoStorage } from '../../src/lib/photo-storage.js';
 import { pgAdminRepository } from '../../src/modules/admin/repository.js';
@@ -101,7 +101,7 @@ describe.skipIf(!url)('photos in chats (Postgres)', () => {
       imageModerator: {
         ...mock,
         check: async (image) => {
-          if (vendorDown) throw new ImageModerationUnavailable('ThrottlingException');
+          if (vendorDown) throw new ImageModerationUnavailable('google answered 429');
           return mock.check(image);
         },
       },

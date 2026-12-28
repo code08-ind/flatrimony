@@ -121,11 +121,7 @@ export const EnvSchema = z.object({
    * (Blocked); refused in production, where the selfie check is then not offered. Unset: `mock`
    * in local development, `none` elsewhere.
    */
-  LIVENESS_PROVIDER: z.enum(['none', 'mock', 'aws']).optional(),
-  /** Liveness confidence (0-100) at or above which a selfie counts as a live person (aws). */
-  LIVENESS_MIN_CONFIDENCE: z.coerce.number().min(0).max(100).default(80),
-  /** CompareFaces similarity (0-100) at or above which the selfie matches a profile photo (aws). */
-  FACE_MATCH_MIN_SIMILARITY: z.coerce.number().min(0).max(100).default(90),
+  LIVENESS_PROVIDER: z.enum(['none', 'mock']).optional(),
   /** Standard Webhooks secret(s) the liveness provider signs its webhooks with. */
   LIVENESS_WEBHOOK_SECRETS: z
     .string()
@@ -138,11 +134,6 @@ export const EnvSchema = z.object({
         ctx.addIssue({ code: 'custom', message: (err as Error).message });
       }
     }),
-  /**
-   * The automatic photo check (FR-BIO-07: a face, no explicit content). `none` until the founder
-   * picks an image-moderation vendor (Blocked): every first profile photo waits for a moderator.
-   * `mock` is a size-based stand-in for tests (lib/image-moderation.ts), refused in production.
-   */
   /**
    * Google Play Billing for Move Pass and boosts bought in the Android app (T16.8). `none`: not
    * on sale in the app. `mock` lets local development and CI buy without Google; its tokens can be
@@ -172,18 +163,13 @@ export const EnvSchema = z.object({
   /** The Play Console product ids for our products (Play shows its own localised price). */
   PLAY_SKU_MOVE_PASS_30D: z.string().min(1).default('move_pass_30d'),
   PLAY_SKU_LISTING_BOOST_7D: z.string().min(1).default('listing_boost_7d'),
-  IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock', 'aws']).default('none'),
   /**
-   * AWS Rekognition (IMAGE_MODERATION_PROVIDER=aws, LIVENESS_PROVIDER=aws): the region (Face
-   * Liveness and moderation are both available in ap-south-1) and, optionally, static keys; with
-   * none the AWS default credential chain applies (instance or task role).
+   * The automatic photo check (FR-BIO-07: a face, no explicit content). `none`: every profile photo
+   * waits for a moderator. `google`: Google Cloud Vision, signed in as the runtime's service account
+   * (Cloud Run), so there is no key (lib/image-moderation-google.ts). `mock` is a size-based stand-in
+   * for tests (lib/image-moderation.ts), refused in production.
    */
-  AWS_REGION: z
-    .string()
-    .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'an AWS region such as ap-south-1')
-    .default('ap-south-1'),
-  AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
-  AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  IMAGE_MODERATION_PROVIDER: z.enum(['none', 'mock', 'google']).default('none'),
   /** The secret the payment provider signs webhooks with (Razorpay: HMAC-SHA256, hex). */
   RAZORPAY_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Standard Webhooks secret(s) the provider signs its webhooks with: `v1,whsec_<base64>`. */
@@ -363,8 +349,6 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.APP_ENV === 'production' && env.VIDEO_PROVIDER === 'mock') {
     throw new Error('VIDEO_PROVIDER=mock is not allowed in production');
   }
-  if (!env.AWS_ACCESS_KEY_ID !== !env.AWS_SECRET_ACCESS_KEY)
-    throw new Error('AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set together');
   if (env.APP_ENV === 'production' && env.LIVENESS_PROVIDER === 'mock') {
     throw new Error('LIVENESS_PROVIDER=mock is not allowed in production');
   }

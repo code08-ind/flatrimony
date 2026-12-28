@@ -337,11 +337,8 @@ Until decided, staging uses the default `run.app` URLs.
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | No | Service account key JSON (Secret Manager), shared by Play Billing and Play Integrity; Play Billing needs Play Console "View financial data" and "Manage orders" access; unset, the runtime service account (Cloud Run) is used |
 | `PLAY_SKU_MOVE_PASS_30D`, `PLAY_SKU_LISTING_BOOST_7D` | No | The Play Console one-time product ids for Move Pass and a boost (default: the product codes `move_pass_30d`, `listing_boost_7d`) |
 | `GOOGLE_MAPS_ANDROID_API_KEY`                                            | Build (EAS)   | Maps SDK for Android key for the app's Discover map; goes into the app manifest (public, not secret): restrict to package `in.flatrimony.app`, its signing certificate and that API. Empty: no Map toggle
-| `LIVENESS_PROVIDER`                                                      | No            | `mock` (local default), `aws` (AWS Rekognition Face Liveness + CompareFaces, T16.3) or `none`; production refuses `mock`. With `aws` the check page on the website runs the detector (see the web settings) and no webhook secret is needed |
-| `IMAGE_MODERATION_PROVIDER`                                              | No            | `none` (default), `mock` (tests; refused in production) or `aws` (Rekognition DetectModerationLabels + DetectFaces on the re-encoded photo, sent as bytes; T16.3) |
-| `AWS_REGION`                                                             | No            | Rekognition region, default `ap-south-1` (Mumbai: image analysis and Face Liveness are both available there) |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`                             | Yes           | IAM user key pair for the API (Secret Manager), both or neither; neither uses the AWS default credential chain. Least privilege: `rekognition:DetectModerationLabels`, `DetectFaces`, `CompareFaces`, `CreateFaceLivenessSession`, `GetFaceLivenessSessionResults` |
-| `LIVENESS_MIN_CONFIDENCE`, `FACE_MATCH_MIN_SIMILARITY`                   | No            | Liveness confidence (default 80) and CompareFaces similarity (default 90), 0-100; tune on real selfies |
+| `LIVENESS_PROVIDER` | No | `mock` (local default) or `none`; production refuses `mock`. No vendor is chosen, so the selfie check is off at launch and the apps hide it (`features.selfieCheck` in `GET /v1/config`) |
+| `IMAGE_MODERATION_PROVIDER` | No | `none` (default), `mock` (tests; refused in production) or `google` (Google Cloud Vision, signed in as the Cloud Run service account, no key; T16.3, docs/runbooks/photo-check.md) |
 | `VIDEO_PROVIDER` | No | `hms` (100ms, live video tours), `mock` (local only) or `none`; unset is `mock` locally and `none` elsewhere; production refuses `mock` |
 | `HMS_ACCESS_KEY`, `HMS_APP_SECRET`, `HMS_TEMPLATE_ID`, `HMS_SUBDOMAIN` | With `hms` | 100ms app access key and secret (sign the REST management token and each member's auth token; Secret Manager; the worker needs them too), the template for tour rooms (one role for the two members, no recording) and the Prebuilt subdomain (`<subdomain>.app.100ms.live`) |
 | `HMS_ROLE` | No | The template role both members join as (default `guest`) |
@@ -351,7 +348,7 @@ Until decided, staging uses the default `run.app` URLs.
 | `CORS_ALLOWED_ORIGINS`                                                   | No            | Comma-separated                                                                                                                                                                                                                                                                |
 | `WEB_PROXY_SECRET`                                                       | Yes           | Shared by the API and the web app's server (≥ 32 characters). Web users' API calls go through the web server (tokens stay in HttpOnly cookies, docs/05 §2); with this secret the API rate-limits them by the client IP the web server forwards instead of the web server's own |
 | `SEND_SMS_HOOK_SECRETS` | Yes | Standard Webhooks secret(s) Supabase Auth signs the Send SMS hook with; required outside local (docs/runbooks/supabase-auth-settings.md) |
-| `LIVENESS_WEBHOOK_SECRETS` | Yes | Standard Webhooks secret(s) of a liveness provider that sends webhooks; not needed with `aws` |
+| `LIVENESS_WEBHOOK_SECRETS` | Yes | Standard Webhooks secret(s) of the liveness provider, once one is chosen |
 | `LOCAL_IP_RATE_LIMIT_PER_MINUTE` | No | Local test runs only (refused elsewhere): a higher per-IP request limit |
 | `LOG_LEVEL` | No | `debug`, `info` (default), `warn` or `error` (the API also takes `fatal`, `trace` and `silent`) |
 | `APP_VERSION` | No | The version the API reports (default `0.0.0`) |
@@ -367,7 +364,6 @@ Until decided, staging uses the default `run.app` URLs.
 | `WEB_PROXY_SECRET`                   | Yes     | As for the API (same value)                                                                                                                          |
 | `WEB_MAP_ENABLED`                    | No      | `true` shows the Map option on the website's Discover (needs `GOOGLE_MAPS_WEB_API_KEY`); off by default because web map loads are billed
 | `GOOGLE_MAPS_WEB_API_KEY`            | No      | Maps JavaScript API browser key (public, in the page): restrict to the site's referrers and that API
-| `LIVENESS_COGNITO_IDENTITY_POOL_ID`  | No      | The Cognito identity pool whose guest role may only call `rekognition:StartFaceLivenessSession`; the selfie check page needs it (public by design). `LIVENESS_AWS_REGION` (default `AWS_REGION`, then `ap-south-1`) must match the pool. docs/runbooks/aws-rekognition.md |
 | `TRUST_PROXY_HOPS`                   | No      | Proxies in front of the web server whose `X-Forwarded-For` entry is trusted (Cloud Run: 1); the client IP sent to the API comes from that entry only |
 | `RATE_LIMIT_*`                       | No      | Tunable limits                                                                                                                                       |
 

@@ -7,7 +7,7 @@ is switched on with settings. Do **staging first**, check it, then production.
 | --- | --- | --- | --- |
 | WhatsApp, with Message Central SMS as the fallback | Sign-in codes, trusted-contact and SOS texts | [whatsapp-sms.md](whatsapp-sms.md) | `SMS_PROVIDER=whatsapp` |
 | Message Central eKYCNow | DigiLocker identity check | [digilocker.md](digilocker.md) | `DIGILOCKER_PROVIDER=messagecentral` |
-| AWS Rekognition | Photo check, selfie liveness, face match | [aws-rekognition.md](aws-rekognition.md) | `IMAGE_MODERATION_PROVIDER=aws`, `LIVENESS_PROVIDER=aws` |
+| Google Cloud Vision | Automatic photo check | [photo-check.md](photo-check.md) | `IMAGE_MODERATION_PROVIDER=google` |
 | 100ms | Live video tours | [video-100ms.md](video-100ms.md) | `VIDEO_PROVIDER=hms` |
 | Resend | Work and college email links | [email-resend.md](email-resend.md) | `EMAIL_PROVIDER=resend` |
 | Razorpay | Payments on the website | [razorpay.md](razorpay.md) | `PAYMENTS_PROVIDER=razorpay` |
