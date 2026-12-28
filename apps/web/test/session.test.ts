@@ -159,12 +159,12 @@ describe('browser sign-in client', () => {
       json(429, { code: 429, error_code: 'over_sms_send_rate_limit', msg: 'wait' }),
     );
     const auth = webAuthClient(supabase, fetchImpl);
-    expect(await auth.signInWithOtp({ phone: '+919812345678' })).toEqual({
+    expect(await auth.signInWithOtp({ email: 'asha@example.com' })).toEqual({
       error: { status: 429, code: 'over_sms_send_rate_limit' },
     });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://auth.test/auth/v1/otp');
-    expect(JSON.parse(String(init.body))).toMatchObject({ phone: '+919812345678' });
+    expect(JSON.parse(String(init.body))).toMatchObject({ email: 'asha@example.com' });
   });
   it('a verified session goes straight to the server cookie, not into the page', async () => {
     const calls: [string, RequestInit][] = [];
@@ -175,7 +175,9 @@ describe('browser sign-in client', () => {
         : new Response(null, { status: 204 });
     });
     const auth = webAuthClient(supabase, fetchImpl);
-    expect(await auth.verifyOtp({ phone: '+919812345678', token: '123456', type: 'sms' })).toEqual({
+    expect(
+      await auth.verifyOtp({ email: 'asha@example.com', token: '123456', type: 'email' }),
+    ).toEqual({
       error: null,
     });
     expect(calls.map(([u]) => u)).toEqual(['https://auth.test/auth/v1/verify', '/api/session']);
@@ -183,7 +185,7 @@ describe('browser sign-in client', () => {
   });
   it('wrong code, a session the server refused, or a malformed answer are errors', async () => {
     const wrong = webAuthClient(supabase, async () => json(403, { error_code: 'otp_expired' }));
-    expect(await wrong.verifyOtp({ phone: 'p', token: '1', type: 'sms' })).toEqual({
+    expect(await wrong.verifyOtp({ email: 'p', token: '1', type: 'email' })).toEqual({
       error: { status: 403, code: 'otp_expired' },
     });
     const refused = webAuthClient(supabase, async (url) =>
@@ -191,11 +193,11 @@ describe('browser sign-in client', () => {
         ? json(200, { access_token: 'A', refresh_token: 'R' })
         : new Response(null, { status: 403 }),
     );
-    expect((await refused.verifyOtp({ phone: 'p', token: '1', type: 'sms' })).error).toEqual({
+    expect((await refused.verifyOtp({ email: 'p', token: '1', type: 'email' })).error).toEqual({
       status: 500,
     });
     const odd = webAuthClient(supabase, async () => json(200, { nope: true }));
-    expect((await odd.verifyOtp({ phone: 'p', token: '1', type: 'sms' })).error).toEqual({
+    expect((await odd.verifyOtp({ email: 'p', token: '1', type: 'email' })).error).toEqual({
       status: 500,
     });
   });

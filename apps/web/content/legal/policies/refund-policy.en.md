@@ -22,7 +22,7 @@ Flatrimony is free to use. Two optional paid features are planned: **Move Pass**
 
 ## 3. How to ask
 
-Write to {{GRIEVANCE_EMAIL}} with the mobile number on your account, the purchase date and the payment reference from your receipt. We acknowledge within 48 hours and decide within 7 days.
+Write to {{GRIEVANCE_EMAIL}} with the email address on your account, the purchase date and the payment reference from your receipt. We acknowledge within 48 hours and decide within 7 days.
 
 ## 4. How refunds are paid
 

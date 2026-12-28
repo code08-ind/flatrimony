@@ -438,8 +438,8 @@ resource "google_monitoring_alert_policy" "safety_report" {
   depends_on = [google_project_service.apis]
 }
 
-# --- Auth abuse: OTP SMS sent (only once the founder sets a threshold) ---------------------------
-# Counts the Send SMS hook's sends, which every OTP goes through (the client's /v1/auth/otp-guard
+# --- Auth abuse: sign-in codes sent (only once the founder sets a threshold) ---------------------------
+# Counts the Send Email hook's sends, which every code goes through (the client's /v1/auth/otp-guard
 # pre-check can be skipped by calling Supabase Auth directly).
 
 resource "google_logging_metric" "otp_sent" {
@@ -457,12 +457,12 @@ resource "google_logging_metric" "otp_sent" {
 
 resource "google_monitoring_alert_policy" "otp_abuse" {
   count                 = var.otp_sms_alert_per_10min > 0 ? 1 : 0
-  display_name          = "OTP SMS sent above the threshold in 10 minutes (${var.environment})"
+  display_name          = "Sign-in codes sent above the threshold in 10 minutes (${var.environment})"
   combiner              = "OR"
   notification_channels = local.push_channels
 
   conditions {
-    display_name = "OTP SMS sent"
+    display_name = "Sign-in codes sent"
 
     condition_threshold {
       filter          = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.otp_sent.name}\" AND resource.type=\"cloud_run_revision\""
@@ -479,7 +479,7 @@ resource "google_monitoring_alert_policy" "otp_abuse" {
   }
 
   documentation {
-    content   = "More OTP SMS sent than usual: possible SMS pumping (spec §7.2). Check the API logs for event otp.refused (the hook's refusals) and the SMS vendor's spend; tighten the limits if needed. Runbook: docs/runbooks/monitoring.md."
+    content   = "More sign-in codes sent than usual: possibly someone sending codes to many addresses (spec §7.2). Check the API logs for event otp.refused (the hook's refusals) and Resend's daily limit; tighten the limits if needed. Runbook: docs/runbooks/monitoring.md."
     mime_type = "text/markdown"
   }
 

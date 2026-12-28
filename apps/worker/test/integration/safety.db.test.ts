@@ -1,6 +1,6 @@
 /**
  * Safety tasks on Postgres (T5.6; FR-SAFE-02, 03; docs/04 §12): sessions past their end are
- * ended at that time and every ended session's points, tokens and pending texts are cleared; texts
+ * ended at that time and every ended session's points, tokens and pending emails are cleared; emails
  * that failed are retried with backoff while the session is live, and given up after 5 tries or
  * when the contact is gone. Rows are written with triggers off (times in the past). Skipped
  * without DATABASE_URL.
@@ -12,13 +12,13 @@ import { createFieldCipher } from '@flatrimony/field-crypto';
 import { createDatabase, type Database } from '../../src/db.js';
 import { createLogger } from '../../src/log.js';
 import { MAX_ATTEMPTS, safetyAlertRetries, safetyPurge } from '../../src/tasks/safety.js';
-import type { SafetyMessage, SafetyTexter } from '@flatrimony/texting';
+import type { EmailMessage, EmailProvider } from '@flatrimony/texting';
 
 const URL = process.env.DATABASE_URL;
 const cipher = createFieldCipher(randomBytes(32));
 const WEB = 'https://web.flatrimony.test';
 
-describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
+describe.skipIf(!URL)('safety purge and email retries (Postgres)', () => {
   let db: Database;
   const users: string[] = [];
   const ctx = () => ({
@@ -27,14 +27,14 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
     signal: new AbortController().signal,
   });
 
-  function texter(fail = false): SafetyTexter & { texts: SafetyMessage[] } {
-    const texts: SafetyMessage[] = [];
+  function sender(fail = false): EmailProvider & { sent: EmailMessage[] } {
+    const sent: EmailMessage[] = [];
     return {
       name: 'test',
-      texts,
+      sent,
       async send(m) {
-        if (fail) throw Object.assign(new Error('down'), { name: 'SmsSendError' });
-        texts.push(m);
+        if (fail) throw Object.assign(new Error('down'), { name: 'EmailUnavailable' });
+        sent.push(m);
       },
     };
   }
@@ -53,11 +53,11 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
     return id;
   }
 
-  async function contact(userId: string, name: string, phone: string): Promise<string> {
+  async function contact(userId: string, name: string, email: string): Promise<string> {
     const r = await sql<{
       id: string;
-    }>`insert into public.trusted_contacts (user_id, name, phone_enc, phone_last4)
-      values (${userId}, ${name}, ${cipher.encrypt(phone, userId)}, ${phone.slice(-4)}) returning id`.execute(
+    }>`insert into public.trusted_contacts (user_id, name, email_enc, email_hint)
+      values (${userId}, ${name}, ${cipher.encrypt(email, userId)}, ${email}) returning id`.execute(
       db,
     );
     return r.rows[0]!.id;
@@ -143,8 +143,8 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
 
   it('retries a failed text with the link, backing off, and gives up after 5 tries or without a contact', async () => {
     const meera = await member('Meera');
-    const priya = await contact(meera, 'Priya', '+919822222222');
-    const rahul = await contact(meera, 'Rahul', '+919833333333');
+    const priya = await contact(meera, 'Priya', 'priya@example.com');
+    const rahul = await contact(meera, 'Rahul', 'rahul@example.com');
     const s = await session(meera, 10, 120);
     const due = await alert(s, priya, 'Priya', 1, 2);
     // Two tries made, the last a minute ago: it waits 2 minutes.
@@ -157,32 +157,27 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
       await sql<{
         id: string;
       }>`insert into private.safety_alerts (session_id, contact_id, contact_name, locale, token_enc)
-        values (${ended.id}, ${await contact(meera, 'Maa', '+919844444444')}, 'Maa', 'en',
+        values (${ended.id}, ${await contact(meera, 'Maa', 'maa@example.com')}, 'Maa', 'en',
           ${cipher.encrypt(ended.token, ended.id)}) returning id`.execute(db)
     ).rows[0]!.id;
-    const ok = texter();
-    // Other tests' pending alerts may be sent too: look at this test's numbers only.
-    await safetyAlertRetries({ cipher, texter: ok, webAppUrl: WEB }).run(ctx());
-    const mine = ok.texts.filter((x) => ['+919822222222', '+919833333333'].includes(x.phone));
+    const ok = sender();
+    // Other tests' pending alerts may be sent too: look at this test's addresses only.
+    await safetyAlertRetries({ cipher, email: ok, webAppUrl: WEB }).run(ctx());
+    const mine = ok.sent.filter((x) => ['priya@example.com', 'rahul@example.com'].includes(x.to));
     expect(mine).toHaveLength(1);
-    expect(mine[0]!.phone).toBe('+919822222222');
+    expect(mine[0]!.to).toBe('priya@example.com');
     expect(mine[0]!.text).toContain(`${WEB}/en/s#${s.token}`);
     expect(mine[0]!.text).toContain('Meera');
-    // The parts the WhatsApp template needs.
-    expect(mine[0]).toMatchObject({
-      kind: 'visit',
-      name: 'Meera',
-      url: `${WEB}/en/s#${s.token}`,
-      locale: 'en',
-    });
+    // The API's own first try used the same key, so one that arrived is not delivered twice.
+    expect(mine[0]!.idempotencyKey).toBe(`safety-${due}`);
     expect(await alertRow(due)).toMatchObject({ status: 'sent', attempts: 2 });
     expect(await alertRow(waiting)).toMatchObject({ status: 'pending', attempts: 2 });
     expect(await alertRow(removed)).toMatchObject({ status: 'failed' });
     expect(await alertRow(fresh)).toMatchObject({ status: 'pending', attempts: 0 });
-    expect(ok.texts.some((x) => x.phone === '+919844444444')).toBe(false);
+    expect(ok.sent.some((x) => x.to === 'maa@example.com')).toBe(false);
 
     // The vendor down: one more try is counted; the fifth gives up.
-    const down = texter(true);
+    const down = sender(true);
     const lastTry = await alert(
       await session(meera, 10, 120),
       rahul,
@@ -193,7 +188,7 @@ describe.skipIf(!URL)('safety purge and text retries (Postgres)', () => {
     await sql`update private.safety_alerts set last_attempt_at = now() - interval '1 hour' where id = ${waiting}`.execute(
       db,
     );
-    await safetyAlertRetries({ cipher, texter: down, webAppUrl: WEB }).run(ctx());
+    await safetyAlertRetries({ cipher, email: down, webAppUrl: WEB }).run(ctx());
     expect(await alertRow(waiting)).toMatchObject({ status: 'pending', attempts: 3 });
     expect(await alertRow(lastTry)).toMatchObject({ status: 'failed', attempts: MAX_ATTEMPTS });
   });

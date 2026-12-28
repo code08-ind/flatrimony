@@ -1,8 +1,11 @@
 /**
- * Staff sign-in (FR-ADM-01): a code to the staff member's phone, verified with Supabase Auth from
+ * Staff sign-in (FR-ADM-01): a code to the staff member's email, verified with Supabase Auth from
  * the browser, then handed once to this site's server (HttpOnly cookies, /api/session). A code
- * never creates an account here (`create_user: false`): staff are existing accounts given a role.
+ * never creates an account here (`create_user: false`): staff are existing accounts given a role. (Google
+ * sign-in would create one for anybody who tried it, so it is not offered here.)
  */
+import { normaliseEmail } from '@flatrimony/shared';
+
 export interface PublicConfig {
   supabaseUrl: string;
   supabaseAnonKey: string;
@@ -10,12 +13,9 @@ export interface PublicConfig {
 
 type Result = { ok: true } | { ok: false; message: string };
 
-const MOBILE = /^[6-9]\d{9}$/;
-
-/** "98765 43210" → "+919876543210", or null. */
-export function toE164(input: string): string | null {
-  const digits = input.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-  return MOBILE.test(digits) ? `+91${digits}` : null;
+/** The address trimmed and in lower case, or null. */
+export function cleanEmail(input: string): string | null {
+  return normaliseEmail(input)?.address.toLowerCase() ?? null;
 }
 
 const headers = (c: PublicConfig) => ({
@@ -23,18 +23,18 @@ const headers = (c: PublicConfig) => ({
   'content-type': 'application/json',
 });
 
-export async function sendCode(config: PublicConfig, phone: string): Promise<Result> {
+export async function sendCode(config: PublicConfig, email: string): Promise<Result> {
   try {
     const res = await fetch(`${config.supabaseUrl}/auth/v1/otp`, {
       method: 'POST',
       headers: headers(config),
-      body: JSON.stringify({ phone, create_user: false }),
+      body: JSON.stringify({ email, create_user: false }),
       signal: AbortSignal.timeout(15_000),
     });
     if (res.status === 429)
       return { ok: false, message: 'Too many codes. Wait a little, then try again.' };
-    // Any other answer moves on to the code step, so this page never says whether a number has an
-    // account (a code only reaches a staff member's phone; T6.3 adds Cloudflare Access in front).
+    // Any other answer moves on to the code step, so this page never says whether an address has an
+    // account (a code only reaches a staff member's mailbox; T6.3 adds Cloudflare Access in front).
     return { ok: true };
   } catch {
     return { ok: false, message: 'No connection. Try again.' };
@@ -43,14 +43,14 @@ export async function sendCode(config: PublicConfig, phone: string): Promise<Res
 
 export async function verifyCode(
   config: PublicConfig,
-  phone: string,
+  email: string,
   code: string,
 ): Promise<Result> {
   try {
     const res = await fetch(`${config.supabaseUrl}/auth/v1/verify`, {
       method: 'POST',
       headers: headers(config),
-      body: JSON.stringify({ phone, token: code, type: 'sms' }),
+      body: JSON.stringify({ email, token: code, type: 'email' }),
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok)

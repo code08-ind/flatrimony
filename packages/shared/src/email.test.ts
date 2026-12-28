@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { emailProblem, isCollegeDomain, normaliseEmail } from './email.js';
+import {
+  accountMailbox,
+  EmailAddress,
+  emailHint,
+  emailProblem,
+  isCollegeDomain,
+  normaliseEmail,
+} from './email.js';
 
 describe('normaliseEmail', () => {
   it('lower-cases the domain, keeps the local part for delivery, drops +tags for the canonical', () => {
@@ -71,5 +78,34 @@ describe('emailProblem', () => {
     expect(isCollegeDomain('ac.in')).toBe(false);
     expect(isCollegeDomain('edu')).toBe(false);
     expect(isCollegeDomain('du.ac.in')).toBe(true);
+  });
+});
+
+describe('accountMailbox (one account per mailbox, and bans)', () => {
+  it('is one mailbox whatever the case and +tag', () => {
+    for (const a of ['Asha@Example.com', 'asha+flat@example.com', ' asha@example.com '])
+      expect(accountMailbox(a), a).toBe('asha@example.com');
+  });
+
+  it('ignores dots only at Gmail, whose two domains are one', () => {
+    for (const a of ['asha.rao@gmail.com', 'ashaRao+x@gmail.com', 'a.s.h.a.rao@googlemail.com'])
+      expect(accountMailbox(a), a).toBe('asharao@gmail.com');
+    expect(accountMailbox('asha.rao@example.com')).toBe('asha.rao@example.com');
+  });
+
+  it('is null for what is not an address', () => {
+    for (const a of ['', 'asha', '+919812345678']) expect(accountMailbox(a), a).toBeNull();
+  });
+});
+
+describe('emailHint and EmailAddress', () => {
+  it('shows the first letter and the domain only', () => {
+    expect(emailHint('Asha.Rao+x@Example.com')).toBe('A…@example.com');
+    expect(emailHint('nope')).toBeNull();
+  });
+
+  it('accepts a trimmed address and nothing else', () => {
+    expect(EmailAddress.parse(' asha@example.com ')).toBe('asha@example.com');
+    expect(EmailAddress.safeParse('+919812345678').success).toBe(false);
   });
 });

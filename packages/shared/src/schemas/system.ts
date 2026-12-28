@@ -1,7 +1,8 @@
 /** Health, public config, reference data and the OTP guard (docs/05 §2, §8.1). */
 import { z } from 'zod';
 import { ConsentPurpose, LifestyleAttribute, ProductCode } from '../enums.js';
-import { IndianPhone, LatLng, Paise, SemVer } from '../primitives.js';
+import { EmailAddress } from '../email.js';
+import { LatLng, Paise, SemVer } from '../primitives.js';
 import { PolicyVersion } from './me.js';
 
 export const HealthResponse = z.object({ status: z.literal('ok') });
@@ -78,12 +79,16 @@ export type ReferenceData = z.infer<typeof ReferenceData>;
 
 /** `POST /v1/auth/otp-guard` (FR-AUTH-02, FR-AUTH-08). */
 export const OtpGuardRequest = z.object({
-  phone: IndianPhone,
+  /** The address the code goes to (migration 0069; phone sign-in is off for now). */
+  email: EmailAddress,
   deviceId: z.string().min(8).max(200),
   integrityToken: z.string().min(1).max(20_000).optional(),
-  /** Where the code should go: WhatsApp (default) or SMS (T16.1). Used by the Send SMS hook. */
-  channel: z.enum(['whatsapp', 'sms']).optional(),
-  /** The member's language, for the WhatsApp message (default en). */
-  language: z.enum(['en', 'hi']).optional(),
 });
 export const OtpGuardResponse = z.object({ allowed: z.literal(true) });
+
+/** `POST /v1/auth/review-code`: Google Play reviewers' fixed code (docs/launch/play-store.md §6). */
+export const ReviewCodeRequest = z.object({
+  email: EmailAddress,
+  code: z.string().regex(/^\d{6}$/),
+});
+export const ReviewCodeResponse = z.object({ token: z.string().regex(/^\d{6}$/) });

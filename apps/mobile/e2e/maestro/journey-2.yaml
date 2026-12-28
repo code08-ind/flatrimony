@@ -8,7 +8,7 @@
 # (digilocker-approve.js): the emulator's browser cannot reach the API on the host.
 #
 #   maestro test e2e/maestro/journey-2.yaml -e API_URL=http://localhost:8080
-# Each run signs up a new +91 98… number. CI's database is thrown away afterwards; against a local
+# Each run signs up a new address. CI's database is thrown away afterwards; against a local
 # database, delete those users yourself.
 appId: in.flatrimony.app.local
 env:
@@ -19,7 +19,7 @@ env:
 # later to block the record button.
 - launchApp:
     clearState: true
-- runScript: new-phone.js
+- runScript: new-email.js
 - runFlow:
     when:
       visible: ".*isn't responding"
@@ -32,16 +32,12 @@ env:
     timeout: 90000
 - tapOn:
     id: continue-en
-- tapOn: { id: 'key-${output.p0}' }
-- tapOn: { id: 'key-${output.p1}' }
-- tapOn: { id: 'key-${output.p2}' }
-- tapOn: { id: 'key-${output.p3}' }
-- tapOn: { id: 'key-${output.p4}' }
-- tapOn: { id: 'key-${output.p5}' }
-- tapOn: { id: 'key-${output.p6}' }
-- tapOn: { id: 'key-${output.p7}' }
-- tapOn: { id: 'key-${output.p8}' }
-- tapOn: { id: 'key-${output.p9}' }
+- extendedWaitUntil:
+    visible: { id: email }
+    timeout: 15000
+- tapOn: { id: email }
+- inputText: ${output.email}
+- hideKeyboard
 - tapOn:
     id: send-code
 - extendedWaitUntil:

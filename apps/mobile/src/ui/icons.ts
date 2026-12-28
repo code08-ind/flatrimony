@@ -15,7 +15,6 @@ export { CalendarBlank } from 'phosphor-react-native/src/icons/CalendarBlank';
 export { Car } from 'phosphor-react-native/src/icons/Car';
 export { CaretLeft } from 'phosphor-react-native/src/icons/CaretLeft';
 export { CaretRight } from 'phosphor-react-native/src/icons/CaretRight';
-export { ChatCircleDots } from 'phosphor-react-native/src/icons/ChatCircleDots';
 export { Check } from 'phosphor-react-native/src/icons/Check';
 export { CigaretteSlash } from 'phosphor-react-native/src/icons/CigaretteSlash';
 export { Clock } from 'phosphor-react-native/src/icons/Clock';

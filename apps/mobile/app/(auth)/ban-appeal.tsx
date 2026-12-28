@@ -3,8 +3,8 @@ import { StyleSheet, Text, TextInput } from 'react-native';
 import { router } from 'expo-router';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { BanAppealVerified } from '@flatrimony/shared';
-import { banAppeal, getBanAppealPhone } from '../../src/banAppeal';
-import { BAN_APPEAL_FAILURE_KEY as FAILURE_KEY, formatNational } from '@flatrimony/client';
+import { banAppeal, getBanAppealEmail } from '../../src/banAppeal';
+import { BAN_APPEAL_FAILURE_KEY as FAILURE_KEY } from '@flatrimony/client';
 import { textStyle, theme } from '../../src/theme';
 import { useT } from '../../src/useT';
 import { BackButton, PrimaryButton, SecondaryButton } from '../../src/ui/buttons';
@@ -19,18 +19,18 @@ type Step =
   | { kind: 'sent' };
 
 /**
- * Appeal a ban from the sign-in screen (docs/07 S5), as other apps do: prove the number is yours
+ * Appeal a ban from the sign-in screen (docs/07 S5), as other apps do: prove the address is yours
  * with a code to it, then see your appeal's status or write one. Admins decide; a lifted ban lets
- * the number sign in again. Nothing here signs the member in.
+ * the member sign in again. Nothing here signs the member in.
  */
 export default function BanAppealScreen() {
   const { t, locale } = useT();
-  const phone = getBanAppealPhone();
+  const email = getBanAppealEmail();
   const [step, setStep] = useState<Step>({ kind: 'start' });
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<MessageKey | null>(phone ? null : 'banAppeal.noNumber');
+  const [problem, setProblem] = useState<MessageKey | null>(email ? null : 'banAppeal.noEmail');
 
   const run = async (work: () => Promise<void>) => {
     if (busy) return;
@@ -45,8 +45,8 @@ export default function BanAppealScreen() {
 
   const sendCode = () =>
     run(async () => {
-      if (!phone) return;
-      const r = await banAppeal.sendCode(phone);
+      if (!email) return;
+      const r = await banAppeal.sendCode(email);
       if (!r.ok) return setProblem(FAILURE_KEY[r.failure]);
       setCode('');
       setStep({ kind: 'code' });
@@ -54,8 +54,8 @@ export default function BanAppealScreen() {
 
   const verify = () =>
     run(async () => {
-      if (!phone || !/^\d{6}$/.test(code)) return setProblem('banAppeal.codeInvalid');
-      const r = await banAppeal.verify(phone, code);
+      if (!email || !/^\d{6}$/.test(code)) return setProblem('banAppeal.codeInvalid');
+      const r = await banAppeal.verify(email, code);
       if (!r.ok) return setProblem(FAILURE_KEY[r.failure]);
       setStep(
         r.data.appeal
@@ -77,16 +77,16 @@ export default function BanAppealScreen() {
     <Screen>
       <BackButton
         label={t('common.back')}
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/phone'))}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/email'))}
       />
       <Text style={textStyle('display', locale)} accessibilityRole="header">
         {t('banAppeal.title')}
       </Text>
 
-      {step.kind === 'start' && phone && (
+      {step.kind === 'start' && email && (
         <>
           <Text style={[textStyle('body', locale), styles.secondary]}>
-            {t('banAppeal.intro', { number: `+91 ${formatNational(phone.slice(3))}` })}
+            {t('banAppeal.intro', { email })}
           </Text>
           <PrimaryButton
             label={t('banAppeal.sendCode')}
@@ -109,7 +109,7 @@ export default function BanAppealScreen() {
             value={code}
             onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
             keyboardType="number-pad"
-            autoComplete="sms-otp"
+            autoComplete="one-time-code"
             textContentType="oneTimeCode"
             maxLength={6}
             accessibilityLabel={t('banAppeal.codeLabel')}

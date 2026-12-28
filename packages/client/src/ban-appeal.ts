@@ -1,6 +1,6 @@
 /**
  * A banned member's appeal from the sign-in screen (docs/07 S5; docs/05 §8.13), on Android and the
- * website: the API texts a code to the number, and the code gives a ticket for this one appeal,
+ * website: the API emails a code to the address, and the code gives a ticket for this one appeal,
  * never a session.
  */
 import type { MessageKey } from '@flatrimony/i18n';
@@ -49,9 +49,9 @@ export function banAppealClient(
     return { ok: false, failure: failures[code] ?? 'error' };
   }
   return {
-    sendCode: (phone: string) => send<void>('/ban-appeals/code', { phone }),
-    verify: (phone: string, code: string) =>
-      send('/ban-appeals/verify', { phone, code }, BanAppealVerified),
+    sendCode: (email: string) => send<void>('/ban-appeals/code', { email }),
+    verify: (email: string, code: string) =>
+      send('/ban-appeals/verify', { email, code }, BanAppealVerified),
     appeal: (ticket: string, message: string) =>
       send('/ban-appeals', { ticket, message }, AppealCreated),
   };

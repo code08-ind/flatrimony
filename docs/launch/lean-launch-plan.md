@@ -13,7 +13,7 @@ exclude GST unless stated. Nothing here is tax or legal advice.
 
 | Area | Choice | Cost a year | Notes |
 | --- | --- | --- | --- |
-| Sign-in codes | WhatsApp authentication messages through Meta's Cloud API; SMS fallback through Message Central VerifyNow (sends under its own DLT registration) | ~₹160 | No DLT registration of our own. About ₹0.115 per WhatsApp code (Meta rate card from 1 Oct 2026); fallback SMS about ₹0.10–0.20. Safety texts (trusted contacts, SOS) use the same route. |
+| Sign-in | Google, or a code by email (28 Dec 2026; was WhatsApp with an SMS fallback) | ₹0 | Google sign-in is free; codes go through Resend's free tier. No Meta account, no DLT. Safety messages to trusted contacts are emails too. |
 | Identity (DigiLocker only) | Message Central eKYCNow | ₹250–1,000 | ₹2.49 per check on its pricing page; another of its pages says ₹10. Confirm before signing up. Setu (₹4) is the fallback. |
 | Selfie liveness and face match | None at launch (28 Dec 2026; was AWS Rekognition) | ₹0 | Optional in the PRD (P1); DigiLocker verifies identity. |
 | Live video tours | 100ms | ₹0 | 10,000 free participant-minutes a month. Daily.co is the equal alternative. |
@@ -21,14 +21,13 @@ exclude GST unless stated. Nothing here is tax or legal advice.
 | Maps and place search | Google Maps Platform, India pricing | ₹0 | Far inside the free monthly caps; place autocomplete is free when the session ends in a place-details call. |
 | Database, sign-in, storage | Supabase free plan: one live project and one staging project | ₹0 | Free projects pause after a week without activity and have no daily backups. Move the live project to Pro ($25 a month, ~₹26,400 a year) once real members depend on the data. |
 | API, worker, website | Google Cloud Run free monthly allowance, live and staging | ~₹0 | Check the small charges for container storage, secrets and schedulers; budget alerts catch anything else. |
-| Email (work and college email links) | Resend free tier | ₹0 | Needs the domain's DNS records. |
+| Email (sign-in codes, safety, work and college links) | Resend free tier | ₹0 | Needs the domain's DNS records. Has a daily limit: watch it on a busy day. |
 | Domain | flatrimony.in | ~₹700–1,000 | Already used in the code, the legal pages and emails. |
-| WhatsApp number | A SIM or number not already on WhatsApp | ~₹100–300 | One number per app. |
 | Google Play developer account | One-time | ~₹2,200 ($25) | Needed to publish the Android app. |
-| **Total** | | **~₹3,500–5,000** | |
+| **Total** | | **~₹3,200–4,500** | |
 | Payments | Razorpay on the website; Google Play Billing in the Android app | A share of each sale | Section 2. |
 
-At this size that is about ₹35–50 per member in year one, mostly the one-time Play account and the
+At this size that is about ₹32–45 per member in year one, mostly the one-time Play account and the
 domain. Usage costs are about ₹6–14 per member a year.
 
 ## 2. Payments
@@ -56,8 +55,7 @@ domain. Usage costs are about ₹6–14 per member a year.
 Each replaces a test provider and stays switchable, so the mocks keep working locally and in CI; a
 mock is still refused in production.
 
-1. WhatsApp OTP (Meta Cloud API) with the Message Central SMS fallback, in the Send SMS hook and the
-   safety texts.
+1. Google sign-in and email codes (28 Dec 2026; the WhatsApp and SMS code stays, switched off).
 2. DigiLocker through Message Central.
 3. Google Cloud Vision: photo moderation (replaced AWS Rekognition on 28 Dec 2026).
 4. 100ms for video tours.
@@ -79,12 +77,11 @@ Items 1–8 do not depend on each other. Each gets tests and a review, and merge
 1. Before paying anything, confirm in writing:
    - **Razorpay:** an individual account can sell Move Pass (describe it as flatmate and roommate
      finding).
-   - **Meta:** an individual can run a WhatsApp Business account. If not, Firebase Phone Auth (about
-     ₹6 per code, first 10 a day free) becomes the main route, about ₹7,800 a year at 100 members.
    - **Message Central:** the DigiLocker price per check, and that it accepts an individual.
-2. Free accounts: Message Central, 100ms, Resend, Google Cloud (with Maps), two Supabase
+2. Free accounts: Message Central, 100ms, Resend, Google Cloud (with Maps and the
+   sign-in client), two Supabase
    projects.
-3. Paid: the domain, the WhatsApp number, the Google Play developer account.
+3. Paid: the domain, the Google Play developer account.
 
 ### Step 4: connect and launch
 
@@ -104,8 +101,7 @@ Items 1–8 do not depend on each other. Each gets tests and a review, and merge
   matter.
 - **More apps later:** on Supabase Pro the $25 plan fee covers the organisation and its first
   project; each further project adds about $10 a month (~₹10,500 a year) on the smallest server. Two
-  free projects suit apps still being built. WhatsApp codes need no registration per app, only one
-  number each.
+  free projects suit apps still being built. Email codes need only a verified domain per app.
 
 ## 5. Reference: costs at larger sizes
 

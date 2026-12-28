@@ -108,7 +108,8 @@ export function routedSmsProvider(opts: {
 
 /** The settings the real providers read (a subset of Env). */
 export interface SmsSettings {
-  SMS_PROVIDER: 'mock' | 'whatsapp' | 'message_central';
+  /** `none`: phone sign-in, number sharing and texts are off (since migration 0069). */
+  SMS_PROVIDER: 'none' | 'mock' | 'whatsapp' | 'message_central';
   WHATSAPP_ACCESS_TOKEN?: string | undefined;
   WHATSAPP_PHONE_NUMBER_ID?: string | undefined;
   WHATSAPP_OTP_TEMPLATE?: string | undefined;
@@ -167,6 +168,7 @@ function messageCentralConfig(
 
 /** What is wrong with the settings (names only), or null. The API and the worker refuse to start. */
 export function smsSettingsProblem(s: SmsSettings): string | null {
+  if (s.SMS_PROVIDER === 'none') return null;
   const mc = [
     s.MESSAGE_CENTRAL_CUSTOMER_ID,
     s.MESSAGE_CENTRAL_KEY,
@@ -309,3 +311,4 @@ export {
   type MessageCentralConfig,
 } from './message-central.js';
 export { whatsappOtpProvider, whatsappSafetyTexter, type WhatsAppConfig } from './whatsapp.js';
+export * from './email.js';

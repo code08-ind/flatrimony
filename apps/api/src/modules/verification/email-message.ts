@@ -4,7 +4,7 @@
  * Hindi is a draft for the founder's language review (T0.12).
  */
 import type { EmailVerificationType } from '@flatrimony/shared';
-import type { EmailMessage } from '../../lib/email.js';
+import type { EmailMessage } from '@flatrimony/texting';
 
 type Locale = 'en' | 'hi';
 

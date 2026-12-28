@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import {
-  displayE164,
   fetchWithTimeout,
   requestErrorKey,
   requestOtp,
@@ -26,7 +25,7 @@ import {
   type DataExport,
 } from '@flatrimony/shared';
 import { api } from '../../../src/api';
-import { ChangePhone } from '../../../src/profile/ChangePhone';
+import { ChangeEmail } from '../../../src/profile/ChangeEmail';
 import { useSession } from '../../../src/auth/session';
 import { config } from '../../../src/config';
 import { getDeviceId } from '../../../src/device';
@@ -42,7 +41,7 @@ const OPTIONAL = ['marketing', 'analytics'] as const;
 /**
  * Your data and account (T6.5; FR-PRIV-01..03; docs/06 §8.13 settings): download a copy of your
  * data (ready within 7 days, links for 24 hours), the optional permissions (marketing, analytics),
- * and deleting the account, confirmed with a new code to the member's phone (the API needs a sign-in
+ * and deleting the account, confirmed with a new code to the member's email (the API needs a sign-in
  * within the last 5 minutes); then the app signs out.
  */
 export default function PrivacyScreen() {
@@ -201,19 +200,15 @@ export default function PrivacyScreen() {
         </View>
       )}
 
-      <ChangePhone
-        phone={session?.user.phone ? `+${session.user.phone.replace(/^\+/, '')}` : null}
-      />
+      <ChangeEmail email={session?.user.email ?? null} />
 
-      <DeleteAccount
-        phone={session?.user.phone ? `+${session.user.phone.replace(/^\+/, '')}` : null}
-      />
+      <DeleteAccount email={session?.user.email ?? null} />
     </Screen>
   );
 }
 
 /** Delete: explain, send a new code, enter it, then delete and sign out. */
-function DeleteAccount({ phone }: { phone: string | null }) {
+function DeleteAccount({ email }: { email: string | null }) {
   const { t, locale } = useT();
   const [step, setStep] = useState<'idle' | 'confirm' | 'code'>('idle');
   const [code, setCode] = useState('');
@@ -221,7 +216,7 @@ function DeleteAccount({ phone }: { phone: string | null }) {
   const [error, setError] = useState<MessageKey | null>(null);
 
   const send = async () => {
-    if (!phone || !supabase) return setError('privacy.delete.noPhone');
+    if (!email || !supabase) return setError('privacy.delete.noEmail');
     setBusy(true);
     setError(null);
     const r = await requestOtp(
@@ -233,7 +228,8 @@ function DeleteAccount({ phone }: { phone: string | null }) {
         appVersion: config.appVersion,
         platform: Platform.OS === 'web' ? 'web' : 'android',
       },
-      phone,
+      email,
+      { language: locale },
     );
     setBusy(false);
     if (r.ok) setStep('code');
@@ -245,10 +241,10 @@ function DeleteAccount({ phone }: { phone: string | null }) {
   };
 
   const confirm = async () => {
-    if (!phone || !supabase || busy) return;
+    if (!email || !supabase || busy) return;
     setBusy(true);
     setError(null);
-    const v = await verifyOtp({ auth: supabase.auth }, phone, code.trim());
+    const v = await verifyOtp({ auth: supabase.auth }, email, code.trim());
     if (!v.ok) {
       setBusy(false);
       return setError(verifyErrorKey(v.reason));
@@ -290,7 +286,7 @@ function DeleteAccount({ phone }: { phone: string | null }) {
             {t('privacy.delete.confirmTitle')}
           </Text>
           <Text style={[textStyle('body', locale), styles.secondary]}>
-            {t('privacy.delete.confirmBody', { phone: phone ? displayE164(phone) : '' })}
+            {t('privacy.delete.confirmBody', { email: email ?? '' })}
           </Text>
           <SecondaryButton
             testID="delete-send-code"
@@ -325,7 +321,7 @@ function DeleteAccount({ phone }: { phone: string | null }) {
             value={code}
             onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
             keyboardType="number-pad"
-            autoComplete="sms-otp"
+            autoComplete="one-time-code"
             textContentType="oneTimeCode"
             maxLength={6}
             accessibilityLabel={t('privacy.delete.code')}

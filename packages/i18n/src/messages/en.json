@@ -40,21 +40,20 @@
     "contacts": {
       "title": "Trusted contacts",
       "intro": "Up to 3 people who get a link to your live location when you share it, and an alert if you send an SOS.",
-      "notice": "We text them only when you share your location or send an SOS.",
+      "notice": "We email them only when you share your location or send an SOS.",
       "empty": "No trusted contacts yet.",
       "add": "Add a trusted contact",
       "name": "Name",
-      "phone": "Mobile number",
       "save": "Add contact",
       "remove": "Remove {name}",
-      "ending": "Number ending {last4}",
       "full": "You have 3 trusted contacts. Remove one to add another.",
-      "invalidPhone": "Enter a 10-digit Indian mobile number.",
       "invalidName": "Enter a name.",
       "error": "We couldn't save that. Try again.",
-      "duplicate": "This number is already one of your trusted contacts.",
-      "own": "Add someone else: this is your own number.",
-      "loadError": "We couldn’t load your trusted contacts. Try again."
+      "duplicate": "This email is already one of your trusted contacts.",
+      "own": "Add someone else: this is your own email.",
+      "loadError": "We couldn’t load your trusted contacts. Try again.",
+      "email": "Email address",
+      "invalidEmail": "Enter a valid email address."
     },
     "share": {
       "start": "Share live location",
@@ -131,41 +130,43 @@
     "chooseLanguage": "Choose language to continue / भाषा चुनें"
   },
   "auth": {
-    "phone": {
-      "title": "What's your phone number?",
-      "subtitle": "We'll send a 6-digit verification code. Your number stays private: another member sees it only if you both choose to share.",
-      "label": "Mobile number",
-      "clear": "Clear number",
-      "digilockerNote": "Everyone you chat with is DigiLocker verified",
-      "sendCode": "Send code",
-      "securedKeypad": "Secured keypad",
-      "invalid": "Enter a 10-digit Indian mobile number.",
-      "startDigit": "Indian mobile numbers start with 6, 7, 8 or 9."
-    },
     "otp": {
-      "overline": "Mobile authentication",
+      "overline": "Check your email",
       "title": "Enter the code",
-      "sentTo": "Sent to {phone}",
-      "wrongNumber": "Wrong number?",
+      "sentTo": "Sent to {email}",
       "codeLabel": "One-time code",
       "wrongCode": "That code didn’t match or has expired.",
       "tooManyAttempts": "Too many tries. Wait a few minutes, then ask for a new code.",
       "resendIn": "Resend in {time}",
       "resend": "Resend code",
       "resent": "New code sent.",
-      "checkWhatsApp": "Look for the code in WhatsApp. It can take a moment.",
-      "sendBySms": "Send the code by SMS instead",
-      "resentBySms": "The code was sent by SMS.",
-      "verify": "Verify & Continue"
+      "verify": "Verify & Continue",
+      "wrongEmail": "Wrong email?",
+      "checkSpam": "It can take a minute. Look in your spam folder too."
     },
     "errors": {
       "rateLimited": "Too many attempts. Try again in {minutes} min.",
       "resendTooSoon": "Please wait a few seconds before asking for another code.",
       "tooManyRequests": "Too many requests right now. Try again in a few minutes.",
-      "banned": "This number can’t be used on Flatrimony. If you think this is a mistake, you can appeal.",
+      "banned": "This email or device can’t be used on Flatrimony. If you think this is a mistake, you can appeal.",
       "network": "No internet connection. Check your connection and try again.",
       "unavailable": "Something went wrong on our side. Please try again.",
       "notConfigured": "Sign-in isn’t set up in this build yet."
+    },
+    "email": {
+      "title": "What's your email?",
+      "subtitle": "We'll send a 6-digit code to it. Other members never see your email.",
+      "label": "Email address",
+      "placeholder": "you@example.com",
+      "clear": "Clear email",
+      "digilockerNote": "Everyone you chat with is DigiLocker verified",
+      "sendCode": "Send code",
+      "invalid": "Enter a valid email address."
+    },
+    "google": {
+      "button": "Continue with Google",
+      "or": "or",
+      "failed": "Google sign-in didn't work. Try again, or use a code sent to your email."
     }
   },
   "onboarding": {
@@ -579,11 +580,11 @@
     },
     "deleteAccount": {
       "title": "Delete your account",
-      "intro": "Enter the mobile number of your Flatrimony account. We'll send a code to it to make sure it's you.",
+      "intro": "Enter the email of your Flatrimony account. We'll send a code to it to make sure it's you.",
       "appNote": "You can also do this in the app: Profile → Your data and account → Delete account.",
       "doneTitle": "Your account is being deleted",
       "doneBody": "Your profile is hidden and your chats have ended. Everything else is deleted by {date}, except the minimal records the law requires us to keep.",
-      "noProfile": "There is no Flatrimony profile for this number, so there is nothing to delete.",
+      "noProfile": "There is no Flatrimony profile for this email, so there is nothing to delete.",
       "home": "Back to Flatrimony",
       "footerLink": "Delete your account"
     },
@@ -651,7 +652,7 @@
       },
       "identityInUse": {
         "title": "This identity is on another account",
-        "body": "Each person can have one Flatrimony account. Sign in with the number you used before."
+        "body": "Each person can have one Flatrimony account. Sign in with the email you used before."
       },
       "banned": {
         "title": "We can’t verify this identity",
@@ -1526,12 +1527,6 @@
     "checkedInThem": "{name} checked in",
     "checkInHint": "Checking in tells {name} you've arrived."
   },
-  "sms": {
-    "safety": {
-      "visit": "Flatrimony: {name} is meeting someone about a flat and is sharing their live location with you: {url} If they need help, call 112.",
-      "sos": "Flatrimony SOS: {name} needs help. Their location: {url} If you cannot reach them, call 112."
-    }
-  },
   "inbox": {
     "title": "Notifications",
     "empty": "Nothing new yet. New Rishtas, messages and meet-ups show up here.",
@@ -1547,7 +1542,7 @@
     "intro": "Choose what reaches your phone. Everything still shows in Notifications in the app.",
     "categories": {
       "matches": "New Rishtas",
-      "messages": "Messages, numbers and addresses",
+      "messages": "Messages and addresses",
       "meetups": "Pehli Mulaqat",
       "listings": "Your listing",
       "account": "Account and verification"
@@ -1654,7 +1649,7 @@
     "consents": {
       "title": "Optional permissions",
       "marketing": "News and offers from Flatrimony",
-      "analytics": "Help improve the app with usage data (an ID, never your name or number)",
+      "analytics": "Help improve the app with usage data (an ID, never your name or email)",
       "error": "We couldn't save that. Try again."
     },
     "delete": {
@@ -1662,13 +1657,13 @@
       "body": "Your profile is hidden at once and your chats end. Everything is deleted within 30 days, except the minimal records the law requires us to keep.",
       "start": "Delete my account",
       "confirmTitle": "Confirm it's you",
-      "confirmBody": "We'll send a code to {phone}. Enter it to delete your account.",
+      "confirmBody": "We'll send a code to {email}. Enter it to delete your account.",
       "send": "Send code",
       "code": "6-digit code",
       "final": "Delete my account now",
       "cancel": "Keep my account",
-      "noPhone": "We couldn't find your phone number. Sign in again, then try.",
-      "error": "We couldn't delete your account. Try again."
+      "error": "We couldn't delete your account. Try again.",
+      "noEmail": "We couldn't find your email. Sign in again, then try."
     }
   },
   "landing": {
@@ -1741,7 +1736,7 @@
       "verifyTitle": "Govt ID via DigiLocker",
       "verifyBody": "Identity verified with DigiLocker before anyone can chat; work email optional.",
       "chatTitle": "Chat in the app",
-      "chatBody": "Filter potential flatmates on sleep hours, WFH routine and commute, with no phone number shared until you both approve.",
+      "chatBody": "Filter potential flatmates on sleep hours, WFH routine and commute. Your email stays private the whole time.",
       "meetTitle": "Meet First (Pehli Mulaqat)",
       "meetBody": "Meet first in a busy public place before paying anything."
     },
@@ -1782,9 +1777,9 @@
         "25k_35k": "₹25,000 - ₹35,000 / mo",
         "over_35k": "₹35,000+ / mo"
       },
-      "contact": "WhatsApp or Work Email",
-      "contactPlaceholder": "+91 98765 43210 or name@company.com",
-      "contactInvalid": "Enter a 10-digit Indian mobile number or an email address.",
+      "contact": "Email",
+      "contactPlaceholder": "name@example.com",
+      "contactInvalid": "Enter a valid email address.",
       "personaRequired": "Choose what describes you.",
       "submit": "Join the waitlist",
       "sending": "Joining…",
@@ -1819,34 +1814,9 @@
     "allDevices": "Sign out of all devices",
     "busy": "Signing out…",
     "allConfirmTitle": "Sign out of all devices?",
-    "allConfirmBody": "You will be signed out on every phone and browser, this one included, and they stop getting notifications. You need a code to sign in again.",
+    "allConfirmBody": "You will be signed out on every phone and browser, this one included, and they stop getting notifications. You will need to sign in again.",
     "allConfirm": "Sign out everywhere",
     "error": "Could not sign out. Check your connection and try again."
-  },
-  "phoneChange": {
-    "title": "Phone number",
-    "current": "You sign in with {phone}.",
-    "start": "Change number",
-    "oldTitle": "First, confirm your current number",
-    "oldBody": "We will send a code to {phone}.",
-    "send": "Send code",
-    "code": "6-digit code",
-    "confirmOld": "Confirm",
-    "newTitle": "Your new number",
-    "newLabel": "New mobile number",
-    "newBody": "A code goes to the new number next.",
-    "sendNew": "Send code to new number",
-    "newCodeTitle": "Enter the code sent to {phone}",
-    "finish": "Change number",
-    "done": "Your number is now {phone}. Sign in with it from now on.",
-    "cancel": "Cancel",
-    "errors": {
-      "same": "That is already your number.",
-      "inUse": "This number cannot be used. Try another one.",
-      "invalid": "Enter a 10-digit Indian mobile number.",
-      "expired": "It has been more than 5 minutes. Confirm your current number again.",
-      "failed": "Could not change the number. Check your connection and try again."
-    }
   },
   "houseRules": {
     "chip": "House rules quiz",
@@ -2310,9 +2280,9 @@
   "banAppeal": {
     "open": "Appeal the ban",
     "title": "Appeal the ban",
-    "intro": "We’ll text a code to {number} to check it’s yours. This doesn’t sign you in.",
+    "intro": "We’ll send a code to {email} to check it’s yours. This doesn’t sign you in.",
     "sendCode": "Send code",
-    "codeLabel": "Code from the SMS",
+    "codeLabel": "Code from the email",
     "verify": "Continue",
     "newCode": "Send a new code",
     "codeInvalid": "That code isn’t right. Check it, or ask for a new one.",
@@ -2321,13 +2291,13 @@
     "message": "Why should the ban be lifted?",
     "tooShort": "Write your appeal first.",
     "send": "Send appeal",
-    "sent": "Your appeal was sent. An admin will look at it. If the ban is lifted, you can sign in again with this number.",
+    "sent": "Your appeal was sent. An admin will look at it. If the ban is lifted, you can sign in again with this email.",
     "already": "You have already appealed this ban.",
-    "statusOpen": "Your appeal is waiting for a decision. If the ban is lifted, you can sign in again with this number.",
+    "statusOpen": "Your appeal is waiting for a decision. If the ban is lifted, you can sign in again with this email.",
     "statusLifted": "Your appeal was accepted and the ban is lifted. You can sign in again.",
     "statusUpheld": "Your appeal was looked at, and the ban stays.",
-    "noNumber": "Enter your number on the sign-in screen first.",
-    "error": "That didn’t work. Try again."
+    "error": "That didn’t work. Try again.",
+    "noEmail": "Enter your email on the sign-in screen first."
   },
   "homeChat": {
     "tile": "Home chat",
@@ -2358,9 +2328,9 @@
     "habits": "Habits",
     "footer": "Find DigiLocker-verified flatmates on Flatrimony",
     "share": "Share my Flat Biodata",
-    "shareSub": "A card for WhatsApp or Instagram, without your number or address",
+    "shareSub": "A card for WhatsApp or Instagram, without your email or address",
     "previewTitle": "Your Flat Biodata card",
-    "previewNote": "It shows your first name, age (unless you hide it), budget, move-in date, areas and habits. Never your phone number, surname or address.",
+    "previewNote": "It shows your first name, age (unless you hide it), budget, move-in date, areas and habits. Never your email, surname or address.",
     "shareButton": "Share",
     "saveButton": "Download",
     "error": "The card couldn’t be made. Try again.",
@@ -2378,5 +2348,52 @@
     "title": "Update Flatrimony",
     "body": "This version of the app no longer works. Get the new one from Google Play: your account and chats stay as they are.",
     "button": "Open Google Play"
+  },
+  "email": {
+    "code": {
+      "signIn": {
+        "subject": "{code} is your Flatrimony code",
+        "lead": "Your code to sign in to Flatrimony:"
+      },
+      "change": {
+        "subject": "{code} is your Flatrimony code to change your email",
+        "lead": "Your code to change the email address of your Flatrimony account:"
+      },
+      "appeal": {
+        "subject": "{code} is your Flatrimony appeal code",
+        "lead": "Your code to appeal a decision about your Flatrimony account:"
+      },
+      "expiry": "It works for 10 minutes. Never share it: Flatrimony never asks for it.",
+      "ignore": "If you did not ask for it, ignore this email."
+    },
+    "safety": {
+      "visit": {
+        "subject": "{name} is sharing their live location with you",
+        "text": "{name} is meeting someone about a flat and is sharing their live location with you:\n\n{url}\n\nIf they need help, call 112.\n\nYou get this email because {name} added you as a trusted contact on Flatrimony."
+      },
+      "sos": {
+        "subject": "SOS: {name} needs help",
+        "text": "{name} pressed SOS on Flatrimony. Their location:\n\n{url}\n\nCall them now. If you cannot reach them, call 112.\n\nYou get this email because {name} added you as a trusted contact on Flatrimony."
+      }
+    }
+  },
+  "emailChange": {
+    "title": "Email address",
+    "current": "You sign in with {email}.",
+    "start": "Change email",
+    "newLabel": "New email address",
+    "newBody": "We'll send one code to your current email and one to the new one. You need both.",
+    "send": "Send both codes",
+    "codeFor": "Code sent to {email}",
+    "finish": "Change email",
+    "done": "Your email is now {email}. Sign in with it from now on.",
+    "cancel": "Cancel",
+    "errors": {
+      "same": "That is already your email.",
+      "inUse": "This email cannot be used. Try another one.",
+      "oldCode": "The code from your current email didn’t match or has expired.",
+      "newCode": "The code from your new email didn’t match or has expired.",
+      "failed": "Could not change the email. Check your connection and try again."
+    }
   }
 }

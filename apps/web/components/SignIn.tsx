@@ -4,44 +4,46 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
+  bannedAfterGoogle,
+  cleanEmail,
   clearsCode,
   codeStillFresh,
-  displayE164,
+  fetchWithTimeout,
+  finishGoogle,
   formatCountdown,
-  formatNational,
-  hasValidStart,
-  isValidMobile,
+  googleEnabled,
   requestErrorKey,
   requestOtp,
-  sanitiseNational,
   secondsLeft,
-  toE164,
+  startGoogle,
   verifyErrorKey,
   verifyOtp,
-  fetchWithTimeout,
   type RequestOtpResult,
 } from '@flatrimony/client';
 import { authConfigured, useConfig, useT } from '../lib/client/app-context';
-import { getDeviceId, webAuthClient } from '../lib/client/auth';
+import { getDeviceId, googleTab, storeSession, webAuthClient } from '../lib/client/auth';
+import { returnTo } from '../lib/return-to';
 import { resetDraft } from '../lib/client/onboarding';
 import { forgetStay } from '../lib/client/stay';
+import type { MessageKey } from '@flatrimony/i18n';
 import { BanAppeal } from './BanAppeal';
 import { Button, Frame, LegalConsent, Notice } from './ui';
 
-type Sent = { phone: string; sentAt: number };
+type Sent = { email: string; sentAt: number };
 
 /**
- * Phone sign-in (FR-AUTH-01; designs M02/M03 on one page): the number, then the 6-digit code.
- * The number stays in this page's memory only (never in the URL or storage).
+ * Sign-in (FR-AUTH-01; designs M02/M03 on one page): Google, or an email address and then the
+ * 6-digit code sent to it. The address stays in this page's memory only (never in the URL or
+ * storage). Coming back from Google lands here too, with a one-time code in the address bar.
  */
 export function SignIn({ after }: { after: string }) {
   const { t, locale } = useT();
   const config = useConfig();
   const router = useRouter();
   const [sent, setSent] = useState<Sent | null>(null);
-  // Kept after "Wrong number?": the same number again reuses its code while it is still fresh.
+  // Kept after "Wrong email?": the same address again reuses its code while it is still fresh.
   const [lastSent, setLastSent] = useState<Sent | null>(null);
-  /** The number a ban stands on, while its appeal is open. */
+  /** The address a ban stands on, while its appeal is open. */
   const [appealing, setAppealing] = useState<string | null>(null);
   const auth = webAuthClient(config);
   const deps = {
@@ -53,11 +55,52 @@ export function SignIn({ after }: { after: string }) {
     appVersion: config.appVersion,
     platform: 'web' as const,
   };
-  const request = (phone: string, channel?: 'whatsapp' | 'sms') =>
-    requestOtp({ ...deps, deviceId: getDeviceId() }, phone, {
-      language: locale,
-      ...(channel ? { channel } : {}),
-    });
+  const request = (email: string) =>
+    requestOtp({ ...deps, deviceId: getDeviceId() }, email, { language: locale });
+  const signedIn = (to: string) => {
+    resetDraft(); // a new session starts with no one else's unsaved answers
+    forgetStay(); // nor anyone else's stay (the Ghar link)
+    router.replace(to);
+  };
+
+  const [google, setGoogle] = useState<GoogleState>({ kind: 'idle' });
+  const cameBack = useRef(false);
+  useEffect(() => {
+    if (cameBack.current) return; // once: the code in the address works once
+    cameBack.current = true;
+    void (async () => {
+      const here = window.location.href;
+      const back = finishGoogle(
+        googleTab(),
+        config,
+        (url, init) => fetchWithTimeout(url, init),
+        here,
+      );
+      // The code leaves the address bar (and the history) at once.
+      if (/[?&](code|error)=/.test(here))
+        window.history.replaceState(null, '', window.location.pathname);
+      setGoogle({ kind: 'busy' });
+      const result = await back.catch(() => ({ ok: false, reason: 'failed' }) as const);
+      if (!result) return setGoogle({ kind: 'idle' });
+      if (!result.ok)
+        return setGoogle(
+          result.reason === 'cancelled'
+            ? { kind: 'idle' }
+            : {
+                kind: 'error',
+                key: result.reason === 'network' ? 'auth.errors.network' : 'auth.google.failed',
+              },
+        );
+      const { email } = result.session;
+      if (await bannedAfterGoogle({ ...deps, deviceId: getDeviceId() }, email))
+        return setGoogle({ kind: 'banned', email });
+      if (!(await storeSession(result.session).catch(() => false)))
+        return setGoogle({ kind: 'error', key: 'auth.errors.unavailable' });
+      signedIn(returnTo(result.after) ?? after);
+    })();
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const rateMessage = (r: Extract<RequestOtpResult, { ok: false }>) =>
     r.reason === 'rate_limited'
       ? t('auth.errors.rateLimited', { minutes: Math.ceil(r.retryAfterSeconds / 60) })
@@ -66,31 +109,37 @@ export function SignIn({ after }: { after: string }) {
   if (appealing)
     return (
       <Frame>
-        <BanAppeal phone={appealing} onBack={() => setAppealing(null)} />
+        <BanAppeal email={appealing} onBack={() => setAppealing(null)} />
       </Frame>
     );
   return sent ? (
     <CodeStep
       sent={sent}
-      onChangeNumber={() => {
+      onChangeEmail={() => {
         setLastSent(sent);
         setSent(null);
       }}
-      resend={async (channel) => {
-        const r = await request(sent.phone, channel);
-        if (r.ok) setSent({ phone: sent.phone, sentAt: Date.now() });
+      resend={async () => {
+        const r = await request(sent.email);
+        if (r.ok) setSent({ email: sent.email, sentAt: Date.now() });
         return r.ok ? null : rateMessage(r);
       }}
-      verify={(code) => verifyOtp({ auth }, sent.phone, code)}
-      onSignedIn={() => {
-        resetDraft(); // a new session starts with no one else's unsaved answers
-        forgetStay(); // nor anyone else's stay (the Ghar link)
-        router.replace(after);
-      }}
+      verify={(code) => verifyOtp(deps, sent.email, code)}
+      onSignedIn={() => signedIn(after)}
     />
   ) : (
-    <PhoneStep
+    <EmailStep
       configured={authConfigured(config)}
+      google={google}
+      onGoogle={async () => {
+        setGoogle({ kind: 'busy' });
+        try {
+          const here = `${window.location.origin}${window.location.pathname}`;
+          window.location.assign(await startGoogle(googleTab(), config, here, after));
+        } catch {
+          setGoogle({ kind: 'error', key: 'auth.google.failed' });
+        }
+      }}
       lastSent={lastSent}
       onSent={setSent}
       onAppeal={setAppealing}
@@ -100,8 +149,16 @@ export function SignIn({ after }: { after: string }) {
   );
 }
 
-function PhoneStep({
+type GoogleState =
+  | { kind: 'idle' }
+  | { kind: 'busy' }
+  | { kind: 'error'; key: MessageKey }
+  | { kind: 'banned'; email: string };
+
+function EmailStep({
   configured,
+  google,
+  onGoogle,
   lastSent,
   onSent,
   onAppeal,
@@ -109,22 +166,36 @@ function PhoneStep({
   message,
 }: {
   configured: boolean;
+  google: GoogleState;
+  onGoogle: () => Promise<void>;
   lastSent: Sent | null;
   onSent: (s: Sent) => void;
-  onAppeal: (phone: string) => void;
-  request: (phone: string, channel?: 'whatsapp' | 'sms') => Promise<RequestOtpResult>;
+  onAppeal: (email: string) => void;
+  request: (email: string) => Promise<RequestOtpResult>;
   message: (r: Extract<RequestOtpResult, { ok: false }>) => string;
 }) {
   const { t, locale } = useT();
-  // After "Wrong number?" the number is still there to correct, not typed again.
-  const [digits, setDigits] = useState(() => lastSent?.phone.replace(/^\+91/, '') ?? '');
+  const config = useConfig();
+  // After "Wrong email?" the address is still there to correct, not typed again.
+  const [typed, setTyped] = useState(() => lastSent?.email ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [bannedPhone, setBannedPhone] = useState<string | null>(null);
+  const [bannedEmail, setBannedEmail] = useState<string | null>(null);
   const [blockedUntil, setBlockedUntil] = useState(0);
+  const [offerGoogle, setOfferGoogle] = useState(false);
   const inFlight = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  useEffect(() => {
+    if (!configured) return;
+    let live = true;
+    void googleEnabled(config, (url, init) => fetchWithTimeout(url, init)).then(
+      (on) => live && setOfferGoogle(on),
+    );
+    return () => {
+      live = false;
+    };
+  }, [config, configured]);
   useEffect(() => {
     if (!blockedUntil) return;
     const timer = setTimeout(() => {
@@ -134,21 +205,29 @@ function PhoneStep({
     return () => clearTimeout(timer);
   }, [blockedUntil]);
 
-  const valid = isValidMobile(digits);
-  const badStart = !hasValidStart(digits);
+  const email = cleanEmail(typed);
+  const leaving = google.kind === 'busy';
+  const banned = bannedEmail ?? (google.kind === 'banned' ? google.email : null);
+  const problem =
+    error ??
+    (google.kind === 'error'
+      ? t(google.key)
+      : google.kind === 'banned'
+        ? t('auth.errors.banned')
+        : null);
 
   const send = async () => {
-    if (!valid || inFlight.current || blockedUntil) return;
+    if (inFlight.current || blockedUntil || leaving) return;
+    if (!email) return setError(t('auth.email.invalid'));
     if (!configured) return setError(t('auth.errors.notConfigured'));
-    const phone = toE164(digits);
-    if (lastSent && codeStillFresh(lastSent, phone, Date.now())) return onSent(lastSent);
+    if (lastSent && codeStillFresh(lastSent, email, Date.now())) return onSent(lastSent);
     inFlight.current = true;
     setBusy(true);
     setError(null);
     try {
-      const result = await request(phone);
-      if (result.ok) return onSent({ phone, sentAt: Date.now() });
-      if (result.reason === 'banned') setBannedPhone(phone);
+      const result = await request(email);
+      if (result.ok) return onSent({ email, sentAt: Date.now() });
+      if (result.reason === 'banned') setBannedEmail(email);
       if (result.reason === 'rate_limited')
         setBlockedUntil(Date.now() + result.retryAfterSeconds * 1000);
       setError(message(result));
@@ -177,46 +256,38 @@ function PhoneStep({
             </Link>
           </div>
           <h1 ref={heading} tabIndex={-1}>
-            {t('auth.phone.title')}
+            {t('auth.email.title')}
           </h1>
-          <p className="subtitle">{t('auth.phone.subtitle')}</p>
+          <p className="subtitle">{t('auth.email.subtitle')}</p>
         </header>
         <div className="field">
-          <label htmlFor="phone">{t('auth.phone.label')}</label>
-          <div className="phone-input">
-            <span className="prefix" id="phone-prefix">
-              +91
-            </span>
-            <input
-              id="phone"
-              name="phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel-national"
-              placeholder="98123 45678"
-              value={formatNational(digits)}
-              aria-invalid={badStart || undefined}
-              aria-describedby={badStart ? 'phone-prefix phone-error' : 'phone-prefix'}
-              onChange={(e) => {
-                if (!blockedUntil) setError(null);
-                setBannedPhone(null);
-                setDigits(sanitiseNational(e.target.value));
-              }}
-            />
-          </div>
+          <label htmlFor="email">{t('auth.email.label')}</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            placeholder={t('auth.email.placeholder')}
+            value={typed}
+            onChange={(e) => {
+              if (!blockedUntil) setError(null);
+              setBannedEmail(null);
+              setTyped(e.target.value);
+            }}
+          />
         </div>
-        {badStart ? (
-          <p id="phone-error" className="notice notice-error" role="alert">
-            {t('auth.phone.startDigit')}
-          </p>
-        ) : error ? (
+        {problem ? (
           <>
-            <Notice tone="error">{error}</Notice>
-            {bannedPhone ? (
+            <Notice tone="error">{problem}</Notice>
+            {banned ? (
               <button
                 type="button"
                 className="link"
-                onClick={() => onAppeal(bannedPhone)}
+                onClick={() => onAppeal(banned)}
                 data-testid="ban-appeal-open"
               >
                 {t('banAppeal.open')}
@@ -224,11 +295,32 @@ function PhoneStep({
             ) : null}
           </>
         ) : (
-          <p className="muted">{t('auth.phone.digilockerNote')}</p>
+          <p className="muted">{t('auth.email.digilockerNote')}</p>
         )}
-        <Button type="submit" busy={busy} disabled={!valid || !!blockedUntil} testId="send-code">
-          {t('auth.phone.sendCode')}
+        <Button
+          type="submit"
+          busy={busy}
+          disabled={!typed.trim() || !!blockedUntil || leaving}
+          testId="send-code"
+        >
+          {t('auth.email.sendCode')}
         </Button>
+        {offerGoogle ? (
+          <>
+            <p className="or" aria-hidden="true">
+              {t('auth.google.or')}
+            </p>
+            <Button
+              variant="secondary"
+              busy={leaving}
+              disabled={busy}
+              onClick={() => void onGoogle()}
+              testId="google"
+            >
+              {t('auth.google.button')}
+            </Button>
+          </>
+        ) : null}
         <LegalConsent />
       </form>
     </Frame>
@@ -237,14 +329,14 @@ function PhoneStep({
 
 function CodeStep({
   sent,
-  onChangeNumber,
+  onChangeEmail,
   resend,
   verify,
   onSignedIn,
 }: {
   sent: Sent;
-  onChangeNumber: () => void;
-  resend: (channel?: 'whatsapp' | 'sms') => Promise<string | null>;
+  onChangeEmail: () => void;
+  resend: () => Promise<string | null>;
   verify: (code: string) => ReturnType<typeof verifyOtp>;
   onSignedIn: () => void;
 }) {
@@ -292,20 +384,15 @@ function CodeStep({
     }
   };
 
-  const again = async (channel?: 'whatsapp' | 'sms') => {
+  const again = async () => {
     if (left > 0 || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setMessage(null);
     try {
-      const error = await resend(channel);
+      const error = await resend();
       setMessage(
-        error
-          ? { tone: 'error', text: error }
-          : {
-              tone: 'info',
-              text: t(channel === 'sms' ? 'auth.otp.resentBySms' : 'auth.otp.resent'),
-            },
+        error ? { tone: 'error', text: error } : { tone: 'info', text: t('auth.otp.resent') },
       );
       if (!error) setCode('');
     } catch {
@@ -329,11 +416,10 @@ function CodeStep({
         <header className="step-header">
           <p className="overline">{t('auth.otp.overline')}</p>
           <h1>{t('auth.otp.title')}</h1>
-          <p className="muted">{t('auth.otp.checkWhatsApp')}</p>
           <p className="subtitle">
-            {t('auth.otp.sentTo', { phone: displayE164(sent.phone) })}{' '}
-            <button type="button" className="link" onClick={onChangeNumber}>
-              {t('auth.otp.wrongNumber')}
+            {t('auth.otp.sentTo', { email: sent.email })}{' '}
+            <button type="button" className="link" onClick={onChangeEmail}>
+              {t('auth.otp.wrongEmail')}
             </button>
           </p>
         </header>
@@ -362,22 +448,12 @@ function CodeStep({
           {left > 0 ? (
             t('auth.otp.resendIn', { time: formatCountdown(left) })
           ) : (
-            <>
-              <button type="button" className="link" disabled={busy} onClick={() => void again()}>
-                {t('auth.otp.resend')}
-              </button>{' '}
-              <button
-                type="button"
-                className="link"
-                data-testid="send-by-sms"
-                disabled={busy}
-                onClick={() => void again('sms')}
-              >
-                {t('auth.otp.sendBySms')}
-              </button>
-            </>
+            <button type="button" className="link" disabled={busy} onClick={() => void again()}>
+              {t('auth.otp.resend')}
+            </button>
           )}
         </p>
+        <p className="muted">{t('auth.otp.checkSpam')}</p>
         <Button type="submit" busy={busy} disabled={code.length !== 6} testId="verify">
           {t('auth.otp.verify')}
         </Button>

@@ -98,8 +98,8 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     await sql`insert into public.messages (match_id, sender_id, body, client_id) values
       (${matchId}, ${asha}, 'Mine: hello', gen_random_uuid()),
       (${matchId}, ${rohan}, 'His: never exported', gen_random_uuid())`.execute(db);
-    await sql`insert into public.trusted_contacts (user_id, name, phone_enc, phone_last4)
-      values (${asha}, 'Priya', ${Buffer.concat([Buffer.from([1]), Buffer.alloc(40, 7)])}, '3210')`.execute(
+    await sql`insert into public.trusted_contacts (user_id, name, email_enc, email_hint)
+      values (${asha}, 'Priya', ${Buffer.concat([Buffer.from([1]), Buffer.alloc(40, 7)])}, 'p…@example.com')`.execute(
       db,
     );
     // Number shared, house-rules answers and a "still interested?" answer: hers and his.
@@ -143,8 +143,8 @@ describe.skipIf(!URL)('privacy jobs (Postgres)', () => {
     const text = JSON.stringify(json);
     expect(text).toContain('Mine: hello');
     expect(text).not.toContain('His: never exported');
-    expect(text).not.toContain('phone_enc');
-    expect(text).toContain('3210');
+    expect(text).not.toContain('email_enc');
+    expect(text).toContain('p…@example.com');
     expect(text).not.toContain('secret');
     expect(json.numberShares).toEqual([expect.objectContaining({ match_id: matchId })]);
     expect(json.matchDecisions).toEqual([

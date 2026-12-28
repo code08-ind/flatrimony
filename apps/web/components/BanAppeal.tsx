@@ -1,12 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import {
-  BAN_APPEAL_FAILURE_KEY,
-  banAppealClient,
-  displayE164,
-  fetchWithTimeout,
-} from '@flatrimony/client';
+import { BAN_APPEAL_FAILURE_KEY, banAppealClient, fetchWithTimeout } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import type { BanAppealVerified } from '@flatrimony/shared';
 import { useConfig, useT } from '../lib/client/app-context';
@@ -20,10 +15,10 @@ type Step =
   | { kind: 'sent' };
 
 /**
- * Appeal a ban from sign-in, as on Android (docs/07 S5): prove the number is yours with a code to
+ * Appeal a ban from sign-in, as on Android (docs/07 S5): prove the address is yours with a code to
  * it, then see your appeal's status or write one. Nothing here signs the member in.
  */
-export function BanAppeal({ phone, onBack }: { phone: string; onBack: () => void }) {
+export function BanAppeal({ email, onBack }: { email: string; onBack: () => void }) {
   const { t, locale } = useT();
   const { apiUrl, appVersion } = useConfig();
   const client = useMemo(
@@ -62,7 +57,7 @@ export function BanAppeal({ phone, onBack }: { phone: string; onBack: () => void
   };
   const sendCode = () =>
     run(async () => {
-      const r = await client.sendCode(phone);
+      const r = await client.sendCode(email);
       if (!r.ok) return setProblem(BAN_APPEAL_FAILURE_KEY[r.failure]);
       setCode('');
       setStep({ kind: 'code' });
@@ -70,7 +65,7 @@ export function BanAppeal({ phone, onBack }: { phone: string; onBack: () => void
   const verify = () =>
     run(async () => {
       if (!/^\d{6}$/.test(code)) return setProblem('banAppeal.codeInvalid');
-      const r = await client.verify(phone, code);
+      const r = await client.verify(email, code);
       if (!r.ok) return setProblem(BAN_APPEAL_FAILURE_KEY[r.failure]);
       setStep(
         r.data.appeal
@@ -107,7 +102,7 @@ export function BanAppeal({ phone, onBack }: { phone: string; onBack: () => void
         </div>
         <h1>{t('banAppeal.title')}</h1>
         {step.kind === 'start' ? (
-          <p className="subtitle">{t('banAppeal.intro', { number: displayE164(phone) })}</p>
+          <p className="subtitle">{t('banAppeal.intro', { email })}</p>
         ) : null}
       </header>
       {step.kind === 'code' ? (

@@ -3,7 +3,8 @@
  * trusted contacts (docs/05 §8.12; FR-SAFE-01..03).
  */
 import { z } from 'zod';
-import { IndianPhone, IsoDateTime, Uuid } from '../primitives.js';
+import { EmailAddress } from '../email.js';
+import { IsoDateTime, Uuid } from '../primitives.js';
 
 /** Safety limits (FR-SAFE-01, 02; docs/04 §6.7). */
 export const SAFETY_LIMITS = {
@@ -24,9 +25,9 @@ const ContactName = z
   // One line of visible text: no line breaks, invisible or direction-control characters.
   .refine((s) => !/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(s), 'One line of plain text');
 
-/** A trusted contact as its member sees it: the number only by its last four digits. */
+/** A trusted contact as its member sees it: the address only as a hint (`a…@gmail.com`). */
 export const TrustedContact = z
-  .object({ id: Uuid, name: z.string(), phoneLast4: z.string(), createdAt: IsoDateTime })
+  .object({ id: Uuid, name: z.string(), emailHint: z.string(), createdAt: IsoDateTime })
   .strict();
 export type TrustedContact = z.infer<typeof TrustedContact>;
 
@@ -35,11 +36,11 @@ export type TrustedContactList = z.infer<typeof TrustedContactList>;
 
 /** `POST /me/trusted-contacts` (at most 3). */
 export const AddTrustedContactRequest = z
-  .object({ name: ContactName, phone: IndianPhone })
+  .object({ name: ContactName, email: EmailAddress })
   .strict();
 export type AddTrustedContactRequest = z.infer<typeof AddTrustedContactRequest>;
 
-/** A text to one trusted contact: sent, still being tried, or not delivered. */
+/** The email to one trusted contact: sent, still being tried, or not delivered. */
 export const SafetyAlert = z
   .object({ name: z.string(), status: z.enum(['pending', 'sent', 'failed']) })
   .strict();

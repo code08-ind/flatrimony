@@ -37,12 +37,12 @@ describe('error handler', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/test/validate',
-      payload: { phone: '12345', deviceId: 'abcdefgh' },
+      payload: { email: '12345', deviceId: 'abcdefgh' },
     });
     expect(res.statusCode).toBe(422);
     const body = ProblemDetails.parse(res.json());
     expect(body.code).toBe('validation.failed');
-    expect(body.errors?.[0]?.path).toBe('body.phone');
+    expect(body.errors?.[0]?.path).toBe('body.email');
     expect(res.body).not.toContain('12345');
   });
 

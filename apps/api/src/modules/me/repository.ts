@@ -61,7 +61,7 @@ export interface BootstrapWrite {
     category: Category;
     locale: AppLocale;
   };
-  phoneHash: Buffer;
+  emailHash: Buffer;
   consents: ConsentGrant[];
   device: {
     deviceHash: Buffer;
@@ -133,15 +133,15 @@ export interface CommuteZoneState {
 export interface MeRepository {
   /** ref.app_config 'legal.versions'; null when not published yet (T0.15). */
   legalVersions(): Promise<LegalVersions | null>;
-  /** The verified phone of the auth user (auth.users.phone), or null. */
-  phoneOf(userId: string): Promise<string | null>;
+  /** The auth user's confirmed email address (by code, or by Google), or null. */
+  emailOf(userId: string): Promise<string | null>;
   profileState(userId: string): Promise<ProfileState | null>;
   /** One transaction: profile (if new), phone hash, consents, device. */
   bootstrap(userId: string, write: BootstrapWrite): Promise<{ created: boolean }>;
-  /** Who holds this phone hash in private.user_contact, with their current auth phone. */
-  phoneHashHolder(phoneHash: Buffer): Promise<{ userId: string; phone: string | null } | null>;
-  /** Re-points (or, with null, removes) a user's stored phone hash after a number change. */
-  setPhoneHash(userId: string, phoneHash: Buffer | null): Promise<void>;
+  /** Who holds this mailbox hash in private.user_contact, with their current auth address. */
+  emailHashHolder(emailHash: Buffer): Promise<{ userId: string; email: string | null } | null>;
+  /** Re-points (or, with null, removes) a user's stored hash after a change of address. */
+  setEmailHash(userId: string, emailHash: Buffer | null): Promise<void>;
   loadMe(userId: string, today: string): Promise<Me | null>;
   /** False when `ifVersion` is given and the profile changed since (412). */
   updateProfile(userId: string, update: ProfileUpdate, ifVersion?: string): Promise<boolean>;
@@ -368,11 +368,11 @@ export function pgMeRepository(db: Database): MeRepository {
       return parsed.success ? parsed.data : null;
     },
 
-    async phoneOf(userId) {
-      const { rows } = await sql<{
-        phone: string | null;
-      }>`select phone from auth.users where id = ${userId}`.execute(db);
-      return rows[0]?.phone || null;
+    async emailOf(userId) {
+      const { rows } = await sql<{ email: string | null }>`
+        select email from auth.users
+         where id = ${userId} and email_confirmed_at is not null`.execute(db);
+      return rows[0]?.email || null;
     },
 
     async profileState(userId) {
@@ -419,15 +419,15 @@ export function pgMeRepository(db: Database): MeRepository {
           .returning('id')
           .executeTakeFirst();
 
-        // The verified number's hash (auth.users holds the number). Updated after a phone change.
+        // The mailbox's hash (auth.users holds the address). Updated after a change of address.
         await tx
           .insertInto('private.user_contact')
-          .values({ user_id: userId, phone_hash: write.phoneHash })
+          .values({ user_id: userId, email_hash: write.emailHash })
           .onConflict((oc) =>
             oc
               .column('user_id')
-              .doUpdateSet({ phone_hash: write.phoneHash })
-              .where('private.user_contact.phone_hash', '<>', write.phoneHash),
+              .doUpdateSet({ email_hash: write.emailHash })
+              .where('private.user_contact.email_hash', 'is distinct from', write.emailHash),
           )
           .execute();
 
@@ -611,23 +611,23 @@ export function pgMeRepository(db: Database): MeRepository {
       };
     },
 
-    async phoneHashHolder(phoneHash) {
-      const { rows } = await sql<{ user_id: string; phone: string | null }>`
-        select c.user_id, u.phone
+    async emailHashHolder(emailHash) {
+      const { rows } = await sql<{ user_id: string; email: string | null }>`
+        select c.user_id, u.email
         from private.user_contact c left join auth.users u on u.id = c.user_id
-        where c.phone_hash = ${phoneHash}`.execute(db);
+        where c.email_hash = ${emailHash}`.execute(db);
       const row = rows[0];
-      return row ? { userId: row.user_id, phone: row.phone || null } : null;
+      return row ? { userId: row.user_id, email: row.email || null } : null;
     },
 
-    async setPhoneHash(userId, phoneHash) {
-      if (phoneHash === null) {
+    async setEmailHash(userId, emailHash) {
+      if (emailHash === null) {
         await db.deleteFrom('private.user_contact').where('user_id', '=', userId).execute();
         return;
       }
       await db
         .updateTable('private.user_contact')
-        .set({ phone_hash: phoneHash })
+        .set({ email_hash: emailHash })
         .where('user_id', '=', userId)
         .execute();
     },

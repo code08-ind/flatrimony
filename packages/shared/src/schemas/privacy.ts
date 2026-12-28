@@ -6,7 +6,7 @@ import { IsoDateTime, Uuid } from '../primitives.js';
 
 /** How long an export's files are kept once ready, and how long a download link works. */
 export const EXPORT_LIMITS = { keepDays: 7, linkHours: 24, perWeek: 3 } as const;
-/** Deleting the account needs a phone OTP this recent (`auth.recent_login_required`). */
+/** Deleting the account needs a sign-in (code or Google) this recent (`auth.recent_login_required`). */
 export const DELETION_RECENT_LOGIN_MINUTES = 5;
 /** A deleted account is purged this many days after the request (FR-PRIV-02: within 30). */
 export const DELETION_PURGE_DAYS = 30;

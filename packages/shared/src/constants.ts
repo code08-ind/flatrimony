@@ -127,7 +127,8 @@ export const PAYMENT_EVENT_MIN_DAYS = 90;
 
 /** OTP request limits (docs/05 §6.3; FR-AUTH-02). Initial values; remote-configurable later. */
 export const OTP_LIMITS = {
-  perPhone: { max: 5, windowMs: 15 * 60_000 },
+  /** Codes to one address (or number) in 15 minutes. */
+  perAddress: { max: 5, windowMs: 15 * 60_000 },
   perDevice: { max: 20, windowMs: 60 * 60_000 },
   perIp: { max: 50, windowMs: 60 * 60_000 },
 } as const;

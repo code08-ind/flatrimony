@@ -1,7 +1,7 @@
 /**
  * Safety on the website (T5.6; FR-SAFE-01..03; docs/06 §8.11) against the real local stack: no
- * trusted contact yet (sharing opens the contacts page), adding one (shown by its last 4 digits),
- * sharing live location for a meet-up from the browser (asks first; the banner; the contact's text;
+ * trusted contact yet (sharing opens the contacts page), adding one (shown as a hint),
+ * sharing live location for a meet-up from the browser (asks first; the banner; the contact's email;
  * the location on their page), "I'm safe" (ended, points gone), and SOS (who was alerted, Call 112).
  */
 import { randomUUID } from 'node:crypto';
@@ -48,7 +48,7 @@ test('safety on the web: contacts, live location for a meet-up, I’m safe, SOS'
   ]);
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 28.4951, longitude: 77.0891, accuracy: 15 });
-  const contactPhone = `98${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const contactEmail = `priya-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 
   await test.step('no trusted contact yet: sharing opens the safety page', async () => {
     await page.goto(`/en/chat/${withAsha}`);
@@ -58,21 +58,21 @@ test('safety on the web: contacts, live location for a meet-up, I’m safe, SOS'
     await accessible(page);
   });
 
-  await test.step('add Priya: shown by the last 4 digits only', async () => {
+  await test.step('add Priya: shown as a hint only', async () => {
     await page.getByTestId('contact-add').click();
     await expect(page.getByText(st.contacts.invalidName)).toBeVisible();
     await page.getByTestId('contact-name').fill('Priya');
-    await page.getByTestId('contact-phone').fill(contactPhone);
+    await page.getByTestId('contact-email').fill(contactEmail);
     await page.getByTestId('contact-add').click();
     const list = page.getByTestId('trusted-contacts');
     await expect(list).toContainText('Priya');
-    await expect(list).toContainText(st.contacts.ending.replace('{last4}', contactPhone.slice(-4)));
-    await expect(list).not.toContainText(contactPhone);
+    await expect(list).toContainText('p…@example.com');
+    await expect(list).not.toContainText(contactEmail);
     await shot(page, 'safety');
   });
 
   let token = '';
-  await test.step('share live location for the meet-up: asks, banner, text, location', async () => {
+  await test.step('share live location for the meet-up: asks, banner, email, location', async () => {
     await page.goto(`/en/chat/${withAsha}`);
     await page.getByTestId('meetup-share-location').click();
     const ask = page.getByRole('dialog', { name: st.share.confirmTitle });
@@ -83,8 +83,8 @@ test('safety on the web: contacts, live location for a meet-up, I’m safe, SOS'
     await accessible(page);
     await shot(page, 'sharing');
     const text = (await (
-      await page.request.post(`${API}/dev/safety-outbox/latest`, {
-        data: { phone: `+91${contactPhone}` },
+      await page.request.post(`${API}/dev/email-outbox/latest`, {
+        data: { email: contactEmail },
       })
     ).json()) as { text: string };
     expect(text.text).toContain('Ritu');

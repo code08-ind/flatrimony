@@ -103,7 +103,7 @@ describe('backoff (docs/04 §11)', () => {
   });
 });
 
-describe('safety text retries (T16.1)', () => {
+describe('safety email retries', () => {
   const base = {
     DATABASE_URL: 'postgres://x',
     SUPABASE_URL: 'https://x.supabase.co',
@@ -111,13 +111,10 @@ describe('safety text retries (T16.1)', () => {
     FIELD_ENCRYPTION_KEY: `v1:${Buffer.alloc(32, 1).toString('base64')}`,
     WEB_APP_URL: 'https://app.example.com',
   };
-  const whatsapp = {
-    SMS_PROVIDER: 'whatsapp',
-    WHATSAPP_ACCESS_TOKEN: 'a',
-    WHATSAPP_PHONE_NUMBER_ID: '1',
-    WHATSAPP_OTP_TEMPLATE: 'o',
-    WHATSAPP_SAFETY_VISIT_TEMPLATE: 'v',
-    WHATSAPP_SAFETY_SOS_TEMPLATE: 's',
+  const resend = {
+    EMAIL_PROVIDER: 'resend',
+    RESEND_API_KEY: 'k',
+    EMAIL_FROM: 'Flatrimony <no-reply@example.com>',
   };
   const retries = (env: Record<string, string>) =>
     tasksFor(loadEnv({ ...base, ...env })).tasks.tick.some((t) => t.name === 'safety.alerts');
@@ -126,12 +123,12 @@ describe('safety text retries (T16.1)', () => {
     expect(retries({ APP_ENV: 'local' })).toBe(true);
     expect(retries({ APP_ENV: 'staging' })).toBe(false);
     expect(retries({ APP_ENV: 'production' })).toBe(false);
-    expect(retries({ APP_ENV: 'staging', ...whatsapp })).toBe(true);
-    expect(retries({ APP_ENV: 'production', ...whatsapp })).toBe(true);
+    expect(retries({ APP_ENV: 'staging', ...resend })).toBe(true);
+    expect(retries({ APP_ENV: 'production', ...resend })).toBe(true);
   });
 
-  it('refuse to start without a route for an SOS', () => {
-    const noSos = { ...whatsapp, WHATSAPP_SAFETY_SOS_TEMPLATE: undefined };
-    expect(() => loadEnv({ ...base, ...noSos })).toThrow(/WHATSAPP_SAFETY_SOS_TEMPLATE/);
+  it('refuse to start with a sender that cannot send', () => {
+    const noFrom = { ...resend, EMAIL_FROM: undefined };
+    expect(() => loadEnv({ ...base, ...noFrom })).toThrow(/RESEND_API_KEY/);
   });
 });

@@ -22,7 +22,7 @@ import {
   emailProblem,
   normaliseEmail,
 } from '@flatrimony/shared';
-import type { EmailProvider, MockEmailProvider } from '../../lib/email.js';
+import type { EmailProvider, MockEmailProvider } from '@flatrimony/texting';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MeRepository } from '../me/repository.js';
@@ -231,7 +231,9 @@ export const devEmailOutboxRoutes: FastifyPluginAsyncZod<{ provider: MockEmailPr
       const message = address ? opts.provider.latest(address.address) : undefined;
       if (!message) return reply.code(404).send({});
       const link = /https?:\/\/\S+/.exec(message.text)?.[0] ?? null;
-      return { subject: message.subject, text: message.text, link };
+      // A sign-in code stands alone on its line (modules/auth-hooks/code-email.ts).
+      const otp = /^\d{6}$/m.exec(message.text)?.[0] ?? null;
+      return { subject: message.subject, text: message.text, link, otp };
     },
   );
 };

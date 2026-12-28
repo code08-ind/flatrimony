@@ -1,7 +1,7 @@
 /**
  * Your data and account (T6.5; FR-PRIV-01, 02; docs/06 §8.13) on the app's web build against the
  * real local stack: asking for a copy of your data (preparing, then ready with download links once
- * the worker has built it), and deleting the account with a new code to your phone, which hides
+ * the worker has built it), and deleting the account with a new code to your email, which hides
  * it at once, queues the purge for 30 days later and signs the app out.
  */
 import { readFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9183${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 async function query(text: string, values: unknown[] = []) {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();
@@ -46,7 +46,7 @@ async function query(text: string, values: unknown[] = []) {
 
 test.afterAll(async () => {
   // The member this run signed up (their rows cascade).
-  await query('delete from auth.users where phone = $1', [phone.slice(1)]);
+  await query('delete from auth.users where email = $1', [email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -54,11 +54,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -126,8 +126,8 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
 test('privacy: download your data, then delete the account', async ({ page }) => {
   test.setTimeout(120_000);
   const session = await onboardedUser(page);
-  const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-    .rows[0]!.id as string;
+  const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+    .id as string;
   await page.addInitScript((value) => {
     localStorage.setItem('flatrimony.auth', value);
   }, JSON.stringify(session));
@@ -163,7 +163,7 @@ test('privacy: download your data, then delete the account', async ({ page }) =>
     await page.getByTestId('delete-send-code').click();
     await expect(page.getByTestId('delete-code')).toBeVisible();
     const { otp } = (await (
-      await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+      await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
     ).json()) as { otp: string };
     await page.getByTestId('delete-code').fill(otp);
     await shot(page, 'delete');

@@ -1,8 +1,7 @@
 /**
- * Changing the phone number, the Flatmate Passport and the Flat Biodata card on the website
- * (FR-AUTH-03, FR-PASS-05, 06, FR-BIO-10) against the real local stack: a code to the current
- * number, then one to the new number (the codes come from the dev SMS outbox), and the account is
- * on the new number; a reference a past flatmate wrote shows on the member's own Passport and is
+ * Changing the email address, the Flatmate Passport and the Flat Biodata card on the website
+ * (FR-AUTH-03, FR-PASS-05, 06, FR-BIO-10) against the real local stack: a code to both
+ * addresses (from the dev email outbox), and the account is on the new address; a reference a past flatmate wrote shows on the member's own Passport and is
  * flagged as abusive (a report for moderators); the card preview loads and downloads. Axe on each
  * page.
  */
@@ -12,68 +11,63 @@ import { expect, test } from './fixtures';
 import { API, accessible, cleanUp, member, query, shot, signedInMember } from './members';
 
 const en = messages.en;
-const pc = en.phoneChange;
+const ec = en.emailChange;
 
 test.afterAll(cleanUp);
 
-const latestCode = async (request: APIRequestContext, phone: string): Promise<string | null> => {
-  const res = await request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } });
+const latestCode = async (request: APIRequestContext, email: string): Promise<string | null> => {
+  const res = await request.post(`${API}/dev/email-outbox/latest`, { data: { email } });
   return res.ok() ? (((await res.json()) as { otp?: string | null }).otp ?? null) : null;
 };
 
-test('change the phone number with a code to both numbers', async ({ page, baseURL }) => {
-  test.setTimeout(180_000);
+test('change the email address with a code to both addresses', async ({ page, baseURL }) => {
   const viewer = await signedInMember(page, baseURL!, { name: 'Ritu', intent: 'need_room' });
-  const phone = `+${(await query('select phone from auth.users where id = $1', [viewer.id])).rows[0]!.phone as string}`;
-  const newPhone = `+9194${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const email = (await query('select email from auth.users where id = $1', [viewer.id])).rows[0]!
+    .email as string;
+  const newEmail = `new-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+  const signInCode = await latestCode(page.request, email);
 
   await page.goto('/en/profile/privacy');
-  const card = page.getByTestId('phone-change');
-  await expect(card.getByTestId('phone-current')).toContainText(phone.slice(-4));
+  const card = page.getByTestId('email-change');
+  await expect(card.getByTestId('email-current')).toContainText(email);
   await accessible(page);
 
-  await test.step('a code to the current number', async () => {
-    const before = await latestCode(page.request, phone);
-    await card.getByTestId('phone-change-start').click();
-    // Signing in just sent a code to this number: Supabase asks to wait a little before another.
-    await expect(async () => {
-      await card.getByTestId('phone-change-send-old').click();
-      await expect(card.getByTestId('phone-change-old-code')).toBeVisible({ timeout: 3_000 });
-    }).toPass({ timeout: 90_000, intervals: [5_000] });
-    let otp: string | null = null;
-    await expect
-      .poll(async () => {
-        otp = await latestCode(page.request, phone);
-        return otp !== null && otp !== before;
-      })
-      .toBe(true);
-    await card.getByTestId('phone-change-old-code').fill(otp!);
-    await card.getByTestId('phone-change-confirm-old').click();
-    await expect(card.getByTestId('phone-change-new')).toBeVisible();
+  await test.step('both codes are asked for', async () => {
+    await card.getByTestId('email-change-start').click();
+    await card.getByTestId('email-change-new').fill(email);
+    await card.getByTestId('email-change-send').click();
+    await expect(card).toContainText(ec.errors.same);
+    await card.getByTestId('email-change-new').fill(newEmail);
+    await card.getByTestId('email-change-send').click();
+    await expect(card.getByTestId('email-change-new-code')).toBeVisible();
     await accessible(page);
   });
 
-  await test.step('a code to the new number; then the account is on it', async () => {
-    await card.getByTestId('phone-change-new').fill(newPhone.slice(3));
-    await card.getByTestId('phone-change-send-new').click();
-    await expect(card.getByTestId('phone-change-new-code')).toBeVisible();
-    let otp: string | null = null;
+  await test.step('a wrong code changes nothing; both right ones change it', async () => {
+    let old: string | null = null;
     await expect
       .poll(async () => {
-        otp = await latestCode(page.request, newPhone);
-        return otp;
+        old = await latestCode(page.request, email);
+        return old !== null && old !== signInCode;
       })
-      .toMatch(/^\d{6}$/);
-    await card.getByTestId('phone-change-new-code').fill(otp!);
-    await card.getByTestId('phone-change-finish').click();
-    await expect(card).toContainText(pc.done.split('{phone}')[0]!);
-    await shot(page, 'phone-changed');
-    const users = await query('select phone from auth.users where id = $1', [viewer.id]);
-    expect(users.rows[0]!.phone).toBe(newPhone.slice(1));
+      .toBe(true);
+    const fresh = (await latestCode(page.request, newEmail))!;
+    await card.getByTestId('email-change-old-code').fill(old!);
+    await card.getByTestId('email-change-new-code').fill(fresh === '000000' ? '111111' : '000000');
+    await card.getByTestId('email-change-finish').click();
+    await expect(card).toContainText(ec.errors.newCode);
+    const now = async () =>
+      (await query('select email from auth.users where id = $1', [viewer.id])).rows[0]!.email;
+    expect(await now()).toBe(email);
+    await card.getByTestId('email-change-new-code').fill(fresh);
+    await card.getByTestId('email-change-finish').click();
+    await expect(card).toContainText(ec.done.split('{email}')[0]!);
+    await shot(page, 'email-changed');
+    expect(await now()).toBe(newEmail);
     // Still signed in on this browser.
     await page.goto('/en/home');
     await expect(page.getByTestId('account-privacy')).toBeVisible();
-    // On a new number now, so cleanUp (which goes by the old one) would miss it.
+    // On a new address now, so cleanUp (which goes by the old one) would miss it.
     await query('delete from auth.users where id = $1', [viewer.id]);
   });
 });

@@ -28,6 +28,7 @@ async function setup(
   const env = loadEnv({
     NODE_ENV: 'test',
     SEND_SMS_HOOK_SECRETS: SECRETS,
+    SEND_EMAIL_HOOK_SECRETS: SECRETS,
     ...(opts.appEnv === 'staging'
       ? {
           APP_ENV: 'staging',

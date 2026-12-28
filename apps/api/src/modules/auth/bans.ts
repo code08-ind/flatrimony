@@ -6,6 +6,7 @@ export interface BansRepository {
   /** True if any of the given hashes is banned. */
   isBanned(hashes: {
     phoneHash?: Buffer;
+    emailHash?: Buffer;
     deviceHash?: Buffer;
     digilockerIdHash?: Buffer;
   }): Promise<boolean>;
@@ -13,9 +14,10 @@ export interface BansRepository {
 
 export function pgBansRepository(db: Database): BansRepository {
   return {
-    async isBanned({ phoneHash, deviceHash, digilockerIdHash }) {
+    async isBanned({ phoneHash, emailHash, deviceHash, digilockerIdHash }) {
       const conditions = [
         phoneHash ? sql`phone_hash = ${phoneHash}` : undefined,
+        emailHash ? sql`email_hash = ${emailHash}` : undefined,
         deviceHash ? sql`device_hash = ${deviceHash}` : undefined,
         digilockerIdHash ? sql`digilocker_id_hash = ${digilockerIdHash}` : undefined,
       ].filter((c) => c !== undefined);
@@ -33,13 +35,17 @@ export function pgBansRepository(db: Database): BansRepository {
 
 /** For tests and local runs without a database. */
 export function memoryBansRepository(
-  banned: { phone?: Buffer[]; device?: Buffer[] } = {},
+  banned: { phone?: Buffer[]; email?: Buffer[]; device?: Buffer[] } = {},
 ): BansRepository {
   const has = (list: Buffer[] | undefined, h: Buffer | undefined) =>
     !!h && !!list?.some((b) => b.equals(h));
   return {
-    async isBanned({ phoneHash, deviceHash }) {
-      return has(banned.phone, phoneHash) || has(banned.device, deviceHash);
+    async isBanned({ phoneHash, emailHash, deviceHash }) {
+      return (
+        has(banned.phone, phoneHash) ||
+        has(banned.email, emailHash) ||
+        has(banned.device, deviceHash)
+      );
     },
   };
 }

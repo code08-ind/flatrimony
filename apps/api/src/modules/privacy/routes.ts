@@ -2,7 +2,7 @@
  * Data export and account deletion (T6.5; FR-PRIV-01, 02; docs/05 §8.15):
  *   POST /v1/me/data-export   202 { requestId } (one in progress; 3 a week)
  *   GET  /v1/me/data-exports  the member's exports, with 24-hour download links while ready
- *   POST /v1/me/deletion      202 { status: scheduled, purgeAfter }; needs a phone OTP within the
+ *   POST /v1/me/deletion      202 { status: scheduled, purgeAfter }; needs a sign-in within the
  *                             last 5 minutes (`403 auth.recent_login_required`)
  *
  * Logs carry ids only.
@@ -92,13 +92,13 @@ export const privacyRoutes: FastifyPluginAsyncZod<PrivacyRoutesOptions> = async 
       schema: { response: { 202: DeletionAccepted } },
     },
     async (req, reply) => {
-      // A fresh phone OTP: the session's own sign-in, within the last 5 minutes. Where sign-in does
+      // A fresh sign-in (code or Google): the session's own sign-in, within the last 5 minutes. Where sign-in does
       // not require an OTP (some test setups) there is no otpAt, so this is always 403.
       const otpAt = req.user!.otpAt ?? 0;
       if (now() / 1000 - otpAt > DELETION_RECENT_LOGIN_MINUTES * 60)
         throw new ApiError('auth.recent_login_required', {
           title: 'Confirm it is you',
-          detail: 'Enter a new code sent to your phone, then delete your account.',
+          detail: 'Enter a new code sent to your email, then delete your account.',
         });
       const out = await repo.deleteAccount(req.user!.id);
       if (out.status === 'no_profile')

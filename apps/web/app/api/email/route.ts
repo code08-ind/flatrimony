@@ -1,18 +1,17 @@
 /**
- * The member's phone number on the website (FR-AUTH-03; docs/05 §2), for changing it. Supabase Auth
- * needs the session's access token for both calls, and the browser does not hold it (HttpOnly
+ * The member's email address on the website (FR-AUTH-03; docs/05 §2), for changing it. Supabase
+ * Auth needs the session's access token for both calls, and the browser does not hold it (HttpOnly
  * cookies), so this server makes them:
- *   GET  → 200 { phone } (E.164, from Supabase Auth itself), 401 without a session
- *   POST { phone } → 204 once Supabase Auth has texted a code to the new number
- *        (`409 auth.phone_in_use`, `429 auth.rate_limited`, `403 auth.change_not_allowed` when the
- *        API has not granted the change: the Send SMS hook refuses it, 502 otherwise)
- * The code is then checked by the browser with Supabase itself (lib/client/auth.ts). The API's
- * grant (`POST /me/phone-change`, after a fresh code on the current number) comes first; without
- * it no code is sent. Numbers are never logged.
+ *   GET  → 200 { email } (from Supabase Auth itself), 401 without a session
+ *   POST { email } → 204 once Supabase Auth has sent a code to BOTH addresses
+ *        (`409 auth.email_in_use`, `429 auth.rate_limited`, 502 otherwise)
+ * The browser then checks both codes with Supabase itself (lib/client/auth.ts); the address
+ * changes only when both are right. Addresses are never logged.
  */
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { EmailAddress } from '@flatrimony/shared';
 import { webConfig } from '../../../lib/server/config';
 import {
   ACCESS_COOKIE,
@@ -25,7 +24,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const Body = z.object({ phone: z.string().regex(/^\+91[6-9]\d{9}$/) }).strict();
+const Body = z.object({ email: EmailAddress }).strict();
 
 const problem = (status: number, code: string, title: string) =>
   NextResponse.json(
@@ -61,10 +60,9 @@ export async function GET() {
   }).catch(() => null);
   if (!res) return problem(502, 'auth.unavailable', 'Try again');
   if (res.status === 401 || res.status === 403) return problem(401, 'auth.required', 'Sign in');
-  const user = (await res.json().catch(() => null)) as { phone?: unknown } | null;
-  const digits = typeof user?.phone === 'string' ? user.phone.replace(/^\+/, '') : '';
+  const user = (await res.json().catch(() => null)) as { email?: unknown } | null;
   return NextResponse.json(
-    { phone: digits ? `+${digits}` : null },
+    { email: typeof user?.email === 'string' && user.email ? user.email : null },
     { headers: { 'cache-control': 'no-store' } },
   );
 }
@@ -84,7 +82,7 @@ export async function POST(req: Request) {
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ phone: parsed.data.phone }),
+    body: JSON.stringify({ email: parsed.data.email }),
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   if (!res) return problem(502, 'auth.unavailable', 'Try again');
@@ -95,13 +93,11 @@ export async function POST(req: Request) {
     code?: unknown;
   } | null;
   const code = typeof error?.error_code === 'string' ? error.error_code : String(error?.code ?? '');
-  if (code === 'phone_exists') return problem(409, 'auth.phone_in_use', 'Number in use');
-  if (res.status === 429 || code === 'over_sms_send_rate_limit')
+  if (code === 'email_exists') return problem(409, 'auth.email_in_use', 'Address in use');
+  if (res.status === 429 || code === 'over_email_send_rate_limit')
     return problem(429, 'auth.rate_limited', 'Too many requests');
-  // The Send SMS hook refused the code: no grant from the API (or it expired).
-  // The session ended meanwhile: sign in again (not "not allowed").
+  // The session ended meanwhile: sign in again.
   if (res.status === 401) return problem(401, 'auth.required', 'Sign in');
-  if (res.status >= 400 && res.status < 500)
-    return problem(403, 'auth.change_not_allowed', 'Not allowed');
+  // Also when the Send Email hook refused an address (a ban): which one is not said.
   return problem(502, 'auth.unavailable', 'Try again');
 }

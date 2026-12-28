@@ -43,7 +43,7 @@ describe('the 12-hour session', () => {
     return `x.${Buffer.from(JSON.stringify({ amr })).toString('base64url')}.y`;
   };
 
-  it('counts from the phone code, however often the tokens were refreshed', () => {
+  it('counts from the emailed code, however often the tokens were refreshed', () => {
     expect(sessionOver(token(60), Date.now())).toBe(false);
     expect(sessionOver(token(11 * 3600), Date.now())).toBe(false);
     expect(sessionOver(token(12 * 3600 + 60), Date.now())).toBe(true);

@@ -1,18 +1,18 @@
 # Critical journey 1 on Android (docs/03 §8.1–8.2; PRD §6.1 steps 1–4):
-# sign up with phone OTP → onboarding → Discover → the Profile tab shows 40 %.
+# sign up with an emailed code → onboarding → Discover → the Profile tab shows 40 %.
 # Same journey as e2e/web/journey-1.spec.ts (Playwright), on a release build of the app for the
 # local stack (APP_ENV=local; the emulator reaches the host at 10.0.2.2).
 #
 #   maestro test e2e/maestro/journey-1.yaml -e API_URL=http://localhost:8080
-# Each run signs up a new +91 98… number. CI's database is thrown away afterwards; against a local
-# database, delete those users yourself (auth.users where phone like '9198%').
+# Each run signs up a new address. CI's database is thrown away afterwards; against a local
+# database, delete those users yourself (auth.users where email like 'e2e-%').
 appId: in.flatrimony.app.local
 env:
   API_URL: http://localhost:8080
 ---
 - launchApp:
     clearState: true
-- runScript: new-phone.js
+- runScript: new-email.js
 # A slow CI emulator can show "<app> isn't responding" over the app (CI also hides these dialogs);
 # "Wait" dismisses it without killing anything.
 - runFlow:
@@ -21,27 +21,23 @@ env:
     commands:
       - tapOn: Wait
 
-# Welcome → phone. The first launch of a release build loads fonts and the JS bundle, which takes
+# Welcome → email. The first launch of a release build loads fonts and the JS bundle, which takes
 # a while on a CI emulator without a GPU.
 - extendedWaitUntil:
     visible: { id: continue-en }
     timeout: 90000
 - tapOn:
     id: continue-en
-- tapOn: { id: 'key-${output.p0}' }
-- tapOn: { id: 'key-${output.p1}' }
-- tapOn: { id: 'key-${output.p2}' }
-- tapOn: { id: 'key-${output.p3}' }
-- tapOn: { id: 'key-${output.p4}' }
-- tapOn: { id: 'key-${output.p5}' }
-- tapOn: { id: 'key-${output.p6}' }
-- tapOn: { id: 'key-${output.p7}' }
-- tapOn: { id: 'key-${output.p8}' }
-- tapOn: { id: 'key-${output.p9}' }
+- extendedWaitUntil:
+    visible: { id: email }
+    timeout: 15000
+- tapOn: { id: email }
+- inputText: ${output.email}
+- hideKeyboard
 - tapOn:
     id: send-code
 
-# OTP (the sixth digit submits)
+# The code (the sixth digit submits)
 - extendedWaitUntil:
     visible: { id: verify }
     timeout: 15000

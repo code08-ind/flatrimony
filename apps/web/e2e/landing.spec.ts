@@ -37,9 +37,12 @@ test('the waitlist form: what is missing, then joined', async ({ page }) => {
 
   await page.getByRole('radio', { name: f.personas.student }).check();
   await page.getByLabel(f.budget).selectOption('12k_18k');
-  // A fresh number each run (the test database keeps entries).
-  const n = String(Date.now()).slice(-8);
-  await page.getByLabel(f.contact).fill(`98${n}`);
+  // Emails only for now: a mobile number is refused.
+  await page.getByLabel(f.contact, { exact: true }).fill('9812345678');
+  await submit.click();
+  await expect(page.getByText(f.contactInvalid)).toBeVisible();
+  // A fresh address each run (the test database keeps entries).
+  await page.getByLabel(f.contact, { exact: true }).fill(`e2e-${Date.now()}@example.com`);
   await submit.click();
   await expect(page.getByTestId('waitlist-done')).toContainText(f.successBody);
   await expect(page.getByRole('status')).toBeFocused();

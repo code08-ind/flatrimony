@@ -1,6 +1,5 @@
 import { hostname } from 'node:os';
 import { z } from 'zod';
-import { smsSettingsProblem } from '@flatrimony/texting';
 
 /** Worker configuration (docs/03 §5.2). Secrets come from Secret Manager in Cloud Run. */
 const Env = z
@@ -30,31 +29,21 @@ const Env = z
      */
     ROUTING_URL: z.url().optional(),
     /**
-     * Retrying texts to trusted contacts (T5.6) needs the API's field key (the numbers and the
+     * Retrying emails to trusted contacts (T5.6) needs the API's field key (the addresses and the
      * links' tokens are encrypted with it) and the web app's origin (the share page). Without both
      * the retries are skipped (the API's own first try still goes out).
      */
     FIELD_ENCRYPTION_KEY: z.string().min(1).optional(),
     WEB_APP_URL: z.url().optional(),
     /**
-     * Who sends those texts (T16.1): the same settings as the API, whose own first try failed. With
-     * the mock (the default) nothing is retried outside local: it would mark texts sent that
-     * nobody received.
+     * Who sends those emails: the same settings as the API, whose own first try failed. With the
+     * mock (the default) nothing is retried outside local: it would mark emails sent that nobody
+     * received.
      */
-    SMS_PROVIDER: z.enum(['mock', 'whatsapp', 'message_central']).default('mock'),
-    WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
-    WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
-    WHATSAPP_OTP_TEMPLATE: z.string().min(1).optional(),
-    WHATSAPP_TEMPLATE_LANGUAGE: z.string().min(1).optional(),
-    WHATSAPP_API_VERSION: z.string().min(1).optional(),
-    WHATSAPP_SAFETY_VISIT_TEMPLATE: z.string().min(1).optional(),
-    WHATSAPP_SAFETY_SOS_TEMPLATE: z.string().min(1).optional(),
-    MESSAGE_CENTRAL_CUSTOMER_ID: z.string().min(1).optional(),
-    MESSAGE_CENTRAL_KEY: z.string().min(1).optional(),
-    MESSAGE_CENTRAL_SENDER_ID: z.string().min(1).optional(),
-    MESSAGE_CENTRAL_OTP_MESSAGE: z.string().min(1).optional(),
-    MESSAGE_CENTRAL_TEMPLATE_ID: z.string().min(1).optional(),
-    MESSAGE_CENTRAL_ENTITY_ID: z.string().min(1).optional(),
+    EMAIL_PROVIDER: z.enum(['mock', 'resend']).default('mock'),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    EMAIL_FROM: z.string().min(1).optional(),
+    EMAIL_REPLY_TO: z.string().min(1).optional(),
     /**
      * Push delivery (T5.7): 'mock' until the Expo account and EAS project exist (T1.12, Blocked);
      * 'expo' sends through Expo Push (EXPO_ACCESS_TOKEN when the project enforces push security).
@@ -121,8 +110,12 @@ const Env = z
         path: ['SUPABASE_URL'],
         message: 'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required outside local',
       });
-    const smsProblem = smsSettingsProblem(env);
-    if (smsProblem) ctx.addIssue({ code: 'custom', message: smsProblem });
+    if (env.EMAIL_PROVIDER === 'resend' && !(env.RESEND_API_KEY && env.EMAIL_FROM))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RESEND_API_KEY'],
+        message: 'EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM',
+      });
     if (
       env.VIDEO_PROVIDER === 'hms' &&
       !(env.HMS_ACCESS_KEY && env.HMS_APP_SECRET && env.HMS_TEMPLATE_ID && env.HMS_SUBDOMAIN)

@@ -56,7 +56,7 @@ describe('safety', () => {
       'safety.contacts.duplicate',
     );
     expect(safetyProblem(422, { code: 'safety.contacts_own' })).toBe('safety.contacts.own');
-    expect(safetyProblem(422, { code: 'validation.failed' })).toBe('safety.contacts.invalidPhone');
+    expect(safetyProblem(422, { code: 'validation.failed' })).toBe('safety.contacts.invalidEmail');
     expect(safetyProblem('network')).toBe('safety.share.error');
     expect(EMERGENCY_TEL).toBe('tel:112');
   });

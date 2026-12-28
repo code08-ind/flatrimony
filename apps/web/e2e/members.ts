@@ -1,6 +1,6 @@
 /**
  * Shared set-up for the website's member pages (Discover, Rishtas, …) against the real local
- * stack: a signed-in, onboarded member (Supabase Auth with the dev SMS outbox, the API, then the
+ * stack: a signed-in, onboarded member (Supabase Auth with the dev email outbox, the API, then the
  * session handed to this site like the sign-in page does), other members and rooms written
  * straight into the database (triggers off for that transaction, as the API's integration tests
  * do), axe, and screenshots. Every run removes what it made (`cleanUp`).
@@ -62,22 +62,22 @@ export async function accessible(page: Page) {
 
 /** Members made by this run (other members, and the signed-in one), removed by cleanUp. */
 const made: string[] = [];
-const phones: string[] = [];
+const emails: string[] = [];
 
 export async function cleanUp() {
   // Stays first (their members' rows go with the users, the stay itself does not).
   await query(
     `delete from public.stays where id in (select stay_id from public.stay_members where user_id = any($1::uuid[])
-       or user_id in (select id from auth.users where phone = any($2::text[])))`,
-    [made, phones],
+       or user_id in (select id from auth.users where email = any($2::text[])))`,
+    [made, emails],
   );
   await query('update public.listings set deleted_at = now() where owner_id = any($1::uuid[])', [
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = any($2::text[])', [
+  await query('delete from auth.users where id = any($1::uuid[]) or email = any($2::text[])', [
     made,
-    phones,
+    emails,
   ]);
 }
 
@@ -85,10 +85,10 @@ export async function cleanUp() {
 export async function member(name: string, intent = 'need_room') {
   const id = randomUUID();
   made.push(id);
-  const tel = `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const tel = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await seed([
     [
-      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $2)`,
+      `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', $2)`,
       [id, tel],
     ],
     [
@@ -157,21 +157,21 @@ export async function signedInMember(
   baseURL: string,
   { name, intent }: { name: string; intent: 'need_room' | 'have_room' },
 ) {
-  const phone = `+9192${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-  phones.push(phone.slice(1));
+  const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+  emails.push(email);
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   let otp: string | undefined;
   await expect
     .poll(async () => {
-      const res = await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } });
+      const res = await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } });
       otp = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
       return otp;
     })
     .toMatch(/^\d{6}$/);
-  const verified = await auth('verify', { type: 'sms', phone, token: otp });
+  const verified = await auth('verify', { type: 'email', email, token: otp });
   expect(verified.ok(), `verify: ${verified.status()}`).toBe(true);
   const session = (await verified.json()) as { access_token: string; refresh_token: string };
   const headers = {
@@ -231,7 +231,7 @@ export async function signedInMember(
     data: { accessToken: session.access_token, refreshToken: session.refresh_token },
   });
   expect(handed.status()).toBe(204);
-  const id = (await query('select id from auth.users where phone = $1', [phone.slice(1)])).rows[0]!
+  const id = (await query('select id from auth.users where email = $1', [email])).rows[0]!
     .id as string;
   return { id, headers };
 }

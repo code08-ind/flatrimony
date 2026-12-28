@@ -12,10 +12,10 @@
  *   POST /admin/actions/{id}/review             review an automatic pause: uphold or restore
  *   POST /admin/users/lookup                    (admin) find a member by their exact number, with a reason
  *   GET  /admin/users/{id}                      the member view (no contact details)
- *   POST /admin/users/{id}/pii-access           (admin) reveal a phone number or address, with a reason
- *   POST /admin/users/{id}/ban                  (admin) ban by phone, device and DigiLocker hashes
+ *   POST /admin/users/{id}/pii-access           (admin) reveal an email or street address, with a reason
+ *   POST /admin/users/{id}/ban                  (admin) ban by email, device and DigiLocker hashes
  *   POST /admin/users/{id}/remove-from-stay     (admin) move them out of the home they live in
- *   POST /admin/users/{id}/phone                (admin) a new number for a member who lost theirs
+ *   POST /admin/users/{id}/email                (admin) a new address for a member who lost theirs
  *   GET  /admin/appeals                         open appeals
  *   POST /admin/appeals/{id}/decision           decided by someone other than who acted
  *   GET  /admin/verifications/failed           failed verifications of the last 30 days
@@ -39,8 +39,8 @@ import {
   AdminScenarioList,
   ScenarioQuestionCreate,
   ScenarioQuestionUpdate,
-  AdminPhoneChanged,
-  AdminPhoneChangeRequest,
+  AdminEmailChanged,
+  AdminEmailChangeRequest,
   AdminAppealQueue,
   AdminBrokerQueue,
   AdminConfigList,
@@ -380,7 +380,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
           createdAt: m.member.createdAt.toISOString(),
           lastActiveAt: iso(m.member.lastActiveAt),
         },
-        phoneMasked: m.phoneMasked,
+        emailMasked: m.emailMasked,
         verifications: m.verifications.map((v) => ({ ...v, completedAt: iso(v.completedAt) })),
         listings: m.listings as z.infer<typeof AdminMemberView>['listings'],
         stay: m.stay,
@@ -400,7 +400,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       schema: { body: AdminMemberLookup, response: { 200: AdminMemberFound } },
     },
     async (req) => {
-      const userId = await repo.findByPhone(req.staff!, req.body.phone, req.body.reason);
+      const userId = await repo.findByEmail(req.staff!, req.body.email, req.body.reason);
       if (!userId) throw notFound();
       req.log.info({ userId }, 'member looked up by support');
       return { userId };
@@ -439,7 +439,7 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       req.log.info({ userId: req.params.id, actionId: out.actionId }, 'member banned');
       return {
         actionId: out.actionId,
-        hashes: { phone: out.phone, devices: out.devices, digilocker: out.digilocker },
+        hashes: { email: out.email, devices: out.devices, digilocker: out.digilocker },
       };
     },
   );
@@ -456,32 +456,32 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
     },
   );
 
-  // FR-AUTH-03: the old number is lost, so support checks it is the member and changes it here.
+  // FR-AUTH-03: the old mailbox is lost, so support checks it is the member and changes it here.
   app.post(
-    '/admin/users/:id/phone',
+    '/admin/users/:id/email',
     {
       onRequest: admin,
-      config: { rateLimit: { bucket: 'admin-phone', limit: 20, windowMs: 60 * 60_000 } },
-      schema: { params: Id, body: AdminPhoneChangeRequest, response: { 200: AdminPhoneChanged } },
+      config: { rateLimit: { bucket: 'admin-email', limit: 20, windowMs: 60 * 60_000 } },
+      schema: { params: Id, body: AdminEmailChangeRequest, response: { 200: AdminEmailChanged } },
     },
     async (req) => {
-      const out = await repo.changePhone(
+      const out = await repo.changeEmail(
         req.staff!,
         req.params.id,
-        req.body.newPhone,
+        req.body.newEmail,
         req.body.reason,
       );
       if (out.status !== 'ok') {
         if (out.status === 'not_found') throw notFound();
         if (out.status === 'same')
-          throw new ApiError('auth.phone_same', { title: 'This is already their number' });
+          throw new ApiError('auth.email_same', { title: 'This is already their email' });
         if (out.status === 'in_use')
-          throw new ApiError('auth.phone_in_use', { title: 'Another account uses this number' });
-        throw new ApiError('auth.banned', { title: 'This number is banned' });
+          throw new ApiError('auth.email_in_use', { title: 'Another account uses this email' });
+        throw new ApiError('auth.banned', { title: 'This email is banned' });
       }
       req.log.info(
         { userId: req.params.id, sessionsEnded: out.sessionsEnded },
-        'member phone changed by support',
+        'member email changed by support',
       );
       return { sessionsEnded: out.sessionsEnded };
     },
@@ -649,15 +649,15 @@ export const adminRoutes: FastifyPluginAsyncZod<AdminRoutesOptions> = async (app
       schema: { body: ReviewAccountRequest, response: { 200: ReviewAccountMarked } },
     },
     async (req) => {
-      const out = await repo.markReviewAccount(req.staff!, req.body.phone, req.body.gender);
+      const out = await repo.markReviewAccount(req.staff!, req.body.email, req.body.gender);
       if (out.status === 'not_found') throw notFound();
       if (out.status === 'really_verified')
         throw new ApiError('verification.identity_in_use', {
           title: 'A real member',
           detail:
-            'This account is verified with DigiLocker: only test numbers become review accounts.',
+            'This account is verified with DigiLocker: only test addresses become review accounts.',
         });
-      // No number in the log: the user id and how many matches were made.
+      // No address in the log: the user id and how many matches were made.
       req.log.info({ userId: out.userId, matches: out.matchesCreated }, 'review account marked');
       return { userId: out.userId, matchesCreated: out.matchesCreated };
     },

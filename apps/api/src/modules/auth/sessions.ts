@@ -6,7 +6,7 @@
  *   tokens revoked and keeps the row, so a session also needs one refresh token that is not
  *   revoked. Sessions on Supabase's newer counter-based refresh tokens have no such rows; for
  *   those, reuse ends the session by deleting the row.
- * A session past `not_after` is over too. (Timebox and inactivity limits, off in
+ * A banned account has no live session at all. A session past `not_after` is over too. (Timebox and inactivity limits, off in
  * supabase/config.toml, are enforced by Auth only at refresh, not here.)
  *
  * Answers are cached per session for SESSION_CACHE_MS, both ways: an active session is checked
@@ -36,7 +36,11 @@ export function pgSessionLookup(db: Database): SessionLookup {
          and (s.not_after is null or s.not_after > now())
          and (s.refresh_token_counter is not null
               or exists (select 1 from auth.refresh_tokens r
-                          where r.session_id = s.id and not r.revoked))`.execute(db);
+                          where r.session_id = s.id and not r.revoked))
+         -- A ban (suspended for good) ends every session, also one made later with Google, which
+         -- does not pass the Send Email hook that refuses banned addresses a code.
+         and not exists (select 1 from public.profiles p
+                          where p.id = s.user_id and p.suspended_until = 'infinity')`.execute(db);
     return rows.length > 0;
   };
 }

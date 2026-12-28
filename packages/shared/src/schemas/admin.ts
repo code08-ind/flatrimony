@@ -1,8 +1,9 @@
 /**
  * The admin API (docs/05 §8.21; FR-ADM-01..05; T6.2): moderation queues, the member view, actions,
- * revealing a phone number or address with a reason, appeals and the audit log. Staff only; ids and
- * display names, never raw phone numbers or addresses unless revealed (FR-ADM-04).
+ * revealing an email or street address with a reason, appeals and the audit log. Staff only; ids and
+ * display names, never raw emails or addresses unless revealed (FR-ADM-04).
  */
+import { EmailAddress } from '../email.js';
 import { z } from 'zod';
 import { ENUMS, LifestyleAttribute, ListingStatus, ReportReason, ReportTarget } from '../enums.js';
 import { PAYMENT_EVENT_MIN_DAYS } from '../constants.js';
@@ -260,7 +261,7 @@ export const AdminMemberView = z
       lastActiveAt: IsoDateTime.nullable(),
     }),
     /** Masked: the last 2 digits only; reveal with a reason (admin). */
-    phoneMasked: z.string().nullable(),
+    emailMasked: z.string().nullable(),
     verifications: z.array(
       z
         .object({ type: z.string(), status: z.string(), completedAt: IsoDateTime.nullable() })
@@ -287,7 +288,7 @@ export const AdminMemberView = z
 
 export const PiiRequest = z
   .object({
-    field: z.enum(['phone', 'address']),
+    field: z.enum(['email', 'address']),
     reason: Reason,
     /** For an address: which listing. */
     listingId: Uuid.optional(),
@@ -299,7 +300,7 @@ export const PiiRequest = z
   });
 
 export const PiiRevealed = z
-  .object({ field: z.enum(['phone', 'address']), value: z.string() })
+  .object({ field: z.enum(['email', 'address']), value: z.string() })
   .strict();
 
 /** A ban's reason is kept with each banned hash (at most 500 characters there). */
@@ -307,7 +308,7 @@ export const BanRequest = z.object({ reason: z.string().trim().min(3).max(500) }
 export const BanDone = z
   .object({
     actionId: Uuid,
-    hashes: z.object({ phone: z.boolean(), devices: z.number().int(), digilocker: z.boolean() }),
+    hashes: z.object({ email: z.boolean(), devices: z.number().int(), digilocker: z.boolean() }),
   })
   .strict();
 
@@ -341,9 +342,9 @@ export const AppealCreated = z.object({ appealId: Uuid }).strict();
  * A banned member's appeal from the sign-in screen (docs/07 S5; docs/05 §8.13): a code to the
  * banned number proves it is theirs and gives a ticket for this one appeal (never a session).
  */
-export const BanAppealCodeRequest = z.object({ phone: z.string().min(10).max(16) }).strict();
+export const BanAppealCodeRequest = z.object({ email: z.string().min(3).max(254) }).strict();
 export const BanAppealVerifyRequest = z
-  .object({ phone: z.string().min(10).max(16), code: z.string().regex(/^\d{6}$/) })
+  .object({ email: z.string().min(3).max(254), code: z.string().regex(/^\d{6}$/) })
   .strict();
 export const BanAppealVerified = z
   .object({
@@ -491,13 +492,13 @@ export const AdminFailedVerificationQueue = z
 
 /**
  * Play review accounts (T7.1; migration 0035): an admin marks the account signed in with a
- * Supabase test number as a review account. It is recorded as verified without DigiLocker (the
+ * test address as a review account. It is recorded as verified without DigiLocker (the
  * documented exception), matched with the other review accounts, and walled off from real members.
  */
 export const ReviewAccountRequest = z
   .object({
-    /** The test number set in Supabase Auth (+91…), not a member's number. */
-    phone: z.string().regex(/^\+91[6-9]\d{9}$/),
+    /** The test address made for Google Play's reviewers, not a member's address. */
+    email: EmailAddress,
     gender: z.enum(['female', 'male']),
   })
   .strict();
@@ -568,31 +569,24 @@ export type AdminScenarioQuestion = z.infer<typeof AdminScenarioQuestion>;
 export const AdminScenarioList = z.object({ data: z.array(AdminScenarioQuestion) }).strict();
 
 /**
- * `POST /v1/admin/users/{id}/phone` (admin): a member who lost their old number gets a new one after
- * support has checked it is them (FR-AUTH-03). Every session ends; the reason is audited, never a number.
+ * `POST /v1/admin/users/{id}/email` (admin): a member who lost their old mailbox gets a new address
+ * after support has checked it is them (FR-AUTH-03). Every session ends; the reason is audited,
+ * never an address.
  */
-export const AdminPhoneChangeRequest = z
-  .object({
-    newPhone: z.string().regex(/^\+91[6-9]\d{9}$/, 'An Indian mobile number'),
-    reason: Reason,
-  })
+export const AdminEmailChangeRequest = z
+  .object({ newEmail: EmailAddress, reason: Reason })
   .strict();
-export type AdminPhoneChangeRequest = z.infer<typeof AdminPhoneChangeRequest>;
+export type AdminEmailChangeRequest = z.infer<typeof AdminEmailChangeRequest>;
 
 /**
- * Finding a member who writes in to support, by their exact number (admin only). The search is
- * audited with its reason and the member found, never the number.
+ * Finding a member who writes in to support, by their exact address (admin only). The search is
+ * audited with its reason and the member found, never the address.
  */
-export const AdminMemberLookup = z
-  .object({
-    phone: z.string().regex(/^\+91[6-9]\d{9}$/, 'An Indian mobile number'),
-    reason: Reason,
-  })
-  .strict();
+export const AdminMemberLookup = z.object({ email: EmailAddress, reason: Reason }).strict();
 export type AdminMemberLookup = z.infer<typeof AdminMemberLookup>;
 export const AdminMemberFound = z.object({ userId: Uuid }).strict();
 
-export const AdminPhoneChanged = z
+export const AdminEmailChanged = z
   .object({ sessionsEnded: z.number().int().nonnegative() })
   .strict();
-export type AdminPhoneChanged = z.infer<typeof AdminPhoneChanged>;
+export type AdminEmailChanged = z.infer<typeof AdminEmailChanged>;

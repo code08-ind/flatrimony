@@ -30,15 +30,15 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
   let db: Database;
   let app: FastifyInstance;
   let runner: MediaRunner;
-  const users: { id: string; phone: string; token: string }[] = [];
+  const users: { id: string; email: string; token: string }[] = [];
 
   async function newUser() {
     const id = randomUUID();
-    const phone = `9198${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
-    await sql`insert into auth.users (id, aud, role, phone) values (${id}, 'authenticated', 'authenticated', ${phone})`.execute(
+    const email = `me-${id}@example.com`;
+    await sql`insert into auth.users (id, aud, role, email, email_confirmed_at) values (${id}, 'authenticated', 'authenticated', ${email}, now())`.execute(
       db,
     );
-    const user = { id, phone, token: `t.${users.length}.x` };
+    const user = { id, email, token: `t.${users.length}.x` };
     users.push(user);
     return user;
   }
@@ -109,7 +109,7 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
     await db.destroy();
   });
 
-  it('bootstrap writes profile, phone hash, consents and device; a retry changes nothing', async () => {
+  it('bootstrap writes profile, mailbox hash, consents and device; a retry changes nothing', async () => {
     const user = await newUser();
     const deviceId = `install-${randomUUID()}`;
     const first = await call(user, 'POST', '/v1/me/bootstrap', body(deviceId));
@@ -134,10 +134,10 @@ describe.skipIf(!url)('/v1/me on Postgres', () => {
 
     const contact = await db
       .selectFrom('private.user_contact')
-      .select('phone_hash')
+      .select('email_hash')
       .where('user_id', '=', user.id)
       .executeTakeFirstOrThrow();
-    expect(contact.phone_hash.equals(hasher('phone', `+${user.phone}`))).toBe(true);
+    expect(contact.email_hash!.equals(hasher('account_email', user.email))).toBe(true);
 
     const consents = await db
       .selectFrom('consents')

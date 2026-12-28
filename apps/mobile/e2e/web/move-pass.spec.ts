@@ -45,7 +45,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9186${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -66,10 +66,10 @@ async function seed(statements: [string, unknown[]][]) {
 async function member(name: string, intent = 'need_room') {
   const id = randomUUID();
   made.push(id);
-  const tel = `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const tel = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await seed([
     [
-      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $2)`,
+      `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', $2)`,
       [id, tel],
     ],
     [
@@ -108,8 +108,8 @@ test.afterAll(async () => {
     [made],
   );
   await query(
-    'delete from public.purchases where user_id in (select id from auth.users where phone = $1)',
-    [phone.slice(1)],
+    'delete from public.purchases where user_id in (select id from auth.users where email = $1)',
+    [email],
   );
   await query('delete from ref.products where code = $1', ['move_pass_30d']);
   if (savedPrice)
@@ -131,10 +131,7 @@ test.afterAll(async () => {
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = $2', [
-    made,
-    phone.slice(1),
-  ]);
+  await query('delete from auth.users where id = any($1::uuid[]) or email = $2', [made, email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -142,11 +139,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -250,16 +247,16 @@ test('move pass: priced by an admin, bought through the test checkout, active on
     });
     const rows = await query(
       `select p.status::text as status, p.valid_until > now() + interval '29 days' as month
-         from public.purchases p join auth.users u on u.id = p.user_id where u.phone = $1`,
-      [phone.slice(1)],
+         from public.purchases p join auth.users u on u.id = p.user_id where u.email = $1`,
+      [email],
     );
     expect(rows.rows).toEqual([{ status: 'paid', month: true }]);
     await shot(page, 'active');
   });
 
   await test.step('with Move Pass: see who liked you', async () => {
-    const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-      .rows[0]!.id as string;
+    const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+      .id as string;
     const sita = await member('Sita');
     await seed([
       [
@@ -278,8 +275,8 @@ test('move pass: priced by an admin, bought through the test checkout, active on
 
   await test.step('with Move Pass: super like with a note, then undo it', async () => {
     const tara = await member('Tara');
-    const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-      .rows[0]!.id as string;
+    const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+      .id as string;
     await page.goto('/');
     await page.getByRole('radio', { name: dl.views.people }).click();
     await expect(page.getByTestId(`deck-card-${tara}`)).toBeVisible({ timeout: 15_000 });

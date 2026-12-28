@@ -290,7 +290,7 @@ describe('/v1/places routes', () => {
       SUPABASE_JWT_ISSUER: 'https://x.supabase.co/auth/v1',
       SUPABASE_JWKS_URL: 'https://x.supabase.co/auth/v1/.well-known/jwks.json',
       HASH_PEPPER: 'p'.repeat(40),
-      SEND_SMS_HOOK_SECRETS: `v1,whsec_${Buffer.alloc(32).toString('base64')}`,
+      SEND_EMAIL_HOOK_SECRETS: `v1,whsec_${Buffer.alloc(32).toString('base64')}`,
       CORS_ALLOWED_ORIGINS: 'https://app.example.com',
     };
     expect(() => loadEnv(production)).toThrow(/PLACES_PROVIDER=mock is not allowed in production/);

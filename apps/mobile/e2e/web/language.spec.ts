@@ -32,7 +32,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9185${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 async function query(text: string, values: unknown[] = []) {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();
@@ -45,7 +45,7 @@ async function query(text: string, values: unknown[] = []) {
 
 test.afterAll(async () => {
   // The member this run signed up (their rows cascade).
-  await query('delete from auth.users where phone = $1', [phone.slice(1)]);
+  await query('delete from auth.users where email = $1', [email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -53,11 +53,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string; refres
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -126,8 +126,8 @@ async function onboardedUser(page: Page): Promise<{ access_token: string; refres
 const savedLocale = async () =>
   (
     await query(
-      'select p.locale from public.profiles p join auth.users u on u.id = p.id where u.phone = $1',
-      [phone.slice(1)],
+      'select p.locale from public.profiles p join auth.users u on u.id = p.id where u.email = $1',
+      [email],
     )
   ).rows[0]!.locale as string;
 
@@ -173,8 +173,8 @@ test('Profile settings: the language switches and is kept; "Hide my age" saves',
   const hidden = async () =>
     (
       await query(
-        'select p.hide_age from public.profiles p join auth.users u on u.id = p.id where u.phone = $1',
-        [phone.slice(1)],
+        'select p.hide_age from public.profiles p join auth.users u on u.id = p.id where u.email = $1',
+        [email],
       )
     ).rows[0]!.hide_age as boolean;
   await expect(page.getByTestId('hide-age')).toContainText(messages.en.profile.hideAge.title);

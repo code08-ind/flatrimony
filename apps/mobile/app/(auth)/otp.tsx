@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowsClockwise, ChatCircleDots } from '../../src/ui/icons';
+import { ArrowsClockwise, EnvelopeSimple } from '../../src/ui/icons';
 import { config } from '../../src/config';
 import {
   fetchWithTimeout,
@@ -13,7 +13,6 @@ import {
   requestOtp,
   verifyOtp,
   applyKey,
-  displayE164,
   getPendingSignIn,
   setPendingSignIn,
 } from '@flatrimony/client';
@@ -28,14 +27,13 @@ import { OtpBoxes } from '../../src/ui/OtpBoxes';
 import { Screen } from '../../src/ui/Screen';
 
 /**
- * M03 OTP verification (FR-AUTH-01; docs/06 §8.2: 6 boxes, 30 s resend). SMS Retriever auto-read
- * is Blocked (docs/07 T2.4): it needs the DLT template with the app hash and a native build. Until
- * then, tapping the boxes opens the system keyboard, whose code suggestion can fill them.
+ * M03 The code from the email (FR-AUTH-01; docs/06 §8.2: 6 boxes, 30 s resend). Tapping the boxes
+ * opens the system keyboard, so a copied code can be pasted.
  */
 export default function OtpScreen() {
   const { t, locale } = useT();
   const [pending] = useState(getPendingSignIn);
-  const phone = pending?.phone ?? null;
+  const email = pending?.email ?? null;
 
   const [code, setCode] = useState('');
   const [sentAt, setSentAt] = useState(() => pending?.sentAt ?? Date.now());
@@ -57,20 +55,28 @@ export default function OtpScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  // Opened without a pending sign-in (deep link, reload, restart): back to the phone screen.
+  // Opened without a pending sign-in (deep link, reload, restart): back to the email screen.
   useEffect(() => {
-    if (!phone) router.replace('/phone');
-  }, [phone]);
+    if (!email) router.replace('/email');
+  }, [email]);
 
   const verify = async (value: string) => {
-    if (!phone || !supabase || inFlight.current || value.length !== 6) return;
+    if (!email || !supabase || inFlight.current || value.length !== 6) return;
     if (submitted.current === value) return;
     inFlight.current = true;
     submitted.current = value;
     setBusy(true);
     setMessage(null);
     try {
-      const result = await verifyOtp({ auth: supabase.auth }, phone, value);
+      const result = await verifyOtp(
+        {
+          auth: supabase.auth,
+          fetch: (url, init) => fetchWithTimeout(url, init),
+          apiUrl: config.apiUrl,
+        },
+        email,
+        value,
+      );
       if (result.ok) {
         setPendingSignIn(null);
         return; // the session change routes the user onward (app/(auth)/_layout.tsx)
@@ -92,7 +98,7 @@ export default function OtpScreen() {
     const fresh = startFresh.current;
     startFresh.current = false;
     setMessage((m) => (m?.tone === 'error' ? null : m));
-    setCode((c) => applyKey(fresh ? '' : c, key).slice(0, 6));
+    setCode((c) => applyKey(fresh ? '' : c, key));
   };
   const autofill = (value: string) => {
     startFresh.current = false;
@@ -106,8 +112,8 @@ export default function OtpScreen() {
   }, [code]);
 
   const left = secondsLeft(sentAt, now);
-  const resend = async (channel: 'whatsapp' | 'sms' = 'whatsapp') => {
-    if (!phone || !supabase || left > 0 || inFlight.current) return;
+  const resend = async () => {
+    if (!email || !supabase || left > 0 || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setMessage(null);
@@ -121,18 +127,18 @@ export default function OtpScreen() {
           appVersion: config.appVersion,
           platform: Platform.OS === 'web' ? 'web' : 'android',
         },
-        phone,
-        { channel, language: locale },
+        email,
+        { language: locale },
       );
       if (result.ok) {
         const at = Date.now();
-        setPendingSignIn({ phone, sentAt: at });
+        setPendingSignIn({ email, sentAt: at });
         setSentAt(at);
         setCode('');
         startFresh.current = false;
         setMessage({
           tone: 'info',
-          text: t(channel === 'sms' ? 'auth.otp.resentBySms' : 'auth.otp.resent'),
+          text: t('auth.otp.resent'),
         });
       } else if (result.reason === 'rate_limited') {
         setMessage({
@@ -152,7 +158,7 @@ export default function OtpScreen() {
     }
   };
 
-  if (!phone) return null;
+  if (!email) return null;
 
   return (
     <Screen
@@ -193,7 +199,7 @@ export default function OtpScreen() {
 
       <View style={styles.titles}>
         <View style={styles.overlineRow}>
-          <ChatCircleDots size={20} color={theme.color.brand.primary} weight="fill" />
+          <EnvelopeSimple size={20} color={theme.color.brand.primary} weight="fill" />
           <Text style={[textStyle('label', locale), styles.overline]}>
             {t('auth.otp.overline')}
           </Text>
@@ -202,16 +208,14 @@ export default function OtpScreen() {
           {t('auth.otp.title')}
         </Text>
         <Text style={[textStyle('caption', locale), { color: theme.color.text.secondary }]}>
-          {t('auth.otp.checkWhatsApp')}
+          {t('auth.otp.checkSpam')}
         </Text>
         <View style={styles.sentRow}>
           <Text style={[textStyle('body', locale), { color: theme.color.text.secondary }]}>
-            {t('auth.otp.sentTo', { phone: displayE164(phone) })}
+            {t('auth.otp.sentTo', { email })}
           </Text>
           <Pressable accessibilityRole="link" onPress={() => router.back()} style={styles.target}>
-            <Text style={[textStyle('body', locale), styles.link]}>
-              {t('auth.otp.wrongNumber')}
-            </Text>
+            <Text style={[textStyle('body', locale), styles.link]}>{t('auth.otp.wrongEmail')}</Text>
           </Pressable>
         </View>
       </View>
@@ -243,18 +247,6 @@ export default function OtpScreen() {
               >
                 <Text style={[textStyle('label', locale), styles.link]}>
                   {t('auth.otp.resend')}
-                </Text>
-              </Pressable>
-              <Pressable
-                testID="send-by-sms"
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy }}
-                onPress={() => void resend('sms')}
-                disabled={busy}
-                style={styles.target}
-              >
-                <Text style={[textStyle('label', locale), styles.link]}>
-                  {t('auth.otp.sendBySms')}
                 </Text>
               </Pressable>
             </View>

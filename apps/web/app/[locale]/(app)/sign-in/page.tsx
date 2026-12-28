@@ -5,9 +5,9 @@ import { returnTo } from '../../../../lib/return-to';
 import { titled } from '../../../../lib/metadata';
 import { REFRESH_COOKIE } from '../../../../lib/server/session';
 
-export const generateMetadata = titled('auth.phone.title');
+export const generateMetadata = titled('auth.email.title');
 
-/** Phone sign-in. Then, or if already signed in: the page they came
+/** Sign-in by Google or an emailed code. Then, or if already signed in: the page they came
  * for (`?next=`), else onboarding (which sends finished members home, as member pages send
  * unfinished ones there). */
 export default async function SignInPage({

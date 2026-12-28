@@ -91,7 +91,7 @@ The MVP is the reel's flow end to end: profile → match → chat → verify →
 
 | Field                                                                      | Type               | Source                                         | Priority |
 | -------------------------------------------------------------------------- | ------------------ | ---------------------------------------------- | -------- |
-| Phone number (OTP login)                                                   | Required           | \[added\]                                      | P0       |
+| Email address (code or Google login; was phone, 28 Dec 2026)                                                   | Required           | \[added\]                                      | P0       |
 | Intent: "I have a room" / "I need a room" / "Find a flatmate, then a flat" | Single choice      | \[added\]                                      | P0       |
 | Name, age, gender, photos (1–6)                                            | Required           | Reel ("Kabir, 24")                             | P0       |
 | Budget (rent share, ₹ range per month)                                     | Range slider       | Reel (₹15–20K)                                 | P0       |
@@ -128,7 +128,7 @@ Each lifestyle field has an **"importance"** toggle: deal-breaker / matters / do
 
 ### 3.4 Verification ("know who's real")
 
-- **P0** Phone OTP; a selfie liveness check matched to the profile photos.
+- **P0** A code by email, or Google (phone OTP until 28 Dec 2026); a selfie liveness check matched to the profile photos.
 - **P0** DigiLocker identity check through a licensed provider, required before sending the first message. Store only the result (verified name, age, gender, DigiLocker ID reference), never the document; show a "Verified" badge.
 - **P1** Work email or college email check ("works at a verified company").
 - **P1** Listing verification: proof of tenancy or ownership for room owners (this is the "verified listings" revenue line from the reel).
@@ -439,9 +439,9 @@ No app can be made unbreakable. The goal is that one mistake never exposes every
 
 ### 7.2 Accounts and authentication
 
-- Phone OTP login with rate limits per number, per device and per IP; block OTP pumping (SMS cost fraud).
+- Login by emailed code or Google (no phone numbers for now) with rate limits per address, per device and per IP; block code pumping.
 - Short-lived access tokens (about 15 min) with rotating refresh tokens; sign out all devices on demand.
-- Bind a session to the device; re-check with OTP on a new device and before changing phone number.
+- Bind a session to the device; re-check with OTP on a new device and before changing the email address.
 - Optional app lock (PIN or biometric) for the app itself.
 - Admin accounts: separate login, hardware-key or app-based 2FA, IP allow-list, every action logged.
 
@@ -472,7 +472,7 @@ No app can be made unbreakable. The goal is that one mistake never exposes every
 - New-account limits: few messages per day until the account is older and has replies.
 - Scam keywords in chat ("advance token", "pay to reserve") trigger an in-app warning: never pay before visiting.
 - One-tap report and block on every profile, chat and listing; reports reviewed within 24 hours; urgent safety reports first.
-- Ban by device and DigiLocker identity, not just phone number, so banned users can't come back.
+- Ban by device and DigiLocker identity, not just email address, so banned users can't come back.
 
 ### 7.6 Monitoring and response
 

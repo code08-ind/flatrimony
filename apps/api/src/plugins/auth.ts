@@ -33,7 +33,7 @@ export interface AuthUser {
   id: string;
   appRole: AppRole;
   sessionId?: string;
-  /** When the session's phone OTP was verified (seconds; `amr`), for recent-login checks. */
+  /** When the session's code or Google sign-in was made (seconds; `amr`), for recent-login checks. */
   otpAt?: number;
 }
 
@@ -56,9 +56,9 @@ export interface JwtVerifierOptions {
   /** Legacy shared secret (HS256). Used only when no JWKS is configured. */
   secret?: string;
   /**
-   * Accept only sessions that were established with a phone OTP (`amr` contains `otp`).
-   * Default true: Flatrimony has no other sign-in method, so a password or email session is a
-   * misconfiguration or an attack (QA T2.2 D1). Refreshed sessions keep their original `amr`.
+   * Accept only sessions made with an emailed code (`amr` has `otp`) or with Google (`oauth`; the
+   * only provider switched on in Supabase). Default true: there is no other way in, so a password
+   * session is a misconfiguration or an attack (QA T2.2 D1). Refreshed sessions keep their `amr`.
    */
   requireOtp?: boolean;
 }
@@ -78,6 +78,9 @@ const Claims = z.object({
     .array(z.object({ method: z.string(), timestamp: z.number().optional() }).loose())
     .optional(),
 });
+
+/** How a session may have been made (`amr[].method`). */
+const SIGN_IN_METHODS = new Set(['otp', 'oauth']);
 
 export function createJwtVerifier(opts: JwtVerifierOptions): JwtVerifier {
   const asymmetric =
@@ -99,12 +102,14 @@ export function createJwtVerifier(opts: JwtVerifierOptions): JwtVerifier {
         })
       : await jwtVerify(token, secret!, { ...verifyOpts, algorithms: ['HS256'] });
     const claims = Claims.parse(payload);
-    if ((opts.requireOtp ?? true) && !claims.amr?.some((a) => a.method === 'otp')) {
-      throw new Error('session_not_established_by_otp');
+    if ((opts.requireOtp ?? true) && !claims.amr?.some((a) => SIGN_IN_METHODS.has(a.method))) {
+      throw new Error('session_not_established_by_sign_in');
     }
     const otpAt = Math.max(
       0,
-      ...(claims.amr ?? []).filter((a) => a.method === 'otp').map((a) => a.timestamp ?? 0),
+      ...(claims.amr ?? [])
+        .filter((a) => SIGN_IN_METHODS.has(a.method))
+        .map((a) => a.timestamp ?? 0),
     );
     return {
       id: claims.sub,

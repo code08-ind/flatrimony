@@ -611,6 +611,7 @@ export interface PrivateBannedIdentities {
   created_by: string | null;
   device_hash: Buffer | null;
   digilocker_id_hash: Buffer | null;
+  email_hash: Buffer | null;
   id: Generated<string>;
   phone_hash: Buffer | null;
   reason: string;
@@ -857,7 +858,11 @@ export interface PrivateStaffRoles {
 }
 
 export interface PrivateUserContact {
-  phone_hash: Buffer;
+  /**
+   * HMAC of the canonical address (lower case, no +tag); auth.users holds the address
+   */
+  email_hash: Buffer | null;
+  phone_hash: Buffer | null;
   updated_at: Generated<Timestamp>;
   user_id: string;
 }
@@ -1149,10 +1154,12 @@ export interface Swipes {
 
 export interface TrustedContacts {
   created_at: Generated<Timestamp>;
+  email_enc: Buffer | null;
+  email_hint: string | null;
   id: Generated<string>;
   name: string;
-  phone_enc: Buffer;
-  phone_last4: string;
+  phone_enc: Buffer | null;
+  phone_last4: string | null;
   user_id: string;
 }
 

@@ -10,9 +10,9 @@ interface OtpBoxesProps {
 }
 
 /**
- * Six code boxes over one hidden TextInput. The input carries the Android/iOS one-time-code
- * autofill hints; tapping the boxes focuses it and opens the system keyboard, whose suggestion
- * strip can offer the code from the SMS (and a hardware keyboard can type). Digits from the in-app
+ * Six code boxes over one hidden TextInput. The input carries the
+ * one-time-code hint; tapping the boxes focuses it and opens the system keyboard, where a copied
+ * code can be pasted (and a hardware keyboard can type). Digits from the in-app
  * keypad update the same value. The boxes are decorative for screen readers (the input is labelled).
  */
 export function OtpBoxes({ value, onChange, label, invalid }: OtpBoxesProps) {
@@ -24,7 +24,7 @@ export function OtpBoxes({ value, onChange, label, invalid }: OtpBoxesProps) {
         ref={input}
         value={value}
         onChangeText={(text) => onChange(text.replace(/\D/g, '').slice(0, 6))}
-        autoComplete="sms-otp"
+        autoComplete="one-time-code"
         textContentType="oneTimeCode"
         keyboardType="number-pad"
         maxLength={6}

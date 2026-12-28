@@ -2,11 +2,11 @@
  * The listing editor and My Flat (T3.9; docs/06 §8.12; designs M28–M33) on the app's web build,
  * against the real local stack: an empty My Flat → "List your room" → Basics (title, area, pin from
  * the place search, date) → Money (live all-in total) → Rules → Photos (three real JPEGs through the
- * signed upload) → Video (web: continue on the Android phone) → Review (what is still missing; the
+ * signed upload) → Video (web: continue on the Android email) → Review (what is still missing; the
  * walkthrough and DigiLocker are) → back in My Flat the draft continues at step 5.
  *
  * The user (with a room) is created through the API; the session is put where the app keeps it.
- * Every run uses a new number and deletes that user afterwards.
+ * Every run uses a new address and deletes that user afterwards.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,13 +33,13 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9195${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 
 test.afterAll(async () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();
   try {
-    await client.query('delete from auth.users where phone = $1', [phone.slice(1)]);
+    await client.query('delete from auth.users where email = $1', [email]);
   } finally {
     await client.end();
   }
@@ -50,11 +50,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -186,8 +186,8 @@ test('list a room: six steps, saved as a draft, continued from My Flat', async (
     try {
       const uploads = await client.query(
         `select u.status, u.kind from private.media_uploads u join auth.users a on a.id = u.user_id
-          where a.phone = $1`,
-        [phone.slice(1)],
+          where a.email = $1`,
+        [email],
       );
       expect(uploads.rows).toEqual(PHOTOS.map(() => ({ status: 'done', kind: 'listing_photo' })));
     } finally {

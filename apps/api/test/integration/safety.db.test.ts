@@ -1,10 +1,10 @@
 /**
  * Safety on Postgres through HTTP (T5.6; FR-SAFE-01..03; docs/05 §8.12): trusted contacts (at most
- * 3, numbers by their last 4 digits), safety sessions with texts to the contacts, location batches,
+ * 3, addresses only as a hint), safety sessions with emails to the contacts, location batches,
  * "I'm safe" purging the points, SOS (never refused, always 112) and the contacts' page by token.
  * Skipped without DATABASE_URL.
  */
-import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ import {
 import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
-import { mockSafetyTexter } from '@flatrimony/texting';
+import { mockEmailProvider } from '@flatrimony/texting';
 import { pgSafetyRepository } from '../../src/modules/safety/repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -28,7 +28,7 @@ describe.skipIf(!url)('safety (Postgres)', () => {
   let db: Database;
   let app: FastifyInstance;
   const users: string[] = [];
-  const texter = mockSafetyTexter();
+  const mail = mockEmailProvider();
 
   async function member(name: string): Promise<string> {
     const id = randomUUID();
@@ -61,17 +61,17 @@ describe.skipIf(!url)('safety (Postgres)', () => {
     return id;
   }
 
-  const phone = () => `+9198${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
+  const address = () => `c-${randomUUID()}@example.com`;
   const as = (user: string, extra: Record<string, string> = {}) => ({
     authorization: `Bearer ${user}.t.t`,
     ...extra,
   });
-  const addContact = (user: string, name: string, number = phone()) =>
+  const addContact = (user: string, name: string, email = address()) =>
     app.inject({
       method: 'POST',
       url: '/v1/me/trusted-contacts',
       headers: as(user),
-      payload: { name, phone: number },
+      payload: { name, email },
     });
   const start = (user: string, body: Record<string, unknown> = { type: 'visit' }) =>
     app.inject({ method: 'POST', url: '/v1/safety/sessions', headers: as(user), payload: body });
@@ -107,7 +107,7 @@ describe.skipIf(!url)('safety (Postgres)', () => {
       }),
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
       safetyRepo: (deps) => pgSafetyRepository(db, deps),
-      safetyTexter: texter,
+      emailProvider: mail,
     });
   });
 
@@ -122,13 +122,13 @@ describe.skipIf(!url)('safety (Postgres)', () => {
     await db?.destroy();
   });
 
-  it('trusted contacts: at most 3, numbers by their last 4 digits, only the member removes them', async () => {
+  it('trusted contacts: at most 3, addresses only as a hint, only the member removes them', async () => {
     const asha = await member('Asha');
     const other = await member('Rohan');
-    const first = await addContact(asha, 'Priya', '+919876543210');
+    const first = await addContact(asha, 'Priya', 'priya.sharma@example.com');
     expect(first.statusCode).toBe(201);
-    expect(first.json()).toMatchObject({ name: 'Priya', phoneLast4: '3210' });
-    expect(JSON.stringify(first.json())).not.toContain('98765');
+    expect(first.json()).toMatchObject({ name: 'Priya', emailHint: 'p…@example.com' });
+    expect(JSON.stringify(first.json())).not.toContain('sharma');
     await addContact(asha, 'Rahul');
     await addContact(asha, 'Maa');
     const fourth = await addContact(asha, 'Dev');
@@ -141,9 +141,9 @@ describe.skipIf(!url)('safety (Postgres)', () => {
       ).json(),
     );
     expect(list.data.map((c) => c.name)).toEqual(['Priya', 'Rahul', 'Maa']);
-    const stored = await sql<{ phone_enc: Buffer }>`select phone_enc from public.trusted_contacts
+    const stored = await sql<{ email_enc: Buffer }>`select email_enc from public.trusted_contacts
       where id = ${list.data[0]!.id}`.execute(db);
-    expect(stored.rows[0]!.phone_enc.toString('latin1')).not.toContain('9876543210');
+    expect(stored.rows[0]!.email_enc.toString('latin1')).not.toContain('sharma');
 
     const del = (user: string) =>
       app.inject({
@@ -159,17 +159,17 @@ describe.skipIf(!url)('safety (Postgres)', () => {
     expect((await addContact(asha, 'Line\nbreak')).statusCode).toBe(422);
   });
 
-  it('sharing needs a contact; it texts each contact the link, once; a second start returns the live one', async () => {
+  it('sharing needs a contact; it emails each contact the link, once; a second start returns the live one', async () => {
     const meera = await member('Meera');
     const none = await start(meera);
     expect(none.statusCode).toBe(409);
     expect(none.json().code).toBe('safety.contacts_required');
 
-    const priya = phone();
-    const rahul = phone();
+    const priya = address();
+    const rahul = address();
     await addContact(meera, 'Priya', priya);
     await addContact(meera, 'Rahul', rahul);
-    texter.failFor(rahul);
+    mail.failFor(rahul);
     const res = await start(meera, { type: 'visit', durationMin: 120 });
     expect(res.statusCode).toBe(201);
     const s = SafetySession.parse(res.json());
@@ -182,11 +182,11 @@ describe.skipIf(!url)('safety (Postgres)', () => {
       { name: 'Priya', status: 'sent' },
       { name: 'Rahul', status: 'pending' },
     ]);
-    const text = texter.latest(priya)!;
+    const text = mail.latest(priya)!.text;
     expect(text).toContain('Meera');
     expect(text).toContain(s.shareUrl);
     expect(text).toContain('112');
-    expect(texter.latest(rahul)).toBeUndefined();
+    expect(mail.latest(rahul)).toBeUndefined();
 
     // The token itself is stored nowhere in clear: only its hash, and encrypted on each alert.
     const token = tokenOf(s.shareUrl!);
@@ -299,7 +299,7 @@ describe.skipIf(!url)('safety (Postgres)', () => {
     });
 
     const ria = await member('Ria');
-    const priya = phone();
+    const priya = address();
     await addContact(ria, 'Priya', priya);
     // Someone else's meet-up is left out, never a reason to refuse.
     const a = await member('A');
@@ -313,7 +313,7 @@ describe.skipIf(!url)('safety (Postgres)', () => {
     const out = SosResponse.parse(res.json());
     expect(out.session.meetupId).toBeNull();
     expect(out.session.alerts).toEqual([{ name: 'Priya', status: 'sent' }]);
-    expect(texter.latest(priya)).toContain('SOS');
+    expect(mail.latest(priya)!.subject).toContain('SOS');
     const view = PublicSafetyView.parse((await page(tokenOf(out.session.shareUrl!))).json());
     expect(view).toMatchObject({
       type: 'sos',
@@ -321,7 +321,7 @@ describe.skipIf(!url)('safety (Postgres)', () => {
       lastLocation: { lat: 28.6139, lng: 77.209 },
     });
 
-    // The same key again is a replay (no second text); no key at all still goes through.
+    // The same key again is a replay (no second email); no key at all still goes through.
     const key = randomUUID();
     const once = (k?: string) =>
       app.inject({
@@ -330,11 +330,11 @@ describe.skipIf(!url)('safety (Postgres)', () => {
         headers: as(ria, k ? { 'idempotency-key': k } : {}),
         payload: {},
       });
-    const sentBefore = texter.sentCount;
+    const sentBefore = mail.sentCount;
     const firstTry = await once(key);
     const replay = await once(key);
     expect(replay.json().session.id).toBe(firstTry.json().session.id);
-    expect(texter.sentCount).toBe(sentBefore + 1);
+    expect(mail.sentCount).toBe(sentBefore + 1);
     expect((await once()).statusCode).toBe(201);
   });
 
@@ -358,15 +358,16 @@ describe.skipIf(!url)('safety (Postgres)', () => {
     ).toEqual({ session: null });
   });
 
-  it('no number twice, not your own; sharing for a meet-up opens a day before it', async () => {
+  it('no mailbox twice, not your own; sharing for a meet-up opens a day before it', async () => {
     const tara = await member('Tara');
     const friend = await member('Friend');
-    await sql`update auth.users set phone = '919812340000' where id = ${tara}`.execute(db);
-    const own = await addContact(tara, 'Me', '+919812340000');
+    const mine = `tara.${randomUUID()}@gmail.com`;
+    await sql`update auth.users set email = ${mine} where id = ${tara}`.execute(db);
+    const own = await addContact(tara, 'Me', mine.replace('tara.', 'Tara'));
     expect(own.statusCode).toBe(422);
     expect(own.json().code).toBe('safety.contacts_own');
-    expect((await addContact(tara, 'Maa', '+919800011111')).statusCode).toBe(201);
-    const twice = await addContact(tara, 'Mom', '+919800011111');
+    expect((await addContact(tara, 'Maa', 'maa@example.com')).statusCode).toBe(201);
+    const twice = await addContact(tara, 'Mom', 'Maa+1@example.com');
     expect(twice.statusCode).toBe(409);
     expect(twice.json().code).toBe('safety.contacts_duplicate');
 

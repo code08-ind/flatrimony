@@ -116,7 +116,7 @@ describe('signed-out and revoked sessions (docs/05 §2)', () => {
           DIGILOCKER_WEBHOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
           PUBLIC_API_URL: 'https://api.staging.test',
           WEB_APP_URL: 'https://app.staging.test',
-          SEND_SMS_HOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
+          SEND_EMAIL_HOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
         }),
       }),
     ).rejects.toThrow(/session revocation check/);

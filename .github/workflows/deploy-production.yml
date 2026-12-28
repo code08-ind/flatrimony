@@ -5,7 +5,7 @@
 # repository variable PRODUCTION_ENABLED is "true". To enable, configure the GitHub environment
 # `production` with the founder as required reviewer (the approval gate; Workload Identity
 # Federation only accepts this environment from a v* tag: infra/terraform/modules/platform), and:
-#   secrets: SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SEND_SMS_HOOK_SECRETS,
+#   secrets: SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SEND_EMAIL_HOOK_SECRETS,
 #            GCP_WIF_PROVIDER, GCP_DEPLOYER_SA, GCP_PROJECT_ID
 #   vars:    PRODUCTION_ENABLED=true, API_URL, WEB_URL
 # and the environment `production-mobile` (tags v* only, no reviewer: it runs only after the
@@ -94,7 +94,7 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SEND_SMS_HOOK_SECRETS: ${{ secrets.SEND_SMS_HOOK_SECRETS }}
+          SEND_EMAIL_HOOK_SECRETS: ${{ secrets.SEND_EMAIL_HOOK_SECRETS }}
 
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:

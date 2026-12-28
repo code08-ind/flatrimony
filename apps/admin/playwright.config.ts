@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * Web E2E for the admin app (T6.2) against the full local stack: Supabase Auth with the Send SMS
- * hook, the API (its dev SMS outbox gives the code) and Postgres for seeding staff and reports.
+ * Web E2E for the admin app (T6.2) against the full local stack: Supabase Auth with the Send Email
+ * hook, the API (its dev email outbox gives the code) and Postgres for seeding staff and reports.
  * This builds the app and serves it on :3001. Set E2E_BASE_URL to test a running one instead.
  */
 const external = process.env.E2E_BASE_URL;

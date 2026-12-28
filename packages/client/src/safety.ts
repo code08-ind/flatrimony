@@ -15,7 +15,7 @@ export function joinNames(names: readonly string[], locale: Locale): string {
   return `${names.slice(0, -1).join(', ')}${and}${names[names.length - 1]}`;
 }
 
-/** The contacts a text reached, and those it could not (after the worker gave up). */
+/** The contacts an email reached, and those it could not (after the worker gave up). */
 export function alertOutcome(session: Pick<SafetySession, 'alerts'>): {
   reached: string[];
   unreached: string[];
@@ -43,7 +43,7 @@ export function safetyProblem(status: number | 'network', body?: unknown): Messa
   if (code === 'safety.contacts_full') return 'safety.contacts.full';
   if (code === 'safety.contacts_duplicate') return 'safety.contacts.duplicate';
   if (code === 'safety.contacts_own') return 'safety.contacts.own';
-  if (status === 422) return 'safety.contacts.invalidPhone';
+  if (status === 422) return 'safety.contacts.invalidEmail';
   return 'safety.share.error';
 }
 

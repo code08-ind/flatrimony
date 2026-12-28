@@ -125,8 +125,8 @@ the app's fonts and the landing page's text.
 ## 2. Data safety form
 
 Play's definitions: "collected" means sent off the device; "shared" means given to a third party.
-Service providers that process data for Flatrimony (Supabase, Google Cloud, Cloudflare R2, the SMS
-and email vendors, the DigiLocker provider) are **not** sharing; neither is anything the member
+Service providers that process data for Flatrimony (Supabase, Google Cloud, Cloudflare R2, the
+email vendor, the DigiLocker provider) are **not** sharing; neither is anything the member
 sends on purpose (a chat message, location sent to their own trusted contacts).
 
 **Overview answers**
@@ -135,7 +135,7 @@ sends on purpose (a chat message, location sent to their own trusted contacts).
 | ------------------------------------------------------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Does the app collect or share any of the required user data types? | Yes    | See below                                                                                                                                                                                            |
 | Is all collected data encrypted in transit?                        | Yes    | HTTPS only; plain HTTP exists only in local test builds (`app.config.ts`)                                                                                                                            |
-| Can users ask for their data to be deleted?                        | Yes    | Profile → Privacy → Delete account in the app, or on the web at `https://<domain>/en/delete-account` (`/hi/…` in Hindi): a fresh phone code, then a confirmation (FR-PRIV-02; purged within 30 days) |
+| Can users ask for their data to be deleted?                        | Yes    | Profile → Privacy → Delete account in the app, or on the web at `https://<domain>/en/delete-account` (`/hi/…` in Hindi): a fresh emailed code, then a confirmation (FR-PRIV-02; purged within 30 days) |
 | Shared with third parties?                                         | No     | Only service providers; product analytics (PostHog) are built but off: before setting `POSTHOG_KEY`, declare App activity → App interactions here (collected, optional, for analytics; linked to a user ID). Crash reports (Sentry) are in the app but off: before setting `EXPO_PUBLIC_SENTRY_DSN`, declare crash logs and diagnostics here (collected, not shared, not linked to the person)                                                             |
 
 **Data types**
@@ -144,8 +144,8 @@ sends on purpose (a chat message, location sent to their own trusted contacts).
 | -------------------------------------------------------------------------------- | --------- | ----------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Location → Precise location                                                      | Yes       | Optional          | App functionality                                                    | Device location while the member shares it during a visit or sends an SOS (foreground only; deleted when the session ends). Commute anchors and areas are chosen on a map, not read from the device |
 | Personal info → Name                                                             | Yes       | Required          | App functionality, Account management                                | Display name; the name verified by DigiLocker (stored encrypted, never shown to others)                                                                                                             |
-| Personal info → Email address                                                    | Yes       | Optional          | App functionality                                                    | Work or college email, for a badge (only a hash and the domain are kept)                                                                                                                            |
-| Personal info → Phone number                                                     | Yes       | Required          | Account management, App functionality, Fraud prevention and security | Sign-in number (kept as a hash outside Supabase Auth); trusted contacts' numbers the member adds (encrypted)                                                                                        |
+| Personal info → Email address | Yes | Required | Account management, App functionality, Fraud prevention and security | Sign-in address (kept as a hash outside Supabase Auth); trusted contacts' addresses the member adds (encrypted); work or college email, for a badge (only a hash and the domain are kept) |
+| Personal info → Phone number | No | – | – | Not asked for since 28 Dec 2026 |
 | Personal info → Other info                                                       | Yes       | Required          | App functionality, Fraud prevention and security                     | Date of birth (18+ check) and gender from DigiLocker (women-only spaces); a hash of the DigiLocker id (one account per person, bans)                                                                |
 | Photos and videos → Photos                                                       | Yes       | Optional          | App functionality                                                    | Profile and listing photos                                                                                                                                                                          |
 | Photos and videos → Videos                                                       | Yes       | Optional          | App functionality, Fraud prevention and security                     | Listing walkthroughs recorded in the app (no sound)                                                                                                                                                 |
@@ -191,7 +191,7 @@ sign up). Not designed for children; not in the Families programme.
 
 ## 6. App access: the review accounts
 
-Play's reviewers need to reach every feature, but chat, numbers and meet-ups open only to
+Play's reviewers need to reach every feature, but chat and meet-ups open only to
 DigiLocker-verified members, which a reviewer cannot be. The founder chose (9 Dec 2026) two
 **review accounts**: verified by an admin instead of DigiLocker, matched with each other, and walled
 off from real members (migration 0035): neither sees real members in Discover, real members never
@@ -199,20 +199,27 @@ see them, and the database refuses any like or match across the wall.
 
 **Setting them up (founder, once the production project exists; S10 in docs/07):**
 
-1. In Supabase → Authentication → Providers → Phone, add two **test phone numbers** with a fixed
-   code each (they never receive a text). Use numbers no real person has.
-2. In the app, sign in with each test number and finish onboarding (for example "Play Reviewer A"
-   and "Play Reviewer B").
-3. In the admin app → Settings → **Play review accounts**, enter each test number with the gender
+1. Make two **test addresses** on our own domain that reach a mailbox you can read, for example
+   `play-a@flatrimony.in` and `play-b@flatrimony.in` (two names: `+tags` count as one mailbox).
+2. In the app, sign in with each address (the code comes to your mailbox) and finish onboarding (for
+   example "Play Reviewer A" and "Play Reviewer B").
+3. In the admin app → Settings → **Play review accounts**, enter each address with the gender
    to record. Each becomes verified, and the two are matched with a chat ready.
+4. Choose six random digits, add them to Secret Manager as `REVIEW_CODE`, and mount it with
+   `api_secrets`. From then on that code signs in to these two accounts, and only these. Check it with
+   both before you submit. Remove the secret to close this way in.
 
 **Play Console → App content → App access → "All or some functionality is restricted":**
 
-> Sign in with +91 &lt;test number A&gt;, code &lt;code A&gt;. A second account, +91 &lt;test number B&gt;,
-> code &lt;code B&gt;, is already matched with the first: open Rishtas to chat, share numbers or plan a
-> Pehli Mulaqat. Identity verification (DigiLocker) is done for these accounts; real members verify
-> with DigiLocker in the app. The accounts see only each other, not real members.
+> Enter the email &lt;test address A&gt;, tap Send code, then type the code &lt;REVIEW_CODE&gt; (do not
+> wait for an email). A second account, &lt;test address B&gt; with the same code, is already matched with
+> the first: open Rishtas to chat or plan a Pehli Mulaqat. Identity verification (DigiLocker) is done
+> for these accounts; real members verify with DigiLocker in the app. The accounts see only each
+> other, not real members.
 
-Never mark a real member's number: the admin action refuses an account that verified with
+The fixed code works on the sign-in screens only. Deleting an account asks for a real emailed code, so
+a reviewer cannot delete these accounts by accident.
+
+Never mark a real member's address: the admin action refuses an account that verified with
 DigiLocker. If Play changes reviewers' needs, review accounts can be removed by deleting the
 accounts in the app.

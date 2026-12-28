@@ -8,7 +8,7 @@ env:
 ---
 - launchApp:
     clearState: true
-- runScript: new-phone.js
+- runScript: new-email.js
 # A slow CI emulator can show "<app> isn't responding" over the app (CI also hides these dialogs);
 # "Wait" dismisses it without killing anything.
 - runFlow:
@@ -17,27 +17,23 @@ env:
     commands:
       - tapOn: Wait
 
-# Welcome → phone. The first launch of a release build loads fonts and the JS bundle, which takes
+# Welcome → email. The first launch of a release build loads fonts and the JS bundle, which takes
 # a while on a CI emulator without a GPU.
 - extendedWaitUntil:
     visible: { id: continue-en }
     timeout: 90000
 - tapOn:
     id: continue-en
-- tapOn: { id: 'key-${output.p0}' }
-- tapOn: { id: 'key-${output.p1}' }
-- tapOn: { id: 'key-${output.p2}' }
-- tapOn: { id: 'key-${output.p3}' }
-- tapOn: { id: 'key-${output.p4}' }
-- tapOn: { id: 'key-${output.p5}' }
-- tapOn: { id: 'key-${output.p6}' }
-- tapOn: { id: 'key-${output.p7}' }
-- tapOn: { id: 'key-${output.p8}' }
-- tapOn: { id: 'key-${output.p9}' }
+- extendedWaitUntil:
+    visible: { id: email }
+    timeout: 15000
+- tapOn: { id: email }
+- inputText: ${output.email}
+- hideKeyboard
 - tapOn:
     id: send-code
 
-# OTP (the sixth digit submits)
+# The code (the sixth digit submits)
 - extendedWaitUntil:
     visible: { id: verify }
     timeout: 15000

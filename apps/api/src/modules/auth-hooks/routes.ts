@@ -15,10 +15,11 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { withDeadline } from '../../lib/deadline.js';
 import { verifyWebhook } from '../../lib/standard-webhooks.js';
 import type { MockSmsProvider, SmsProvider } from '@flatrimony/texting';
 import { normaliseIndianMobile } from '../../lib/phone.js';
-import type { SendSmsGate } from '../auth/otp-guard.js';
+import type { SendCodeGate } from '../auth/otp-guard.js';
 import type { PhoneChangeGate } from '../auth/phone-change.js';
 import { readPref, type OtpChannelPrefs } from '../auth/otp-channel.js';
 
@@ -61,7 +62,7 @@ export interface SendSmsHookOptions {
    * Server-side OTP policy (T2.3): banned phones and the per-phone send limit. Runs before the
    * provider; cannot be bypassed by skipping /v1/auth/otp-guard.
    */
-  gate?: SendSmsGate;
+  gate?: SendCodeGate;
   /** Give up on the gate (DB lookup) after this long and fail closed. */
   gateTimeoutMs?: number;
   /**
@@ -72,16 +73,6 @@ export interface SendSmsHookOptions {
 }
 
 const REPLAY_WINDOW_SECONDS = 600; // > 2 × the 5-minute timestamp tolerance
-
-function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('deadline_exceeded')), ms);
-    p.then(
-      (v) => (clearTimeout(timer), resolve(v)),
-      (e: unknown) => (clearTimeout(timer), reject(e)),
-    );
-  });
-}
 
 function hookError(reply: FastifyReply, httpCode: number, message: string, retry = false) {
   if (retry) reply.header('retry-after', '1');

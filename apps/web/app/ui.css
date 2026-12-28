@@ -192,18 +192,12 @@ input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
 
-.phone-input {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+.or {
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-secondary);
 }
 
-.prefix {
-  font-weight: var(--font-weight-bold);
-  font-size: 17px;
-}
-
-.phone-input input,
 .otp-input {
   font-size: 20px;
   letter-spacing: 0.08em;

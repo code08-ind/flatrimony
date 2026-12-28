@@ -20,6 +20,8 @@ import { ApiError } from '../../plugins/errors.js';
 import type { ShareOutcome, SharingRepository, SharingRow } from './sharing-repository.js';
 
 export interface SharingRoutesOptions {
+  /** Off: nobody has a number, so "Share my number" answers 404 (the apps hide it). */
+  phoneNumbers: boolean;
   repo: SharingRepository;
   /** Listing photos (`listing-photos`): the shown room's cover link. Without it, no cover. */
   photos?: PhotoStorage;
@@ -85,7 +87,11 @@ export const sharingRoutes: FastifyPluginAsyncZod<SharingRoutesOptions> = async 
   async function state(matchId: string, callerId: string, locale: 'en' | 'hi') {
     const s = await repo.state(matchId, callerId, locale);
     if (!s) throw notFound();
-    return { ...s, room: s.room ? await card(s.room) : null };
+    return {
+      ...s,
+      contact: { ...s.contact, enabled: opts.phoneNumbers },
+      room: s.room ? await card(s.room) : null,
+    };
   }
 
   /** The room card with a 1-hour cover link (none when storage is down: the card still shows). */
@@ -138,6 +144,7 @@ export const sharingRoutes: FastifyPluginAsyncZod<SharingRoutesOptions> = async 
     ['/matches/:matchId/address-share', repo.shareAddress, 'address'],
     ['/matches/:matchId/address-request', repo.requestAddress, 'address_request'],
   ] as const) {
+    if (event === 'number' && !opts.phoneNumbers) continue;
     app.post(
       path,
       {

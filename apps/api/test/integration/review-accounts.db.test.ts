@@ -26,10 +26,10 @@ describe.skipIf(!url)('Play review accounts (Postgres)', () => {
   async function account(name: string, opts: { verified?: boolean; profile?: boolean } = {}) {
     const id = randomUUID();
     users.push(id);
-    const phone = `9195${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+    const email = `r-${id}@example.com`;
     await db.transaction().execute(async (tx) => {
       await sql`set local session_replication_role = replica`.execute(tx);
-      await sql`insert into auth.users (id, aud, role, phone) values (${id}, 'authenticated', 'authenticated', ${phone})`.execute(
+      await sql`insert into auth.users (id, aud, role, email) values (${id}, 'authenticated', 'authenticated', ${email})`.execute(
         tx,
       );
       if (opts.profile !== false)
@@ -43,16 +43,16 @@ describe.skipIf(!url)('Play review accounts (Postgres)', () => {
           tx,
         );
     });
-    return { id, phone: `+${phone}` };
+    return { id, email };
   }
 
   const as = (user: string) => ({ authorization: `Bearer ${user}.t.t` });
-  const mark = (staff: string, phone: string, gender = 'female') =>
+  const mark = (staff: string, email: string, gender = 'female') =>
     app.inject({
       method: 'POST',
       url: '/v1/admin/review-accounts',
       headers: as(staff),
-      payload: { phone, gender },
+      payload: { email, gender },
     });
 
   let admin: string;
@@ -97,13 +97,13 @@ describe.skipIf(!url)('Play review accounts (Postgres)', () => {
     );
     const a = await account('Reviewer A');
     const b = await account('Reviewer B');
-    const first = await mark(admin, a.phone, 'female');
+    const first = await mark(admin, a.email, 'female');
     expect(first.statusCode).toBe(200);
     expect(first.json()).toEqual({ userId: a.id, matchesCreated: before });
-    const second = await mark(admin, b.phone, 'male');
+    const second = await mark(admin, b.email, 'male');
     expect(second.json()).toEqual({ userId: b.id, matchesCreated: before + 1 });
     // Marking again changes nothing and makes no second match.
-    expect((await mark(admin, a.phone, 'female')).json()).toEqual({
+    expect((await mark(admin, a.email, 'female')).json()).toEqual({
       userId: a.id,
       matchesCreated: 0,
     });
@@ -141,10 +141,10 @@ describe.skipIf(!url)('Play review accounts (Postgres)', () => {
 
   it('refuses moderators, unknown numbers and members verified with DigiLocker', async () => {
     const c = await account('Maybe reviewer');
-    expect((await mark(moderator, c.phone)).statusCode).toBe(404);
-    expect((await mark(admin, '+919000000000')).statusCode).toBe(404);
+    expect((await mark(moderator, c.email)).statusCode).toBe(404);
+    expect((await mark(admin, 'nobody@example.com')).statusCode).toBe(404);
     const real = await account('Real member', { verified: true });
-    expect((await mark(admin, real.phone)).statusCode).toBe(409);
+    expect((await mark(admin, real.email)).statusCode).toBe(409);
     const gone =
       await sql`select 1 from private.review_accounts where user_id = ${real.id}`.execute(db);
     expect(gone.rows).toHaveLength(0);
@@ -153,7 +153,7 @@ describe.skipIf(!url)('Play review accounts (Postgres)', () => {
   it('review accounts and real members never see each other, and cannot like across', async () => {
     const reviewer = await account('Reviewer C');
     const member = await account('Member');
-    expect((await mark(admin, reviewer.phone)).statusCode).toBe(200);
+    expect((await mark(admin, reviewer.email)).statusCode).toBe(200);
     const discovery = pgDiscoveryRepository(db);
     const forReviewer = await discovery.unavailable(
       { id: reviewer.id, gender: 'female', pref: 'any' },

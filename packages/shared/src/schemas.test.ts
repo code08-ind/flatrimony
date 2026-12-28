@@ -399,13 +399,15 @@ describe('system contracts', () => {
     ).toHaveLength(1);
   });
 
-  it('OTP guard accepts Indian numbers only', () => {
-    expect(
-      OtpGuardRequest.safeParse({ phone: '+919812345678', deviceId: 'b7c1d2e3f4' }).success,
-    ).toBe(true);
-    expect(OtpGuardRequest.safeParse({ phone: '+919812345678', deviceId: 'x' }).success).toBe(
-      false,
-    );
+  it('OTP guard takes an email address, trimmed', () => {
+    const ok = OtpGuardRequest.parse({ email: ' asha@example.com ', deviceId: 'b7c1d2e3f4' });
+    expect(ok.email).toBe('asha@example.com');
+    for (const bad of [
+      { email: 'asha', deviceId: 'b7c1d2e3f4' },
+      { email: 'asha@example.com', deviceId: 'x' },
+      { phone: '+919812345678', deviceId: 'b7c1d2e3f4' },
+    ])
+      expect(OtpGuardRequest.safeParse(bad).success).toBe(false);
   });
 
   it('Rishta report bounds', () => {

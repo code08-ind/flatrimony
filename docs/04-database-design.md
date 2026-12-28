@@ -1897,3 +1897,13 @@ Both tables are for the API and worker only (RLS on, no client grants). The data
 - **`payments.event_retention_days`** in `ref.app_config`: null keeps events as long as the purchases (§12); a number deletes handled ones sooner. The admin panel's settings page changes it.
 - **`purchases.paid_at`:** when the payment was confirmed, stamped by a trigger. Null for purchases paid before 0068.
 - **`private.analytics_cursor`:** one row, up to when usage events were sent (PRD §11, docs/runbooks/analytics.md). Server only.
+
+### 15.54 Email identity (migration file 0069)
+
+Members sign in by email code or Google; phone numbers are off (28 Dec 2026).
+
+- **`private.user_contact.email_hash`** and **`private.banned_identities.email_hash`:** HMAC-SHA-256 (`account_email`) of the member's **mailbox**: lower case, without a `+tag`, and without dots at Gmail. It keeps one account per mailbox and finds a banned one.
+- **`private.user_contact.phone_hash` and the phone columns** stay, now nullable.
+- **Trusted contacts:** `email_enc` (AES-GCM like §13) and `email_hint` instead of the phone columns, which stay for old rows. The worker emails; a contact with only a number is not alerted.
+- **`public.hook_before_user_created`:** accepts an account with an email address and no phone number (a code or Google), and refuses the rest (phone-only, anonymous).
+

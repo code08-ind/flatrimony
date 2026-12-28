@@ -607,7 +607,7 @@ describe('Play Billing env', () => {
       SUPABASE_JWT_ISSUER: 'https://x.supabase.co/auth/v1',
       SUPABASE_JWKS_URL: 'https://x.supabase.co/auth/v1/.well-known/jwks.json',
       HASH_PEPPER: 'p'.repeat(40),
-      SEND_SMS_HOOK_SECRETS: `v1,whsec_${Buffer.alloc(32).toString('base64')}`,
+      SEND_EMAIL_HOOK_SECRETS: `v1,whsec_${Buffer.alloc(32).toString('base64')}`,
       CORS_ALLOWED_ORIGINS: 'https://app.example.com',
       FIELD_ENCRYPTION_KEY: `v1:${Buffer.alloc(32, 1).toString('base64')}`,
       PUBLIC_API_URL: 'https://api.example.com',

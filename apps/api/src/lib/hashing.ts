@@ -4,6 +4,7 @@
  * DigiLocker ids and work/college email addresses (bans, uniqueness). The pepper lives in Secret Manager, outside the database.
  */
 import { createHmac, randomBytes } from 'node:crypto';
+import { accountMailbox } from '@flatrimony/shared';
 import { normaliseIndianMobile } from './phone.js';
 
 export type IdentifierHasher = (
@@ -15,6 +16,9 @@ export type IdentifierHasher = (
     | 'device'
     | 'digilocker'
     | 'email'
+    // The account's own mailbox (one account each, bans; migration 0069): not comparable with
+    // the work and college addresses hashed as 'email'.
+    | 'account_email'
     | 'waitlist_phone'
     | 'waitlist_email'
     | 'rate_bucket'
@@ -37,6 +41,10 @@ export function createIdentifierHasher(pepper: string): IdentifierHasher {
       // One identity, one hash, however a provider formats the id (case, width, spaces): the
       // one-account rule and DigiLocker bans depend on it (T3.1 review).
       input = value.normalize('NFKC').trim().toLowerCase();
+    } else if (kind === 'account_email') {
+      const mailbox = accountMailbox(value);
+      if (!mailbox) throw new Error('Not an email address');
+      input = mailbox;
     } else if (kind === 'email' || kind === 'waitlist_email') {
       // Callers pass the canonical address (normaliseEmail: lower case, no +tag); trimmed and
       // lower-cased again so a slip cannot split one mailbox into two hashes.
