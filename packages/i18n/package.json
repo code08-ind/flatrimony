@@ -25,7 +25,7 @@
     "test": "vitest run --coverage"
   },
   "dependencies": {
-    "intl-messageformat": "^12.2.1"
+    "intl-messageformat": "^13.0.0"
   },
   "devDependencies": {
     "@flatrimony/config": "workspace:*",
