@@ -1,7 +1,7 @@
 /**
- * The admin app end to end (T6.2; FR-ADM-01..04): an admin signs in with a code to their phone
+ * The admin app end to end (T6.2; FR-ADM-01..04): an admin signs in with a code to their email
  * (never a new account), sees the dashboard, works a report from the queue to a decision, and opens
- * the member, whose phone number is masked until revealed with a reason, which is audited.
+ * the member, whose email is masked until revealed with a reason, which is audited.
  * Every page is checked for Content Security Policy violations (./fixtures) and the queue with axe.
  */
 import { randomUUID } from 'node:crypto';
@@ -13,10 +13,10 @@ const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
 
-const tel = () => `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const adminPhone = tel();
+const tel = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+const adminEmail = tel();
 const ids = { admin: randomUUID(), asha: randomUUID(), rohan: randomUUID(), match: randomUUID() };
-const rohanPhone = tel();
+const rohanEmail = tel();
 let reportId = '';
 
 async function sql(text: string, values: unknown[] = []) {
@@ -32,12 +32,12 @@ async function sql(text: string, values: unknown[] = []) {
 test.beforeAll(async () => {
   // An admin (the founder's SQL), two members, their chat and a report about one of them.
   await sql(
-    `insert into auth.users (instance_id, id, aud, role, phone, phone_confirmed_at, created_at, updated_at,
+    `insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, created_at, updated_at,
        raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token, email_change_token_new,
        email_change, phone_change, phone_change_token, email_change_token_current, reauthentication_token)
      values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2, now(), now(), now(),
-       '{"provider":"phone","providers":["phone"]}', '{}', '', '', '', '', '', '', '', '')`,
-    [ids.admin, adminPhone],
+       '{"provider":"email","providers":["email"]}', '{}', '', '', '', '', '', '', '', '')`,
+    [ids.admin, adminEmail],
   );
   await sql(`insert into private.staff_roles (user_id, role) values ($1, 'admin')`, [ids.admin]);
   const c = new pg.Client({ connectionString: DATABASE_URL });
@@ -46,9 +46,9 @@ test.beforeAll(async () => {
     await c.query('begin');
     await c.query('set local session_replication_role = replica');
     await c.query(
-      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $3),
+      `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', $3),
          ($2, 'authenticated', 'authenticated', $4)`,
-      [ids.asha, ids.rohan, tel(), rohanPhone],
+      [ids.asha, ids.rohan, tel(), rohanEmail],
     );
     await c.query(
       `insert into public.profiles (id, display_name, intent) values ($1, 'Asha', 'need_room'), ($2, 'Rohan', 'have_room')`,
@@ -98,21 +98,21 @@ test.afterAll(async () => {
   await sql('delete from auth.users where id = any($1::uuid[])', [people]);
 });
 
-test('an admin signs in, decides a report, reveals a number with a reason and changes a lost one', async ({
+test('an admin signs in, decides a report, reveals an email with a reason and changes a lost one', async ({
   page,
 }) => {
-  await test.step('sign in with a code to the phone', async () => {
+  await test.step('sign in with a code to the email', async () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/sign-in$/);
-    await page.getByTestId('phone').fill(adminPhone.slice(2));
+    await page.getByTestId('email').fill(adminEmail);
     await page.getByTestId('send-code').click();
     await expect(page.getByTestId('code')).toBeVisible();
     let otp: string | undefined;
     await expect
       .poll(
         async () => {
-          const res = await page.request.post(`${API}/dev/sms-outbox/latest`, {
-            data: { phone: adminPhone },
+          const res = await page.request.post(`${API}/dev/email-outbox/latest`, {
+            data: { email: adminEmail },
           });
           otp = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
           return otp;
@@ -245,14 +245,14 @@ test('an admin signs in, decides a report, reveals a number with a reason and ch
     await sql('delete from public.stays where id = $1', [stay]);
   });
 
-  await test.step('the member: phone masked until revealed with a reason, which is audited', async () => {
+  await test.step('the member: email masked until revealed with a reason, which is audited', async () => {
     await page.goto(`/users/${ids.rohan}`);
-    await expect(page.getByTestId('phone-masked')).toHaveText(`•••••••${rohanPhone.slice(-2)}`);
+    await expect(page.getByTestId('email-masked')).toHaveText('e…@example.com');
     await page.getByTestId('reveal-reason').fill('Safety follow-up on a scam report');
     await page.getByRole('button', { name: 'Reveal' }).click();
-    await expect(page.getByTestId('revealed')).toHaveText(`+${rohanPhone}`);
+    await expect(page.getByTestId('revealed')).toHaveText(rohanEmail);
     const audit = await sql(
-      `select metadata ->> 'reason' as reason from private.audit_log where action = 'admin.pii.phone' and target_id = $1`,
+      `select metadata ->> 'reason' as reason from private.audit_log where action = 'admin.pii.email' and target_id = $1`,
       [ids.rohan],
     );
     expect(audit.rows).toEqual([{ reason: 'Safety follow-up on a scam report' }]);
@@ -306,21 +306,21 @@ test('an admin signs in, decides a report, reveals a number with a reason and ch
     await sql('delete from public.stays where id = $1', [stay]);
   });
 
-  await test.step('a member who lost their number gets a new one; audited without it (FR-AUTH-03)', async () => {
-    const digits = `97${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-    await page.getByTestId('phone-change-number').fill(digits);
-    await page.getByTestId('phone-change-reason').fill('Lost phone; identity checked on a call');
-    await page.getByRole('button', { name: 'Change number' }).click();
-    await expect(page.getByTestId('phone-change-done')).toContainText('Changed.');
-    await expect(page.getByTestId('phone-masked')).toHaveText(`•••••••${digits.slice(-2)}`);
-    const user = await sql('select phone from auth.users where id = $1', [ids.rohan]);
-    expect(user.rows[0].phone).toBe(`91${digits}`);
+  await test.step('a member who lost their mailbox gets a new address; audited without it (FR-AUTH-03)', async () => {
+    const newEmail = `new-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+    await page.getByTestId('email-change-address').fill(newEmail);
+    await page.getByTestId('email-change-reason').fill('Lost mailbox; identity checked on a call');
+    await page.getByRole('button', { name: 'Change email' }).click();
+    await expect(page.getByTestId('email-change-done')).toContainText('Changed.');
+    await expect(page.getByTestId('email-masked')).toHaveText('n…@example.com');
+    const user = await sql('select email from auth.users where id = $1', [ids.rohan]);
+    expect(user.rows[0].email).toBe(newEmail);
     const audit = await sql(
-      `select metadata from private.audit_log where action = 'admin.phone.change' and target_id = $1`,
+      `select metadata from private.audit_log where action = 'admin.email.change' and target_id = $1`,
       [ids.rohan],
     );
-    expect(audit.rows[0].metadata.reason).toBe('Lost phone; identity checked on a call');
-    expect(JSON.stringify(audit.rows)).not.toContain(digits);
+    expect(audit.rows[0].metadata.reason).toBe('Lost mailbox; identity checked on a call');
+    expect(JSON.stringify(audit.rows)).not.toContain(newEmail);
   });
 
   await test.step('an admin prices Move Pass with a reason (FR-PAY-01)', async () => {

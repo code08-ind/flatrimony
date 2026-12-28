@@ -21,7 +21,7 @@ Phone: {{CONTACT_PHONE}} (support hours: {{SUPPORT_HOURS}})
 Grievance Officer: {{GRIEVANCE_OFFICER_NAME}}
 Email: {{GRIEVANCE_EMAIL}}
 
-The Grievance Officer handles complaints about content, our service, payments and your personal data. Please send the mobile number on your account, what happened and when, links or screenshots if any, and what you would like us to do. We may need to confirm it is you first.
+The Grievance Officer handles complaints about content, our service, payments and your personal data. Please send the email address on your account, what happened and when, links or screenshots if any, and what you would like us to do. We may need to confirm it is you first.
 
 ## 3. Our timelines
 

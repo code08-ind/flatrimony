@@ -4,6 +4,7 @@ import { loadEnv } from './env.js';
 import { createDatabase } from './lib/db.js';
 import { createMediaRunner } from './lib/media-runner.js';
 import { pgMediaUploads } from './modules/me/media-uploads.js';
+import { supabaseReviewSignIn } from './modules/auth/review-code.js';
 import { pgOtpChannelPrefs } from './modules/auth/otp-channel.js';
 import { pgIdempotencyStore, pgRateLimitStore } from './lib/pg-stores.js';
 import { pgSystemRepository } from './modules/system/pg-repository.js';
@@ -103,6 +104,11 @@ const app = await buildApp({
         waitlistRepo: ({ cipher }) => pgWaitlistRepository(db, cipher),
         adminRepo: (deps) => pgAdminRepository(db, deps),
         listingRepo: (deps) => pgListingRepository(db, deps),
+      }
+    : {}),
+  ...(db && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
+    ? {
+        reviewSignIn: supabaseReviewSignIn(db, env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY),
       }
     : {}),
   ...(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY

@@ -1,5 +1,11 @@
 # Sign-in codes and safety texts: WhatsApp and Message Central SMS (T16.1)
 
+> **Off for now (28 Dec 2026).** Members sign in by email code or Google, and trusted contacts get
+> emails, so none of this is needed for launch. The server code stays, unused, until `SMS_PROVIDER` is
+> set. Bringing phones back also needs the steps in
+> [supabase-auth-settings.md](supabase-auth-settings.md); the worker no longer sends texts, and its
+> `texting_env` setting is gone.
+
 Sign-in codes go by WhatsApp (Meta's Cloud API). If that fails at once, or the member asks for it,
 the same code goes by SMS through Message Central. Trusted-contact and SOS texts use the same route.
 Code: `packages/texting`. How to add settings: [vendor-setup.md](vendor-setup.md).

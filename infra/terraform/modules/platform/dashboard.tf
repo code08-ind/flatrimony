@@ -12,7 +12,7 @@ locals {
     { title = "Cloud Run instances by service", query = "sum by (service_name) (run_googleapis_com:container_instance_count{monitored_resource=\"cloud_run_revision\"})" },
     { title = "Dead-job alert lines per hour (by kind)", query = "sum by (kind) (increase(logging_googleapis_com:user_${google_logging_metric.jobs_dead.name}{monitored_resource=\"cloud_run_job\"}[1h]))" },
     { title = "Oldest pending job (minutes, p99)", query = "histogram_quantile(0.99, sum by (le) (rate(logging_googleapis_com:user_${google_logging_metric.job_backlog_minutes.name}_bucket{monitored_resource=\"cloud_run_job\"}[30m])))" },
-    { title = "OTP SMS sent per 10 minutes", query = "sum(increase(logging_googleapis_com:user_${google_logging_metric.otp_sent.name}{monitored_resource=\"cloud_run_revision\"}[10m]))" },
+    { title = "Sign-in codes sent per 10 minutes", query = "sum(increase(logging_googleapis_com:user_${google_logging_metric.otp_sent.name}{monitored_resource=\"cloud_run_revision\"}[10m]))" },
     { title = "Slowest routes, p95 (ms)", query = "topk(10, histogram_quantile(0.95, sum by (le, route) (rate(logging_googleapis_com:user_${google_logging_metric.route_latency.name}_bucket{monitored_resource=\"cloud_run_revision\"}[30m]))))" },
     { title = "Server errors per hour, by route", query = "sum by (route) (increase(logging_googleapis_com:user_${google_logging_metric.route_errors.name}{monitored_resource=\"cloud_run_revision\"}[1h]))" },
     { title = "SOS and safety reports per day", query = "sum by (event) (increase(logging_googleapis_com:user_${google_logging_metric.safety_events.name}{monitored_resource=\"cloud_run_revision\"}[1d]))" },

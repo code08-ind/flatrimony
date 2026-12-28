@@ -19,13 +19,13 @@ Flatrimony helps people in Delhi NCR find a compatible flatmate or a room to sha
 
 ## 3. Your account
 
-- You sign in with your mobile number and a one-time code. Keep them private. You are responsible for what happens in your account.
+- You sign in with a one-time code sent to your email address, or with Google. Keep your codes and your mailbox private. You are responsible for what happens in your account.
 - Give true information. Your photos must be of you.
 - You can delete your account at any time in **Profile → Your data and account**.
 
 ## 4. DigiLocker verification
 
-Chatting, sharing numbers or addresses, planning meet-ups and listing a room need verification with **DigiLocker**. Women-only spaces are visible only to DigiLocker-verified women. Women-only homes are allowed so that women can feel safe. We never ask for your Aadhaar number or a copy of any document. We may refuse or end verification if the details do not match, you are under 18, or the identity is already used by another account or belongs to a banned person.
+Chatting, sharing addresses, planning meet-ups and listing a room need verification with **DigiLocker**. Women-only spaces are visible only to DigiLocker-verified women. Women-only homes are allowed so that women can feel safe. We never ask for your Aadhaar number or a copy of any document. We may refuse or end verification if the details do not match, you are under 18, or the identity is already used by another account or belongs to a banned person.
 
 ## 5. Listing a room
 

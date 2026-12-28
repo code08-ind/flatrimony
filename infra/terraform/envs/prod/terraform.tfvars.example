@@ -33,7 +33,7 @@ supabase_url = "https://<project-ref>.supabase.co"
 #   "SUPABASE_SERVICE_ROLE_KEY",
 #   "FIELD_ENCRYPTION_KEY",
 #   "HASH_PEPPER",
-#   "SEND_SMS_HOOK_SECRETS",
+#   "SEND_EMAIL_HOOK_SECRETS",
 #   "DIGILOCKER_WEBHOOK_SECRETS", # not needed with DIGILOCKER_PROVIDER = "messagecentral"
 #   "WEB_PROXY_SECRET",
 #   "RESEND_API_KEY", # with EMAIL_PROVIDER = "resend"

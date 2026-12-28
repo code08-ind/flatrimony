@@ -51,6 +51,11 @@ variable "secret_ids" {
     "SUPABASE_SERVICE_ROLE_KEY",
     "FIELD_ENCRYPTION_KEY",
     "HASH_PEPPER",
+    # Signs Supabase Auth's Send Email hook (sign-in codes); docs/runbooks/supabase-auth-settings.md.
+    "SEND_EMAIL_HOOK_SECRETS",
+    # The fixed code of Google Play's review accounts (docs/launch/play-store.md); optional.
+    "REVIEW_CODE",
+    # Only with phone sign-in (SMS_PROVIDER), off for now.
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
     # Sign-in codes and safety texts (T16.1): Meta WhatsApp Cloud API token, Message Central password (Base64).
@@ -94,12 +99,6 @@ variable "web_app_url" {
   description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety text retries."
   type        = string
   default     = ""
-}
-
-variable "texting_env" {
-  description = "Who sends safety text retries from the worker (T16.1): SMS_PROVIDER and the non-secret WHATSAPP_* and MESSAGE_CENTRAL_* settings, the same values as the API's. The token and key come from Secret Manager and must have a value first. Empty: the worker skips the retries."
-  type        = map(string)
-  default     = {}
 }
 
 variable "video_provider" {
@@ -207,7 +206,7 @@ variable "alert_mobile_channel_ids" {
 }
 
 variable "otp_sms_alert_per_10min" {
-  description = "Alert when more OTP SMS than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
+  description = "Alert when more sign-in codes than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
   type        = number
   default     = 0
 }

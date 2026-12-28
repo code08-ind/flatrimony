@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Web E2E for the web app's own screens (docs/03 §8.1–8.2) against the full local stack:
- * Supabase (Auth with the Send SMS hook, Postgres), the API and its dev SMS outbox.
+ * Supabase (Auth with the Send Email hook, Postgres), the API and its dev email outbox.
  *
  * Locally, in the order CI uses:
  *   pnpm dev:secrets && pnpm db:start && pnpm dev:secrets   (the hook secret first, then the keys)

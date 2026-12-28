@@ -1,7 +1,7 @@
 /**
  * The admin session (docs/05 §2, as the web app's): Supabase tokens live in HttpOnly cookies that only
  * this server reads, under their own names (`__Host-` outside local, so the member site on the same
- * parent domain cannot set or override them). A session ends 12 hours after the phone code that
+ * parent domain cannot set or override them). A session ends 12 hours after the emailed code that
  * started it, however often its tokens are refreshed (FR-ADM-01). The browser never holds them after sign-in, so page scripts (and anything
  * injected into them) cannot read or exfiltrate a session.
  *
@@ -17,7 +17,7 @@ export function cookieNames(config: Pick<WebConfig, 'secureCookies'>) {
 /** Staff sign in again every 12 hours, whatever the refreshes (FR-ADM-01). */
 export const SESSION_MAX_AGE_S = 60 * 60 * 12;
 
-/** When the phone code that started this session was verified (ms; the newest `otp` in `amr`). */
+/** When the emailed code that started this session was verified (ms; the newest `otp` in `amr`). */
 export function signedInAt(token: string | undefined): number | null {
   const payload = token?.split('.')[1];
   if (!payload) return null;

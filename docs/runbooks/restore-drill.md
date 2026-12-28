@@ -99,7 +99,7 @@ only; the switch-over also needs:
 - **Storage files.** Backups hold the `storage.objects` rows, not the files (photos, videos,
   move-in log photos). The files stay in the old project's Storage and in R2 (docs/03 §16:
   versioning where supported); copy them across, or the rows point at nothing.
-- **Auth settings and API keys**: the phone provider, the Send SMS hook to the API and its secret
+- **Auth settings and API keys**: the email and Google providers, the Send Email hook to the API and its secret
   (docs/runbooks/supabase-auth-settings.md), the JWT settings; the new project has new keys.
 - **Database settings and extensions** set outside migrations, Realtime settings, and the
   passwords of any custom roles (reset them after restoring a daily backup).

@@ -48,11 +48,14 @@ export function ShareBar({
   const { t, locale } = useT();
   const { contact, address, room, roomOptions } = state;
   const [picking, setPicking] = useState(false);
+  // Nothing to share: no numbers while sign-in is by email, and no room or address between them.
+  if (!contact.enabled && !address.place && !address.role && !room && roomOptions.length === 0)
+    return null;
   return (
     <View style={styles.column}>
       {room ? <RoomCard room={room} name={name} /> : null}
       <View style={styles.bar}>
-        {contact.numbers ? (
+        {!contact.enabled ? null : contact.numbers ? (
           <View style={styles.pair}>
             <Pressable
               style={[styles.chip, styles.done]}

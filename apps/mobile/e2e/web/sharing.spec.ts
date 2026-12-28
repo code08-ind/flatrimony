@@ -35,7 +35,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9193${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -66,10 +66,10 @@ async function query(text: string, values: unknown[] = []) {
 async function member(name: string, intent = 'need_room') {
   const id = randomUUID();
   made.push(id);
-  const tel = `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const tel = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await seed([
     [
-      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $2)`,
+      `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', $2)`,
       [id, tel],
     ],
     [
@@ -98,10 +98,7 @@ test.afterAll(async () => {
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = $2', [
-    made,
-    phone.slice(1),
-  ]);
+  await query('delete from auth.users where id = any($1::uuid[]) or email = $2', [made, email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -109,11 +106,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -181,10 +178,10 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
 // The copy buttons write to the clipboard; the test reads it back.
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
-test("sharing: the flat's address, and numbers once both shared", async ({ page }) => {
+test("sharing: the flat's address; no phone numbers for now", async ({ page }) => {
   const session = await onboardedUser(page);
-  const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-    .rows[0]!.id as string;
+  const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+    .id as string;
   await seed([
     [
       `update public.profiles set is_identity_verified = true, verified_gender = 'female' where id = $1`,
@@ -216,8 +213,6 @@ test("sharing: the flat's address, and numbers once both shared", async ({ page 
   expect(created.ok(), await created.text()).toBe(true);
   const listingId = ((await created.json()) as { id: string }).id;
   const asha = await member('Asha');
-  const ashaPhone = (await query('select phone from auth.users where id = $1', [asha])).rows[0]!
-    .phone as string;
   const [a, b] = viewer < asha ? [viewer, asha] : [asha, viewer];
   const m = (
     await query(
@@ -260,32 +255,9 @@ test("sharing: the flat's address, and numbers once both shared", async ({ page 
     );
   });
 
-  await test.step('"Share my number" waits for the other member', async () => {
-    await page.getByTestId('share-number').click();
-    await expect(page.getByTestId('share-waiting')).toContainText(
-      s.waiting.replace('{name}', 'Asha'),
-    );
-    await expect(page.getByText(s.note.youNumber)).toBeVisible();
-    await shot(page, 'waiting');
-  });
-
-  await test.step('once Asha shares too, both see the numbers', async () => {
-    await query('insert into public.contact_shares (match_id, user_id) values ($1, $2)', [m, asha]);
-    await query(
-      `insert into public.messages (match_id, sender_id, kind, metadata, client_id)
-       values ($1, $2, 'contact_share', '{"event": "number_shared"}', gen_random_uuid())`,
-      [m, asha],
-    );
-    const shown = `+91 ${ashaPhone.slice(2, 7)} ${ashaPhone.slice(7)}`;
-    await expect(page.getByTestId('share-numbers')).toContainText(shown, { timeout: 15_000 });
-    await expect(page.getByText(s.note.theirNumber.replace('{name}', 'Asha'))).toBeVisible();
-    // Copy puts the number on the clipboard without spaces, ready to paste or save.
-    await page.getByTestId('share-copy-number').click();
-    await expect(page.getByTestId('share-copy-number')).toHaveAttribute('aria-label', s.copied);
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      shown.replace(/\s/g, ''),
-    );
-    await shot(page, 'numbers');
+  await test.step('no phone numbers for now: "Share my number" is not offered', async () => {
+    await expect(page.getByTestId('share-number')).toHaveCount(0);
+    await shot(page, 'address');
   });
 
   await test.step('a person match: the owner shows the room, which then has its card', async () => {

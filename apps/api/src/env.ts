@@ -70,7 +70,15 @@ export const EnvSchema = z.object({
   SUPABASE_JWT_SECRET: z.string().min(32).optional(),
   /** Standard Webhooks secret(s) for the Supabase Auth Send Email hook: `v1,whsec_<base64>`. */
   SEND_EMAIL_HOOK_SECRETS: HookSecrets,
-  /** The same for the Send SMS hook; only with phone sign-in (SMS_PROVIDER other than none). */
+  /**
+   * The fixed code Google Play's reviewers sign in with, for review accounts only (T7.1;
+   * modules/auth/review-code.ts). Six digits, a Secret Manager secret; unset: no such way in.
+   */
+  REVIEW_CODE: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
+  /** Like SEND_EMAIL_HOOK_SECRETS, for the Send SMS hook; only with phone sign-in (SMS_PROVIDER other than none). */
   SEND_SMS_HOOK_SECRETS: HookSecrets,
   /** AES-256-GCM key for encrypted fields (verified names; docs/04 §13): `v1:<base64 of 32 bytes>`. */
   FIELD_ENCRYPTION_KEY: z

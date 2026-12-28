@@ -2,14 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  alertOutcome,
-  EMERGENCY_TEL,
-  isValidMobile,
-  joinNames,
-  sanitiseNational,
-  toE164,
-} from '@flatrimony/client';
+import { alertOutcome, EMERGENCY_TEL, joinNames, cleanEmail } from '@flatrimony/client';
 import { formatTime, type MessageKey } from '@flatrimony/i18n';
 import { SAFETY_LIMITS, type TrustedContact } from '@flatrimony/shared';
 import { useT } from '../../lib/client/app-context';
@@ -207,15 +200,15 @@ function SosResult() {
 }
 
 /**
- * Safety (T5.6; FR-SAFE-01, 03): up to 3 trusted contacts (the number shown back by its last 4
- * digits only), and SOS by holding the button, or "Send SOS now" after asking.
+ * Safety (T5.6; FR-SAFE-01, 03): up to 3 trusted contacts (the address shown back as a
+ * hint only), and SOS by holding the button, or "Send SOS now" after asking.
  */
 export function SafetyPage() {
   const { t, locale } = useT();
   const safety = useSafety();
   const [contacts, setContacts] = useState<TrustedContact[] | null>(null);
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -227,7 +220,7 @@ export function SafetyPage() {
     if (r.ok) setContacts(r.data.data);
     else {
       setContacts((c) => c ?? []);
-      setError(r.problem === 'safety.contacts.invalidPhone' ? 'safety.contacts.error' : r.problem);
+      setError(r.problem === 'safety.contacts.invalidEmail' ? 'safety.contacts.error' : r.problem);
     }
   }, []);
   useEffect(() => {
@@ -235,22 +228,22 @@ export function SafetyPage() {
   }, [load]);
 
   const full = (contacts?.length ?? 0) >= SAFETY_LIMITS.maxContacts;
-  const digits = sanitiseNational(phone);
+  const address = cleanEmail(email);
   const nameProblem = touched && !name.trim();
-  const phoneProblem = touched && !isValidMobile(digits);
+  const emailProblem = touched && !address;
 
   const add = async () => {
     setTouched(true);
-    if (!name.trim() || !isValidMobile(digits) || busy) return;
+    if (!name.trim() || !address || busy) return;
     setBusy(true);
     setError(null);
-    const r = await addContact(name.trim(), toE164(digits));
+    const r = await addContact(name.trim(), address);
     setBusy(false);
     if (!r.ok)
       return setError(r.problem === 'safety.share.error' ? 'safety.contacts.error' : r.problem);
     setContacts((c) => [...(c ?? []), r.data]);
     setName('');
-    setPhone('');
+    setEmail('');
     setTouched(false);
   };
 
@@ -277,9 +270,7 @@ export function SafetyPage() {
           <li key={c.id} className="row">
             <span className="row-text">
               <strong>{c.name}</strong>
-              <span className="muted small">
-                {t('safety.contacts.ending', { last4: c.phoneLast4 })}
-              </span>
+              <span className="muted small">{c.emailHint}</span>
             </span>
             <button
               type="button"
@@ -316,22 +307,22 @@ export function SafetyPage() {
             <p className="small error-text">{t('safety.contacts.invalidName')}</p>
           ) : null}
           <label className="field">
-            <span>{t('safety.contacts.phone')}</span>
-            <span className="phone-row">
-              <span aria-hidden="true">+91</span>
-              <input
-                inputMode="tel"
-                value={phone}
-                maxLength={10}
-                autoComplete="off"
-                aria-invalid={phoneProblem || undefined}
-                onChange={(e) => setPhone(sanitiseNational(e.target.value))}
-                data-testid="contact-phone"
-              />
-            </span>
+            <span>{t('safety.contacts.email')}</span>
+            <input
+              type="email"
+              inputMode="email"
+              value={email}
+              maxLength={254}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-invalid={emailProblem || undefined}
+              onChange={(e) => setEmail(e.target.value)}
+              data-testid="contact-email"
+            />
           </label>
-          {phoneProblem ? (
-            <p className="small error-text">{t('safety.contacts.invalidPhone')}</p>
+          {emailProblem ? (
+            <p className="small error-text">{t('safety.contacts.invalidEmail')}</p>
           ) : null}
           <Button type="submit" busy={busy} testId="contact-add">
             {t('safety.contacts.save')}
@@ -361,7 +352,7 @@ export function SafetyPage() {
       <ConfirmDialog
         open={removing !== null}
         title={t('safety.contacts.remove', { name: removing?.name ?? '' })}
-        body={t('safety.contacts.ending', { last4: removing?.phoneLast4 ?? '' })}
+        body={removing?.emailHint ?? ''}
         confirmLabel={t('safety.contacts.remove', { name: removing?.name ?? '' })}
         cancelLabel={t('common.cancel')}
         onConfirm={() => removing && void remove(removing)}

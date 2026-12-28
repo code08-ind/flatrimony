@@ -5,17 +5,18 @@ is switched on with settings. Do **staging first**, check it, then production.
 
 | Service | What it does | Guide | Switch |
 | --- | --- | --- | --- |
-| WhatsApp, with Message Central SMS as the fallback | Sign-in codes, trusted-contact and SOS texts | [whatsapp-sms.md](whatsapp-sms.md) | `SMS_PROVIDER=whatsapp` |
+| Resend | **Sign-in codes**, safety and SOS emails, work and college email links | [email-resend.md](email-resend.md) | `EMAIL_PROVIDER=resend`, and the hook in [supabase-auth-settings.md](supabase-auth-settings.md) |
+| Google | Continue with Google | [google-sign-in.md](google-sign-in.md) | switched on in Supabase |
 | Message Central eKYCNow | DigiLocker identity check | [digilocker.md](digilocker.md) | `DIGILOCKER_PROVIDER=messagecentral` |
 | Google Cloud Vision | Automatic photo check | [photo-check.md](photo-check.md) | `IMAGE_MODERATION_PROVIDER=google` |
 | 100ms | Live video tours | [video-100ms.md](video-100ms.md) | `VIDEO_PROVIDER=hms` |
-| Resend | Work and college email links | [email-resend.md](email-resend.md) | `EMAIL_PROVIDER=resend` |
 | Razorpay | Payments on the website | [razorpay.md](razorpay.md) | `PAYMENTS_PROVIDER=razorpay` |
 | Google Play Billing | Payments in the Android app | [play-billing.md](play-billing.md) | `PLAY_BILLING_PROVIDER=google` |
 | Google Play Integrity | Checks walkthrough videos come from our app on a genuine phone | [play-billing.md](play-billing.md#play-integrity-walkthrough-videos-t36) | `PLAY_INTEGRITY_PROVIDER=google` |
 | Google Maps | Place search and the Discover map | [google-maps.md](google-maps.md) | `PLACES_PROVIDER=google` and two map keys |
 | Sentry | Errors and crashes of every part, without personal data | [monitoring.md](monitoring.md#sentry-errors-and-crashes) | `SENTRY_DSN`, `EXPO_PUBLIC_SENTRY_DSN` |
 | Cloudflare R2 | Walkthrough videos | [r2-walkthroughs.md](r2-walkthroughs.md) | the `R2_*` settings |
+| WhatsApp and Message Central SMS | Phone sign-in codes. **Off for now** (28 Dec 2026) | [whatsapp-sms.md](whatsapp-sms.md) | `SMS_PROVIDER`, unset |
 | PostHog | Usage numbers, only for members who allow it | [analytics.md](analytics.md) | `POSTHOG_KEY` |
 
 Every setting is listed in docs/03 §5.2. Before paying for anything, get the written confirmations
@@ -23,10 +24,10 @@ in docs/launch/lean-launch-plan.md, step 3.
 
 ## Which of these production needs before it can start
 
-The production API refuses to start while any of these is still the test provider: `SMS_PROVIDER`,
+The production API refuses to start while any of these is still the test provider:
 `DIGILOCKER_PROVIDER`, `PAYMENTS_PROVIDER`, `EMAIL_PROVIDER`, `PLACES_PROVIDER`,
 `PLAY_INTEGRITY_PROVIDER`. To launch without paid plans, set `PAYMENTS_PROVIDER=none`: no Razorpay account
-is needed, and nothing is offered for sale. It also needs the three `R2_*` values. Video tours, the selfie check, the
+is needed, and nothing is offered for sale. It also needs the three `R2_*` values and `SEND_EMAIL_HOOK_SECRETS`. Video tours, the selfie check, the
 automatic photo check, Play Billing and the maps can stay off: leave their settings unset, never
 `mock`.
 
@@ -51,7 +52,7 @@ read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets versions add SECRET_NAME
 | API | `api_env` | `api_secrets` |
 | Website | `web_env` | `web_secrets` (only `WEB_PROXY_SECRET`) |
 | Admin app | `admin_env` | `admin_secrets` (only `WEB_PROXY_SECRET`) |
-| Worker | `texting_env`, `video_provider`, `supabase_url`, `web_app_url`, `push_provider` | Follow from those; `push_access_token = true` for `EXPO_ACCESS_TOKEN` |
+| Worker | `video_provider`, `supabase_url`, `web_app_url`, `push_provider` | Follow from those; `push_access_token = true` for `EXPO_ACCESS_TOKEN`. The email, R2, Google Play and PostHog settings are copied from the API's |
 
 For example, video tours on the API and the worker:
 
@@ -73,7 +74,7 @@ video_provider = "hms"
 - A changed secret value is picked up by a new revision, not by the running one.
 - Never set these with `gcloud run services update`: Terraform owns the whole list, so the next
   apply removes what it does not know. Terraform refuses the names of secrets in `api_env`,
-  `web_env`, `admin_env` and `texting_env`.
+  `web_env` and `admin_env`.
 - In production an apply does not move traffic: the new settings reach members with the next
   release ([release.md](release.md)).
 

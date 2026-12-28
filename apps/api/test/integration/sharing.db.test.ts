@@ -115,6 +115,7 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
     const meera = await member('Meera');
     const m = await match(asha.id, meera.id);
     expect(SharingState.parse((await get(asha.id, m)).json()).contact).toEqual({
+      enabled: true,
       mine: false,
       theirs: false,
       numbers: null,
@@ -122,6 +123,7 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
     const first = await share(asha.id, m, 'contact');
     expect(first.statusCode).toBe(201);
     expect(SharingState.parse(first.json()).contact).toEqual({
+      enabled: true,
       mine: true,
       theirs: false,
       numbers: null,
@@ -129,6 +131,7 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
     expect((await share(asha.id, m, 'contact')).statusCode).toBe(200);
     // Meera sees that Asha shared, but no number yet.
     expect(SharingState.parse((await get(meera.id, m)).json()).contact).toEqual({
+      enabled: true,
       mine: false,
       theirs: true,
       numbers: null,

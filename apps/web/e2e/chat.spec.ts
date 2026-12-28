@@ -127,24 +127,8 @@ test('rishtas and chat on the web: warning, masking, receipts, photo, sharing, r
     await expect(viewerDialog).toBeHidden();
   });
 
-  await test.step('sharing numbers: mine first (asks first), then Meera’s, then both', async () => {
-    await page.getByTestId('share-number').click();
-    const confirm = page.getByRole('dialog', {
-      name: c.share.confirmNumberTitle.replace('{name}', 'Meera'),
-    });
-    await expect(confirm).toBeVisible();
-    await confirm.getByTestId('confirm-yes').click();
-    await expect(page.getByTestId('share-waiting')).toBeVisible();
-    // Meera shares hers (as her app would); on the next load both numbers show, hers to call.
-    await query('insert into public.contact_shares (match_id, user_id) values ($1, $2)', [
-      withMeera,
-      meera,
-    ]);
-    await page.reload();
-    const numbers = page.getByTestId('share-numbers');
-    await expect(numbers).toContainText('Meera');
-    await expect(numbers).toHaveAttribute('href', /^tel:\+?\d+$/);
-    await expect(page.getByTestId('share-copy-number')).toBeVisible();
+  await test.step('no phone numbers for now: "Share my number" is not offered', async () => {
+    await expect(page.getByTestId('share-number')).toHaveCount(0);
     await accessible(page);
     await shot(page, 'chat');
   });

@@ -34,7 +34,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9193${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -65,10 +65,10 @@ async function query(text: string, values: unknown[] = []) {
 async function member(name: string, intent = 'need_room') {
   const id = randomUUID();
   made.push(id);
-  const tel = `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const tel = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await seed([
     [
-      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $2)`,
+      `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', $2)`,
       [id, tel],
     ],
     [
@@ -97,10 +97,7 @@ test.afterAll(async () => {
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = $2', [
-    made,
-    phone.slice(1),
-  ]);
+  await query('delete from auth.users where id = any($1::uuid[]) or email = $2', [made, email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -108,11 +105,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -201,8 +198,8 @@ test('safety: trusted contact, live location for a meet-up, I am safe, SOS', asy
   context,
 }) => {
   const session = await onboardedUser(page);
-  const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-    .rows[0]!.id as string;
+  const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+    .id as string;
   await seed([
     [
       `update public.profiles set is_identity_verified = true, verified_gender = 'female' where id = $1`,
@@ -232,7 +229,7 @@ test('safety: trusted contact, live location for a meet-up, I am safe, SOS', asy
   }, JSON.stringify(session));
   // The confirmations ("Share your live location?", "Send SOS now") are the browser's dialog on web.
   page.on('dialog', (d) => void d.accept());
-  const contactPhone = `98${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const contactEmail = `priya-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 
   await test.step('no trusted contact yet: sharing opens the contacts screen', async () => {
     await page.goto(`/chat/${withAsha}`);
@@ -241,29 +238,29 @@ test('safety: trusted contact, live location for a meet-up, I am safe, SOS', asy
     await expect(page.getByText(st.contacts.empty)).toBeVisible();
   });
 
-  await test.step('add Priya: shown by the last 4 digits only', async () => {
+  await test.step('add Priya: shown as a hint only', async () => {
     await page.getByTestId('contact-add').click();
     await expect(page.getByText(st.contacts.invalidName)).toBeVisible();
     await page.getByTestId('contact-name').fill('Priya');
-    await page.getByTestId('contact-phone').fill(contactPhone);
+    await page.getByTestId('contact-email').fill(contactEmail);
     await page.getByTestId('contact-add').click();
     const list = page.getByTestId('trusted-contacts');
     await expect(list).toContainText('Priya');
-    await expect(list).toContainText(st.contacts.ending.replace('{last4}', contactPhone.slice(-4)));
-    await expect(list).not.toContainText(contactPhone);
+    await expect(list).toContainText('p…@example.com');
+    await expect(list).not.toContainText(contactEmail);
     await shot(page, 'contacts');
   });
 
   let token = '';
-  await test.step('share live location for the meet-up: banner, text to Priya, location on her page', async () => {
+  await test.step('share live location for the meet-up: banner, email to Priya, location on her page', async () => {
     await page.goto(`/chat/${withAsha}`);
     await page.getByTestId('meetup-share-location').click();
     await expect(page.getByTestId('safety-banner')).toBeVisible();
     await expect(page.getByTestId('safety-send-link')).toBeVisible();
     await shot(page, 'sharing');
     const text = (await (
-      await page.request.post(`${API}/dev/safety-outbox/latest`, {
-        data: { phone: `+91${contactPhone}` },
+      await page.request.post(`${API}/dev/email-outbox/latest`, {
+        data: { email: contactEmail },
       })
     ).json()) as { text: string };
     expect(text.text).toContain('Ritu');

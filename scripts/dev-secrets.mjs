@@ -42,12 +42,13 @@ const apiEnv = join(root, 'apps/api/.env.local');
 
 // Reuse the hook secret if either side already has one, so both always match.
 const existing =
-  readEnv(supabaseEnv).get('SEND_SMS_HOOK_SECRETS') ?? readEnv(apiEnv).get('SEND_SMS_HOOK_SECRETS');
+  readEnv(supabaseEnv).get('SEND_EMAIL_HOOK_SECRETS') ??
+  readEnv(apiEnv).get('SEND_EMAIL_HOOK_SECRETS');
 const hookSecret = existing ?? `v1,whsec_${randomBytes(32).toString('base64')}`;
 
-const a = upsert(supabaseEnv, { SEND_SMS_HOOK_SECRETS: hookSecret });
+const a = upsert(supabaseEnv, { SEND_EMAIL_HOOK_SECRETS: hookSecret });
 const b = upsert(apiEnv, {
-  SEND_SMS_HOOK_SECRETS: hookSecret,
+  SEND_EMAIL_HOOK_SECRETS: hookSecret,
   HASH_PEPPER: randomBytes(32).toString('base64'),
   // FIELD_ENCRYPTION_KEY encrypts verified names (DigiLocker, T3.1); the mock provider signs its
   // webhooks with DIGILOCKER_WEBHOOK_SECRETS (its first key).

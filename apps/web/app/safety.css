@@ -68,16 +68,6 @@
   color: var(--color-danger);
 }
 
-.phone-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.phone-row input {
-  flex: 1;
-}
-
 .error-text {
   color: var(--color-danger);
   margin: 0;

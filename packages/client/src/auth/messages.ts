@@ -13,8 +13,8 @@ export function requestErrorKey(reason: RequestReason): MessageKey {
       return 'auth.errors.tooManyRequests';
     case 'banned':
       return 'auth.errors.banned';
-    case 'invalid_number':
-      return 'auth.phone.invalid';
+    case 'invalid_email':
+      return 'auth.email.invalid';
     case 'network':
       return 'auth.errors.network';
     case 'unavailable':

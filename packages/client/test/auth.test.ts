@@ -2,12 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messages } from '@flatrimony/i18n';
 import {
   applyKey,
-  displayE164,
-  formatNational,
-  hasValidStart,
-  isValidMobile,
-  sanitiseNational,
-  toE164,
+  cleanEmail,
+  sanitiseCode,
   formatCountdown,
   secondsLeft,
   codeStillFresh,
@@ -23,50 +19,29 @@ import {
   parseRich,
 } from '../src/index.js';
 
-describe('phone entry', () => {
-  it('builds the number from keypad keys, capped at 10 digits', () => {
+describe('address and code entry', () => {
+  it('tidies an address as typed or autofilled, and refuses what is not one', () => {
+    expect(cleanEmail('  Asha.Rao@Gmail.com ')).toBe('asha.rao@gmail.com');
+    for (const bad of ['', 'asha', 'asha@', 'a b@c.in', '+919812345678'])
+      expect(cleanEmail(bad), bad).toBeNull();
+  });
+
+  it('builds the code from keypad keys, capped at 6 digits', () => {
     let v = '';
-    for (const k of '981234567899'.split('')) v = applyKey(v, k);
-    expect(v).toBe('9812345678');
-    expect(applyKey(v, 'backspace')).toBe('981234567');
+    for (const k of '12345678'.split('')) v = applyKey(v, k);
+    expect(v).toBe('123456');
+    expect(applyKey(v, 'backspace')).toBe('12345');
     expect(applyKey('', 'backspace')).toBe('');
-    expect(applyKey('98', 'x')).toBe('98');
+    expect(applyKey('12', 'x')).toBe('12');
+    expect(sanitiseCode(' 123-456 78')).toBe('123456');
   });
 
-  it('flags a first digit that cannot start an Indian mobile at once', () => {
-    expect(hasValidStart('')).toBe(true);
-    for (const d of '6789') expect(hasValidStart(d)).toBe(true);
-    for (const d of '012345') expect(hasValidStart(`${d}98`)).toBe(false);
-  });
-
-  it('reuses a fresh code for the same number only (QA T2.4 QA-01)', () => {
-    const sent = { phone: '+919812345678', sentAt: 1_000_000 };
-    expect(codeStillFresh(sent, '+919812345678', 1_000_000 + 29_000)).toBe(true);
-    expect(codeStillFresh(sent, '+919812345678', 1_000_000 + 30_000)).toBe(false);
-    expect(codeStillFresh(sent, '+919812345679', 1_000_000 + 1_000)).toBe(false);
-    expect(codeStillFresh(null, '+919812345678', 1_000_000)).toBe(false);
-  });
-
-  it('sanitises pasted numbers', () => {
-    expect(sanitiseNational('+91 98123-45678')).toBe('9812345678');
-    expect(sanitiseNational('09812345678')).toBe('9812345678');
-    expect(sanitiseNational('98123')).toBe('98123');
-  });
-
-  it('formats progressively as 5 + 5', () => {
-    expect(formatNational('98123')).toBe('98123');
-    expect(formatNational('981234')).toBe('98123 4');
-    expect(formatNational('9812345678')).toBe('98123 45678');
-    expect(displayE164('+919812345678')).toBe('+91 98123 45678');
-  });
-
-  it('accepts Indian mobiles only (10 digits starting 6–9)', () => {
-    expect(isValidMobile('9812345678')).toBe(true);
-    expect(isValidMobile('6000000000')).toBe(true);
-    expect(isValidMobile('5812345678')).toBe(false);
-    expect(isValidMobile('981234567')).toBe(false);
-    expect(toE164('9812345678')).toBe('+919812345678');
-    expect(() => toE164('123')).toThrow();
+  it('reuses a fresh code for the same address only (QA T2.4 QA-01)', () => {
+    const sent = { email: 'a@example.com', sentAt: 1_000_000 };
+    expect(codeStillFresh(sent, 'a@example.com', 1_000_000 + 29_000)).toBe(true);
+    expect(codeStillFresh(sent, 'a@example.com', 1_000_000 + 30_000)).toBe(false);
+    expect(codeStillFresh(sent, 'b@example.com', 1_000_000 + 1_000)).toBe(false);
+    expect(codeStillFresh(null, 'a@example.com', 1_000_000)).toBe(false);
   });
 });
 
@@ -92,10 +67,10 @@ function deps(
   } = {},
 ) {
   const calls: { url: string; body: unknown; headers: Record<string, string> }[] = [];
-  const signInCalls: string[] = [];
+  const signInCalls: unknown[] = [];
   const auth: AuthClient = {
-    async signInWithOtp({ phone }) {
-      signInCalls.push(phone);
+    async signInWithOtp(args) {
+      signInCalls.push(args);
       if (opts.signInThrows) throw opts.signInThrows;
       return { error: opts.signIn ?? null };
     },
@@ -122,39 +97,33 @@ function deps(
 }
 
 describe('requestOtp', () => {
-  it('asks otp-guard first, then Supabase, with the E.164 number and device id', async () => {
+  it('asks otp-guard first, then Supabase, with the address and device id', async () => {
     const { d, calls, signInCalls } = deps();
-    expect(await requestOtp(d, '+919812345678')).toEqual({ ok: true });
+    expect(await requestOtp(d, 'asha@example.com')).toEqual({ ok: true });
     expect(calls[0]).toMatchObject({
       url: 'http://api.test/v1/auth/otp-guard',
-      body: { phone: '+919812345678', deviceId: 'device-123456' },
+      body: { email: 'asha@example.com', deviceId: 'device-123456' },
       headers: { 'x-app-platform': 'android', 'x-app-version': '0.1.0' },
     });
-    expect(signInCalls).toEqual(['+919812345678']);
+    expect(signInCalls).toEqual([{ email: 'asha@example.com' }]);
   });
 
-  it('tells otp-guard the channel and language when given, and nothing when not', async () => {
-    const a = deps();
-    await requestOtp(a.d, '+919812345678', { channel: 'sms', language: 'hi' });
-    expect(a.calls[0]!.body).toEqual({
-      phone: '+919812345678',
-      deviceId: 'device-123456',
-      channel: 'sms',
-      language: 'hi',
-    });
-    const b = deps();
-    await requestOtp(b.d, '+919812345678');
-    expect(b.calls[0]!.body).toEqual({ phone: '+919812345678', deviceId: 'device-123456' });
+  it('tells Supabase the language, for the email of a new account', async () => {
+    const { d, signInCalls } = deps();
+    await requestOtp(d, 'asha@example.com', { language: 'hi' });
+    expect(signInCalls).toEqual([
+      { email: 'asha@example.com', options: { data: { language: 'hi' } } },
+    ]);
   });
 
   it('never asks Supabase when the guard refuses', async () => {
     for (const [status, reason] of [
       [403, 'banned'],
-      [422, 'invalid_number'],
+      [422, 'invalid_email'],
       [500, 'unavailable'],
     ] as const) {
       const { d, signInCalls } = deps({ guardStatus: status });
-      expect(await requestOtp(d, '+919812345678')).toEqual({ ok: false, reason });
+      expect(await requestOtp(d, 'asha@example.com')).toEqual({ ok: false, reason });
       expect(signInCalls).toEqual([]);
     }
   });
@@ -163,7 +132,7 @@ describe('requestOtp', () => {
     expect(
       await requestOtp(
         deps({ guardStatus: 429, guardBody: { retryAfterSeconds: 540 } }).d,
-        '+919812345678',
+        'asha@example.com',
       ),
     ).toEqual({
       ok: false,
@@ -171,45 +140,45 @@ describe('requestOtp', () => {
       retryAfterSeconds: 540,
     });
     expect(
-      await requestOtp(deps({ guardStatus: 429, guardBody: {} }).d, '+919812345678'),
+      await requestOtp(deps({ guardStatus: 429, guardBody: {} }).d, 'asha@example.com'),
     ).toMatchObject({ retryAfterSeconds: 60 });
   });
 
   it('maps network and Supabase failures', async () => {
-    expect(await requestOtp(deps({ guardThrows: true }).d, '+919812345678')).toEqual({
+    expect(await requestOtp(deps({ guardThrows: true }).d, 'asha@example.com')).toEqual({
       ok: false,
       reason: 'network',
     });
     expect(
       await requestOtp(
-        deps({ signIn: { status: 429, code: 'over_sms_send_rate_limit' } }).d,
-        '+919812345678',
+        deps({ signIn: { status: 429, code: 'over_email_send_rate_limit' } }).d,
+        'asha@example.com',
       ),
     ).toEqual({ ok: false, reason: 'resend_too_soon' });
     // Auth's per-IP limits (minutes, shared carrier IPs) are not "wait a few seconds".
     expect(
       await requestOtp(
         deps({ signIn: { status: 429, code: 'over_request_rate_limit' } }).d,
-        '+919812345678',
+        'asha@example.com',
       ),
     ).toEqual({ ok: false, reason: 'too_many_requests' });
-    expect(await requestOtp(deps({ signIn: { status: 400 } }).d, '+919812345678')).toEqual({
+    expect(await requestOtp(deps({ signIn: { status: 400 } }).d, 'asha@example.com')).toEqual({
       ok: false,
-      reason: 'invalid_number',
+      reason: 'invalid_email',
     });
-    expect(await requestOtp(deps({ signIn: { status: 500 } }).d, '+919812345678')).toEqual({
+    expect(await requestOtp(deps({ signIn: { status: 500 } }).d, 'asha@example.com')).toEqual({
       ok: false,
       reason: 'unavailable',
     });
     expect(
-      await requestOtp(deps({ signIn: { name: 'AuthRetryableFetchError' } }).d, '+919812345678'),
+      await requestOtp(deps({ signIn: { name: 'AuthRetryableFetchError' } }).d, 'asha@example.com'),
     ).toEqual({ ok: false, reason: 'network' });
-    expect(await requestOtp(deps({ signInThrows: new TypeError('x') }).d, '+919812345678')).toEqual(
-      { ok: false, reason: 'network' },
-    );
+    expect(
+      await requestOtp(deps({ signInThrows: new TypeError('x') }).d, 'asha@example.com'),
+    ).toEqual({ ok: false, reason: 'network' });
     // Our request timeout aborts the fetch.
     const timeout = Object.assign(new Error('aborted'), { name: 'AbortError' });
-    expect(await requestOtp(deps({ signInThrows: timeout }).d, '+919812345678')).toEqual({
+    expect(await requestOtp(deps({ signInThrows: timeout }).d, 'asha@example.com')).toEqual({
       ok: false,
       reason: 'network',
     });
@@ -226,13 +195,15 @@ describe('verifyOtp', () => {
   });
 
   it('accepts a correct 6-digit code', async () => {
-    expect(await verifyOtp({ auth: auth(null) }, '+919812345678', '123456')).toEqual({ ok: true });
+    expect(await verifyOtp({ auth: auth(null) }, 'asha@example.com', '123456')).toEqual({
+      ok: true,
+    });
   });
 
   it('does not call Supabase for anything but 6 digits', async () => {
     let called = false;
     expect(
-      await verifyOtp({ auth: auth(null, () => (called = true)) }, '+919812345678', '12345'),
+      await verifyOtp({ auth: auth(null, () => (called = true)) }, 'asha@example.com', '12345'),
     ).toEqual({ ok: false, reason: 'wrong_or_expired_code' });
     expect(called).toBe(false);
   });
@@ -241,22 +212,22 @@ describe('verifyOtp', () => {
     expect(
       await verifyOtp(
         { auth: auth({ status: 403, code: 'otp_expired' }) },
-        '+919812345678',
+        'asha@example.com',
         '000000',
       ),
     ).toEqual({ ok: false, reason: 'wrong_or_expired_code' });
-    expect(await verifyOtp({ auth: auth({ status: 429 }) }, '+919812345678', '000000')).toEqual({
+    expect(await verifyOtp({ auth: auth({ status: 429 }) }, 'asha@example.com', '000000')).toEqual({
       ok: false,
       reason: 'too_many_attempts',
     });
     expect(
       await verifyOtp(
         { auth: auth({ name: 'AuthRetryableFetchError' }) },
-        '+919812345678',
+        'asha@example.com',
         '000000',
       ),
     ).toEqual({ ok: false, reason: 'network' });
-    expect(await verifyOtp({ auth: auth({ status: 500 }) }, '+919812345678', '000000')).toEqual({
+    expect(await verifyOtp({ auth: auth({ status: 500 }) }, 'asha@example.com', '000000')).toEqual({
       ok: false,
       reason: 'unavailable',
     });
@@ -280,7 +251,7 @@ describe('verifyOtp', () => {
           'resend_too_soon',
           'too_many_requests',
           'banned',
-          'invalid_number',
+          'invalid_email',
           'network',
           'unavailable',
         ] as const
@@ -288,7 +259,7 @@ describe('verifyOtp', () => {
       ...(['wrong_or_expired_code', 'too_many_attempts', 'network', 'unavailable'] as const).map(
         verifyErrorKey,
       ),
-      'auth.phone.startDigit',
+      'auth.google.failed',
       'auth.errors.rateLimited',
       'auth.errors.notConfigured',
     ];
@@ -347,5 +318,48 @@ describe('fetchWithTimeout', () => {
     const res = new Response('{}', { status: 200 });
     vi.stubGlobal('fetch', async () => res);
     await expect(fetchWithTimeout('https://api.test/x')).resolves.toBe(res);
+  });
+});
+
+describe("verifyOtp with a reviewer's fixed code", () => {
+  const run = async (answer: { status: number; body?: unknown }, codes: string[]) => {
+    const tried: string[] = [];
+    const asked: unknown[] = [];
+    const result = await verifyOtp(
+      {
+        auth: {
+          signInWithOtp: async () => ({ error: null }),
+          verifyOtp: async ({ token }) => {
+            tried.push(token);
+            return { error: codes.includes(token) ? null : { status: 403, code: 'otp_expired' } };
+          },
+        },
+        apiUrl: 'http://api.test',
+        fetch: async (url, init) => {
+          asked.push([url, JSON.parse(init.body)]);
+          return { status: answer.status, json: async () => answer.body };
+        },
+      },
+      'play-a@example.com',
+      '246810',
+    );
+    return { result, tried, asked };
+  };
+
+  it('swaps it for a one-time code when the API accepts it', async () => {
+    const r = await run({ status: 200, body: { token: '555555' } }, ['555555']);
+    expect(r.result).toEqual({ ok: true });
+    expect(r.tried).toEqual(['246810', '555555']);
+    expect(r.asked).toEqual([
+      ['http://api.test/v1/auth/review-code', { email: 'play-a@example.com', code: '246810' }],
+    ]);
+  });
+  it('stays a wrong code for everyone else, and a right code never asks', async () => {
+    const wrong = await run({ status: 404, body: {} }, []);
+    expect(wrong.result).toEqual({ ok: false, reason: 'wrong_or_expired_code' });
+    expect(wrong.tried).toEqual(['246810']);
+    const right = await run({ status: 200, body: { token: '555555' } }, ['246810']);
+    expect(right.result).toEqual({ ok: true });
+    expect(right.asked).toEqual([]);
   });
 });

@@ -208,7 +208,11 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+additional_redirect_urls = [
+  "http://localhost:3000/en/sign-in",
+  "http://localhost:3000/hi/sign-in",
+  "flatrimony://google",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 # Flatrimony: short-lived access tokens, about 15 minutes (spec §7.2); refresh tokens rotate.
 jwt_expiry = 900

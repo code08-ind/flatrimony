@@ -1,10 +1,10 @@
 /**
- * Critical journey 1 on the web app (docs/03 §8.2; PRD §6.1 steps 1–4): sign up with phone OTP →
- * onboarding → saved, on the real local stack: the browser → Supabase Auth /otp → Send SMS hook
- * (the API) → mock SMS provider → the API's dev outbox (local only) → Supabase Auth /verify → the
+ * Critical journey 1 on the web app (docs/03 §8.2; PRD §6.1 steps 1–4): sign up with an emailed code →
+ * onboarding → saved, on the real local stack: the browser → Supabase Auth /otp → Send Email hook
+ * (the API) → mock email provider → the API's dev outbox (local only) → Supabase Auth /verify → the
  * session cookie (/api/session) → the API through /api/v1. Also checks what the web session adds:
  * HttpOnly cookies, token refresh, sign-out, cross-site writes refused, and axe on each screen.
- * Every run uses a new random number and deletes that user afterwards (profile rows cascade).
+ * Every run uses a new random address and deletes that user afterwards (profile rows cascade).
  */
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
@@ -17,8 +17,7 @@ const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const en = messages.en;
 
-const national = `97${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const phone = `+91${national}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 
 async function db<T>(sql: string, params: unknown[]): Promise<T[]> {
   const client = new pg.Client({ connectionString: DATABASE_URL });
@@ -31,16 +30,16 @@ async function db<T>(sql: string, params: unknown[]): Promise<T[]> {
 }
 
 test.afterAll(async () => {
-  await db('delete from auth.users where phone = $1', [phone.slice(1)]);
+  await db('delete from auth.users where email = $1', [email]);
 });
 
-/** The code the mock SMS provider "sent" (the API's dev outbox; never available in production). */
+/** The code the mock email provider "sent" (the API's dev outbox; never available in production). */
 async function latestOtp(page: Page): Promise<string> {
   let otp: string | undefined;
   await expect
     .poll(
       async () => {
-        const res = await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } });
+        const res = await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } });
         otp = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
         return otp;
       },
@@ -66,13 +65,16 @@ const choose = (page: Page, group: string, option: string) =>
     .getByRole('radio', { name: option, exact: true })
     .check();
 
-test('journey 1 on the web: sign up with OTP → onboarding → saved', async ({ page, context }) => {
+test('journey 1 on the web: sign up with an emailed code → onboarding → saved', async ({
+  page,
+  context,
+}) => {
   await test.step('landing → sign-in → code sent', async () => {
     await page.goto('/en');
     await page.getByRole('link', { name: en.web.getStarted }).click();
-    await expect(page.getByRole('heading', { name: en.auth.phone.title })).toBeVisible();
+    await expect(page.getByRole('heading', { name: en.auth.email.title })).toBeVisible();
     await accessible(page);
-    await page.getByLabel(en.auth.phone.label).fill(national);
+    await page.getByLabel(en.auth.email.label).fill(email);
     await page.getByTestId('send-code').click();
     await expect(page.getByRole('heading', { name: en.auth.otp.title })).toBeVisible();
   });
@@ -149,8 +151,8 @@ test('journey 1 on the web: sign up with OTP → onboarding → saved', async ({
               (select count(*)::int from public.anchors a where a.user_id = p.id) as anchors,
               (select count(*)::int from public.lifestyle l where l.user_id = p.id) as lifestyle
          from public.profiles p join auth.users u on u.id = p.id
-        where u.phone = $1`,
-      [phone.slice(1)],
+        where u.email = $1`,
+      [email],
     );
     expect(row).toEqual({ display_name: 'Asha', anchors: 1, lifestyle: 1 });
   });

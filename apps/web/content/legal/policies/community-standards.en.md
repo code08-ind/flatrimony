@@ -38,7 +38,7 @@ We remind members of these rules at least once a year and whenever they change.
 
 ## 5. Protect privacy
 
-Share your number and the flat's address only through the app, when you are ready. Do not share anyone else's personal data, photos or messages without their consent, and do not record people in the home without their consent.
+Share your contact details and the flat's address only through the app, when you are ready. Do not share anyone else's personal data, photos or messages without their consent, and do not record people in the home without their consent.
 
 ## 6. Meet safely
 

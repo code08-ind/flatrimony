@@ -50,8 +50,9 @@ export function ShareBar({
     </span>
   );
 
-  let number: React.ReactNode;
-  if (contact.numbers) {
+  let number: React.ReactNode = null;
+  // No numbers to share while sign-in is by email.
+  if (contact.enabled && contact.numbers) {
     const tel = contact.numbers.theirs.replace(/\s/g, '');
     number = (
       <span className="share-pair">
@@ -70,8 +71,9 @@ export function ShareBar({
         />
       </span>
     );
-  } else if (contact.mine) number = waiting(t('chat.share.waiting', { name }), 'share-waiting');
-  else
+  } else if (contact.enabled && contact.mine)
+    number = waiting(t('chat.share.waiting', { name }), 'share-waiting');
+  else if (contact.enabled)
     number = action(
       contact.theirs ? t('chat.share.theirsFirst', { name }) : t('chat.share.number'),
       onShareNumber,
@@ -147,6 +149,7 @@ export function ShareBar({
             'share-room',
           );
 
+  if (!number && !place && !rooms && !room) return null;
   return (
     <div className="share">
       {room ? <RoomCard room={room} name={name} /> : null}

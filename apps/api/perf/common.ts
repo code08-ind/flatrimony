@@ -104,27 +104,27 @@ export async function json(res: Response) {
 /**
  * A viewer signed in through the real OTP flow (the local dev outbox; see guard) and onboarded
  * through the API. Tagged `perf_viewer` in its app metadata straight away: cleanup removes viewers
- * by that tag, never by phone number.
+ * by that tag, never by address.
  */
 export async function signedInViewer(
   i: number,
   db: pg.Client,
 ): Promise<{ id: string; token: string; refreshToken: string }> {
   const anon = anonKey();
-  const phone = `+919999${String(randomInt(0, 1e6)).padStart(6, '0')}`;
+  const email = `perf-${randomInt(0, 1e9)}@example.com`;
   const auth = (path: string, body: object) =>
     fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
       method: 'POST',
       headers: { apikey: anon, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }).then(json);
-  await auth('otp', { phone });
-  const { otp } = (await fetch(`${API}/dev/sms-outbox/latest`, {
+  await auth('otp', { email });
+  const { otp } = (await fetch(`${API}/dev/email-outbox/latest`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ email }),
   }).then(json)) as { otp: string };
-  const session = (await auth('verify', { type: 'sms', phone, token: otp })) as {
+  const session = (await auth('verify', { type: 'email', email, token: otp })) as {
     access_token: string;
     refresh_token: string;
     user: { id: string };

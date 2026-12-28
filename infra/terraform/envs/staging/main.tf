@@ -16,7 +16,6 @@ module "platform" {
   secret_ids               = var.secret_ids
   supabase_url             = var.supabase_url
   web_app_url              = var.web_app_url
-  texting_env              = var.texting_env
   video_provider           = var.video_provider
   api_env                  = var.api_env
   api_secrets              = var.api_secrets

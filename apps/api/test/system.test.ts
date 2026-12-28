@@ -61,12 +61,7 @@ describe('GET /v1/config', () => {
     expect(res.statusCode).toBe(200);
     expect(PublicConfig.parse(res.json())).toEqual({
       dailyLikeLimit: 50,
-      features: {
-        videoTours: false,
-        houseAgreement: false,
-        selfieCheck: false,
-        phoneNumbers: false,
-      },
+      features: { videoTours: false, houseAgreement: false, selfieCheck: false },
       minSupportedAppVersion: '1.0.0',
       legalVersions: {},
     });

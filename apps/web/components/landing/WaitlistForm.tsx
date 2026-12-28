@@ -65,7 +65,8 @@ export function WaitlistForm({
     e.preventDefault();
     const next: typeof errors = {};
     if (!persona) next.persona = copy.personaRequired;
-    if (!parseWaitlistContact(contact)) next.contact = copy.contactInvalid;
+    // The API still takes a mobile number; this form asks for an email only, for now.
+    if (parseWaitlistContact(contact)?.kind !== 'email') next.contact = copy.contactInvalid;
     setErrors(next);
     if (next.persona || next.contact) {
       document.getElementById(next.persona ? `${id}-persona-0` : `${id}-contact`)?.focus();

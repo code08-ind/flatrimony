@@ -34,15 +34,15 @@ Set them in `terraform.tfvars` (examples in `terraform.tfvars.example`), then pl
 **Terraform owns the whole list:** anything added with `gcloud run services update` is removed by the
 next apply.
 
-| Variable                        | What it sets                                                                                        |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `api_env`, `web_env`            | Plain settings of the API (`apps/api/src/env.ts`) and the web app (`apps/web/lib/server/config.ts`) |
-| `api_secrets`, `web_secrets`    | Which Secret Manager secrets each mounts, under the secret's own name                               |
-| `admin_env`, `admin_secrets`    | The same for the admin app (`apps/admin/lib/server/config.ts`)                                      |
-| `texting_env`, `video_provider` | The worker's copy of the texting and 100ms settings; keep them equal to the API's                   |
-| `supabase_url`, `web_app_url`   | The worker's Supabase project and web origin                                                        |
-| `push_provider`                 | `"expo"` makes the worker send push notifications; empty, they are mocked                           |
-| `push_access_token`             | `true` mounts `EXPO_ACCESS_TOKEN` on the worker (when the Expo project enforces push security)      |
+| Variable                      | What it sets                                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `api_env`, `web_env`          | Plain settings of the API (`apps/api/src/env.ts`) and the web app (`apps/web/lib/server/config.ts`) |
+| `api_secrets`, `web_secrets`  | Which Secret Manager secrets each mounts, under the secret's own name                               |
+| `admin_env`, `admin_secrets`  | The same for the admin app (`apps/admin/lib/server/config.ts`)                                      |
+| `video_provider`              | The worker's copy of the 100ms setting; keep it equal to the API's                                  |
+| `supabase_url`, `web_app_url` | The worker's Supabase project and web origin                                                        |
+| `push_provider`               | `"expo"` makes the worker send push notifications; empty, they are mocked                           |
+| `push_access_token`           | `true` mounts `EXPO_ACCESS_TOKEN` on the worker (when the Expo project enforces push security)      |
 
 - **Secrets never go in `terraform.tfvars`.** `api_env`, `web_env` and `admin_env` refuse
   every name in `secret_ids`, and any name that ends like a secret (`..._KEY`, `..._TOKEN`, `..._SECRET`), except
@@ -60,7 +60,7 @@ next apply.
 `modules/platform/monitoring.tf` and `dashboard.tf` (both environments): alerts on API server errors (over 2% for 5
 minutes), latency (p95 over 800 ms for 10 minutes) and uptime (`/healthz` from 2 regions for 3
 minutes), dead jobs, a stopped worker (no finished run for 30 minutes) and the job backlog (over
-30 minutes), SOS and new or escalated safety reports, and OTP SMS sent over
+30 minutes), SOS and new or escalated safety reports, and sign-in codes sent over
 `otp_sms_alert_per_10min` (once the founder sets it); and the operations dashboard. Alerts go to
 `alert_email`; the urgent ones also push to the Google Cloud mobile app's channels in
 `alert_mobile_channel_ids`. What each one means: docs/runbooks/monitoring.md.

@@ -136,32 +136,27 @@ resource "google_secret_manager_secret" "secrets" {
 
 locals {
   # Least privilege (docs/03 §4): the worker reads only the secrets it uses.
-  # FIELD_ENCRYPTION_KEY: retrying texts to trusted contacts (T5.6) decrypts their numbers and links.
+  # FIELD_ENCRYPTION_KEY: retrying emails to trusted contacts (T5.6) decrypts their addresses and links.
   # HMS_*: closing the rooms of 100ms video tours that ran out of time (T16.4), only with video_provider = "hms".
-  # texting_secret_ids: the senders' secrets for those retries (T16.1), only for the providers texting_env turns on.
-  texting_secret_ids = concat(
-    lookup(var.texting_env, "SMS_PROVIDER", "") == "whatsapp" ? ["WHATSAPP_ACCESS_TOKEN"] : [],
-    contains(keys(var.texting_env), "MESSAGE_CENTRAL_CUSTOMER_ID") ? ["MESSAGE_CENTRAL_KEY"] : [],
-  )
   # push_secret_ids: Expo's token (T5.7), only with push_access_token = true.
   push_secret_ids = var.push_provider == "expo" && var.push_access_token ? ["EXPO_ACCESS_TOKEN"] : []
   hms_secret_ids  = var.video_provider == "hms" ? ["HMS_ACCESS_KEY", "HMS_APP_SECRET", "HMS_TEMPLATE_ID", "HMS_SUBDOMAIN"] : []
   worker_secret_ids = concat(
     ["DATABASE_URL", "DATABASE_URL_DIRECT", "SUPABASE_SERVICE_ROLE_KEY", "FIELD_ENCRYPTION_KEY"],
     local.hms_secret_ids,
-    local.texting_secret_ids,
     local.push_secret_ids,
     local.worker_shared_secret_ids,
   )
   # Settings the worker shares with the API, so each is set once: R2 (an account's purge removes its
-  # walkthrough videos), Google Play (refunds made there end what they paid for) and PostHog (usage events
+  # walkthrough videos), Google Play (refunds made there end what they paid for), email (retries of safety
+  # emails) and PostHog (usage events
   # are sent by the worker; its project key is public by design, not a secret).
   worker_shared_env = {
-    for name in ["R2_ENDPOINT", "R2_REGION", "R2_BUCKET", "PLAY_BILLING_PROVIDER", "GOOGLE_PLAY_PACKAGE_NAME", "POSTHOG_KEY", "POSTHOG_HOST"] :
+    for name in ["R2_ENDPOINT", "R2_REGION", "R2_BUCKET", "PLAY_BILLING_PROVIDER", "GOOGLE_PLAY_PACKAGE_NAME", "POSTHOG_KEY", "POSTHOG_HOST", "EMAIL_PROVIDER", "EMAIL_FROM", "EMAIL_REPLY_TO"] :
     name => var.api_env[name] if contains(keys(var.api_env), name)
   }
   worker_shared_secret_ids = [
-    for name in ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] :
+    for name in ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "RESEND_API_KEY"] :
     name if contains(var.api_secrets, name)
   ]
   # Secrets the API never reads, so it gets no access to them.
@@ -409,7 +404,7 @@ resource "google_cloud_run_v2_job" "worker" {
             }
           }
         }
-        # Safety text retries (T5.6): the field key and the share page's origin. Without both the
+        # Safety email retries (T5.6): the field key and the share page's origin. Without both the
         # worker skips the retries (the API's first try still goes out).
         env {
           name = "FIELD_ENCRYPTION_KEY"
@@ -425,14 +420,6 @@ resource "google_cloud_run_v2_job" "worker" {
           for_each = var.video_provider == "hms" ? ["hms"] : []
           content {
             name  = "VIDEO_PROVIDER"
-            value = env.value
-          }
-        }
-        # Who sends the safety text retries (T16.1): WhatsApp, with Message Central SMS as the fallback.
-        dynamic "env" {
-          for_each = var.texting_env
-          content {
-            name  = env.key
             value = env.value
           }
         }
@@ -453,7 +440,7 @@ resource "google_cloud_run_v2_job" "worker" {
           }
         }
         dynamic "env" {
-          for_each = concat(local.hms_secret_ids, local.texting_secret_ids, local.push_secret_ids, local.worker_shared_secret_ids)
+          for_each = concat(local.hms_secret_ids, local.push_secret_ids, local.worker_shared_secret_ids)
           content {
             name = env.value
             value_source {

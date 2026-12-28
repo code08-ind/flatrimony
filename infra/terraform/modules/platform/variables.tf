@@ -69,6 +69,11 @@ variable "secret_ids" {
     "SUPABASE_SERVICE_ROLE_KEY",
     "FIELD_ENCRYPTION_KEY",
     "HASH_PEPPER",
+    # Signs Supabase Auth's Send Email hook (sign-in codes); docs/runbooks/supabase-auth-settings.md.
+    "SEND_EMAIL_HOOK_SECRETS",
+    # The fixed code of Google Play's review accounts (docs/launch/play-store.md); optional.
+    "REVIEW_CODE",
+    # Only with phone sign-in (SMS_PROVIDER), off for now.
     "SEND_SMS_HOOK_SECRETS",
     "GOOGLE_PLACES_API_KEY",
     # Sign-in codes and safety texts (T16.1): Meta WhatsApp Cloud API token, Message Central password (Base64).
@@ -95,7 +100,7 @@ variable "secret_ids" {
     # Cloudflare R2 API token (S3 access key pair) for walkthrough videos (T3.6; docs/runbooks/r2-walkthroughs.md).
     "R2_ACCESS_KEY_ID",
     "R2_SECRET_ACCESS_KEY",
-    # Resend API key for work/college email links (T3.3, T16.6; docs/runbooks/email-resend.md).
+    # Resend API key: sign-in codes, safety emails, work/college links (docs/runbooks/email-resend.md).
     "RESEND_API_KEY",
     # Expo push access token, for the worker only (T5.7; push_access_token).
     "EXPO_ACCESS_TOKEN",
@@ -109,20 +114,9 @@ variable "supabase_url" {
 }
 
 variable "web_app_url" {
-  description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety text retries."
+  description = "The web app's public origin (https://…), for links the worker sends (the safety share page, T5.6). Empty: the worker skips safety email retries."
   type        = string
   default     = ""
-}
-
-variable "texting_env" {
-  description = "Who sends safety text retries from the worker (T16.1): SMS_PROVIDER and the non-secret WHATSAPP_* and MESSAGE_CENTRAL_* settings, the same values as the API's. The token and key come from Secret Manager and must have a value first. Empty: the worker skips the retries."
-  type        = map(string)
-  default     = {}
-
-  validation {
-    condition     = !contains(keys(var.texting_env), "WHATSAPP_ACCESS_TOKEN") && !contains(keys(var.texting_env), "MESSAGE_CENTRAL_KEY")
-    error_message = "WHATSAPP_ACCESS_TOKEN and MESSAGE_CENTRAL_KEY are secrets: add them to Secret Manager, not here."
-  }
 }
 
 variable "video_provider" {
@@ -298,7 +292,7 @@ variable "alert_mobile_channel_ids" {
 }
 
 variable "otp_sms_alert_per_10min" {
-  description = "Alert when more OTP SMS than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
+  description = "Alert when more sign-in codes than this are sent in 10 minutes (spec §7.6). 0: no alert until the founder sets a number."
   type        = number
   default     = 0
 }

@@ -41,8 +41,8 @@ async function call<T>(
 
 export const fetchContacts = () => call('/me/trusted-contacts', {}, TrustedContactList);
 
-export const addContact = (name: string, phone: string) =>
-  call('/me/trusted-contacts', { method: 'POST', body: { name, phone } }, TrustedContact);
+export const addContact = (name: string, email: string) =>
+  call('/me/trusted-contacts', { method: 'POST', body: { name, email } }, TrustedContact);
 
 export const removeContact = (contactId: string) =>
   call<void>(`/me/trusted-contacts/${contactId}`, { method: 'DELETE' }, null);

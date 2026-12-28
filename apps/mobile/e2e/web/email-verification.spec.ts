@@ -5,7 +5,7 @@
  * the link" shows "Verified company" → the Profile row says so.
  *
  * The user is created through the API and its session is put where the app keeps it. Every run
- * uses a new number and address and deletes that user afterwards.
+ * uses a new address and address and deletes that user afterwards.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,14 +17,14 @@ const API = process.env.E2E_API_URL ?? 'http://localhost:8080';
 const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const en = messages.en;
-const phone = `+9193${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 const address = `asha.${Date.now()}@e2e-corp.co.in`;
 
 test.afterAll(async () => {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();
   try {
-    await client.query('delete from auth.users where phone = $1', [phone.slice(1)]);
+    await client.query('delete from auth.users where email = $1', [email]);
   } finally {
     await client.end();
   }
@@ -46,11 +46,11 @@ async function onboardedUser(page: Page): Promise<unknown> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),

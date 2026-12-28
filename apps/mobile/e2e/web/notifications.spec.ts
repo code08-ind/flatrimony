@@ -35,10 +35,10 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const newPhone = () => `+9192${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const phone = newPhone();
+const newEmail = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+const email = newEmail();
 /** The appeal test's own member. */
-const appealPhone = newPhone();
+const appealEmail = newEmail();
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -69,10 +69,10 @@ async function query(text: string, values: unknown[] = []) {
 async function member(name: string, intent = 'need_room') {
   const id = randomUUID();
   made.push(id);
-  const tel = `9190${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const tel = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await seed([
     [
-      `insert into auth.users (id, aud, role, phone) values ($1, 'authenticated', 'authenticated', $2)`,
+      `insert into auth.users (id, aud, role, email) values ($1, 'authenticated', 'authenticated', $2)`,
       [id, tel],
     ],
     [
@@ -101,29 +101,29 @@ test.afterAll(async () => {
     `begin; set local app.audit_purge = 'on';
      delete from private.moderation_actions where target_user = any('{${made.join(',')}}'::uuid[])
        or target_user in (select id from auth.users
-                           where phone in ('${phone.slice(1)}', '${appealPhone.slice(1)}')); commit;`,
+                           where email in ('${email}', '${appealEmail}')); commit;`,
   );
   // Rooms first (their owners' rows go with the users), then every user this run made.
   await query('update public.listings set deleted_at = now() where owner_id = any($1::uuid[])', [
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = any($2::text[])', [
+  await query('delete from auth.users where id = any($1::uuid[]) or email = any($2::text[])', [
     made,
-    [phone.slice(1), appealPhone.slice(1)],
+    [email, appealEmail],
   ]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
-async function onboardedUser(page: Page, ph = phone): Promise<{ access_token: string }> {
+async function onboardedUser(page: Page, ph = email): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone: ph })).ok()).toBe(true);
+  expect((await auth('otp', { email: ph })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone: ph } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email: ph } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone: ph, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email: ph, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -209,8 +209,8 @@ async function matchWith(viewer: string, other: string): Promise<string> {
 
 test('notifications: badge, centre, open, mark all read, settings', async ({ page }) => {
   const session = await onboardedUser(page);
-  const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-    .rows[0]!.id as string;
+  const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+    .id as string;
   await seed([
     [
       `update public.profiles set is_identity_verified = true, verified_gender = 'female' where id = $1`,
@@ -284,9 +284,9 @@ test('notifications: badge, centre, open, mark all read, settings', async ({ pag
 test('appeal: a decision on the account is appealed once from its notification (PRD §9.4)', async ({
   page,
 }) => {
-  const session = await onboardedUser(page, appealPhone);
-  const viewer = (await query('select id from auth.users where phone = $1', [appealPhone.slice(1)]))
-    .rows[0]!.id as string;
+  const session = await onboardedUser(page, appealEmail);
+  const viewer = (await query('select id from auth.users where email = $1', [appealEmail])).rows[0]!
+    .id as string;
   const action = (
     await query(
       `insert into private.moderation_actions (target_user, action, reason, actor_role)

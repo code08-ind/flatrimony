@@ -353,7 +353,7 @@ Left rail (md+): Discover, Rishtas, My Flat, Profile, Help. Top bar: language sw
 
 ```mermaid
 flowchart TD
-  Splash --> Lang[Language] --> Phone[Phone + OTP] --> Intent --> Category --> Budget --> Anchor[Office/College or Areas] --> MoveIn[Move-in date] --> Habits[5 core habits] --> Discover
+  Splash --> Lang[Language] --> Phone[Email + code, or Google] --> Intent --> Category --> Budget --> Anchor[Office/College or Areas] --> MoveIn[Move-in date] --> Habits[5 core habits] --> Discover
   Discover --> Card[Profile / Room detail] --> Match[It's a Rishta!]
   Match --> Gate[DigiLocker gate] --> Chat
   Chat --> Meetup[Pehli Mulaqat planner] --> Decision[Still interested?] --> Pakka[Rishta pakka]
@@ -454,10 +454,10 @@ Built as drawn, with nothing more:
 - **Bottom:** the two language buttons side by side ("English", "हिंदी"; screen readers hear "Continue in English" or "हिंदी में आगे बढ़ें"), then the legal line.
 - **Nothing else:** no feature tiles, no chips. A claim that cannot be backed (match quality, a city list) does not belong on the first screen.
 
-### 8.2 Phone and OTP (FR-AUTH-01, 02)
+### 8.2 Email and code, or Google (FR-AUTH-01, 02)
 
-- Phone field with fixed `+91` prefix, numeric keyboard, auto-format `98123 45678`.
-- OTP screen: 6 boxes, SMS auto-read (Android SMS Retriever API), resend timer 30 s, "Wrong number?" link.
+- Email field with the email keyboard and autofill; "Continue with Google" under it, only when Google is switched on.
+- Code screen: 6 boxes, paste works, resend timer 30 s, "check spam" hint, "Wrong email?" link.
 - Errors: rate-limited ("Too many attempts. Try again in 12 minutes."), banned (neutral message + support link).
 
 ### 8.3 Onboarding (FR-AUTH-06, FR-BIO-01..06)
@@ -708,7 +708,7 @@ Short, no sensitive content, consistent with `05-api-design.md` section 10.
 ## 14. Trust and safety UX rules
 
 1. Verification state is shown on every person-related surface.
-2. Phone numbers and exact addresses are hidden by default and revealed only after mutual consent; UI shows exactly who has shared what.
+2. Contact details and exact addresses are hidden by default and revealed only after mutual consent; UI shows exactly who has shared what.
 3. Payment warnings appear in chat when risky patterns are detected and always on the meet-up planner ("Never pay before visiting").
 4. Report and block are reachable in ≤ 2 taps from any profile, chat and listing.
 5. Rejection is silent: "not interested" never notifies the other person with a reason.

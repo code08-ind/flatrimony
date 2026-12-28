@@ -30,7 +30,7 @@ const en = messages.en;
 test.afterAll(cleanUp);
 
 /**
- * Ritu (signed in on this page) and Asha (her own phone, a second browser), living together for
+ * Ritu (signed in on this page) and Asha (her own email, a second browser), living together for
  * 3 days. Asha's calls go through the API with her session.
  */
 async function livingTogether(page: Page, browser: Browser, baseURL: string, name: string) {

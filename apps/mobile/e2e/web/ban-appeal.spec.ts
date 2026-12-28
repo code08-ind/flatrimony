@@ -1,7 +1,7 @@
 /**
  * A banned member appeals from the sign-in screen (docs/07 S5) on the app's web build against the
- * real local stack: an admin bans the member through the admin API (so the number's ban is the real
- * HMAC), the member's number is refused a sign-in code and offered an appeal, a code to the number
+ * real local stack: an admin bans the member through the admin API (so the mailbox's ban is the real
+ * HMAC), the member's address is refused a sign-in code and offered an appeal, a code to the address
  * opens the appeal, and coming back later shows it is waiting for a decision.
  */
 import { readFileSync } from 'node:fs';
@@ -21,10 +21,10 @@ const shot = async (page: Page, name: string) => {
   await page.screenshot({ path: join(shots, `ban-appeal-${name}.png`) });
 };
 
-const national = () => `97${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-const adminNational = national();
-const memberNational = national();
-const phones = [adminNational, memberNational].map((n) => `91${n}`);
+const address = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
+const adminEmail = address();
+const memberEmail = address();
+const emails = [adminEmail, memberEmail];
 
 async function query(text: string, values: unknown[] = []) {
   const client = new pg.Client({ connectionString: DATABASE_URL });
@@ -46,13 +46,13 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-/** The latest code the mock SMS provider "sent" to this number (local dev outbox). */
-async function latestCode(page: Page, phone: string, not?: string): Promise<string> {
+/** The latest code the mock email provider "sent" to this address (local dev outbox). */
+async function latestCode(page: Page, email: string, not?: string): Promise<string> {
   let code: string | undefined;
   await expect
     .poll(
       async () => {
-        const res = await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } });
+        const res = await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } });
         code = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
         return code && code !== not ? code : undefined;
       },
@@ -62,27 +62,25 @@ async function latestCode(page: Page, phone: string, not?: string): Promise<stri
   return code!;
 }
 
-/** Signs a number in through Supabase Auth; returns the user id and access token. */
-async function signIn(page: Page, n: string): Promise<{ id: string; token: string; code: string }> {
+/** Signs an address in through Supabase Auth; returns the user id and access token. */
+async function signIn(
+  page: Page,
+  email: string,
+): Promise<{ id: string; token: string; code: string }> {
   const sb = supabaseConfig();
-  const phone = `+91${n}`;
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
-  const code = await latestCode(page, phone);
-  const res = await auth('verify', { type: 'sms', phone, token: code });
+  expect((await auth('otp', { email })).ok()).toBe(true);
+  const code = await latestCode(page, email);
+  const res = await auth('verify', { type: 'email', email, token: code });
   expect(res.ok(), `verify: ${res.status()}`).toBe(true);
   const s = (await res.json()) as { access_token: string; user: { id: string } };
   return { id: s.user.id, token: s.access_token, code };
 }
 
-async function keypad(page: Page, digits: string) {
-  for (const d of digits) await page.getByTestId(`key-${d}`).last().click();
-}
-
 test.afterAll(async () => {
   const users = (
-    await query('select id from auth.users where phone = any($1::text[])', [phones])
+    await query('select id from auth.users where email = any($1::text[])', [emails])
   ).rows.map((r) => r.id as string);
   if (users.length === 0) return;
   await query(
@@ -101,14 +99,13 @@ test.afterAll(async () => {
 test('a banned member appeals from the sign-in screen, and later sees it waiting', async ({
   page,
 }) => {
-  const memberPhone = `+91${memberNational}`;
-  // The outbox keeps the latest code per number: the sign-in code until the appeal's arrives.
+  // The outbox keeps the latest code per address: the sign-in code until the appeal's arrives.
   let signInCode = '';
 
   await test.step('an admin bans the member', async () => {
-    const admin = await signIn(page, adminNational);
+    const admin = await signIn(page, adminEmail);
     await query(`insert into private.staff_roles (user_id, role) values ($1, 'admin')`, [admin.id]);
-    const member = await signIn(page, memberNational);
+    const member = await signIn(page, memberEmail);
     signInCode = member.code;
     await query(
       `insert into public.profiles (id, display_name, intent) values ($1, 'Ravi', 'need_room')`,
@@ -121,10 +118,10 @@ test('a banned member appeals from the sign-in screen, and later sees it waiting
     expect(ban.ok(), `ban: ${ban.status()} ${(await ban.text()).slice(0, 200)}`).toBe(true);
   });
 
-  await test.step('the number is refused a code and offered an appeal', async () => {
+  await test.step('the address is refused a code and offered an appeal', async () => {
     await page.goto('/');
     await page.getByTestId('continue-en').click();
-    await keypad(page, memberNational);
+    await page.getByTestId('email').fill(memberEmail);
     await page.getByTestId('send-code').click();
     await expect(page.getByText(en.auth.errors.banned)).toBeVisible();
     await shot(page, 'refused');
@@ -133,9 +130,9 @@ test('a banned member appeals from the sign-in screen, and later sees it waiting
   });
 
   let first = '';
-  await test.step('a code to the number opens the appeal; a wrong code does not', async () => {
+  await test.step('a code to the address opens the appeal; a wrong code does not', async () => {
     await page.getByTestId('ban-appeal-send-code').click();
-    first = await latestCode(page, memberPhone, signInCode);
+    first = await latestCode(page, memberEmail, signInCode);
     await page.getByTestId('ban-appeal-code').fill(first === '000000' ? '111111' : '000000');
     await page.getByTestId('ban-appeal-verify').click();
     await expect(page.getByText(en.banAppeal.codeInvalid)).toBeVisible();
@@ -152,8 +149,8 @@ test('a banned member appeals from the sign-in screen, and later sees it waiting
     const made = await query(
       `select a.status::text as status, m.action::text as action
          from public.appeals a join private.moderation_actions m on m.id = a.action_id
-        where a.user_id = (select id from auth.users where phone = $1)`,
-      [memberPhone.slice(1)],
+        where a.user_id = (select id from auth.users where email = $1)`,
+      [memberEmail],
     );
     expect(made.rows).toEqual([{ status: 'open', action: 'ban' }]);
   });
@@ -162,16 +159,16 @@ test('a banned member appeals from the sign-in screen, and later sees it waiting
     // The minute between codes is the API's; let the next one go now.
     await query(
       `update private.ban_appeal_codes set last_sent_at = now() - interval '2 minutes'
-        where user_id = (select id from auth.users where phone = $1)`,
-      [memberPhone.slice(1)],
+        where user_id = (select id from auth.users where email = $1)`,
+      [memberEmail],
     );
     await page.goto('/');
     await page.getByTestId('continue-en').click();
-    await keypad(page, memberNational);
+    await page.getByTestId('email').fill(memberEmail);
     await page.getByTestId('send-code').click();
     await page.getByTestId('ban-appeal').click();
     await page.getByTestId('ban-appeal-send-code').click();
-    await page.getByTestId('ban-appeal-code').fill(await latestCode(page, memberPhone, first));
+    await page.getByTestId('ban-appeal-code').fill(await latestCode(page, memberEmail, first));
     await page.getByTestId('ban-appeal-verify').click();
     await expect(page.getByText(en.banAppeal.statusOpen)).toBeVisible();
     await shot(page, 'status');

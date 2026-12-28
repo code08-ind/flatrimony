@@ -1,4 +1,5 @@
 'use client';
+import { cleanEmail } from '../lib/client/auth';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
@@ -179,31 +180,30 @@ export function Settings() {
 
 /**
  * Play review accounts (T7.1): the accounts Google Play's reviewers sign in with, using the test
- * numbers set in Supabase Auth. Marked here, they count as verified without DigiLocker and are
+ * addresses made for them. Marked here, they count as verified without DigiLocker and are
  * matched with each other; real members never see them, and they never see real members.
  */
 function ReviewAccounts() {
   const { state, reload } = useLoad<z.infer<typeof ReviewAccountList>>('/review-accounts');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [gender, setGender] = useState<'female' | 'male'>('female');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
-  const digits = phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
 
   const submit = async () => {
     setBusy(true);
     setMessage(null);
-    const err = await act('/review-accounts', { phone: `+91${digits}`, gender });
+    const err = await act('/review-accounts', { email: email.trim(), gender });
     setBusy(false);
     if (err)
       return setMessage({
         error: true,
         text:
           err === 'Not found'
-            ? 'No account with a profile for this number. Sign in with it in the app and finish onboarding first.'
+            ? 'No account with a profile for this email. Sign in with it in the app and finish onboarding first.'
             : err,
       });
-    setPhone('');
+    setEmail('');
     setMessage({ error: false, text: 'Marked as a review account.' });
     reload();
   };
@@ -212,11 +212,10 @@ function ReviewAccounts() {
     <section className="card" aria-labelledby="review-title" data-testid="review-accounts">
       <h2 id="review-title">Play review accounts</h2>
       <p className="muted small">
-        For Google Play&apos;s reviewers only. Set the test numbers and their code in Supabase Auth
-        first, sign in with each in the app and finish onboarding, then mark them here. A review
-        account counts as verified without DigiLocker and is matched with the other review accounts;
-        real members never see it, and it never sees real members. Never mark a real member&apos;s
-        number.
+        For Google Play&apos;s reviewers only. Sign in with each test email in the app and finish
+        onboarding, then mark them here. A review account counts as verified without DigiLocker and
+        is matched with the other review accounts; real members never see it, and it never sees real
+        members. Never mark a real member&apos;s email.
       </p>
       <Loaded state={state}>
         {(d) =>
@@ -244,14 +243,13 @@ function ReviewAccounts() {
         }}
       >
         <label>
-          Test number (+91)
+          Test email address
           <input
-            inputMode="numeric"
+            type="email"
             autoComplete="off"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="98765 43210"
-            data-testid="review-phone"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            data-testid="review-email"
           />
         </label>
         <label>
@@ -276,7 +274,7 @@ function ReviewAccounts() {
         <button
           type="submit"
           className="primary"
-          disabled={busy || !/^[6-9]\d{9}$/.test(digits)}
+          disabled={busy || !cleanEmail(email)}
           data-testid="review-mark"
         >
           Mark as review account
@@ -353,9 +351,11 @@ const AUDIT_ACTIONS: Record<string, string> = {
   'admin.config.update': 'Changed a setting',
   'admin.staff.grant': 'Gave a staff role',
   'admin.staff.revoke': 'Removed a staff role',
+  'admin.pii.email': 'Revealed an email address',
   'admin.pii.phone': 'Revealed a phone number',
   'admin.pii.address': 'Revealed an address',
   'admin.member.lookup': 'Looked up a member by number',
+  'admin.email.change': 'Changed a member’s email',
   'admin.phone.change': 'Changed a member’s number',
   'admin.review_account.mark': 'Marked a Play review account',
   'account.deletion_requested': 'Asked to delete their account',

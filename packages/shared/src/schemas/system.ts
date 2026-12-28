@@ -21,8 +21,6 @@ export const PublicConfig = z.object({
     houseAgreement: z.boolean(),
     /** Set by the API when a selfie check provider is configured (FR-VER-04), not in the table. */
     selfieCheck: z.boolean().default(false),
-    /** Set by the API: sharing phone numbers in a chat; off while accounts have no number. */
-    phoneNumbers: z.boolean().default(false),
   }),
   minSupportedAppVersion: SemVer,
   /**
@@ -87,3 +85,10 @@ export const OtpGuardRequest = z.object({
   integrityToken: z.string().min(1).max(20_000).optional(),
 });
 export const OtpGuardResponse = z.object({ allowed: z.literal(true) });
+
+/** `POST /v1/auth/review-code`: Google Play reviewers' fixed code (docs/launch/play-store.md §6). */
+export const ReviewCodeRequest = z.object({
+  email: EmailAddress,
+  code: z.string().regex(/^\d{6}$/),
+});
+export const ReviewCodeResponse = z.object({ token: z.string().regex(/^\d{6}$/) });

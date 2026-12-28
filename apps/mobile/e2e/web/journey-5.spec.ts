@@ -26,7 +26,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9186${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 const made: string[] = [];
 
 /** Statements in one transaction with triggers off (test data without photos or identity records). */
@@ -59,10 +59,7 @@ test.afterAll(async () => {
     made,
   ]);
   await query('delete from public.listings where owner_id = any($1::uuid[])', [made]);
-  await query('delete from auth.users where id = any($1::uuid[]) or phone = $2', [
-    made,
-    phone.slice(1),
-  ]);
+  await query('delete from auth.users where id = any($1::uuid[]) or email = $2', [made, email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -70,11 +67,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string }> {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -150,14 +147,14 @@ async function signedUp(
   intent: 'need_room' | 'have_room' = 'need_room',
 ): Promise<{ id: string; headers: Record<string, string> }> {
   const sb = supabaseConfig();
-  const tel = `+9184${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+  const tel = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone: tel })).ok()).toBe(true);
+  expect((await auth('otp', { email: tel })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone: tel } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email: tel } })
   ).json()) as { otp: string };
-  const sRes = await auth('verify', { type: 'sms', phone: tel, token: otp });
+  const sRes = await auth('verify', { type: 'email', email: tel, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(sRes.ok(), `verify: ${sRes.status()} ${(await sRes.text()).slice(0, 200)}`).toBe(true);
   const s = (await sRes.json()) as {
@@ -238,8 +235,8 @@ async function peopleIn(page: Page, headers: Record<string, string>): Promise<st
 
 test('journey 5: report and block → hidden from each other', async ({ page }) => {
   const session = await onboardedUser(page);
-  const viewer = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-    .rows[0]!.id as string;
+  const viewer = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+    .id as string;
   await seed([
     [
       `update public.profiles set is_identity_verified = true, verified_gender = 'female' where id = $1`,

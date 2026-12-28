@@ -87,7 +87,11 @@ export const sharingRoutes: FastifyPluginAsyncZod<SharingRoutesOptions> = async 
   async function state(matchId: string, callerId: string, locale: 'en' | 'hi') {
     const s = await repo.state(matchId, callerId, locale);
     if (!s) throw notFound();
-    return { ...s, room: s.room ? await card(s.room) : null };
+    return {
+      ...s,
+      contact: { ...s.contact, enabled: opts.phoneNumbers },
+      room: s.room ? await card(s.room) : null,
+    };
   }
 
   /** The room card with a 1-hour cover link (none when storage is down: the card still shows). */

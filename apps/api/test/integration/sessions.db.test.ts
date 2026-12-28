@@ -56,6 +56,20 @@ describe.skipIf(!url)('pgSessionLookup', () => {
     expect(await pgSessionLookup(db)(reused, user)).toBe(false);
   });
 
+  it('a banned member has none, also one started after the ban (Google); a suspended one does', async () => {
+    const until = (end: string) =>
+      db.transaction().execute(async (tx) => {
+        await sql`set local session_replication_role = replica`.execute(tx);
+        await sql`insert into public.profiles (id, display_name, intent, suspended_until)
+          values (${user}, 'Ravi', 'need_room', ${end}::timestamptz)
+          on conflict (id) do update set suspended_until = excluded.suspended_until`.execute(tx);
+      });
+    await until('infinity');
+    expect(await pgSessionLookup(db)(live, user)).toBe(false);
+    await until('2099-01-01');
+    expect(await pgSessionLookup(db)(live, user)).toBe(true);
+  });
+
   it('a signed-out (deleted), timed-out or someone else’s session is not', async () => {
     const lookup = pgSessionLookup(db);
     expect(await lookup(randomUUID(), user)).toBe(false);

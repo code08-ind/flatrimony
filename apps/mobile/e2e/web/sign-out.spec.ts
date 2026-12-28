@@ -32,7 +32,7 @@ function supabaseConfig() {
   return { url: env.EXPO_PUBLIC_SUPABASE_URL!, anon: env.EXPO_PUBLIC_SUPABASE_ANON_KEY! };
 }
 
-const phone = `+9184${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 async function query(text: string, values: unknown[] = []) {
   const client = new pg.Client({ connectionString: DATABASE_URL });
   await client.connect();
@@ -45,7 +45,7 @@ async function query(text: string, values: unknown[] = []) {
 
 test.afterAll(async () => {
   // The member this run signed up (their rows cascade).
-  await query('delete from auth.users where phone = $1', [phone.slice(1)]);
+  await query('delete from auth.users where email = $1', [email]);
 });
 
 /** A signed-in member looking for a room who finished onboarding; returns the Supabase session. */
@@ -53,11 +53,11 @@ async function onboardedUser(page: Page): Promise<{ access_token: string; refres
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const sessionRes = await auth('verify', { type: 'sms', phone, token: otp });
+  const sessionRes = await auth('verify', { type: 'email', email, token: otp });
   // Supabase limits code checks per IP; say so rather than fail later without a session.
   expect(
     sessionRes.ok(),
@@ -130,11 +130,11 @@ async function anotherSession(page: Page) {
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
   // Wait out the 30-second per-number resend interval (auth.sms.max_frequency).
   await page.waitForTimeout(31_000);
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   const { otp } = (await (
-    await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } })
+    await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } })
   ).json()) as { otp: string };
-  const res = await auth('verify', { type: 'sms', phone, token: otp });
+  const res = await auth('verify', { type: 'email', email, token: otp });
   expect(res.ok(), `verify: ${res.status()}`).toBe(true);
   return (await res.json()) as { access_token: string; refresh_token: string };
 }
@@ -147,9 +147,9 @@ test('sign out of this device, then of all devices', async ({ page, context }) =
   test.setTimeout(150_000);
   const first = await onboardedUser(page);
   const second = await anotherSession(page);
-  const userId = (await query('select id from auth.users where phone = $1', [phone.slice(1)]))
-    .rows[0]!.id as string;
-  // Two phones getting this member's pushes.
+  const userId = (await query('select id from auth.users where email = $1', [email])).rows[0]!
+    .id as string;
+  // Two emails getting this member's pushes.
   for (const [token, deviceId] of [
     [first.access_token, 'e2e-signout-phone-a'],
     [second.access_token, 'e2e-signout-phone-b'],

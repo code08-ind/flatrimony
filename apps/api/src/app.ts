@@ -53,6 +53,7 @@ import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
 import { memoryBansRepository, type BansRepository } from './modules/auth/bans.js';
 import { createSendCodeGate, otpGuardRoutes } from './modules/auth/otp-guard.js';
+import { reviewCodeRoutes, type ReviewSignIn } from './modules/auth/review-code.js';
 import { memoryOtpChannelPrefs, type OtpChannelPrefs } from './modules/auth/otp-channel.js';
 import {
   createPhoneChangeGate,
@@ -197,6 +198,8 @@ export interface BuildOptions {
   phoneChangeRepo?: PhoneChangeRepository;
   /** OTP counters (sliding windows; in-memory default). */
   otpStore?: SlidingWindowStore;
+  /** How Google Play's review accounts sign in (needs REVIEW_CODE too). */
+  reviewSignIn?: ReviewSignIn;
   /** Profiles and consents (Postgres in server.ts). Without it the /v1/me routes are not served. */
   meRepo?: MeRepository;
   /**
@@ -343,6 +346,7 @@ const REDACT = [
   'req.headers["x-flatrimony-proxy-secret"]',
   'body.phone',
   'body.otp',
+  'body.code',
   'body.email',
   'body.contact',
   'body.token',
@@ -366,6 +370,7 @@ export async function buildApp({
   bansRepo,
   phoneChangeRepo,
   otpStore,
+  reviewSignIn,
   meRepo,
   verificationRepo,
   emailVerificationRepo,
@@ -534,7 +539,6 @@ export async function buildApp({
     prefix: '/v1',
     repo,
     selfieCheck: !!(meRepo && selfieRepo && liveness),
-    phoneNumbers: phoneOn,
   });
 
   // Sign-in codes, safety emails and work/college links all go out through one sender.
@@ -558,6 +562,18 @@ export async function buildApp({
     ...(typeof rateLimitStore === 'function' ? { shared: limiter } : {}),
     ...(now ? { now } : {}),
   });
+
+  // Google Play's reviewers (T7.1): a fixed code, for review accounts only.
+  if (env.REVIEW_CODE && reviewSignIn)
+    await app.register(reviewCodeRoutes, {
+      prefix: '/v1',
+      code: env.REVIEW_CODE,
+      signIn: reviewSignIn,
+      hasher,
+      store: otpCounters,
+      ...(typeof rateLimitStore === 'function' ? { shared: limiter } : {}),
+      ...(now ? { now } : {}),
+    });
 
   // Account and consents (T2.5). Needs Postgres: the rules live in database constraints.
   // DigiLocker identity verification (T3.1). The verified name is encrypted with the field cipher

@@ -10,6 +10,8 @@ export const SharingState = z
   .object({
     contact: z
       .object({
+        /** False while accounts have no phone number: the apps then hide "Share my number". */
+        enabled: z.boolean(),
         /** The caller tapped "Share my number". */
         mine: z.boolean(),
         /** The other member did. */

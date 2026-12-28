@@ -8,7 +8,7 @@
  * cannot be submitted) → back in My Flat the draft continues at step 5. Axe on every step.
  *
  * The member (with a room, onboarded) is created through Supabase Auth and the API; the session
- * is handed to this site like the sign-in page does. Every run uses a new number and deletes that
+ * is handed to this site like the sign-in page does. Every run uses a new address and deletes that
  * user afterwards (the listing rows cascade).
  */
 import { readFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const PHOTOS = ['047b1998cb56.jpg', '0a26d5059a39.jpg', '0d12adc9d1e2.jpg', '0e1
 );
 const JSQR = createRequire(import.meta.url).resolve('jsqr/dist/jsQR.js');
 
-const phone = `+9196${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+const email = `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 
 async function db<T>(sql: string, params: unknown[]): Promise<T[]> {
   const client = new pg.Client({ connectionString: DATABASE_URL });
@@ -43,7 +43,7 @@ async function db<T>(sql: string, params: unknown[]): Promise<T[]> {
 }
 
 test.afterAll(async () => {
-  await db('delete from auth.users where phone = $1', [phone.slice(1)]);
+  await db('delete from auth.users where email = $1', [email]);
 });
 
 /** Supabase URL and anon key from the web app's local config (pnpm dev:secrets). */
@@ -65,16 +65,16 @@ async function signedInOwner(page: Page, baseURL: string) {
   const sb = supabaseConfig();
   const auth = (path: string, data: object) =>
     page.request.post(`${sb.url}/auth/v1/${path}`, { headers: { apikey: sb.anon }, data });
-  expect((await auth('otp', { phone })).ok()).toBe(true);
+  expect((await auth('otp', { email })).ok()).toBe(true);
   let otp: string | undefined;
   await expect
     .poll(async () => {
-      const res = await page.request.post(`${API}/dev/sms-outbox/latest`, { data: { phone } });
+      const res = await page.request.post(`${API}/dev/email-outbox/latest`, { data: { email } });
       otp = res.ok() ? ((await res.json()) as { otp?: string }).otp : undefined;
       return otp;
     })
     .toMatch(/^\d{6}$/);
-  const session = (await (await auth('verify', { type: 'sms', phone, token: otp })).json()) as {
+  const session = (await (await auth('verify', { type: 'email', email, token: otp })).json()) as {
     access_token: string;
     refresh_token: string;
   };
@@ -152,7 +152,7 @@ const next = (page: Page) => page.getByTestId('listing-next').click();
 /** A date a month from now (the room is free from then). */
 const inAMonth = () => new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 
-test('list a room on the web: every step, the QR for the phone, continued from My Flat', async ({
+test('list a room on the web: every step, the QR for the email, continued from My Flat', async ({
   page,
   baseURL,
 }) => {

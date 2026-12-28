@@ -21,7 +21,7 @@ export default function Welcome() {
 
   const choose = async (next: Locale) => {
     await setAppLocale(next);
-    router.push('/phone');
+    router.push('/email');
   };
 
   return (

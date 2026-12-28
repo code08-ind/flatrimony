@@ -1,9 +1,9 @@
-// Maestro (GraalJS): the code the mock SMS provider "sent" to output.phone, from the API's dev
+// Maestro (GraalJS): the code the mock email provider "sent" to output.email, from the API's dev
 // outbox (local only; never available in production). Maestro runs this on the host, not in the
 // emulator, so the API is at localhost.
-const res = http.post(API_URL + '/dev/sms-outbox/latest', {
+const res = http.post(API_URL + '/dev/email-outbox/latest', {
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ phone: output.phone }),
+  body: JSON.stringify({ email: output.email }),
 });
 const otp = json(res.body).otp;
 if (!/^\d{6}$/.test(otp || ''))

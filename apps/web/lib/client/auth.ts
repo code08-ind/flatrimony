@@ -1,4 +1,10 @@
-import { fetchWithTimeout, type AuthClient, type AuthError } from '@flatrimony/client';
+import {
+  fetchWithTimeout,
+  type AuthClient,
+  type AuthError,
+  type GoogleSession,
+  type GoogleTab,
+} from '@flatrimony/client';
 import { resetDraft } from './onboarding';
 import { forgetStay } from './stay';
 
@@ -20,7 +26,7 @@ async function authError(res: Response): Promise<AuthError> {
 }
 
 /**
- * The two Supabase Auth calls of the phone sign-in (docs/05 §2), straight from the browser so
+ * The two Supabase Auth calls of the email-code sign-in (docs/05 §2), straight from the browser so
  * Supabase applies its per-IP limits to the user. A verified session is handed to this site's
  * server at once (/api/session, HttpOnly cookies); the tokens are not kept in the page.
  */
@@ -28,31 +34,35 @@ export function webAuthClient(
   config: { supabaseUrl: string; supabaseAnonKey: string },
   fetchImpl: Fetch = (url, init) => fetchWithTimeout(url, init),
   /**
-   * false: only existing accounts get a code (the deletion page). A number without an account
+   * false: only existing accounts get a code (the deletion page). An address without an account
    * then gets the same answer as one with an account, so the page does not tell who has one.
    */
   { createUser = true }: { createUser?: boolean } = {},
 ): AuthClient {
   const headers = { apikey: config.supabaseAnonKey, 'content-type': 'application/json' };
   return {
-    async signInWithOtp({ phone }) {
+    async signInWithOtp({ email, options }) {
       const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/otp`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ phone, create_user: createUser }),
+        body: JSON.stringify({
+          email,
+          create_user: createUser,
+          ...(options?.data ? { data: options.data } : {}),
+        }),
       });
       if (res.ok) return { error: null };
       const error = await authError(res);
-      // "Signups not allowed": no account with this number. Answer as if a code was sent.
+      // "Signups not allowed": no account with this address. Answer as if a code was sent.
       if (!createUser && error.status === 422 && error.code === 'otp_disabled')
         return { error: null };
       return { error };
     },
-    async verifyOtp({ phone, token, type }) {
+    async verifyOtp({ email, token, type }) {
       const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/verify`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ phone, token, type }),
+        body: JSON.stringify({ email, token, type }),
       });
       if (!res.ok) return { error: await authError(res) };
       const session = (await res.json().catch(() => null)) as {
@@ -61,19 +71,39 @@ export function webAuthClient(
       } | null;
       if (typeof session?.access_token !== 'string' || typeof session.refresh_token !== 'string')
         return { error: { status: 500 } };
-      const stored = await fetchImpl('/api/session', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          accessToken: session.access_token,
-          refreshToken: session.refresh_token,
-        }),
-      });
-      return { error: stored.ok ? null : { status: 500 } };
+      const stored = await storeSession(
+        { accessToken: session.access_token, refreshToken: session.refresh_token },
+        fetchImpl,
+      );
+      return { error: stored ? null : { status: 500 } };
     },
   };
 }
+
+/** Hands a new session to this site's server, once (HttpOnly cookies). */
+export async function storeSession(
+  session: Pick<GoogleSession, 'accessToken' | 'refreshToken'>,
+  fetchImpl: Fetch = (url, init) => fetchWithTimeout(url, init),
+): Promise<boolean> {
+  const res = await fetchImpl('/api/session', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+    }),
+  });
+  return res.ok;
+}
+
+/** This tab, for a trip to Google and back (packages/client/src/auth/google-web.ts). */
+export const googleTab = (): GoogleTab => ({
+  storage: window.sessionStorage,
+  random: () => crypto.getRandomValues(new Uint8Array(32)),
+  sha256: async (text) =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+});
 
 const DEVICE_KEY = 'flatrimony.install_id';
 let cachedDevice: string | undefined;
@@ -115,40 +145,33 @@ export async function signOut(scope: 'local' | 'global' = 'local'): Promise<bool
 }
 
 /**
- * Changing the phone number, last step (FR-AUTH-03): the code Supabase Auth texted to the new
- * number, checked with Supabase from the browser (its per-IP limits apply to the user). The session
- * it answers with (now on the new number) is handed to this site's server at once.
+ * Changing the email address, last step (FR-AUTH-03): one of the two codes Supabase Auth sent, to
+ * the address it was sent to. Checked with Supabase from the browser (its per-IP limits apply to
+ * the user). The second right code changes the address and answers with a new session, which is
+ * handed to this site's server at once; the first one answers without a session.
  */
-export async function verifyPhoneChange(
+export async function verifyEmailChange(
   config: { supabaseUrl: string; supabaseAnonKey: string },
-  phone: string,
+  email: string,
   token: string,
   fetchImpl: Fetch = (url, init) => fetchWithTimeout(url, init),
 ): Promise<{ error: AuthError | null }> {
   const res = await fetchImpl(`${config.supabaseUrl}/auth/v1/verify`, {
     method: 'POST',
     headers: { apikey: config.supabaseAnonKey, 'content-type': 'application/json' },
-    body: JSON.stringify({ phone, token, type: 'phone_change' }),
+    body: JSON.stringify({ email, token, type: 'email_change' }),
   });
   if (!res.ok) return { error: await authError(res) };
   const session = (await res.json().catch(() => null)) as {
     access_token?: unknown;
     refresh_token?: unknown;
   } | null;
-  // Supabase may answer without a new session: the cookies then keep the current one.
-  if (typeof session?.access_token !== 'string' || typeof session.refresh_token !== 'string')
-    return { error: null };
-  const stored = await fetchImpl('/api/session', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    credentials: 'same-origin',
-    body: JSON.stringify({
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-    }),
-  });
-  // The number has changed at Supabase either way; if the new session could not be stored, the
-  // site asks the member to sign in again (with the new number) on its next call.
-  void stored;
+  // If the new session cannot be stored the address has changed all the same: the site asks the
+  // member to sign in again (with the new address) on its next call.
+  if (typeof session?.access_token === 'string' && typeof session.refresh_token === 'string')
+    await storeSession(
+      { accessToken: session.access_token, refreshToken: session.refresh_token },
+      fetchImpl,
+    ).catch(() => false);
   return { error: null };
 }

@@ -10,8 +10,6 @@ export interface SystemRoutesOptions {
 export interface V1SystemRoutesOptions extends SystemRoutesOptions {
   /** Whether a selfie check provider is set up (FR-VER-04): the apps hide the check otherwise. */
   selfieCheck: boolean;
-  /** Whether accounts have phone numbers to share (SMS_PROVIDER other than none). */
-  phoneNumbers: boolean;
 }
 
 export const healthRoutes: FastifyPluginAsyncZod<SystemRoutesOptions> = async (app, { repo }) => {
@@ -45,12 +43,12 @@ export const healthRoutes: FastifyPluginAsyncZod<SystemRoutesOptions> = async (a
 
 export const v1SystemRoutes: FastifyPluginAsyncZod<V1SystemRoutesOptions> = async (
   app,
-  { repo, selfieCheck, phoneNumbers },
+  { repo, selfieCheck },
 ) => {
   app.get('/config', { schema: { response: { 200: PublicConfig } } }, async (_req, reply) => {
     reply.header('cache-control', 'public, max-age=60');
     const config = await repo.publicConfig();
-    return { ...config, features: { ...config.features, selfieCheck, phoneNumbers } };
+    return { ...config, features: { ...config.features, selfieCheck } };
   });
 
   app.get('/reference', { schema: { response: { 200: ReferenceData } } }, async (req, reply) => {

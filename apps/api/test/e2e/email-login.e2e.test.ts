@@ -9,6 +9,7 @@
  *   E2E_API_URL=http://127.0.0.1:8080 [E2E_DATABASE_URL=postgresql://…:54322/postgres] \
  *   [E2E_HASH_PEPPER=<HASH_PEPPER from apps/api/.env.local>] \
  *   pnpm --filter @flatrimony/api test:e2e
+ * E2E_REVIEW_CODE=<the API's REVIEW_CODE> adds the Google Play reviewers' sign-in.
  * Skipped when the first three variables are not set.
  */
 import { randomBytes } from 'node:crypto';
@@ -229,6 +230,41 @@ describe.skipIf(!SUPABASE || !ANON || !API)('email-code sign-in (local stack)', 
       } finally {
         await query("delete from private.banned_identities where reason = 'e2e'", []);
       }
+    },
+  );
+
+  const REVIEW_CODE = process.env.E2E_REVIEW_CODE;
+  it.skipIf(!REVIEW_CODE || !DB)(
+    'a review account signs in with the fixed code; others cannot',
+    async () => {
+      const reviewer = address();
+      const member = address();
+      const ids: string[] = [];
+      for (const email of [reviewer, member]) {
+        const { session } = await signIn(email);
+        const id = (session.user as { id: string }).id;
+        ids.push(id);
+        await query(
+          `insert into public.profiles (id, display_name, intent) values ($1, 'Play Reviewer', 'need_room')`,
+          [id],
+        );
+      }
+      await query('insert into private.review_accounts (user_id, created_by) values ($1, $1)', [
+        ids[0],
+      ]);
+      const swap = (email: string, code: string) =>
+        fetch(`${API}/v1/auth/review-code`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email, code }),
+        });
+      expect((await swap(member, REVIEW_CODE!)).status).toBe(404);
+      const res = await swap(reviewer, REVIEW_CODE!);
+      expect(res.status).toBe(200);
+      const { token } = (await res.json()) as { token: string };
+      expect(token).not.toBe(REVIEW_CODE);
+      const session = await json(await auth('verify', { type: 'email', email: reviewer, token }));
+      await expect(verifier(session.access_token as string)).resolves.toMatchObject({ id: ids[0] });
     },
   );
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { isValidMobile, sanitiseNational, toE164 } from '@flatrimony/client';
+import { cleanEmail } from '@flatrimony/client';
 import type { MessageKey } from '@flatrimony/i18n';
 import { SAFETY_LIMITS, type TrustedContact } from '@flatrimony/shared';
 import { addContact, fetchContacts, removeContact } from '../../../src/safety/api';
@@ -16,9 +16,9 @@ import { Notice } from '../../../src/ui/Notice';
 import { Screen } from '../../../src/ui/Screen';
 
 /**
- * Safety (T5.6; FR-SAFE-01, 03; docs/06 §8.11): up to 3 trusted contacts (name and mobile; the
- * number is shown back by its last 4 digits only), and SOS: hold the button for 2 seconds, or use
- * "Send SOS now" (asks first). The contacts get texts only when the member shares their location
+ * Safety (T5.6; FR-SAFE-01, 03; docs/06 §8.11): up to 3 trusted contacts (name and email; the
+ * address is shown back as a hint only), and SOS: hold the button for 2 seconds, or use
+ * "Send SOS now" (asks first). The contacts get emails only when the member shares their location
  * or sends an SOS.
  */
 export default function SafetyScreen() {
@@ -26,7 +26,7 @@ export default function SafetyScreen() {
   const safety = useSafety();
   const [contacts, setContacts] = useState<TrustedContact[] | null>(null);
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -43,31 +43,31 @@ export default function SafetyScreen() {
   }, [load]);
 
   const full = (contacts?.length ?? 0) >= SAFETY_LIMITS.maxContacts;
-  const digits = sanitiseNational(phone);
+  const address = cleanEmail(email);
   const nameProblem: MessageKey | null =
     touched && !name.trim() ? 'safety.contacts.invalidName' : null;
-  const phoneProblem: MessageKey | null =
-    touched && !isValidMobile(digits) ? 'safety.contacts.invalidPhone' : null;
+  const emailProblem: MessageKey | null =
+    touched && !address ? 'safety.contacts.invalidEmail' : null;
 
   const add = async () => {
     setTouched(true);
-    if (!name.trim() || !isValidMobile(digits) || busy) return;
+    if (!name.trim() || !address || busy) return;
     setBusy(true);
     setError(null);
-    const r = await addContact(name.trim(), toE164(digits));
+    const r = await addContact(name.trim(), address);
     setBusy(false);
     if (!r.ok)
       return setError(r.problem === 'safety.share.error' ? 'safety.contacts.error' : r.problem);
     setContacts((c) => [...(c ?? []), r.data]);
     setName('');
-    setPhone('');
+    setEmail('');
     setTouched(false);
   };
 
   const remove = async (c: TrustedContact) => {
     const yes = await confirmAction({
       title: t('safety.contacts.remove', { name: c.name }),
-      message: t('safety.contacts.ending', { last4: c.phoneLast4 }),
+      message: c.emailHint,
       confirmLabel: t('safety.contacts.remove', { name: c.name }),
       cancelLabel: t('common.cancel'),
     });
@@ -124,9 +124,7 @@ export default function SafetyScreen() {
           <View key={c.id} style={styles.contact}>
             <View style={{ flex: 1, gap: theme.space['1'] }}>
               <Text style={[textStyle('label', locale), styles.primary]}>{c.name}</Text>
-              <Text style={[textStyle('caption', locale), styles.secondary]}>
-                {t('safety.contacts.ending', { last4: c.phoneLast4 })}
-              </Text>
+              <Text style={[textStyle('caption', locale), styles.secondary]}>{c.emailHint}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -161,28 +159,22 @@ export default function SafetyScreen() {
             <Text style={[textStyle('caption', locale), styles.errorText]}>{t(nameProblem)}</Text>
           )}
           <Text style={[textStyle('label', locale), styles.primary]}>
-            {t('safety.contacts.phone')}
+            {t('safety.contacts.email')}
           </Text>
-          <View style={styles.phoneRow}>
-            <Text style={[textStyle('body', locale), styles.primary]}>+91</Text>
-            <TextInput
-              testID="contact-phone"
-              value={phone}
-              onChangeText={(v) => setPhone(sanitiseNational(v))}
-              keyboardType="phone-pad"
-              autoComplete="tel"
-              maxLength={10}
-              accessibilityLabel={t('safety.contacts.phone')}
-              style={[
-                textStyle('body', locale),
-                styles.input,
-                { flex: 1 },
-                phoneProblem && styles.inputError,
-              ]}
-            />
-          </View>
-          {phoneProblem && (
-            <Text style={[textStyle('caption', locale), styles.errorText]}>{t(phoneProblem)}</Text>
+          <TextInput
+            testID="contact-email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={254}
+            accessibilityLabel={t('safety.contacts.email')}
+            style={[textStyle('body', locale), styles.input, emailProblem && styles.inputError]}
+          />
+          {emailProblem && (
+            <Text style={[textStyle('caption', locale), styles.errorText]}>{t(emailProblem)}</Text>
           )}
           <PrimaryButton
             testID="contact-add"
@@ -253,7 +245,6 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: theme.semantic.status.error.fg },
   errorText: { color: theme.semantic.status.error.fg },
-  phoneRow: { flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] },
   sos: {
     alignItems: 'center',
     gap: theme.space['3'],
