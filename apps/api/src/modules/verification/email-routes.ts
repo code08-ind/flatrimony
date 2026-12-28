@@ -22,7 +22,7 @@ import {
   emailProblem,
   normaliseEmail,
 } from '@flatrimony/shared';
-import type { EmailProvider, MockEmailProvider } from '../../lib/email.js';
+import type { EmailProvider, MockEmailProvider } from '@flatrimony/texting';
 import type { IdentifierHasher } from '../../lib/hashing.js';
 import { ApiError } from '../../plugins/errors.js';
 import type { MeRepository } from '../me/repository.js';

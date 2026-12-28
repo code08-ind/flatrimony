@@ -3,7 +3,7 @@
  * from private.staff_roles) see it, everyone else gets 404; reports are queued by priority with
  * their SLA, shown with the chat around them and no contact details; decisions are taken once and
  * recorded as moderation actions (suspend, remove content, ban by hashes); listings are approved or
- * rejected; a phone number is revealed only to an admin, with the reason audited first; appeals are
+ * rejected; an email is revealed only to an admin, with the reason audited first; appeals are
  * decided by someone other than who acted, and reverse the action; an automatic pause is reviewed.
  * Skipped without DATABASE_URL.
  */
@@ -34,16 +34,16 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
   let db: Database;
   let app: FastifyInstance;
   const users: string[] = [];
-  const phones = new Map<string, string>();
+  const emails = new Map<string, string>();
 
   async function account(name: string, profile = true): Promise<string> {
     const id = randomUUID();
     users.push(id);
-    const phone = `9198${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
-    phones.set(id, phone);
+    const email = `m-${id}@example.com`;
+    emails.set(id, email);
     await db.transaction().execute(async (tx) => {
       await sql`set local session_replication_role = replica`.execute(tx);
-      await sql`insert into auth.users (id, aud, role, phone) values (${id}, 'authenticated', 'authenticated', ${phone})`.execute(
+      await sql`insert into auth.users (id, aud, role, email) values (${id}, 'authenticated', 'authenticated', ${email})`.execute(
         tx,
       );
       if (profile)
@@ -138,7 +138,7 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     expect(
       (
         await post(modId, `/admin/users/${target}/pii-access`, {
-          field: 'phone',
+          field: 'email',
           reason: 'safety check',
         })
       ).statusCode,
@@ -170,8 +170,8 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       'No thanks',
     ]);
     expect(detail.messages.find((m) => m.reported)!.id).toBe(reportedMessage);
-    expect(res.body).not.toContain(phones.get(target)!);
-    expect(res.body).not.toContain(phones.get(reporter)!);
+    expect(res.body).not.toContain(emails.get(target)!);
+    expect(res.body).not.toContain(emails.get(reporter)!);
   });
 
   it('a decision is taken once: removing the message, then suspending is refused', async () => {
@@ -382,7 +382,7 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
       reason: 'Repeat scam attempts',
     });
     expect(ban.statusCode).toBe(200);
-    expect(ban.json().hashes).toEqual({ phone: true, devices: 1, digilocker: false });
+    expect(ban.json().hashes).toEqual({ email: true, devices: 1, digilocker: false });
     const after = (
       await sql<{ bans: number; sessions: number; forever: boolean }>`select
         (select count(*)::int from private.banned_identities where created_by = ${adminId}) as bans,
@@ -394,23 +394,23 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     expect(after).toEqual({ bans: 2, sessions: 0, forever: true });
     const view = AdminMemberView.parse((await get(modId, `/admin/users/${target}`)).json());
     expect(view.member.banned).toBe(true);
-    expect(view.phoneMasked).toBe(`•••••••${phones.get(target)!.slice(-2)}`);
+    expect(view.emailMasked).toBe('m…@example.com');
   });
 
-  it('an admin reveals a phone number with a reason, audited first', async () => {
+  it('an admin reveals an email with a reason, audited first', async () => {
     const res = await post(adminId, `/admin/users/${reporter}/pii-access`, {
-      field: 'phone',
+      field: 'email',
       reason: 'Safety report needs a call back',
     });
-    expect(res.json()).toEqual({ field: 'phone', value: `+${phones.get(reporter)}` });
+    expect(res.json()).toEqual({ field: 'email', value: emails.get(reporter) });
     const audit = await sql<{
       reason: string;
     }>`select metadata ->> 'reason' as reason from private.audit_log
-      where action = 'admin.pii.phone' and target_id = ${reporter} and actor_id = ${adminId}`.execute(
+      where action = 'admin.pii.email' and target_id = ${reporter} and actor_id = ${adminId}`.execute(
       db,
     );
     expect(audit.rows).toEqual([{ reason: 'Safety report needs a call back' }]);
-    expect(JSON.stringify(audit.rows)).not.toContain(phones.get(reporter)!);
+    expect(JSON.stringify(audit.rows)).not.toContain(emails.get(reporter)!);
   });
 
   it('appeals: the member appeals once; the moderator who acted cannot decide; another can, reversing it', async () => {
@@ -850,15 +850,16 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
 
   it('an admin finds a member by their exact number, audited without the number', async () => {
     const member = await account('Writes to support');
-    const phone = `9198${String(Date.now()).slice(-8)}`;
-    await sql`update auth.users set phone = ${phone} where id = ${member}`.execute(db);
-    const body = { phone: `+${phone}`, reason: 'Wrote to support about a refund' };
+    const email = `find-${Date.now()}@example.com`;
+    await sql`update auth.users set email = ${email} where id = ${member}`.execute(db);
+    const body = { email: email.toUpperCase(), reason: 'Wrote to support about a refund' };
     expect((await post(modId, '/admin/users/lookup', body)).statusCode).toBe(404); // admins only
     const found = await post(adminId, '/admin/users/lookup', body);
     expect(found.statusCode).toBe(200);
     expect(found.json()).toEqual({ userId: member });
     expect(
-      (await post(adminId, '/admin/users/lookup', { ...body, phone: '+919000000001' })).statusCode,
+      (await post(adminId, '/admin/users/lookup', { ...body, email: 'nobody@example.com' }))
+        .statusCode,
     ).toBe(404);
     const log = await sql<{ metadata: object }>`
       select metadata from private.audit_log
@@ -1132,43 +1133,57 @@ describe.skipIf(!url)('admin API (Postgres)', () => {
     }
   });
 
-  it('support gives a member who lost their number a new one: sessions end, audited, no number logged (FR-AUTH-03)', async () => {
-    const member = await account('Lost Phone');
+  it('support gives a member who lost their mailbox a new address: sessions end, Google unlinked, audited (FR-AUTH-03)', async () => {
+    const member = await account('Lost Mailbox');
     const other = await account('Other');
     await sql`insert into auth.sessions (id, user_id) values (${randomUUID()}, ${member}), (${randomUUID()}, ${member})`.execute(
       db,
     );
-    const newPhone = `+9197${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+    const newEmail = `new-${randomUUID()}@example.com`;
+    await sql`insert into auth.identities (user_id, provider, provider_id, identity_data)
+      values (${member}, 'google', ${randomUUID()}, '{}'::jsonb)`.execute(db);
     const change = (who: string, body: object, target = member) =>
-      post(who, `/admin/users/${target}/phone`, body);
-    const reason = 'Lost phone; identity checked on a video call';
+      post(who, `/admin/users/${target}/email`, body);
+    const reason = 'Lost mailbox; identity checked on a video call';
 
     // Admins only; moderators and members see nothing.
-    expect((await change(modId, { newPhone, reason })).statusCode).toBe(404);
-    expect((await change(member, { newPhone, reason })).statusCode).toBe(404);
-    // Their own number, another account's number, a malformed one, no reason.
-    expect(
-      (await change(adminId, { newPhone: `+${phones.get(member)}`, reason })).json().code,
-    ).toBe('auth.phone_same');
-    expect((await change(adminId, { newPhone: `+${phones.get(other)}`, reason })).json().code).toBe(
-      'auth.phone_in_use',
+    expect((await change(modId, { newEmail, reason })).statusCode).toBe(404);
+    expect((await change(member, { newEmail, reason })).statusCode).toBe(404);
+    // Their own address, another account's, a malformed one, no reason.
+    expect((await change(adminId, { newEmail: emails.get(member), reason })).json().code).toBe(
+      'auth.email_same',
     );
-    expect((await change(adminId, { newPhone: '9812345678', reason })).statusCode).toBe(422);
-    expect((await change(adminId, { newPhone, reason: '' })).statusCode).toBe(422);
-    expect((await change(adminId, { newPhone, reason }, randomUUID())).statusCode).toBe(404);
+    expect((await change(adminId, { newEmail: emails.get(other), reason })).json().code).toBe(
+      'auth.email_in_use',
+    );
+    expect((await change(adminId, { newEmail: 'not-an-address', reason })).statusCode).toBe(422);
+    expect((await change(adminId, { newEmail, reason: '' })).statusCode).toBe(422);
+    expect((await change(adminId, { newEmail, reason }, randomUUID())).statusCode).toBe(404);
 
-    const res = await change(adminId, { newPhone, reason });
+    const res = await change(adminId, { newEmail, reason });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ sessionsEnded: 2 });
-    const user = await sql<{ phone: string; confirmed: boolean; sessions: number }>`
-      select phone, phone_confirmed_at is not null as confirmed,
+    const user = await sql<{
+      email: string;
+      confirmed: boolean;
+      sessions: number;
+      providers: string[];
+    }>`
+      select email, email_confirmed_at is not null as confirmed,
+             (select array_agg(i.provider || ':' || (i.identity_data ->> 'email'))
+                from auth.identities i where i.user_id = ${member}) as providers,
              (select count(*)::int from auth.sessions where user_id = ${member}) as sessions
         from auth.users where id = ${member}`.execute(db);
-    expect(user.rows[0]).toEqual({ phone: newPhone.slice(1), confirmed: true, sessions: 0 });
+    expect(user.rows[0]).toEqual({
+      email: newEmail,
+      confirmed: true,
+      sessions: 0,
+      providers: [`email:${newEmail}`],
+    });
     const audit = await sql<{ metadata: Record<string, unknown> }>`
       select metadata from private.audit_log
-       where action = 'admin.phone.change' and target_id = ${member}`.execute(db);
+       where action = 'admin.email.change' and target_id = ${member}`.execute(db);
     expect(audit.rows[0]!.metadata).toEqual({ reason, sessionsEnded: 2 });
-    expect(JSON.stringify(audit.rows)).not.toContain(newPhone.slice(3));
+    expect(JSON.stringify(audit.rows)).not.toContain(newEmail);
   });
 });

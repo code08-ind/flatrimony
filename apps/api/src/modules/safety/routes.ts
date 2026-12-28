@@ -1,18 +1,18 @@
 /**
  * Safety (T5.6; FR-SAFE-01..03; docs/05 §8.12):
- *   GET    /v1/me/trusted-contacts                     the member's contacts (numbers by last 4 digits)
+ *   GET    /v1/me/trusted-contacts                     the member's contacts (addresses as a hint)
  *   POST   /v1/me/trusted-contacts                     add one (at most 3)
  *   DELETE /v1/me/trusted-contacts/{contactId}         remove one
  *   GET    /v1/safety/sessions/current                 the live session, if any
- *   POST   /v1/safety/sessions                         share live location for a visit; texts the contacts
+ *   POST   /v1/safety/sessions                         share live location for a visit; emails the contacts
  *   POST   /v1/safety/sessions/{sessionId}/locations   a batch of fixes (at most 20)
  *   POST   /v1/safety/sessions/{sessionId}/end         "I'm safe": ends it, deletes its points
- *   POST   /v1/safety/sos                              SOS: texts every contact, answers 112
+ *   POST   /v1/safety/sos                              SOS: emails every contact, answers 112
  *   POST   /v1/public/safety                           the trusted contacts' page, by token (410 once over)
  *
  * SOS is never refused for want of contacts, a location or a rate limit (it has none), and it
- * always answers with 112. Texts go out at once; one that fails stays pending and the worker
- * retries it. Logs carry ids, counts and outcomes, never a number, a token or a location.
+ * always answers with 112. Emails go out at once; one that fails stays pending and the worker
+ * retries it. Logs carry ids, counts and outcomes, never an address, a token or a location.
  */
 import type { FastifyBaseLogger } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
@@ -31,17 +31,17 @@ import {
   TrustedContact,
   TrustedContactList,
 } from '@flatrimony/shared';
-import type { MockSafetyTexter, SafetyTexter } from '@flatrimony/texting';
+import type { EmailProvider } from '@flatrimony/texting';
 import { localeOf } from '../../lib/locale.js';
 import { ApiError } from '../../plugins/errors.js';
 import { isToken, type Outgoing, type SafetyRepository, type SessionRow } from './repository.js';
 
 export interface SafetyRoutesOptions {
   repo: SafetyRepository;
-  texter: SafetyTexter;
+  email: EmailProvider;
   /** The web app's origin: the share page is `{webAppUrl}/{locale}/s#{token}`. */
   webAppUrl: string;
-  /** How long one text may take before it is left to the worker's retry. */
+  /** How long one email may take before it is left to the worker's retry. */
   sendTimeoutMs?: number;
 }
 
@@ -52,28 +52,34 @@ const TokenBody = z.object({ token: z.string().max(64) }).strict();
 const sessionNotFound = () =>
   new ApiError('not_found', { title: 'This safety session is not available' });
 
-/** The text a trusted contact gets (the founder's rule: 112 is the only number shown). */
-export function alertText(
+/** The email a trusted contact gets (the founder's rule: 112 is the only number shown). */
+export function alertEmail(
   locale: 'en' | 'hi',
   kind: 'visit' | 'sos',
   firstName: string,
   url: string,
-): string {
-  return t(locale, kind === 'sos' ? 'sms.safety.sos' : 'sms.safety.visit', {
-    name: firstName,
-    url,
-  });
+): { subject: string; text: string } {
+  const parts = { name: firstName, url };
+  return kind === 'sos'
+    ? {
+        subject: t(locale, 'email.safety.sos.subject', parts),
+        text: t(locale, 'email.safety.sos.text', parts),
+      }
+    : {
+        subject: t(locale, 'email.safety.visit.subject', parts),
+        text: t(locale, 'email.safety.visit.text', parts),
+      };
 }
 
 /**
- * The page in the member's language (the contacts get the text in it too). The token is the
+ * The page in the member's language (the contacts get the email in it too). The token is the
  * link's fragment: browsers never send it to a server, so no request log ever holds it.
  */
 export const shareUrl = (webAppUrl: string, locale: 'en' | 'hi', token: string) =>
   `${webAppUrl}/${locale}/s#${token}`;
 
 export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (app, opts) => {
-  const { repo, texter, webAppUrl } = opts;
+  const { repo, email, webAppUrl } = opts;
   const timeoutMs = opts.sendTimeoutMs ?? 5_000;
 
   const view = (s: SessionRow, url?: string): SafetySession => ({
@@ -87,24 +93,26 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
     alerts: s.alerts.map((a) => ({ name: a.name, status: a.status })),
   });
 
-  /** Sends each text at once, side by side; a failure stays pending for the worker. */
+  /** Sends each email at once, side by side; a failure stays pending for the worker. */
   async function sendAll(
     log: FastifyBaseLogger,
     outgoing: Outgoing[],
-    text: string,
-    parts: { kind: 'visit' | 'sos'; name: string; url: string; locale: 'en' | 'hi' },
+    message: { subject: string; text: string },
   ): Promise<Map<string, 'sent' | 'pending'>> {
     const results = new Map<string, 'sent' | 'pending'>();
     await Promise.all(
       outgoing.map(async (o) => {
         try {
-          await texter.send({ phone: o.phone, text, ...parts }, AbortSignal.timeout(timeoutMs));
+          await email.send(
+            { to: o.email, ...message, idempotencyKey: `safety-${o.alertId}` },
+            AbortSignal.timeout(timeoutMs),
+          );
           await repo.markSent(o.alertId);
           results.set(o.alertId, 'sent');
         } catch (err) {
           log.warn(
             { alertId: o.alertId, err: (err as Error).name },
-            'safety text not sent; worker retries',
+            'safety email not sent; worker retries',
           );
           await repo.markAttempt(o.alertId).catch(() => undefined);
           results.set(o.alertId, 'pending');
@@ -144,11 +152,11 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
       const out = await repo.addContact(req.user!.id, req.body);
       if (out.status === 'duplicate')
         throw new ApiError('safety.contacts_duplicate', {
-          title: 'This number is already one of your trusted contacts',
+          title: 'This email is already one of your trusted contacts',
         });
       if (out.status === 'own')
         throw new ApiError('safety.contacts_own', {
-          title: 'This is your own number',
+          title: 'This is your own email',
           detail: 'Add someone who can help you.',
         });
       if (out.status === 'full')
@@ -216,12 +224,7 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
       }
       const url = shareUrl(webAppUrl, locale, out.token);
       const name = await firstName(userId);
-      const results = await sendAll(req.log, out.outgoing, alertText(locale, 'visit', name, url), {
-        kind: 'visit',
-        name,
-        url,
-        locale,
-      });
+      const results = await sendAll(req.log, out.outgoing, alertEmail(locale, 'visit', name, url));
       req.log.info(
         {
           sessionId: out.session.id,
@@ -280,12 +283,7 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
       const out = await repo.sos(userId, req.body, locale);
       const url = shareUrl(webAppUrl, locale, out.token);
       const name = await firstName(userId);
-      const results = await sendAll(req.log, out.outgoing, alertText(locale, 'sos', name, url), {
-        kind: 'sos',
-        name,
-        url,
-        locale,
-      });
+      const results = await sendAll(req.log, out.outgoing, alertEmail(locale, 'sos', name, url));
       // Ops are told at once (the alert policy watches this event); ids only.
       req.log.error(
         {
@@ -337,24 +335,4 @@ export const safetyRoutes: FastifyPluginAsyncZod<SafetyRoutesOptions> = async (a
       };
     },
   );
-};
-
-const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-
-/**
- * Local only (APP_ENV=local with the mock texter, see app.ts): the latest text "sent" to a number,
- * so developers and E2E tests can open the contacts' page. Loopback connections only.
- */
-export const devSafetyOutboxRoutes: FastifyPluginAsyncZod<{ texter: MockSafetyTexter }> = async (
-  app,
-  opts,
-) => {
-  const Body = z.object({ phone: z.string() });
-  app.post('/dev/safety-outbox/latest', async (req, reply) => {
-    if (!LOOPBACK.has(req.socket.remoteAddress ?? '')) return reply.code(404).send({ text: null });
-    const parsed = Body.safeParse(req.body);
-    const text = parsed.success ? opts.texter.latest(parsed.data.phone) : undefined;
-    if (!text) return reply.code(404).send({ text: null });
-    return { text };
-  });
 };

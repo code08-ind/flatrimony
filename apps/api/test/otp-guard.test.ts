@@ -27,6 +27,7 @@ afterEach(async () => {
 
 interface Setup {
   bannedPhones?: string[];
+  bannedEmails?: string[];
   bannedDevices?: string[];
   bans?: BansRepository;
   provider?: SmsProvider;
@@ -53,6 +54,7 @@ async function setup(opts: Setup = {}) {
       opts.bans ??
       memoryBansRepository({
         phone: (opts.bannedPhones ?? []).map((p) => hash('phone', p)),
+        email: (opts.bannedEmails ?? []).map((p) => hash('account_email', p)),
         device: (opts.bannedDevices ?? []).map((d) => hash('device', d)),
       }),
     logStream: { write: (line) => void logs.push(line) },
@@ -62,6 +64,7 @@ async function setup(opts: Setup = {}) {
 }
 
 let n = 0;
+const mailbox = () => `m${n++}.test@example.com`;
 const phone = () => `+9198${String(10_000_000 + n++)}`;
 const device = () => `dev-${randomUUID()}`;
 const guard = (
@@ -79,29 +82,28 @@ const guard = (
   });
 
 describe('POST /v1/auth/otp-guard: validation', () => {
-  it('allows a fresh Indian number and device', async () => {
+  it('allows a fresh address and device', async () => {
     const { app } = await setup();
-    const res = await guard(app, { phone: phone(), deviceId: device() });
+    const res = await guard(app, { email: mailbox(), deviceId: device() });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ allowed: true });
   });
 
   it.each([
-    ['a non-Indian number', { phone: '+14155550100', deviceId: 'dev-12345678' }],
-    ['a number without +91', { phone: '9812345678', deviceId: 'dev-12345678' }],
-    ['spaces in the number', { phone: '+91 98123 45678', deviceId: 'dev-12345678' }],
-    ['Devanagari digits', { phone: '+९१९८१२३४५६७८', deviceId: 'dev-12345678' }],
-    ['a trailing newline', { phone: '+919812345678\n', deviceId: 'dev-12345678' }],
-    ['the number as a JSON number', { phone: 919812345678, deviceId: 'dev-12345678' }],
-    ['a short device id', { phone: '+919812345678', deviceId: 'x' }],
-    ['a 201-character device id', { phone: '+919812345678', deviceId: 'd'.repeat(201) }],
-    ['a missing device id', { phone: '+919812345678' }],
+    ['a phone number', { phone: '+919812345678', deviceId: 'dev-12345678' }],
+    ['no domain', { email: 'secret.person', deviceId: 'dev-12345678' }],
+    ['a space inside', { email: 'secret person@example.com', deviceId: 'dev-12345678' }],
+    ['two addresses', { email: 'secret.person@a.com,b@c.com', deviceId: 'dev-12345678' }],
+    ['an address that is not text', { email: 42, deviceId: 'dev-12345678' }],
+    ['a short device id', { email: 'secret.person@example.com', deviceId: 'x' }],
+    ['a long device id', { email: 'secret.person@example.com', deviceId: 'd'.repeat(201) }],
+    ['a missing device id', { email: 'secret.person@example.com' }],
   ])('rejects %s with 422 and does not echo the input', async (_n, body) => {
     const { app } = await setup();
     const res = await guard(app, body);
     expect(res.statusCode).toBe(422);
     expect(res.json().code).toBe('validation.failed');
-    expect(res.body).not.toContain('9812345678');
+    expect(res.body).not.toContain('secret');
   });
 
   it('rejects a non-JSON body with 400', async () => {
@@ -109,7 +111,7 @@ describe('POST /v1/auth/otp-guard: validation', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/v1/auth/otp-guard',
-      payload: '{"phone":',
+      payload: '{"email":',
       headers: { 'content-type': 'application/json' },
     });
     expect(res.statusCode).toBe(400);
@@ -117,17 +119,17 @@ describe('POST /v1/auth/otp-guard: validation', () => {
 });
 
 describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
-  it(`allows ${OTP_LIMITS.perPhone.max} per phone in any 15 min, even across a clock boundary`, async () => {
+  it(`allows ${OTP_LIMITS.perAddress.max} per address in any 15 min, even across a clock boundary`, async () => {
     const { app, tick } = await setup();
-    const p = phone();
-    for (let i = 0; i < OTP_LIMITS.perPhone.max; i++) {
+    const p = mailbox();
+    for (let i = 0; i < OTP_LIMITS.perAddress.max; i++) {
       expect(
-        (await guard(app, { phone: p, deviceId: device() }, `198.51.100.${i}`)).statusCode,
+        (await guard(app, { email: p, deviceId: device() }, `198.51.100.${i}`)).statusCode,
       ).toBe(200);
     }
     // 8 min later, past the next quarter-hour mark: a fixed window would reset here; a sliding one must not.
     tick(8 * 60_000);
-    const blocked = await guard(app, { phone: p, deviceId: device() }, '198.51.100.99');
+    const blocked = await guard(app, { email: p, deviceId: device() }, '198.51.100.99');
     expect(blocked.statusCode).toBe(429);
     const body = ProblemDetails.parse(blocked.json());
     expect(body.code).toBe('auth.otp_rate_limited');
@@ -136,7 +138,7 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
     expect(body.detail).toBe('Too many attempts. Try again in 7 minutes.');
 
     tick(7 * 60_000);
-    expect((await guard(app, { phone: p, deviceId: device() }, '198.51.100.100')).statusCode).toBe(
+    expect((await guard(app, { email: p, deviceId: device() }, '198.51.100.100')).statusCode).toBe(
       200,
     );
   });
@@ -146,10 +148,10 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
     const d = device();
     for (let i = 0; i < OTP_LIMITS.perDevice.max; i++) {
       expect(
-        (await guard(app, { phone: phone(), deviceId: d }, `198.51.100.${i}`)).statusCode,
+        (await guard(app, { email: mailbox(), deviceId: d }, `198.51.100.${i}`)).statusCode,
       ).toBe(200);
     }
-    expect((await guard(app, { phone: phone(), deviceId: d }, '198.51.100.250')).statusCode).toBe(
+    expect((await guard(app, { email: mailbox(), deviceId: d }, '198.51.100.250')).statusCode).toBe(
       429,
     );
   });
@@ -157,27 +159,27 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
   it(`allows ${OTP_LIMITS.perIp.max} per IP per hour; other IPs unaffected`, async () => {
     const { app } = await setup();
     for (let i = 0; i < OTP_LIMITS.perIp.max; i++) {
-      expect((await guard(app, { phone: phone(), deviceId: device() })).statusCode).toBe(200);
+      expect((await guard(app, { email: mailbox(), deviceId: device() })).statusCode).toBe(200);
     }
-    const res = await guard(app, { phone: phone(), deviceId: device() });
+    const res = await guard(app, { email: mailbox(), deviceId: device() });
     expect(res.statusCode).toBe(429);
     expect(res.json().retryAfterSeconds).toBe(60 * 60);
     expect(
-      (await guard(app, { phone: phone(), deviceId: device() }, '192.0.2.10')).statusCode,
+      (await guard(app, { email: mailbox(), deviceId: device() }, '192.0.2.10')).statusCode,
     ).toBe(200);
   });
 
-  it('a caller over its own IP budget cannot burn a victim number’s quota (no targeted lockout)', async () => {
+  it('a caller over its own IP budget cannot burn a victim’s quota (no targeted lockout)', async () => {
     const { app } = await setup();
     for (let i = 0; i < OTP_LIMITS.perIp.max; i++)
-      await guard(app, { phone: phone(), deviceId: device() });
-    const victim = phone();
+      await guard(app, { email: mailbox(), deviceId: device() });
+    const victim = mailbox();
     for (let i = 0; i < 20; i++)
-      expect((await guard(app, { phone: victim, deviceId: device() })).statusCode).toBe(429);
+      expect((await guard(app, { email: victim, deviceId: device() })).statusCode).toBe(429);
     // The victim's own requests from elsewhere are untouched.
-    for (let i = 0; i < OTP_LIMITS.perPhone.max; i++) {
+    for (let i = 0; i < OTP_LIMITS.perAddress.max; i++) {
       expect(
-        (await guard(app, { phone: victim, deviceId: device() }, `192.0.2.${i}`)).statusCode,
+        (await guard(app, { email: victim, deviceId: device() }, `192.0.2.${i}`)).statusCode,
       ).toBe(200);
     }
   });
@@ -189,18 +191,18 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
         (
           await guard(
             app,
-            { phone: phone(), deviceId: device() },
+            { email: mailbox(), deviceId: device() },
             `2401:4900:1c2a:7f00::${(i + 1).toString(16)}`,
           )
         ).statusCode,
       ).toBe(200);
     }
     expect(
-      (await guard(app, { phone: phone(), deviceId: device() }, '2401:4900:1c2a:7f00:abcd::1'))
+      (await guard(app, { email: mailbox(), deviceId: device() }, '2401:4900:1c2a:7f00:abcd::1'))
         .statusCode,
     ).toBe(429);
     expect(
-      (await guard(app, { phone: phone(), deviceId: device() }, '2401:4900:1c2a:7f01::1'))
+      (await guard(app, { email: mailbox(), deviceId: device() }, '2401:4900:1c2a:7f01::1'))
         .statusCode,
     ).toBe(200);
   });
@@ -208,11 +210,11 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
   it('ignores X-Forwarded-For by default, so a client cannot pick its own IP', async () => {
     const { app } = await setup();
     for (let i = 0; i < OTP_LIMITS.perIp.max; i++) {
-      await guard(app, { phone: phone(), deviceId: device() }, '203.0.113.7', {
+      await guard(app, { email: mailbox(), deviceId: device() }, '203.0.113.7', {
         'x-forwarded-for': `10.9.9.${i}`,
       });
     }
-    const res = await guard(app, { phone: phone(), deviceId: device() }, '203.0.113.7', {
+    const res = await guard(app, { email: mailbox(), deviceId: device() }, '203.0.113.7', {
       'x-forwarded-for': '10.9.9.250',
     });
     expect(res.statusCode).toBe(429);
@@ -221,20 +223,20 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
   it('trusts exactly the configured proxy hops (Cloud Run: 1)', async () => {
     const { app } = await setup({ trustProxyHops: 1 });
     for (let i = 0; i < OTP_LIMITS.perIp.max; i++) {
-      await guard(app, { phone: phone(), deviceId: device() }, '10.0.0.1', {
+      await guard(app, { email: mailbox(), deviceId: device() }, '10.0.0.1', {
         'x-forwarded-for': '198.18.0.1',
       });
     }
     expect(
       (
-        await guard(app, { phone: phone(), deviceId: device() }, '10.0.0.1', {
+        await guard(app, { email: mailbox(), deviceId: device() }, '10.0.0.1', {
           'x-forwarded-for': '198.18.0.1',
         })
       ).statusCode,
     ).toBe(429);
     expect(
       (
-        await guard(app, { phone: phone(), deviceId: device() }, '10.0.0.1', {
+        await guard(app, { email: mailbox(), deviceId: device() }, '10.0.0.1', {
           'x-forwarded-for': '198.18.0.2',
         })
       ).statusCode,
@@ -243,36 +245,38 @@ describe('POST /v1/auth/otp-guard: limits (sliding windows)', () => {
 });
 
 describe('POST /v1/auth/otp-guard: bans', () => {
-  it('refuses a banned phone with a neutral 403', async () => {
-    const p = phone();
-    const { app } = await setup({ bannedPhones: [p] });
-    const res = await guard(app, { phone: p, deviceId: device() });
+  it('refuses a banned mailbox with a neutral 403, however the address is written', async () => {
+    const p = mailbox();
+    const { app } = await setup({ bannedEmails: [p] });
+    const res = await guard(app, { email: p, deviceId: device() });
     expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ code: 'auth.banned', detail: BANNED_MESSAGE });
+    const tagged = p.replace('@', '+new@').toUpperCase();
+    expect((await guard(app, { email: tagged, deviceId: device() })).statusCode).toBe(403);
   });
 
-  it('refuses a banned device even with a new phone (FR-AUTH-08)', async () => {
+  it('refuses a banned device even with a new address (FR-AUTH-08)', async () => {
     const d = device();
     const { app } = await setup({ bannedDevices: [d] });
-    const res = await guard(app, { phone: phone(), deviceId: d });
+    const res = await guard(app, { email: mailbox(), deviceId: d });
     expect(res.statusCode).toBe(403);
     expect(res.json().code).toBe('auth.banned');
   });
 
   it('answers 429, not 403, once over a limit: the limits bound ban probing', async () => {
-    const p = phone();
+    const p = mailbox();
     let lookups = 0;
     const bans: BansRepository = {
-      async isBanned({ phoneHash }) {
+      async isBanned({ emailHash }) {
         lookups += 1;
-        return !!phoneHash && phoneHash.equals(hash('phone', p));
+        return !!emailHash && emailHash.equals(hash('account_email', p));
       },
     };
     const { app } = await setup({ bans });
     for (let i = 0; i < OTP_LIMITS.perIp.max; i++)
-      await guard(app, { phone: phone(), deviceId: device() });
+      await guard(app, { email: mailbox(), deviceId: device() });
     const before = lookups;
-    const res = await guard(app, { phone: p, deviceId: device() });
+    const res = await guard(app, { email: p, deviceId: device() });
     expect(res.statusCode).toBe(429);
     expect(lookups).toBe(before); // no ban lookup at all when over the limit
   });
@@ -302,7 +306,7 @@ describe('Send SMS hook: server-side policy (cannot skip otp-guard)', () => {
     const banned = phone();
     const busy = phone();
     const { app, outbox, now } = await setup({ bannedPhones: [banned] });
-    for (let i = 0; i < OTP_LIMITS.perPhone.max; i++)
+    for (let i = 0; i < OTP_LIMITS.perAddress.max; i++)
       expect((await deliver(app, busy, now())).statusCode).toBe(200);
     const a = await deliver(app, banned, now());
     const b = await deliver(app, busy, now());
@@ -310,7 +314,7 @@ describe('Send SMS hook: server-side policy (cannot skip otp-guard)', () => {
     expect(b.statusCode).toBe(403);
     expect(a.json()).toEqual(b.json());
     expect(a.headers['retry-after']).toBeUndefined();
-    expect(outbox.sentCount).toBe(OTP_LIMITS.perPhone.max);
+    expect(outbox.sentCount).toBe(OTP_LIMITS.perAddress.max);
   });
 
   it('counts only successful sends: a failing provider does not use up the number’s quota', async () => {
@@ -327,9 +331,9 @@ describe('Send SMS hook: server-side policy (cannot skip otp-guard)', () => {
     const { app, now } = await setup({ provider: flaky });
     for (let i = 0; i < 10; i++) expect((await deliver(app, p, now())).statusCode).toBe(503);
     fail = false;
-    for (let i = 0; i < OTP_LIMITS.perPhone.max; i++)
+    for (let i = 0; i < OTP_LIMITS.perAddress.max; i++)
       expect((await deliver(app, p, now())).statusCode).toBe(200);
-    expect(sent).toHaveLength(OTP_LIMITS.perPhone.max);
+    expect(sent).toHaveLength(OTP_LIMITS.perAddress.max);
   });
 
   it('a concurrent duplicate delivery sends once even while the policy check is slow', async () => {
@@ -358,20 +362,19 @@ describe('Send SMS hook: server-side policy (cannot skip otp-guard)', () => {
 });
 
 describe('privacy', () => {
-  it('never logs the phone number, device id or their hashes', async () => {
-    const p = phone();
+  it('never logs the address, device id or their hashes', async () => {
+    const p = mailbox();
     const d = device();
-    const { app, logs } = await setup({ bannedPhones: [p] });
-    await guard(app, { phone: p, deviceId: d });
-    await guard(app, { phone: '+14155550100', deviceId: d });
+    const { app, logs } = await setup({ bannedEmails: [p] });
+    await guard(app, { email: p, deviceId: d });
+    await guard(app, { email: 'broken', deviceId: d });
     const all = logs.join('\n');
     expect(all.length).toBeGreaterThan(0);
     for (const secret of [
       p,
-      p.slice(1),
-      p.slice(3),
+      p.split('@')[0]!,
       d,
-      hash('phone', p).toString('hex'),
+      hash('account_email', p).toString('hex'),
       hash('device', d).toString('hex'),
     ]) {
       expect(all).not.toContain(secret);
@@ -384,6 +387,14 @@ describe('helpers', () => {
     expect(hash('phone', '+919812345678').equals(hash('phone', '919812345678'))).toBe(true);
     expect(hash('device', 'abcdefgh').equals(hash('digilocker', 'abcdefgh'))).toBe(false);
     expect(hash('phone', '+919812345678')).toHaveLength(32);
+    // One mailbox, one hash: case, +tags and Gmail's dots do not make a new account or dodge a ban.
+    const gmail = hash('account_email', 'asha.rao@gmail.com');
+    expect(hash('account_email', 'AshaRao+flat@googlemail.com').equals(gmail)).toBe(true);
+    expect(hash('account_email', 'a.b@work.in').equals(hash('account_email', 'ab@work.in'))).toBe(
+      false,
+    );
+    expect(hash('email', 'asharao@gmail.com').equals(gmail)).toBe(false);
+    expect(() => hash('account_email', 'x')).toThrow(/email/);
     expect(() => hash('phone', 'x')).toThrow(/Indian/);
     expect(
       createIdentifierHasher(randomBytes(32).toString('base64'))('device', 'abcdefgh').equals(
@@ -400,7 +411,7 @@ describe('helpers', () => {
         DATABASE_URL: 'postgres://u:p@h:5432/d',
         SUPABASE_JWT_ISSUER: 'https://x.supabase.co/auth/v1',
         SUPABASE_JWT_SECRET: randomBytes(32).toString('hex'),
-        SEND_SMS_HOOK_SECRETS: `v1,whsec_${secretB64}`,
+        SEND_EMAIL_HOOK_SECRETS: `v1,whsec_${secretB64}`,
       }),
     ).toThrow(/HASH_PEPPER/);
   });
@@ -430,7 +441,7 @@ describe('helpers', () => {
 });
 
 describe('POST /v1/auth/otp-guard: several instances', () => {
-  it('share one count per phone', async () => {
+  it('share one count per address', async () => {
     const shared = memoryRateLimitStore();
     const instance = async () => {
       const app = await buildApp({
@@ -442,13 +453,13 @@ describe('POST /v1/auth/otp-guard: several instances', () => {
       return app;
     };
     const apps = [await instance(), await instance()];
-    const number = phone();
+    const number = mailbox();
     const codes: number[] = [];
-    for (let i = 0; i < OTP_LIMITS.perPhone.max + 1; i++)
+    for (let i = 0; i < OTP_LIMITS.perAddress.max + 1; i++)
       codes.push(
-        (await guard(apps[i % 2]!, { phone: number, deviceId: device() }, `10.9.0.${i + 1}`))
+        (await guard(apps[i % 2]!, { email: number, deviceId: device() }, `10.9.0.${i + 1}`))
           .statusCode,
       );
-    expect(codes).toEqual([...Array(OTP_LIMITS.perPhone.max).fill(200), 429]);
+    expect(codes).toEqual([...Array(OTP_LIMITS.perAddress.max).fill(200), 429]);
   });
 });

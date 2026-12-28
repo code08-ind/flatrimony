@@ -22,7 +22,12 @@ async function setup(otpSecondsAgo: number) {
   const user = randomUUID();
   const repo = memoryPhoneChangeRepository({ [user]: '919812345678' });
   const app = await buildApp({
-    env: loadEnv({ NODE_ENV: 'test', APP_ENV: 'local', HASH_PEPPER: 'p'.repeat(32) }),
+    env: loadEnv({
+      NODE_ENV: 'test',
+      APP_ENV: 'local',
+      HASH_PEPPER: 'p'.repeat(32),
+      SMS_PROVIDER: 'mock',
+    }),
     jwtVerifier: async (token) => ({
       id: token.split('.')[0]!,
       appRole: 'user',

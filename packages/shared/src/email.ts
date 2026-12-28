@@ -9,6 +9,7 @@
  * The lists are technical starting points for founder sign-off (docs/07 T3.3), not a list of
  * companies or colleges: we never claim a company is "verified" beyond controlling its domain.
  */
+import { z } from 'zod';
 
 export type EmailVerificationKind = 'work_email' | 'college_email';
 
@@ -134,4 +135,32 @@ export function emailProblem(kind: EmailVerificationKind, raw: string): EmailPro
   if (kind === 'college_email')
     return isCollegeDomain(email.domain) ? null : 'not_a_college_domain';
   return underAny(email.domain, PERSONAL_EMAIL_DOMAINS) ? 'personal_domain' : null;
+}
+
+/** An email address as typed: trimmed, and a plain address (see `normaliseEmail`). */
+export const EmailAddress = z
+  .string()
+  .trim()
+  .max(254)
+  .refine((v) => normaliseEmail(v) !== null, 'Expected an email address');
+
+const GMAIL = new Set(['gmail.com', 'googlemail.com']);
+
+/**
+ * The mailbox an address reaches, for "one account per mailbox" and bans (migration 0069): lower
+ * case and without a +tag, and for Gmail also without dots (Google ignores them) and under one
+ * domain. Null when it is not an address. Never shown or used to send.
+ */
+export function accountMailbox(raw: string): string | null {
+  const email = normaliseEmail(raw);
+  if (!email) return null;
+  if (!GMAIL.has(email.domain)) return email.canonical;
+  const local = email.canonical.slice(0, email.canonical.lastIndexOf('@')).replaceAll('.', '');
+  return local ? `${local}@gmail.com` : null;
+}
+
+/** An address as its owner may recognise it, for lists: `a…@gmail.com`. */
+export function emailHint(raw: string): string | null {
+  const email = normaliseEmail(raw);
+  return email ? `${email.address.slice(0, 1)}…@${email.domain}` : null;
 }

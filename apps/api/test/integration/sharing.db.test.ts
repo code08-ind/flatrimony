@@ -14,6 +14,7 @@ import { buildApp } from '../../src/app.js';
 import { loadEnv } from '../../src/env.js';
 import { createDatabase, type Database } from '../../src/lib/db.js';
 import { createFieldCipher } from '@flatrimony/field-crypto';
+import { mockSmsProvider } from '@flatrimony/texting';
 import { displayPhone, pgSharingRepository } from '../../src/modules/chat/sharing-repository.js';
 
 const url = process.env.DATABASE_URL;
@@ -92,6 +93,7 @@ describe.skipIf(!url)('sharing numbers and addresses (Postgres)', () => {
         FIELD_ENCRYPTION_KEY: `v1:${KEY.toString('base64')}`,
       }),
       jwtVerifier: async (token) => ({ id: token.split('.')[0]!, appRole: 'user' }),
+      smsProvider: mockSmsProvider(),
       sharingRepo: (deps) => pgSharingRepository(db, deps),
     });
   });

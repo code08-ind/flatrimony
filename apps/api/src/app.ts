@@ -27,16 +27,17 @@ import type { ErrorReporter } from '@flatrimony/error-reporting';
 import { loggerOptions, requestLogPlugin } from './plugins/logging.js';
 import { genReqId } from './plugins/request-id.js';
 import { healthRoutes, v1SystemRoutes } from './modules/system/routes.js';
+import { sendEmailHookRoutes } from './modules/auth-hooks/email-routes.js';
 import { devSmsOutboxRoutes, sendSmsHookRoutes } from './modules/auth-hooks/routes.js';
 import {
-  createSafetyTexter,
   createSmsProvider,
-  isMockSafetyTexter,
   isMockSmsProvider,
-  type SafetyTexter,
+  emailProviderFromEnv,
+  isMockEmailProvider,
+  type EmailProvider,
   type SmsProvider,
 } from '@flatrimony/texting';
-import { devSafetyOutboxRoutes, safetyRoutes } from './modules/safety/routes.js';
+import { safetyRoutes } from './modules/safety/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { moderationRoutes } from './modules/moderation/routes.js';
 import { privacyRoutes } from './modules/privacy/routes.js';
@@ -51,7 +52,7 @@ import type { SafetyRepository } from './modules/safety/repository.js';
 import { parseWebhookSecrets } from './lib/standard-webhooks.js';
 import { createIdentifierHasher, ephemeralPepper } from './lib/hashing.js';
 import { memoryBansRepository, type BansRepository } from './modules/auth/bans.js';
-import { createSendSmsGate, otpGuardRoutes } from './modules/auth/otp-guard.js';
+import { createSendCodeGate, otpGuardRoutes } from './modules/auth/otp-guard.js';
 import { memoryOtpChannelPrefs, type OtpChannelPrefs } from './modules/auth/otp-channel.js';
 import {
   createPhoneChangeGate,
@@ -114,7 +115,6 @@ import {
 } from './lib/integrity.js';
 import { s3VideoStorage, type VideoStorage } from './lib/video-storage.js';
 import { listingRoutes } from './modules/listings/routes.js';
-import { createEmailProvider, isMockEmailProvider, type EmailProvider } from './lib/email.js';
 import type { DiscoveryRepository } from './modules/discovery/repository.js';
 import { discoveryRoutes } from './modules/discovery/routes.js';
 import type { SwipeRepository } from './modules/discovery/swipes-repository.js';
@@ -264,8 +264,6 @@ export interface BuildOptions {
   notificationsRepo?: NotificationsRepository;
   /** The Phase 0 waitlist (Postgres in server.ts), with the field cipher. Not served without it. */
   waitlistRepo?: (deps: { cipher: FieldCipher }) => WaitlistRepository;
-  /** Texts to trusted contacts (default: the mock; the vendor waits on DLT, T0.6). */
-  safetyTexter?: SafetyTexter;
   /** Email sender (default: from EMAIL_PROVIDER; tests inject their own). */
   emailProvider?: EmailProvider;
   /** DigiLocker provider (default: from DIGILOCKER_PROVIDER; tests inject their own). */
@@ -395,7 +393,6 @@ export async function buildApp({
   chatImageStorage,
   imageModerator,
   safetyRepo,
-  safetyTexter,
   notificationsRepo,
   moderationRepo,
   adminRepo,
@@ -531,11 +528,19 @@ export async function buildApp({
       : (env.LIVENESS_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
         ? mockLivenessProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
         : null;
+  // Phone numbers (sign-in, sharing, texts) are off unless a sender is configured.
+  const phoneOn = !!smsProvider || env.SMS_PROVIDER !== 'none';
   await app.register(v1SystemRoutes, {
     prefix: '/v1',
     repo,
     selfieCheck: !!(meRepo && selfieRepo && liveness),
+    phoneNumbers: phoneOn,
   });
+
+  // Sign-in codes, safety emails and work/college links all go out through one sender.
+  const mailer = emailProvider ?? emailProviderFromEnv(env);
+  if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockEmailProvider(mailer))
+    await app.register(devEmailOutboxRoutes, { provider: mailer });
 
   // OTP guard (T2.3). Identifiers are HMAC'd with HASH_PEPPER (required outside local; a throwaway
   // pepper locally, so local bans by hash do not survive a restart).
@@ -551,7 +556,6 @@ export async function buildApp({
     bans,
     store: otpCounters,
     ...(typeof rateLimitStore === 'function' ? { shared: limiter } : {}),
-    channels: channelPrefs,
     ...(now ? { now } : {}),
   });
 
@@ -723,14 +727,6 @@ export async function buildApp({
 
   // Work and college email verification (T3.3). Links open the web app's confirm page.
   if (meRepo && emailVerificationRepo) {
-    const mailer =
-      emailProvider ??
-      createEmailProvider(
-        env.EMAIL_PROVIDER,
-        env.RESEND_API_KEY && env.EMAIL_FROM
-          ? { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM, replyTo: env.EMAIL_REPLY_TO }
-          : undefined,
-      );
     await app.register(emailVerificationRoutes, {
       prefix: '/v1',
       repo: emailVerificationRepo,
@@ -740,8 +736,6 @@ export async function buildApp({
       webAppUrl: env.WEB_APP_URL ?? 'http://localhost:3000',
       ...(now ? { now } : {}),
     });
-    if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockEmailProvider(mailer))
-      await app.register(devEmailOutboxRoutes, { provider: mailer });
   }
 
   // Walkthrough videos: owners add them, seekers and moderators watch them.
@@ -819,6 +813,7 @@ export async function buildApp({
     await app.register(sharingRoutes, {
       prefix: '/v1',
       repo: sharingRepo({ cipher }),
+      phoneNumbers: phoneOn,
       // The cover photo of a room shown in a person match (T5.4 follow-up).
       ...(listingPhotoStorage ? { photos: listingPhotoStorage } : {}),
     });
@@ -914,29 +909,22 @@ export async function buildApp({
 
   // Safety: trusted contacts, live location sharing, SOS and the contacts' page (T5.6).
   if (safetyRepo) {
-    const texter =
-      safetyTexter ??
-      createSafetyTexter(env, {
-        onFallback: (error) =>
-          app.log.warn({ error }, 'WhatsApp safety text failed; sending by SMS'),
-      });
     await app.register(safetyRoutes, {
       prefix: '/v1',
       repo: safetyRepo({ cipher }),
-      texter,
+      email: mailer,
       webAppUrl: env.WEB_APP_URL ?? 'http://localhost:3000',
     });
-    if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockSafetyTexter(texter))
-      await app.register(devSafetyOutboxRoutes, { texter });
   }
 
   // Changing the phone number: the old number confirmed here, the new one by Auth (FR-AUTH-03).
-  await app.register(phoneChangeRoutes, {
-    prefix: '/v1',
-    repo: phoneChanges,
-    hasher,
-    ...(now ? { now } : {}),
-  });
+  if (phoneOn)
+    await app.register(phoneChangeRoutes, {
+      prefix: '/v1',
+      repo: phoneChanges,
+      hasher,
+      ...(now ? { now } : {}),
+    });
 
   // Data export and account deletion (T6.5).
   if (privacyRepo)
@@ -1007,21 +995,46 @@ export async function buildApp({
   });
 
   // Supabase Auth Send SMS hook (only when its secret is configured; required outside local).
+  // A banned member's appeal from the sign-in screen (docs/07 S5): a code to the banned mailbox.
+  if (banAppealsRepo)
+    await app.register(banAppealRoutes, {
+      prefix: '/v1',
+      repo: banAppealsRepo,
+      hasher,
+      email: mailer,
+    });
+  if (env.SEND_EMAIL_HOOK_SECRETS)
+    await app.register(sendEmailHookRoutes, {
+      keys: parseWebhookSecrets(env.SEND_EMAIL_HOOK_SECRETS),
+      provider: mailer,
+      gate: createSendCodeGate({
+        kind: 'account_email',
+        hasher,
+        bans,
+        store: otpCounters,
+        ...(now ? { now } : {}),
+      }),
+      ...(now ? { nowSeconds: () => Math.floor(now() / 1000) } : {}),
+    });
+  // Phone sign-in, off for now (SMS_PROVIDER=none; founder, 28 Dec 2026).
   const sms =
     smsProvider ??
     createSmsProvider(env, {
       onFallback: (error) => app.log.warn({ error }, 'WhatsApp code failed; sending by SMS'),
     });
-  // A banned member's appeal from the sign-in screen (docs/07 S5): a code to the banned number.
-  if (banAppealsRepo)
-    await app.register(banAppealRoutes, { prefix: '/v1', repo: banAppealsRepo, hasher, sms });
-  if (env.SEND_SMS_HOOK_SECRETS) {
+  if (phoneOn && env.SEND_SMS_HOOK_SECRETS) {
     const keys = parseWebhookSecrets(env.SEND_SMS_HOOK_SECRETS);
     await app.register(sendSmsHookRoutes, {
       keys,
       provider: sms,
       channels: channelPrefs,
-      gate: createSendSmsGate({ hasher, bans, store: otpCounters, ...(now ? { now } : {}) }),
+      gate: createSendCodeGate({
+        kind: 'phone',
+        hasher,
+        bans,
+        store: otpCounters,
+        ...(now ? { now } : {}),
+      }),
       phoneChange: createPhoneChangeGate({
         repo: phoneChanges,
         hasher,
@@ -1030,7 +1043,12 @@ export async function buildApp({
       ...(now ? { nowSeconds: () => Math.floor(now() / 1000) } : {}),
     });
   }
-  if (env.APP_ENV === 'local' && env.NODE_ENV !== 'production' && isMockSmsProvider(sms)) {
+  if (
+    phoneOn &&
+    env.APP_ENV === 'local' &&
+    env.NODE_ENV !== 'production' &&
+    isMockSmsProvider(sms)
+  ) {
     await app.register(devSmsOutboxRoutes, { provider: sms });
   }
 

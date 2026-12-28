@@ -1,19 +1,19 @@
 /**
  * POST /v1/auth/otp-guard (docs/05 §2, §6.3; FR-AUTH-02, FR-AUTH-08; T2.3).
  *
- * Called by the app BEFORE asking Supabase Auth for an OTP. The phone and device id are HMAC'd at
+ * Called by the app BEFORE asking Supabase Auth for an OTP. The address and device id are HMAC'd at
  * once (never logged or stored raw).
  *
  * Order matters (code review + QA, T2.3):
- *  1. Limits are checked IP → device → phone with sliding windows, and NOTHING is recorded unless
+ *  1. Limits are checked IP → device → address with sliding windows, and NOTHING is recorded unless
  *     all three pass. A caller already over its own IP/device budget therefore cannot burn a
- *     victim's per-phone quota (targeted lockout), and rejected calls cost nobody anything.
+ *     victim's per-address quota (targeted lockout), and rejected calls cost nobody anything.
  *  2. Only then are bans checked. A request over any limit gets 429 before any ban lookup, so the
- *     limits also bound how fast anyone can probe whether a number is banned.
+ *     limits also bound how fast anyone can probe whether an address is banned.
  *
  * This endpoint is advisory: anyone with the public anon key can call Auth's /otp directly. The
- * enforceable part (banned phone, 5 OTPs SENT per phone per 15 min) is repeated in the Send SMS
- * hook via `createSendSmsGate`.
+ * enforceable part (banned address, 5 codes SENT per address per 15 min) is repeated in the Send
+ * Email hook via `createSendCodeGate`.
  */
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { OtpGuardRequest, OtpGuardResponse, OTP_LIMITS } from '@flatrimony/shared';
@@ -26,7 +26,6 @@ import {
 } from '../../lib/sliding-window.js';
 import type { RateLimitStore } from '../../lib/stores.js';
 import type { BansRepository } from './bans.js';
-import { savePref, type OtpChannelPrefs } from './otp-channel.js';
 
 export interface OtpGuardOptions {
   hasher: IdentifierHasher;
@@ -37,8 +36,6 @@ export interface OtpGuardOptions {
    * instance's memory: with several, each would allow the full number of codes.
    */
   shared?: RateLimitStore;
-  /** Remembers where the code should go for the Send SMS hook (T16.1). */
-  channels?: OtpChannelPrefs;
   now?: () => number;
 }
 
@@ -63,13 +60,13 @@ export const otpGuardRoutes: FastifyPluginAsyncZod<OtpGuardOptions> = async (app
     { schema: { body: OtpGuardRequest, response: { 200: OtpGuardResponse } } },
     async (req, reply) => {
       const t = now();
-      const phoneHash = opts.hasher('phone', req.body.phone);
+      const emailHash = opts.hasher('account_email', req.body.email);
       const deviceHash = opts.hasher('device', req.body.deviceId);
 
       const buckets: [string, SlidingWindowLimit][] = [
         [`${NS}:ip:${ipKey(req.ip)}`, OTP_LIMITS.perIp],
         [`${NS}:device:${deviceHash.toString('hex')}`, OTP_LIMITS.perDevice],
-        [`${NS}:phone:${phoneHash.toString('hex')}`, OTP_LIMITS.perPhone],
+        [`${NS}:email:${emailHash.toString('hex')}`, OTP_LIMITS.perAddress],
       ];
       const tooMany = (wait: number): never => {
         reply.header('retry-after', wait);
@@ -84,7 +81,7 @@ export const otpGuardRoutes: FastifyPluginAsyncZod<OtpGuardOptions> = async (app
         if (wait > 0) tooMany(wait);
       }
       // One by one, stopping at the first that is full: a caller over their own IP or device budget
-      // still cannot use up someone else's phone's.
+      // still cannot use up someone else's address's.
       if (opts.shared)
         for (const [key, limit] of buckets) {
           const { count, resetAt } = await opts.shared.hit(key, limit.windowMs, t);
@@ -92,19 +89,10 @@ export const otpGuardRoutes: FastifyPluginAsyncZod<OtpGuardOptions> = async (app
         }
       for (const [key, limit] of buckets) opts.store.record(key, limit, t);
 
-      if (await opts.bans.isBanned({ phoneHash, deviceHash })) {
+      if (await opts.bans.isBanned({ emailHash, deviceHash })) {
         req.log.info({ ban: true }, 'otp-guard: banned identity');
         throw new ApiError('auth.banned', { title: 'Not allowed', detail: BANNED_MESSAGE });
       }
-      await savePref(
-        opts.channels,
-        req.body.phone,
-        {
-          channel: req.body.channel ?? 'whatsapp',
-          ...(req.body.language ? { language: req.body.language } : {}),
-        },
-        (error) => req.log.warn({ error }, 'otp-guard: channel not saved'),
-      );
       return { allowed: true as const };
     },
   );
@@ -112,35 +100,40 @@ export const otpGuardRoutes: FastifyPluginAsyncZod<OtpGuardOptions> = async (app
 
 export type OtpGateDecision = { ok: true } | { ok: false };
 
-export interface SendSmsGate {
-  /** May an OTP be sent to this phone now? Same answer for "banned" and "over the limit". */
-  check(phone: string): Promise<OtpGateDecision>;
+export interface SendCodeGate {
+  /** May a code be sent to this address now? Same answer for "banned" and "over the limit". */
+  check(address: string): Promise<OtpGateDecision>;
   /** Counts a successful send (only then: a failed provider call must not use up the quota). */
-  recordSent(phone: string): void;
+  recordSent(address: string): void;
 }
 
 /**
- * Server-side enforcement used by the Send SMS hook (cannot be bypassed by skipping otp-guard):
- * banned phones get no OTP, and at most 5 OTPs are SENT per phone per 15 minutes. The limit is
- * checked before the ban so the hook is not a free ban oracle either.
+ * Server-side enforcement used by Supabase Auth's hooks (cannot be bypassed by skipping
+ * otp-guard): banned addresses get no code, and at most 5 codes are SENT per address per 15
+ * minutes. The limit is checked before the ban so the hook is not a free ban oracle either.
+ * `kind` is `phone` for the Send SMS hook, kept for when phone sign-in returns.
  */
-export function createSendSmsGate(opts: {
+export function createSendCodeGate(opts: {
+  kind: 'account_email' | 'phone';
   hasher: IdentifierHasher;
   bans: BansRepository;
   store: SlidingWindowStore;
   now?: () => number;
-}): SendSmsGate {
+}): SendCodeGate {
   const now = opts.now ?? Date.now;
-  const key = (phone: string) => `${NS}:sent:${opts.hasher('phone', phone).toString('hex')}`;
+  const hash = (address: string) => opts.hasher(opts.kind, address);
+  const key = (address: string) => `${NS}:sent:${opts.kind}:${hash(address).toString('hex')}`;
   return {
-    async check(phone) {
-      if (opts.store.peek(key(phone), OTP_LIMITS.perPhone, now()) > 0) return { ok: false };
-      if (await opts.bans.isBanned({ phoneHash: opts.hasher('phone', phone) }))
-        return { ok: false };
-      return { ok: true };
+    async check(address) {
+      if (opts.store.peek(key(address), OTP_LIMITS.perAddress, now()) > 0) return { ok: false };
+      const h = hash(address);
+      const banned = await opts.bans.isBanned(
+        opts.kind === 'phone' ? { phoneHash: h } : { emailHash: h },
+      );
+      return { ok: !banned };
     },
-    recordSent(phone) {
-      opts.store.record(key(phone), OTP_LIMITS.perPhone, now());
+    recordSent(address) {
+      opts.store.record(key(address), OTP_LIMITS.perAddress, now());
     },
   };
 }

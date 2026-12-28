@@ -90,9 +90,9 @@ const IST_OFFSET_MS = (5 * 60 + 30) * 60_000;
 export const istToday = (nowMs: number) =>
   new Date(nowMs + IST_OFFSET_MS).toISOString().slice(0, 10);
 
-const safeHash = (hasher: IdentifierHasher, phone: string): Buffer | null => {
+const safeHash = (hasher: IdentifierHasher, email: string): Buffer | null => {
   try {
-    return hasher('phone', phone);
+    return hasher('account_email', email);
   } catch {
     return null;
   }
@@ -126,16 +126,16 @@ function fromDbError(err: unknown): ApiError | null {
     );
   if (e?.code === 'P0001' && (err as Error).message === 'limit_exceeded')
     return new ApiError('limit_exceeded', { title: 'Too many items' });
-  if (e?.code === '23505' && e.constraint === 'user_contact_phone_hash_key')
+  if (e?.code === '23505' && e.constraint === 'user_contact_email_hash_key')
     return new ApiError('conflict', {
-      title: 'This number belongs to another account',
+      title: 'This email belongs to another account',
     });
   return null;
 }
 
-const isPhoneHashConflict = (err: unknown) => {
+const isEmailHashConflict = (err: unknown) => {
   const e = err as { code?: string; constraint?: string } | null;
-  return e?.code === '23505' && e.constraint === 'user_contact_phone_hash_key';
+  return e?.code === '23505' && e.constraint === 'user_contact_email_hash_key';
 };
 
 /** `W/"<version>"` for a profile version; parses either form back (null if absent or malformed). */
@@ -288,19 +288,18 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
       const errors = consentErrors(body.consents, await currentVersions(), { requireAll: true });
       if (errors.length > 0) throw invalid(errors);
 
-      // FR-AUTH-08: a banned number or device cannot create (or re-enter) an account. The phone is
-      // the one Supabase verified with the OTP, never a value from the request.
-      const phone = await repo.phoneOf(userId);
-      if (!phone)
+      // FR-AUTH-08: a banned address or device cannot create (or re-enter) an account. The address
+      // is the one Supabase confirmed (by code or by Google), never a value from the request.
+      const email = await repo.emailOf(userId);
+      if (!email)
         throw new ApiError('conflict', {
-          title: 'No verified phone',
-          detail: 'Sign in with your phone number first.',
+          title: 'No confirmed email',
+          detail: 'Sign in with Google or an emailed code first.',
         });
-      // Only Indian mobiles can sign in (send-SMS and before-user-created hooks); defence in depth.
-      const phoneHash = safeHash(opts.hasher, phone);
-      if (!phoneHash) throw new ApiError('conflict', { title: 'Unsupported phone number' });
+      const emailHash = safeHash(opts.hasher, email);
+      if (!emailHash) throw new ApiError('conflict', { title: 'Unsupported email address' });
       const deviceHash = opts.hasher('device', body.device.deviceId);
-      if (await opts.bans.isBanned({ phoneHash, deviceHash })) {
+      if (await opts.bans.isBanned({ emailHash, deviceHash })) {
         req.log.info({ ban: true }, 'bootstrap: banned identity');
         throw new ApiError('auth.banned', { title: 'Not allowed', detail: BANNED_MESSAGE });
       }
@@ -313,7 +312,7 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
           category: body.category,
           locale: body.locale,
         },
-        phoneHash,
+        emailHash,
         consents: body.consents,
         device: {
           deviceHash,
@@ -329,16 +328,16 @@ export const meRoutes: FastifyPluginAsyncZod<MeRoutesOptions> = async (app, opts
       try {
         ({ created } = await repo.bootstrap(userId, write));
       } catch (err) {
-        if (!isPhoneHashConflict(err)) throw fromDbError(err) ?? err;
-        // The number is on another account. If that account has since changed its number (and the
-        // old one was reassigned to this caller), move its stored hash to its current number.
-        const holder = await repo.phoneHashHolder(phoneHash);
-        const holderHash = holder?.phone ? safeHash(opts.hasher, holder.phone) : null;
-        if (!holder || holderHash?.equals(phoneHash)) throw fromDbError(err)!;
+        if (!isEmailHashConflict(err)) throw fromDbError(err) ?? err;
+        // The mailbox is on another account. If that account has since changed its address (and this
+        // caller now holds the old one), move its stored hash to its current address.
+        const holder = await repo.emailHashHolder(emailHash);
+        const holderHash = holder?.email ? safeHash(opts.hasher, holder.email) : null;
+        if (!holder || holderHash?.equals(emailHash)) throw fromDbError(err)!;
         try {
-          await repo.setPhoneHash(holder.userId, holderHash);
+          await repo.setEmailHash(holder.userId, holderHash);
         } catch {
-          await repo.setPhoneHash(holder.userId, null);
+          await repo.setEmailHash(holder.userId, null);
         }
         ({ created } = await rethrowDb(repo.bootstrap(userId, write)));
       }

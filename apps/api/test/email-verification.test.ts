@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
-import { mockEmailProvider, type EmailProvider } from '../src/lib/email.js';
+import { mockEmailProvider, type EmailProvider } from '@flatrimony/texting';
 import type { ProfileState } from '../src/modules/me/repository.js';
 import type {
   EmailConfirmOutcome,

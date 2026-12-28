@@ -25,7 +25,7 @@ import type {
 import { consentErrors, istToday } from '../src/modules/me/routes.js';
 
 const USER = '2b7e4c1a-9d3f-4e5a-8b6c-0d1e2f3a4b5c';
-const PHONE = '+919812345678';
+const EMAIL = 'karan@example.com';
 const DEVICE = 'install-0f8e2c7a9b';
 const PEPPER = randomBytes(32).toString('base64');
 const hasher = createIdentifierHasher(PEPPER);
@@ -41,13 +41,13 @@ interface FakeState {
   /** The DigiLocker verified name, when the test needs one (T3.1). */
   verifiedName?: string;
   versions: LegalVersions | null;
-  phone: string | null;
+  email: string | null;
   profile: (ProfileState & { row: BootstrapWrite['profile'] & ProfileUpdate }) | null;
   consents: ConsentRecord[];
   writes: BootstrapWrite[];
   updates: ProfileUpdate[];
-  /** Another account already holding the caller's phone hash. */
-  holder: { userId: string; phone: string | null; hash: Buffer } | null;
+  /** Another account already holding the caller's mailbox hash. */
+  holder: { userId: string; email: string | null; hash: Buffer } | null;
   repointed: { userId: string; hash: Buffer | null }[];
   /** Biodata writes the routes made: [part, body]. */
   biodata: [string, unknown][];
@@ -75,17 +75,17 @@ function fakeRepo(state: FakeState): MeRepository {
     async legalVersions() {
       return state.versions;
     },
-    async phoneOf() {
-      return state.phone;
+    async emailOf() {
+      return state.email;
     },
     async profileState() {
       return state.profile;
     },
     async bootstrap(_id, write) {
-      if (state.holder?.hash.equals(write.phoneHash))
+      if (state.holder?.hash.equals(write.emailHash))
         throw Object.assign(new Error('duplicate'), {
           code: '23505',
-          constraint: 'user_contact_phone_hash_key',
+          constraint: 'user_contact_email_hash_key',
         });
       if (state.dbError) throw state.dbError;
       state.writes.push(write);
@@ -134,10 +134,10 @@ function fakeRepo(state: FakeState): MeRepository {
       state.profile.version = String(Number(state.profile.version) + 1);
       return true;
     },
-    async phoneHashHolder(hash) {
+    async emailHashHolder(hash) {
       return state.holder && state.holder.hash.equals(hash) ? state.holder : null;
     },
-    async setPhoneHash(userId, hash) {
+    async setEmailHash(userId, hash) {
       state.repointed.push({ userId, hash });
       state.holder = null;
     },
@@ -239,12 +239,12 @@ afterEach(async () => {
 
 async function setup(
   overrides: Partial<FakeState> = {},
-  banned: { phone?: Buffer[]; device?: Buffer[] } = {},
+  banned: { email?: Buffer[]; device?: Buffer[] } = {},
   nowMs = NOW,
 ) {
   const state: FakeState = {
     versions: VERSIONS,
-    phone: PHONE.slice(1), // auth.users stores it without '+'
+    email: EMAIL,
     profile: null,
     consents: [],
     writes: [],
@@ -331,9 +331,9 @@ describe('POST /v1/me/bootstrap', () => {
     expect(again.statusCode).toBe(200);
     expect(again.json().displayName).toBe('Karan');
 
-    // Identifiers are hashed with the API pepper; the phone is the verified one, never the body's.
+    // Identifiers are hashed with the API pepper; the address is the confirmed one, never the body's.
     const write = state.writes[0]!;
-    expect(write.phoneHash.equals(hasher('phone', PHONE))).toBe(true);
+    expect(write.emailHash.equals(hasher('account_email', EMAIL))).toBe(true);
     expect(write.device.deviceHash.equals(hasher('device', DEVICE))).toBe(true);
     expect(write.device.integrityVerdict).toBe('unverified');
     expect(write.consents.map((c) => c.purpose)).toEqual(['terms', 'privacy']);
@@ -434,9 +434,9 @@ describe('POST /v1/me/bootstrap', () => {
     expect(res.json().code).toBe('upstream.unavailable');
   });
 
-  it('refuses banned phones and banned devices (FR-AUTH-08) without saying which', async () => {
+  it('refuses banned addresses and banned devices (FR-AUTH-08) without saying which', async () => {
     for (const banned of [
-      { phone: [hasher('phone', PHONE)] },
+      { email: [hasher('account_email', EMAIL)] },
       { device: [hasher('device', DEVICE)] },
     ]) {
       const { call, state } = await setup({}, banned);
@@ -449,8 +449,8 @@ describe('POST /v1/me/bootstrap', () => {
     }
   });
 
-  it('needs a verified phone on the auth user', async () => {
-    const { call } = await setup({ phone: null });
+  it('needs a confirmed email on the auth user', async () => {
+    const { call } = await setup({ email: null });
     expect((await call('POST', '/v1/me/bootstrap', bootstrapBody())).statusCode).toBe(409);
   });
 
@@ -490,7 +490,7 @@ describe('POST /v1/me/bootstrap', () => {
     expect(res.json().code).toBe('auth.account_deleted');
   });
 
-  it('never logs the phone number, device id or push token', async () => {
+  it('never logs the address, device id or push token', async () => {
     const { call, logs } = await setup();
     await call(
       'POST',
@@ -506,8 +506,7 @@ describe('POST /v1/me/bootstrap', () => {
     );
     const all = logs.join('\n');
     expect(logs.length).toBeGreaterThan(0);
-    for (const secret of [PHONE, PHONE.slice(1), DEVICE, 'secret-push'])
-      expect(all).not.toContain(secret);
+    for (const secret of [EMAIL, DEVICE, 'secret-push']) expect(all).not.toContain(secret);
   });
 });
 
@@ -892,19 +891,23 @@ describe('review fixes (T2.5)', () => {
     }
   });
 
-  it('a number still on another account is 409; a reassigned number moves the old hash', async () => {
-    const mine = hasher('phone', PHONE);
-    const other = await setup({ holder: { userId: 'u-old', phone: PHONE.slice(1), hash: mine } });
+  it('an address still on another account is 409; a reassigned one moves the old hash', async () => {
+    const mine = hasher('account_email', EMAIL);
+    const other = await setup({ holder: { userId: 'u-old', email: EMAIL, hash: mine } });
     expect((await other.call('POST', '/v1/me/bootstrap', bootstrapBody())).statusCode).toBe(409);
     expect(other.state.repointed).toEqual([]);
     await app!.close();
     app = undefined;
 
-    // The holder changed number since; the old number was reassigned to the caller.
-    const moved = await setup({ holder: { userId: 'u-old', phone: '919876543210', hash: mine } });
+    // The holder changed address since; the old one was reassigned to the caller.
+    const moved = await setup({
+      holder: { userId: 'u-old', email: 'new@example.com', hash: mine },
+    });
     expect((await moved.call('POST', '/v1/me/bootstrap', bootstrapBody())).statusCode).toBe(201);
     expect(moved.state.repointed).toHaveLength(1);
-    expect(moved.state.repointed[0]!.hash!.equals(hasher('phone', '+919876543210'))).toBe(true);
+    expect(moved.state.repointed[0]!.hash!.equals(hasher('account_email', 'new@example.com'))).toBe(
+      true,
+    );
   });
 });
 
@@ -1363,7 +1366,7 @@ describe('photos (T2.10)', () => {
   it('without storage the photo routes answer 503 and Me has no photos', async () => {
     const state = {
       versions: VERSIONS,
-      phone: null,
+      email: null,
       profile: profile(),
       consents: [],
       writes: [],

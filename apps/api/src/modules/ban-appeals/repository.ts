@@ -1,5 +1,5 @@
 /**
- * A banned member's appeal (docs/07 S5; migration 0052): which account a number belongs to and the
+ * A banned member's appeal (docs/07 S5; migration 0052): which account a mailbox belongs to and the
  * ban standing on it, one-time codes (hashes only), tickets, and the appeal itself.
  */
 import { sql } from 'kysely';
@@ -18,8 +18,11 @@ export type AppealState = {
 } | null;
 
 export interface BanAppealsRepository {
-  /** The account with this number (`91…`, as Auth stores it), if a ban stands on it. */
-  bannedAccount(authPhone: string): Promise<BannedAccount | null>;
+  /** The account with this address (as Auth stores it) or mailbox hash, if a ban stands on it. */
+  bannedAccount(
+    authEmail: string,
+    mailboxHash: Buffer,
+  ): Promise<(BannedAccount & { email: string }) | null>;
   /** The ban standing on this account now (null once lifted). */
   standingBan(userId: string): Promise<string | null>;
   /**
@@ -50,8 +53,12 @@ export interface BanAppealsRepository {
 
 export function pgBanAppealsRepository(db: Database): BanAppealsRepository {
   /** The latest ban on an account not overturned on appeal. */
-  const standing = (where: ReturnType<typeof sql>) => sql<{ user_id: string; action_id: string }>`
-    select u.id as user_id, a.id as action_id
+  const standing = (where: ReturnType<typeof sql>) => sql<{
+    user_id: string;
+    action_id: string;
+    email: string | null;
+  }>`
+    select u.id as user_id, a.id as action_id, u.email
       from auth.users u
       join public.profiles p on p.id = u.id and p.deleted_at is null
       join private.moderation_actions a on a.target_user = u.id and a.action = 'ban'
@@ -61,9 +68,14 @@ export function pgBanAppealsRepository(db: Database): BanAppealsRepository {
      order by a.created_at desc
      limit 1`;
   return {
-    async bannedAccount(authPhone) {
-      const r = (await standing(sql`u.phone = ${authPhone}`).execute(db)).rows[0];
-      return r ? { userId: r.user_id, actionId: r.action_id } : null;
+    async bannedAccount(authEmail, mailboxHash) {
+      const r = (
+        await standing(sql`(u.email = ${authEmail} or u.id in (
+          select c.user_id from private.user_contact c where c.email_hash = ${mailboxHash}))`).execute(
+          db,
+        )
+      ).rows[0];
+      return r?.email ? { userId: r.user_id, actionId: r.action_id, email: r.email } : null;
     },
 
     async standingBan(userId) {

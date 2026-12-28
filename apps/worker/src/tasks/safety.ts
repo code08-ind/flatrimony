@@ -3,22 +3,22 @@
  *
  * - **Expiry and purge** (`safety.purge`): a session past its end time is ended (at that time), and
  *   every ended session's location points are deleted, its link's token wiped from its alerts and
- *   any text still pending given up. Points never outlive their session by more than a tick.
- * - **Retries** (`safety.alerts`): a text to a trusted contact that failed when the API sent it is
+ *   any email still pending given up. Points never outlive their session by more than a tick.
+ * - **Retries** (`safety.alerts`): an email to a trusted contact that failed when the API sent it is
  *   tried again while the session is live, backing off (1, 2, 4, 8 minutes, ticks permitting), and
  *   given up after 5 tries; the app names a contact it could not reach.
  *
  * Batched and safe to run twice at once (SKIP LOCKED; each outcome recorded in its own statement).
- * Logs carry counts and ids only, never a number, a token, a text or a location.
+ * Logs carry counts and ids only, never an address, a token, a text or a location.
  */
 import { sql } from 'kysely';
 import type { FieldCipher } from '@flatrimony/field-crypto';
 import { t } from '@flatrimony/i18n';
-import type { SafetyTexter } from '@flatrimony/texting';
+import type { EmailProvider } from '@flatrimony/texting';
 import type { Task } from '../runner.js';
 
 export const BATCH = 500;
-/** Texts tried at most this many times (the API's own try included). */
+/** Emails tried at most this many times (the API's own try included). */
 export const MAX_ATTEMPTS = 5;
 
 export function safetyPurge(batch = BATCH): Task {
@@ -57,7 +57,7 @@ export function safetyPurge(batch = BATCH): Task {
 
 export function safetyAlertRetries(deps: {
   cipher: FieldCipher;
-  texter: SafetyTexter;
+  email: EmailProvider;
   webAppUrl: string;
   batch?: number;
   sendTimeoutMs?: number;
@@ -69,7 +69,7 @@ export function safetyAlertRetries(deps: {
       let sent = 0;
       let failed = 0;
       let retried = 0;
-      // Claim first, in one short statement: each due text gets its try counted and stamped, so
+      // Claim first, in one short statement: each due email gets its try counted and stamped, so
       // no other run (nor the API's own first try, a minute's grace) sends it at the same time.
       // The sends then happen outside any transaction, each outcome recorded on its own.
       const { rows } = await sql<{
@@ -79,7 +79,7 @@ export function safetyAlertRetries(deps: {
         type: 'visit' | 'sos';
         locale: 'en' | 'hi';
         token_enc: Buffer | null;
-        phone_enc: Buffer | null;
+        email_enc: Buffer | null;
         first_name: string;
         attempts: number;
       }>`
@@ -100,7 +100,7 @@ export function safetyAlertRetries(deps: {
             from due where a.id = due.id
           returning a.id, a.session_id, a.contact_id, a.locale, a.token_enc, a.attempts
         )
-        select c.id, c.session_id, s.user_id, s.type, c.locale, c.token_enc, t.phone_enc,
+        select c.id, c.session_id, s.user_id, s.type, c.locale, c.token_enc, t.email_enc,
                p.display_name as first_name, c.attempts
           from claimed c
           join public.safety_sessions s on s.id = c.session_id
@@ -116,19 +116,28 @@ export function safetyAlertRetries(deps: {
 
       for (const r of rows) {
         // A contact removed since, or a token already wiped: nothing left to send.
-        if (!r.phone_enc || !r.token_enc) {
+        if (!r.email_enc || !r.token_enc) {
           await record(r.id, 'failed');
           failed += 1;
           continue;
         }
         try {
-          const phone = deps.cipher.decrypt(r.phone_enc, r.user_id);
+          const to = deps.cipher.decrypt(r.email_enc, r.user_id);
           const token = deps.cipher.decrypt(r.token_enc, r.session_id);
           const parts = { name: r.first_name, url: `${deps.webAppUrl}/${r.locale}/s#${token}` };
-          const text = t(r.locale, r.type === 'sos' ? 'sms.safety.sos' : 'sms.safety.visit', parts);
-          // The parts are for the WhatsApp template, the text for SMS.
-          await deps.texter.send(
-            { phone, text, kind: r.type, locale: r.locale, ...parts },
+          const sos = r.type === 'sos';
+          await deps.email.send(
+            {
+              to,
+              subject: t(
+                r.locale,
+                sos ? 'email.safety.sos.subject' : 'email.safety.visit.subject',
+                parts,
+              ),
+              text: t(r.locale, sos ? 'email.safety.sos.text' : 'email.safety.visit.text', parts),
+              // The API's own first try used this key too: one that did arrive is not sent twice.
+              idempotencyKey: `safety-${r.id}`,
+            },
             AbortSignal.timeout(deps.sendTimeoutMs ?? 5_000),
           );
           await record(r.id, 'sent');
@@ -136,7 +145,7 @@ export function safetyAlertRetries(deps: {
         } catch (err) {
           const giveUp = r.attempts >= MAX_ATTEMPTS;
           if (giveUp) await record(r.id, 'failed');
-          log.warn('safety text not sent', { alertId: r.id, err: (err as Error).name, giveUp });
+          log.warn('safety email not sent', { alertId: r.id, err: (err as Error).name, giveUp });
           if (giveUp) failed += 1;
           else retried += 1;
         }

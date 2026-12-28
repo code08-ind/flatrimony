@@ -245,7 +245,7 @@ password_requirements = ""
 
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-email_sent = 2
+email_sent = 200
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -268,24 +268,25 @@ web3 = 30
 [auth.email]
 # Allow/disallow the email provider. When false, users can't sign up or sign in with email.
 # To block new signups only, set enable_signup = false under [auth] instead.
-# Flatrimony: phone OTP only (FR-AUTH-01); no email accounts.
-enabled = false
+# Flatrimony: a 6-digit code to any address, or Google (FR-AUTH-01). Never a password: see
+# [auth.hook.password_verification_attempt].
+enabled = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
 # If enabled, users will need to provide their current password to change their password, unless
 # they signed in with a one-time password, magic link, or recovery link.
 # require_current_password = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-max_frequency = "1s"
+max_frequency = "30s"
 # Number of characters used in the email OTP.
 otp_length = 6
-# Number of seconds before the email OTP expires (defaults to 1 hour).
-otp_expiry = 3600
+# Number of seconds before the email OTP expires. The email says 10 minutes (email.code.expiry).
+otp_expiry = 600
 
 # Use a production-ready SMTP server
 # [auth.email.smtp]
@@ -311,8 +312,9 @@ otp_expiry = 3600
 [auth.sms]
 # Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
 # To block new signups only, set enable_signup = false under [auth] instead.
-# Flatrimony: phone OTP is the only sign-in method (FR-AUTH-01); SMS goes through the Send SMS hook.
-enabled = true
+# Flatrimony: off for now (founder, 28 Dec 2026; migration 0069). When on, SMS goes through the
+# Send SMS hook.
+enabled = false
 # If enabled, users need to confirm their phone number before signing in.
 # Flatrimony: a phone number counts only after its OTP is verified (QA T2.2 D1/D2: without this,
 # /signup with phone+password and PUT /user {phone} skip the OTP entirely).
@@ -340,18 +342,26 @@ max_frequency = "30s"
 # Generate the shared secret with `pnpm dev:secrets` (writes supabase/.env and apps/api/.env.local).
 # LOCAL ONLY: never `supabase config push` this file to staging/production. The hosted projects set
 # the hook URI (the API's Cloud Run URL) and its secret in the Supabase dashboard.
-[auth.hook.send_sms]
+[auth.hook.send_email]
 enabled = true
+uri = "http://host.docker.internal:8080/webhooks/auth/send-email"
+secrets = "env(SEND_EMAIL_HOOK_SECRETS)"
+
+# Phone sign-in is off for now (founder, 28 Dec 2026): to bring it back, enable this hook,
+# [auth.sms] and [auth.sms.twilio], and set SMS_PROVIDER on the API.
+[auth.hook.send_sms]
+enabled = false
 uri = "http://host.docker.internal:8080/webhooks/auth/send-sms"
 secrets = "env(SEND_SMS_HOOK_SECRETS)"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-# Flatrimony: refuse anything but an Indian mobile before Auth creates a user (migration 0006, T2.2).
+# Flatrimony: every account has an email address; phone-only and anonymous sign-ups are refused
+# before Auth creates a user (migration 0069).
 [auth.hook.before_user_created]
 enabled = true
 uri = "pg-functions://postgres/public/hook_before_user_created"
 
-# Reject every password attempt and revoke sessions: phone OTP is the only sign-in (migration 0006).
+# Reject every password attempt and revoke sessions: sign-in is by Google or an emailed code.
 [auth.hook.password_verification_attempt]
 enabled = true
 uri = "pg-functions://postgres/public/hook_password_verification_attempt"
@@ -367,7 +377,7 @@ uri = "pg-functions://postgres/public/hook_password_verification_attempt"
 # goes through [auth.hook.send_sms] (Auth never calls the provider while the hook is on). This
 # entry is an inert placeholder with no credentials; the real DLT provider sits behind the API.
 [auth.sms.twilio]
-enabled = true
+enabled = false
 account_sid = "unused-send-sms-hook"
 message_service_sid = "unused-send-sms-hook"
 auth_token = "unused-send-sms-hook"
@@ -398,6 +408,14 @@ max_frequency = "5s"
 # Use an external OAuth provider. The full list of providers are: `apple`, `azure`, `bitbucket`,
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
+# Sign in with Google (FR-AUTH-01). Needs a Google Cloud OAuth client of type "Web application"
+# (docs/runbooks/google-sign-in.md): set enabled = true and the two values in supabase/.env.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+skip_nonce_check = false
+
 [auth.external.apple]
 enabled = false
 client_id = ""

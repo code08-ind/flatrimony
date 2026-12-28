@@ -5,10 +5,11 @@
  * (`set local app.actor_id`) and re-reads their role FOR SHARE (`private.lock_staff_role`): a role
  * removed or changed since the request began stops the write, and cannot change until it commits.
  * The database's own triggers check the role again on every moderation action and audit it. Moderation actions are never rewritten; a report, once decided,
- * stays decided. Members are shown by id and display name; phone numbers and addresses only through
+ * stays decided. Members are shown by id and display name; emails and street addresses only through
  * `revealPii`, which writes the reason to the audit log first (FR-ADM-04).
  */
 import { sql, type Transaction } from 'kysely';
+import { emailHint } from '@flatrimony/shared';
 import type { ENUMS } from '@flatrimony/shared';
 import {
   CONFIG_RULES,
@@ -116,11 +117,11 @@ export interface AdminRepository {
   ): Promise<'ok' | 'not_found' | 'already_reviewed'>;
   member(userId: string, now: Date): Promise<MemberViewRow | null>;
   /** The member with this number, the search audited; null if nobody has it. */
-  findByPhone(staff: Staff, phone: string, reason: string): Promise<string | null>;
+  findByEmail(staff: Staff, email: string, reason: string): Promise<string | null>;
   revealPii(
     staff: Staff,
     userId: string,
-    field: 'phone' | 'address',
+    field: 'email' | 'address',
     reason: string,
     listingId?: string,
   ): Promise<string | null>;
@@ -129,7 +130,7 @@ export interface AdminRepository {
     userId: string,
     reason: string,
     reportId?: string,
-  ): Promise<{ actionId: string; phone: boolean; devices: number; digilocker: boolean } | null>;
+  ): Promise<{ actionId: string; email: boolean; devices: number; digilocker: boolean } | null>;
   /** Every scenario question, active or not, with how many members answered it (FR-ADM-07). */
   scenarioQuestions(): Promise<AdminScenarioQuestion[]>;
   createScenarioQuestion(
@@ -144,13 +145,13 @@ export interface AdminRepository {
   ): Promise<{ status: 'ok' | 'not_found' | 'option_in_use' }>;
 
   /**
-   * A member who lost their old number gets a new one after support checked it is them (FR-AUTH-03):
+   * A member who lost their old mailbox gets a new address after support checked it is them (FR-AUTH-03):
    * confirmed at once, every session ended, pushes to the old phones stopped, audited with the reason.
    */
-  changePhone(
+  changeEmail(
     staff: Staff,
     userId: string,
-    newPhone: string,
+    newEmail: string,
     reason: string,
   ): Promise<
     { status: 'ok'; sessionsEnded: number } | { status: 'not_found' | 'same' | 'in_use' | 'banned' }
@@ -217,12 +218,12 @@ export interface AdminRepository {
   /** A paid purchase's provider payment id and amount (for the provider refund call). */
   paidPurchase(purchaseId: string): Promise<{ paymentId: string; amountPaise: number } | null>;
   /**
-   * Marks the account with this test number as a review account: verified without DigiLocker,
-   * matched with the other review accounts. not_found: no account with a profile for the number.
+   * Marks the account with this test address as a review account: verified without DigiLocker,
+   * matched with the other review accounts. not_found: no account with a profile for the address.
    */
   markReviewAccount(
     staff: Staff,
-    phone: string,
+    email: string,
     gender: 'female' | 'male',
   ): Promise<
     | { status: 'ok'; userId: string; matchesCreated: number }
@@ -334,7 +335,7 @@ export interface MemberViewRow {
     createdAt: Date;
     lastActiveAt: Date | null;
   };
-  phoneMasked: string | null;
+  emailMasked: string | null;
   verifications: { type: string; status: string; completedAt: Date | null }[];
   listings: { id: string; title: string; status: string }[];
   stay: MemberStayRow | null;
@@ -599,25 +600,32 @@ async function insertAction(
   return rows[0]!.id;
 }
 
+/** The address as Supabase Auth stores it (lower case). */
+const authEmail = (email: string) => email.trim().toLowerCase();
+
 export function pgAdminRepository(
   db: Database,
   deps: { hasher: IdentifierHasher; cipher: FieldCipher },
 ): AdminRepository {
+  /** The mailbox's lookup hash, or null when the address is not one we could hash. */
+  const mailboxHash = (email: string): Buffer | null => {
+    try {
+      return deps.hasher('account_email', email);
+    } catch {
+      return null;
+    }
+  };
+
   /** Bans a member by every hash we hold for them, suspends them for good and signs them out. */
   async function banIn(tx: Tx, staff: Staff, userId: string, reason: string, reportId?: string) {
-    const who = await sql<{ phone: string | null; dl: Buffer | null }>`
-      select u.phone, i.digilocker_id_hash as dl
+    const who = await sql<{ email: string | null; dl: Buffer | null }>`
+      select u.email, i.digilocker_id_hash as dl
         from auth.users u join public.profiles p on p.id = u.id
         left join private.identity_records i on i.user_id = u.id
        where u.id = ${userId} for update of p`.execute(tx);
     const w = who.rows[0];
     if (!w) return null;
-    let phoneHash: Buffer | null;
-    try {
-      phoneHash = w.phone ? deps.hasher('phone', w.phone) : null;
-    } catch {
-      phoneHash = null; // not an Indian mobile: nothing to ban by
-    }
+    const emailHash = w.email ? mailboxHash(w.email) : null;
     const devices = await sql<{ device_hash: Buffer }>`
       select distinct device_hash from public.devices where user_id = ${userId}`.execute(tx);
     const actionId = await insertAction(tx, staff, {
@@ -627,12 +635,12 @@ export function pgAdminRepository(
       reportId: reportId ?? null,
     });
     const rows = [
-      ...(phoneHash || w.dl ? [{ phone: phoneHash, device: null, dl: w.dl }] : []),
-      ...devices.rows.map((d) => ({ phone: null, device: d.device_hash, dl: null })),
+      ...(emailHash || w.dl ? [{ email: emailHash, device: null, dl: w.dl }] : []),
+      ...devices.rows.map((d) => ({ email: null, device: d.device_hash, dl: null })),
     ];
     for (const r of rows)
-      await sql`insert into private.banned_identities (phone_hash, device_hash, digilocker_id_hash, reason, created_by, action_id)
-                values (${r.phone}, ${r.device}, ${r.dl}, ${reason.slice(0, 500)}, ${staff.id}, ${actionId})`.execute(
+      await sql`insert into private.banned_identities (email_hash, device_hash, digilocker_id_hash, reason, created_by, action_id)
+                values (${r.email}, ${r.device}, ${r.dl}, ${reason.slice(0, 500)}, ${staff.id}, ${actionId})`.execute(
         tx,
       );
     await sql`update public.profiles set suspended_until = 'infinity' where id = ${userId}`.execute(
@@ -640,7 +648,7 @@ export function pgAdminRepository(
     );
     await sql`delete from auth.sessions where user_id = ${userId}`.execute(tx);
     await sql`update public.devices set push_token = null where user_id = ${userId}`.execute(tx);
-    return { actionId, phone: !!phoneHash, devices: devices.rows.length, digilocker: !!w.dl };
+    return { actionId, email: !!emailHash, devices: devices.rows.length, digilocker: !!w.dl };
   }
 
   return {
@@ -1214,13 +1222,13 @@ export function pgAdminRepository(
         suspended_until: Date | null;
         created_at: Date;
         last_active_at: Date | null;
-        phone: string | null;
+        email: string | null;
       }>`
         select p.id, p.display_name, p.deleted_at is not null as deleted, p.intent::text as intent,
                p.category::text as category, p.is_identity_verified, p.verified_gender::text as verified_gender,
                p.is_paused, p.review_hold_at is not null as on_hold,
                case when p.suspended_until = 'infinity' then null else p.suspended_until end as suspended_until,
-               p.created_at, p.last_active_at, u.phone
+               p.created_at, p.last_active_at, u.email
           from public.profiles p join auth.users u on u.id = p.id
          where p.id = ${userId}`.execute(db);
       const p = rows[0];
@@ -1311,7 +1319,7 @@ export function pgAdminRepository(
           createdAt: p.created_at,
           lastActiveAt: p.last_active_at,
         },
-        phoneMasked: p.phone ? `•••••••${p.phone.slice(-2)}` : null,
+        emailMasked: p.email ? emailHint(p.email) : null,
         verifications,
         listings,
         stay,
@@ -1322,13 +1330,13 @@ export function pgAdminRepository(
       };
     },
 
-    async findByPhone(staff, phone, reason) {
+    async findByEmail(staff, email, reason) {
       return db.transaction().execute(async (tx) => {
         await actAs(tx, staff);
         const found = (
           await sql<{ id: string }>`
             select u.id from auth.users u join public.profiles p on p.id = u.id
-             where u.phone = ${phone.replace(/^\+/, '')}`.execute(tx)
+             where u.email = ${authEmail(email)}`.execute(tx)
         ).rows[0];
         if (!found) return null;
         await tx
@@ -1339,7 +1347,7 @@ export function pgAdminRepository(
             action: 'admin.member.lookup',
             target_type: 'user',
             target_id: found.id,
-            // The reason, never the number (docs/03 §13.1).
+            // The reason, never the address (docs/03 §13.1).
             metadata: JSON.stringify({ reason }),
           })
           .execute();
@@ -1352,14 +1360,13 @@ export function pgAdminRepository(
         // The most sensitive route: the role is re-read here too.
         await actAs(tx, staff);
         let value: string | null;
-        if (field === 'phone') {
+        if (field === 'email') {
           value =
             (
               await sql<{
-                phone: string | null;
-              }>`select phone from auth.users where id = ${userId}`.execute(tx)
-            ).rows[0]?.phone ?? null;
-          if (value) value = `+${value}`;
+                email: string | null;
+              }>`select email from auth.users where id = ${userId}`.execute(tx)
+            ).rows[0]?.email ?? null;
         } else {
           const l = (
             await sql<{ address_enc: Buffer | null }>`select address_enc from public.listings
@@ -1375,8 +1382,8 @@ export function pgAdminRepository(
             actor_id: staff.id,
             actor_role: staff.role,
             action: `admin.pii.${field}`,
-            target_type: field === 'phone' ? 'user' : 'listing',
-            target_id: field === 'phone' ? userId : listingId!,
+            target_type: field === 'email' ? 'user' : 'listing',
+            target_id: field === 'email' ? userId : listingId!,
             metadata: JSON.stringify({ reason, userId }),
           })
           .execute();
@@ -1456,35 +1463,53 @@ export function pgAdminRepository(
       });
     },
 
-    async changePhone(staff, userId, newPhone, reason) {
-      // Supabase Auth keeps the number without its '+'.
-      const digits = newPhone.replace(/^\+/, '');
+    async changeEmail(staff, userId, newEmail, reason) {
+      const address = authEmail(newEmail);
+      const hash = deps.hasher('account_email', address);
       return db.transaction().execute(async (tx) => {
         await actAs(tx, staff);
         const member = (
-          await sql<{ phone: string | null }>`
-            select u.phone from auth.users u join public.profiles p on p.id = u.id
+          await sql<{ email: string | null }>`
+            select u.email from auth.users u join public.profiles p on p.id = u.id
              where u.id = ${userId} and p.deleted_at is null
              for update of u`.execute(tx)
         ).rows[0];
         if (!member) return { status: 'not_found' as const };
-        if (member.phone === digits) return { status: 'same' as const };
-        const taken =
-          await sql`select 1 from auth.users where phone = ${digits} and id <> ${userId}`.execute(
-            tx,
-          );
+        if (member.email === address) return { status: 'same' as const };
+        const taken = await sql`
+          select 1 from auth.users where email = ${address} and id <> ${userId}
+          union all
+          select 1 from private.user_contact where email_hash = ${hash} and user_id <> ${userId}`.execute(
+          tx,
+        );
         if (taken.rows.length) return { status: 'in_use' as const };
         const banned = await sql`select 1 from private.banned_identities
-                                  where phone_hash = ${deps.hasher('phone', newPhone)}`.execute(tx);
+                                  where email_hash = ${hash}`.execute(tx);
         if (banned.rows.length) return { status: 'banned' as const };
         await sql`
           update auth.users
-             set phone = ${digits}, phone_confirmed_at = now(), phone_change = '',
-                 phone_change_token = '', phone_change_sent_at = null, updated_at = now()
+             set email = ${address}, email_confirmed_at = now(), email_change = '',
+                 email_change_token_new = '', email_change_token_current = '',
+                 email_change_confirm_status = 0, email_change_sent_at = null, updated_at = now()
            where id = ${userId}`.execute(tx);
-        // Whoever has the lost phone is signed out (refresh tokens go with their sessions).
+        // The old mailbox's Google account must not open this account any more; the email identity
+        // is the new address. Codes already sent to the old one are void.
+        await sql`delete from auth.identities where user_id = ${userId} and provider <> 'email'`.execute(
+          tx,
+        );
+        await sql`
+          insert into auth.identities
+                 (user_id, provider, provider_id, identity_data, created_at, updated_at)
+          values (${userId}::uuid, 'email', ${userId}::text,
+                  jsonb_build_object('sub', ${userId}::text, 'email', ${address}::text,
+                                     'email_verified', true, 'phone_verified', false), now(), now())
+          on conflict (provider_id, provider) do update
+            set identity_data = excluded.identity_data, updated_at = now()`.execute(tx);
+        await sql`delete from auth.one_time_tokens where user_id = ${userId}`.execute(tx);
+        await sql`update private.user_contact set email_hash = ${hash}
+                   where user_id = ${userId}`.execute(tx);
+        // Whoever holds the old mailbox is signed out (refresh tokens go with their sessions).
         const ended = await sql`delete from auth.sessions where user_id = ${userId}`.execute(tx);
-        await sql`delete from private.phone_change_grants where user_id = ${userId}`.execute(tx);
         await sql`update public.devices set push_token = null
                    where user_id = ${userId} and push_token is not null`.execute(tx);
         const sessionsEnded = Number(ended.numAffectedRows ?? 0);
@@ -1493,10 +1518,10 @@ export function pgAdminRepository(
           .values({
             actor_id: staff.id,
             actor_role: staff.role,
-            action: 'admin.phone.change',
+            action: 'admin.email.change',
             target_type: 'user',
             target_id: userId,
-            // The reason, never a number (docs/03 §13.1).
+            // The reason, never an address (docs/03 §13.1).
             metadata: JSON.stringify({ reason, sessionsEnded }),
           })
           .execute();
@@ -1872,20 +1897,19 @@ export function pgAdminRepository(
       }));
     },
 
-    async markReviewAccount(staff, phone, gender) {
+    async markReviewAccount(staff, email, gender) {
       return db.transaction().execute(async (tx) => {
-        // Supabase Auth keeps the number without its '+'.
         const user = (
           await sql<{ id: string; dob: string | null }>`
             select p.id, p.date_of_birth::text as dob from auth.users u
               join public.profiles p on p.id = u.id
-             where u.phone = ${phone.replace(/^\+/, '')} and p.deleted_at is null
+             where u.email = ${authEmail(email)} and p.deleted_at is null
              for update of p`.execute(tx)
         ).rows[0];
         if (!user) return { status: 'not_found' as const };
         const userId = user.id;
         const placeholder = deps.hasher('digilocker', `play-review-account:${userId}`);
-        // Never over a real DigiLocker identity: this is for test numbers only.
+        // Never over a real DigiLocker identity: this is for test accounts only.
         const existing = (
           await sql<{
             hash: Buffer;

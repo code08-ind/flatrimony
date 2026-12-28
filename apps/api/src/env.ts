@@ -32,6 +32,18 @@ const isLocalOrigin = (origin: string) => {
   return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 };
 
+const HookSecrets = z
+  .string()
+  .optional()
+  .superRefine((v, ctx) => {
+    if (v === undefined) return;
+    try {
+      parseWebhookSecrets(v);
+    } catch (err) {
+      ctx.addIssue({ code: 'custom', message: (err as Error).message });
+    }
+  });
+
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(['production', 'development', 'test']).default('development'),
   APP_ENV: z.enum(['local', 'staging', 'production']).default('local'),
@@ -56,18 +68,10 @@ export const EnvSchema = z.object({
   SUPABASE_JWT_ISSUER: z.string().url().optional(),
   SUPABASE_JWKS_URL: z.string().url().optional(),
   SUPABASE_JWT_SECRET: z.string().min(32).optional(),
-  /** Standard Webhooks secret(s) for the Supabase Auth Send SMS hook: `v1,whsec_<base64>`. */
-  SEND_SMS_HOOK_SECRETS: z
-    .string()
-    .optional()
-    .superRefine((v, ctx) => {
-      if (v === undefined) return;
-      try {
-        parseWebhookSecrets(v);
-      } catch (err) {
-        ctx.addIssue({ code: 'custom', message: (err as Error).message });
-      }
-    }),
+  /** Standard Webhooks secret(s) for the Supabase Auth Send Email hook: `v1,whsec_<base64>`. */
+  SEND_EMAIL_HOOK_SECRETS: HookSecrets,
+  /** The same for the Send SMS hook; only with phone sign-in (SMS_PROVIDER other than none). */
+  SEND_SMS_HOOK_SECRETS: HookSecrets,
   /** AES-256-GCM key for encrypted fields (verified names; docs/04 §13): `v1:<base64 of 32 bytes>`. */
   FIELD_ENCRYPTION_KEY: z
     .string()
@@ -202,7 +206,7 @@ export const EnvSchema = z.object({
    * production). `whatsapp` sends through Meta's WhatsApp Cloud API and falls back to Message
    * Central SMS when that is configured. `message_central` sends SMS only.
    */
-  SMS_PROVIDER: z.enum(['mock', 'whatsapp', 'message_central']).default('mock'),
+  SMS_PROVIDER: z.enum(['none', 'mock', 'whatsapp', 'message_central']).default('none'),
   /** WhatsApp Cloud API (SMS_PROVIDER=whatsapp). The token is a Secret Manager secret. */
   WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),
@@ -401,8 +405,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
         'SUPABASE_JWT_ISSUER and SUPABASE_JWKS_URL (or SUPABASE_JWT_SECRET) are required outside local development',
       );
     }
-    if (!env.SEND_SMS_HOOK_SECRETS) {
-      throw new Error('SEND_SMS_HOOK_SECRETS is required outside local development');
+    if (!env.SEND_EMAIL_HOOK_SECRETS)
+      throw new Error('SEND_EMAIL_HOOK_SECRETS is required outside local development');
+    if (env.SMS_PROVIDER !== 'none' && !env.SEND_SMS_HOOK_SECRETS) {
+      throw new Error(
+        'SEND_SMS_HOOK_SECRETS is required with SMS_PROVIDER outside local development',
+      );
     }
     if (!env.HASH_PEPPER) throw new Error('HASH_PEPPER is required outside local development');
     if (!env.FIELD_ENCRYPTION_KEY)

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/env.js';
+import { createIdentifierHasher } from '../src/lib/hashing.js';
+import { memoryOtpChannelPrefs, savePref } from '../src/modules/auth/otp-channel.js';
 import { signWebhook } from '../src/lib/standard-webhooks.js';
 
 const PHONE = '+919812345678';
@@ -25,9 +27,9 @@ describe('env', () => {
         MESSAGE_CENTRAL_CUSTOMER_ID: 'c',
       }),
     ).toThrow(/incomplete/);
-    expect(() => loadEnv({ NODE_ENV: 'test', MESSAGE_CENTRAL_TEMPLATE_ID: 't' })).toThrow(
-      /go together/,
-    );
+    expect(() =>
+      loadEnv({ NODE_ENV: 'test', SMS_PROVIDER: 'mock', MESSAGE_CENTRAL_TEMPLATE_ID: 't' }),
+    ).toThrow(/go together/);
     const ok = loadEnv({
       NODE_ENV: 'test',
       SMS_PROVIDER: 'whatsapp',
@@ -50,15 +52,18 @@ describe('channel from the app to the hook', () => {
     open = [];
   });
 
-  it('otp-guard records the channel and language; the hook hands them to the provider', async () => {
+  it('the hook hands the chosen channel and language to the provider', async () => {
     const got: unknown[] = [];
+    const pepper = randomBytes(32).toString('base64');
+    const prefs = memoryOtpChannelPrefs({ hasher: createIdentifierHasher(pepper) });
     const app = await buildApp({
       env: loadEnv({
         NODE_ENV: 'test',
-        HASH_PEPPER: randomBytes(32).toString('base64'),
+        HASH_PEPPER: pepper,
         SEND_SMS_HOOK_SECRETS: `v1,whsec_${secretB64}`,
       }),
       smsProvider: { name: 'rec', sendOtp: async (m) => void got.push(m) },
+      otpChannels: () => prefs,
       logStream: { write: () => undefined },
     });
     open.push(app);
@@ -81,23 +86,17 @@ describe('channel from the app to the hook', () => {
         payload: body,
       });
     };
-    const guard = (extra: object) =>
-      app.inject({
-        method: 'POST',
-        url: '/v1/auth/otp-guard',
-        payload: { phone: PHONE, deviceId: 'device-12345678', ...extra },
-      });
-    expect((await deliver()).statusCode).toBe(200); // no guard call: no channel
-    expect((await guard({ channel: 'sms', language: 'hi' })).statusCode).toBe(200);
+    expect((await deliver()).statusCode).toBe(200); // nothing chosen: no channel
+    const fail = () => expect.unreachable();
+    await savePref(prefs, PHONE, { channel: 'sms', language: 'hi' }, fail);
     expect((await deliver()).statusCode).toBe(200);
-    expect((await guard({})).statusCode).toBe(200);
+    await savePref(prefs, PHONE, { channel: 'whatsapp' }, fail);
     expect((await deliver()).statusCode).toBe(200);
     expect(got).toEqual([
       { phone: PHONE, otp: '123456' },
       { phone: PHONE, otp: '123456', channel: 'sms', language: 'hi' },
       { phone: PHONE, otp: '123456', channel: 'whatsapp' },
     ]);
-    expect((await guard({ channel: 'telegram' })).statusCode).toBe(422);
   });
 
   it('a store that fails or hangs never stops the code', async () => {
@@ -117,12 +116,10 @@ describe('channel from the app to the hook', () => {
     });
     open.push(app);
     for (mode of ['throw', 'hang'] as const) {
-      const guard = await app.inject({
-        method: 'POST',
-        url: '/v1/auth/otp-guard',
-        payload: { phone: PHONE, deviceId: 'device-12345678', channel: 'sms' },
-      });
-      expect(guard.statusCode).toBe(200);
+      const errors: string[] = [];
+      const store = { set: broken, get: broken };
+      await savePref(store, PHONE, { channel: 'sms' }, (e) => errors.push(e));
+      expect(errors).toHaveLength(1);
       const id = `msg_${randomUUID()}`;
       const ts = Math.floor(Date.now() / 1000);
       const body = JSON.stringify({

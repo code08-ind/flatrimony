@@ -5,7 +5,7 @@ import {
   EmailRejected,
   EmailUnavailable,
   resendEmailProvider,
-} from '../src/lib/email.js';
+} from '@flatrimony/texting';
 import { emailVerificationMessage } from '../src/modules/verification/email-message.js';
 
 const msg = {

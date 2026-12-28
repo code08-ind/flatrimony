@@ -2378,5 +2378,33 @@
     "title": "Update Flatrimony",
     "body": "This version of the app no longer works. Get the new one from Google Play: your account and chats stay as they are.",
     "button": "Open Google Play"
+  },
+  "email": {
+    "code": {
+      "signIn": {
+        "subject": "{code} is your Flatrimony code",
+        "lead": "Your code to sign in to Flatrimony:"
+      },
+      "change": {
+        "subject": "{code} is your Flatrimony code to change your email",
+        "lead": "Your code to change the email address of your Flatrimony account:"
+      },
+      "appeal": {
+        "subject": "{code} is your Flatrimony appeal code",
+        "lead": "Your code to appeal a decision about your Flatrimony account:"
+      },
+      "expiry": "It works for 10 minutes. Never share it: Flatrimony never asks for it.",
+      "ignore": "If you did not ask for it, ignore this email."
+    },
+    "safety": {
+      "visit": {
+        "subject": "{name} is sharing their live location with you",
+        "text": "{name} is meeting someone about a flat and is sharing their live location with you:\n\n{url}\n\nIf they need help, call 112.\n\nYou get this email because {name} added you as a trusted contact on Flatrimony."
+      },
+      "sos": {
+        "subject": "SOS: {name} needs help",
+        "text": "{name} pressed SOS on Flatrimony. Their location:\n\n{url}\n\nCall them now. If you cannot reach them, call 112.\n\nYou get this email because {name} added you as a trusted contact on Flatrimony."
+      }
+    }
   }
 }

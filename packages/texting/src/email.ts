@@ -1,5 +1,6 @@
 /**
- * Transactional email, used for work and college email links (T3.3, FR-VER-05). `mock` is the
+ * Transactional email: sign-in codes, safety emails to trusted contacts (sent by the API, retried by
+ * the worker), and work and college email links (T3.3, FR-VER-05). `mock` is the
  * default for local development and CI and is refused in production at startup; `resend` sends
  * through Resend's HTTP API (T16.6; docs/launch/lean-launch-plan.md).
  *
@@ -49,6 +50,8 @@ export class EmailRejected extends Error {
 export interface MockEmailProvider extends EmailProvider {
   latest(to: string, nowMs?: number): EmailMessage | undefined;
   readonly sentCount: number;
+  /** Tests: make the next sends to this address fail. */
+  failFor(to: string, times?: number): void;
 }
 
 export function mockEmailProvider(
@@ -57,13 +60,16 @@ export function mockEmailProvider(
   const ttlMs = opts.ttlMs ?? 24 * 60 * 60_000;
   const now = opts.now ?? Date.now;
   const outbox = new Map<string, { message: EmailMessage; at: number }>();
+  const failures = new Map<string, number>();
   let sentCount = 0;
   const key = (to: string) => to.trim().toLowerCase();
   return {
     name: 'mock',
     async send(message, signal) {
       signal?.throwIfAborted();
-      if (opts.fail?.()) throw new EmailUnavailable();
+      const left = failures.get(key(message.to)) ?? 0;
+      if (left > 0) failures.set(key(message.to), left - 1);
+      if (left > 0 || opts.fail?.()) throw new EmailUnavailable();
       sentCount += 1;
       for (const [k, v] of outbox) if (now() - v.at > ttlMs) outbox.delete(k);
       outbox.set(key(message.to), { message, at: now() });
@@ -74,6 +80,9 @@ export function mockEmailProvider(
     },
     get sentCount() {
       return sentCount;
+    },
+    failFor(to, times = 1) {
+      failures.set(key(to), times);
     },
   };
 }
@@ -157,4 +166,25 @@ export function createEmailProvider(name: 'mock' | 'resend', resend?: ResendConf
       if (!resend) throw new Error('EMAIL_PROVIDER=resend needs RESEND_API_KEY and EMAIL_FROM');
       return resendEmailProvider(resend);
   }
+}
+
+/** The settings the email sender reads (a subset of the API's and the worker's). */
+export interface EmailSettings {
+  EMAIL_PROVIDER: 'mock' | 'resend';
+  RESEND_API_KEY?: string | undefined;
+  EMAIL_FROM?: string | undefined;
+  EMAIL_REPLY_TO?: string | undefined;
+}
+
+export function emailProviderFromEnv(env: EmailSettings): EmailProvider {
+  return createEmailProvider(
+    env.EMAIL_PROVIDER,
+    env.RESEND_API_KEY && env.EMAIL_FROM
+      ? {
+          apiKey: env.RESEND_API_KEY,
+          from: env.EMAIL_FROM,
+          ...(env.EMAIL_REPLY_TO ? { replyTo: env.EMAIL_REPLY_TO } : {}),
+        }
+      : undefined,
+  );
 }

@@ -2,25 +2,31 @@
  * Safety in Postgres (T5.6; FR-SAFE-01..03; docs/05 §8.12, docs/04 §15.20).
  *
  *   * Trusted contacts: at most 3 a member (the table's trigger counts under the member's lock);
- *     the number is AES-GCM encrypted (context: the member's id), shown back by its last 4 digits.
+ *     the address is AES-GCM encrypted (context: the member's id), shown back as a hint.
  *   * Sessions: a visit ("share my live location") or an SOS. The link's token is 32 random bytes;
  *     the session keeps its SHA-256 only, and each alert keeps it encrypted (context: the session
- *     id) while the session is live, so the worker can retry a text that failed.
+ *     id) while the session is live, so the worker can retry an email that failed.
  *   * Points: accepted only while the session is live (the table's trigger), deleted when it ends.
  *
- * Nothing here logs or returns a contact's number, a token or a location to anyone but the member
+ * Nothing here logs or returns a contact's address, a token or a location to anyone but the member
  * (and, by token, their trusted contacts' page).
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import type { FieldCipher } from '@flatrimony/field-crypto';
-import { SAFETY_LIMITS, type SafetyAlert, type SafetyPoint } from '@flatrimony/shared';
+import {
+  accountMailbox,
+  emailHint,
+  SAFETY_LIMITS,
+  type SafetyAlert,
+  type SafetyPoint,
+} from '@flatrimony/shared';
 import type { Database } from '../../lib/db.js';
 
 export interface ContactRow {
   id: string;
   name: string;
-  phoneLast4: string;
+  emailHint: string;
   createdAt: Date;
 }
 
@@ -34,11 +40,11 @@ export interface SessionRow {
   alerts: (SafetyAlert & { id: string })[];
 }
 
-/** A text to send now: the contact's number in clear, only on its way to the texter. */
+/** An email to send now: the contact's address in clear, only on its way to the sender. */
 export interface Outgoing {
   alertId: string;
   name: string;
-  phone: string;
+  email: string;
 }
 
 export type StartOutcome =
@@ -72,7 +78,7 @@ export interface SafetyRepository {
   contacts(userId: string): Promise<ContactRow[]>;
   addContact(
     userId: string,
-    contact: { name: string; phone: string },
+    contact: { name: string; email: string },
   ): Promise<
     | { status: 'ok'; contact: ContactRow }
     | { status: 'full' }
@@ -88,7 +94,7 @@ export interface SafetyRepository {
     input: { meetupId?: string; durationMin: number },
     locale: 'en' | 'hi',
   ): Promise<StartOutcome>;
-  /** An SOS: a new session (with the location, when given) and a text to every contact. */
+  /** An SOS: a new session (with the location, when given) and an email to every contact. */
   sos(
     userId: string,
     input: { location?: { lat: number; lng: number; accuracyM?: number }; meetupId?: string },
@@ -163,8 +169,9 @@ export function pgSafetyRepository(db: Database, deps: { cipher: FieldCipher }):
       .executeTakeFirstOrThrow();
     const contacts = await tx
       .selectFrom('trusted_contacts')
-      .select(['id', 'name', 'phone_enc'])
+      .select(['id', 'name', 'email_enc'])
       .where('user_id', '=', userId)
+      .where('email_enc', 'is not', null)
       .orderBy('created_at')
       .execute();
     const outgoing: Outgoing[] = [];
@@ -183,7 +190,7 @@ export function pgSafetyRepository(db: Database, deps: { cipher: FieldCipher }):
       outgoing.push({
         alertId: alert.id,
         name: c.name,
-        phone: cipher.decrypt(c.phone_enc, userId),
+        email: cipher.decrypt(c.email_enc!, userId),
       });
     }
     return { id: created.id, token, outgoing };
@@ -216,7 +223,7 @@ export function pgSafetyRepository(db: Database, deps: { cipher: FieldCipher }):
 
   /**
    * Ends a session (a live one now, an expired one at its expiry) and clears it: points deleted,
-   * its links' tokens wiped, texts still pending given up.
+   * its links' tokens wiped, emails still pending given up.
    */
   async function endIn(tx: Database, sessionId: string) {
     await tx
@@ -273,31 +280,35 @@ export function pgSafetyRepository(db: Database, deps: { cipher: FieldCipher }):
     async contacts(userId) {
       const rows = await db
         .selectFrom('trusted_contacts')
-        .select(['id', 'name', 'phone_last4', 'created_at'])
+        .select(['id', 'name', 'email_hint', 'created_at'])
         .where('user_id', '=', userId)
+        .where('email_enc', 'is not', null)
         .orderBy('created_at')
         .execute();
       return rows.map((r) => ({
         id: r.id,
         name: r.name,
-        phoneLast4: r.phone_last4,
+        emailHint: r.email_hint!,
         createdAt: r.created_at,
       }));
     },
 
-    async addContact(userId, { name, phone }) {
-      // Not the member's own number, nor one already on the list (each would text the same
-      // phone twice). At most 3 to compare, decrypted here only.
+    async addContact(userId, { name, email }) {
+      // Not the member's own mailbox, nor one already on the list (each would get the same email
+      // twice). At most 3 to compare, decrypted here only.
+      const mailbox = accountMailbox(email);
       const own = await sql<{
-        phone: string | null;
-      }>`select phone from auth.users where id = ${userId}`.execute(db);
-      if (own.rows[0]?.phone && `+${own.rows[0].phone}` === phone) return { status: 'own' };
+        email: string | null;
+      }>`select email from auth.users where id = ${userId}`.execute(db);
+      if (own.rows[0]?.email && accountMailbox(own.rows[0].email) === mailbox)
+        return { status: 'own' };
       const existing = await db
         .selectFrom('trusted_contacts')
-        .select('phone_enc')
+        .select('email_enc')
         .where('user_id', '=', userId)
+        .where('email_enc', 'is not', null)
         .execute();
-      if (existing.some((c) => cipher.decrypt(c.phone_enc, userId) === phone))
+      if (existing.some((c) => accountMailbox(cipher.decrypt(c.email_enc!, userId)) === mailbox))
         return { status: 'duplicate' };
       try {
         const r = await db
@@ -305,14 +316,14 @@ export function pgSafetyRepository(db: Database, deps: { cipher: FieldCipher }):
           .values({
             user_id: userId,
             name,
-            phone_enc: cipher.encrypt(phone, userId),
-            phone_last4: phone.slice(-4),
+            email_enc: cipher.encrypt(email, userId),
+            email_hint: emailHint(email),
           })
-          .returning(['id', 'name', 'phone_last4', 'created_at'])
+          .returning(['id', 'name', 'email_hint', 'created_at'])
           .executeTakeFirstOrThrow();
         return {
           status: 'ok',
-          contact: { id: r.id, name: r.name, phoneLast4: r.phone_last4, createdAt: r.created_at },
+          contact: { id: r.id, name: r.name, emailHint: r.email_hint!, createdAt: r.created_at },
         };
       } catch (err) {
         if ((err as { message?: string }).message === 'trusted_contacts_limit')
@@ -354,6 +365,7 @@ export function pgSafetyRepository(db: Database, deps: { cipher: FieldCipher }):
           .selectFrom('trusted_contacts')
           .select(sql<number>`count(*)::int`.as('n'))
           .where('user_id', '=', userId)
+          .where('email_enc', 'is not', null)
           .executeTakeFirstOrThrow();
         if (count.n === 0) return { status: 'no_contacts' };
         const made = await create(

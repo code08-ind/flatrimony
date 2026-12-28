@@ -2,7 +2,7 @@
  * Privacy jobs and retention (T6.5; FR-PRIV-01, 02; NFR-PRIV-03; docs/04 §12):
  *
  * - `export.build` (job): the member's data as JSON (what Flatrimony holds about them: their
- *   account's phone number, profile, answers, photos, listings, swipes, matches, the messages they
+ *   account's email address, profile, answers, photos, listings, swipes, matches, the messages they
  *   sent, the meet-ups of their chats, reports, appeals and blocks they made, trusted contacts by
  *   name, safety sessions, settings), plus copies of their profile and listing photos, into the
  *   `data-exports` bucket. Columns go out only from an allow-list per table: never other members'
@@ -73,7 +73,7 @@ export const NOT_EXPORTED: Record<string, string> = {
     'photos waiting to be processed (seconds); the photos themselves are exported',
   'private.email_verifications': 'link tokens and address hashes; the badge is in the profile',
   'private.identity_records': 'encrypted DigiLocker name and id hash; the verification is exported',
-  'private.user_contact': 'the phone number, written at the top of the export instead',
+  'private.user_contact': 'the email address, written at the top of the export instead',
   'private.ban_appeal_codes':
     'one-time code and ticket hashes for a ban appeal; the appeal is exported',
   'private.phone_change_grants': 'ten-minute grants holding a number hash only',
@@ -643,8 +643,8 @@ export const SECTIONS: Section[] = [
   {
     name: 'trustedContacts',
     table: 'public.trusted_contacts',
-    keep: ['id', 'name', 'phone_last4', 'created_at'],
-    omit: ['user_id', 'phone_enc'],
+    keep: ['id', 'name', 'email_hint', 'phone_last4', 'created_at'],
+    omit: ['user_id', 'email_enc', 'phone_enc'],
     where: byUser('user_id'),
   },
   {
@@ -679,12 +679,13 @@ export const SECTIONS: Section[] = [
 
 /** The member's data, section by section (no other member's personal data). */
 export async function exportData(db: Database, userId: string): Promise<Record<string, unknown>> {
-  const account = await sql<{ phone: string | null; created_at: Date }>`
-    select phone, created_at from auth.users where id = ${userId}`.execute(db);
+  const account = await sql<{ email: string | null; phone: string | null; created_at: Date }>`
+    select email, phone, created_at from auth.users where id = ${userId}`.execute(db);
   const out: Record<string, unknown> = {
     account: account.rows[0]
       ? {
-          phone: account.rows[0].phone ? `+${account.rows[0].phone}` : null,
+          email: account.rows[0].email,
+          ...(account.rows[0].phone ? { phone: `+${account.rows[0].phone}` } : {}),
           createdAt: account.rows[0].created_at,
         }
       : null,

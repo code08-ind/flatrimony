@@ -177,7 +177,7 @@ describe('verifier configuration', () => {
         DATABASE_URL: 'postgres://u:p@h:5432/d',
         SUPABASE_JWT_ISSUER: ISSUER,
         SUPABASE_JWT_SECRET: SECRET,
-        SEND_SMS_HOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
+        SEND_EMAIL_HOOK_SECRETS: `v1,whsec_${randomBytes(32).toString('base64')}`,
         HASH_PEPPER: randomBytes(32).toString('base64'),
         SUPABASE_URL: 'https://project.supabase.co',
         SUPABASE_SERVICE_ROLE_KEY: randomBytes(24).toString('hex'),
