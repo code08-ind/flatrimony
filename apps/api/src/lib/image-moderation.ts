@@ -5,10 +5,10 @@
  *   * a profile photo with a face (or any photo after the first) is approved at once; a first photo
  *     without a face waits for a moderator, as every photo did before.
  *
- * A real image-moderation vendor (AWS Rekognition, Google Vision SafeSearch, Azure Content Safety,
- * Hive, Sightengine…) is **Blocked** on the founder's choice and account. Until then:
- *   * `none` (the default, and production's only choice): no check. `hasFace` stays unknown and
- *     every profile photo waits for a moderator.
+ * IMAGE_MODERATION_PROVIDER picks who checks:
+ *   * `none` (the default): no check. `hasFace` stays unknown and every profile photo waits for a
+ *     moderator.
+ *   * `google`: Google Cloud Vision (image-moderation-google.ts).
  *   * `mock` (refused in production): a stand-in for tests that decides by the photo's size, so a
  *     test can ask for either answer: 333×333 pixels is explicit, 444×444 has no face, anything else
  *     has a face and is fine.

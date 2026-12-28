@@ -68,9 +68,7 @@ import { listingPhotoJob } from './modules/listings/photo-job.js';
 import { chatPhotoJob } from './modules/chat/photo-job.js';
 import { moveInPhotoJob } from './modules/stays/photo-job.js';
 import { mockImageModerator, type ImageModerator } from './lib/image-moderation.js';
-import { AWS_LIVENESS_NAME, awsLivenessProvider } from './modules/verification/liveness-aws.js';
-import { awsImageModerator } from './lib/image-moderation-aws.js';
-import { createRekognitionClient } from './lib/aws-rekognition.js';
+import { googleImageModerator } from './lib/image-moderation-google.js';
 import type { MediaJob, MediaKind, MediaRunner } from './lib/media-runner.js';
 import {
   createFieldCipher,
@@ -84,7 +82,6 @@ import { messageCentralDigiLockerProvider } from './modules/verification/message
 import { digilockerReturnRoutes } from './modules/verification/return-route.js';
 import { devLivenessRoutes } from './modules/verification/selfie-dev-routes.js';
 import {
-  livenessCompleteRoutes,
   livenessWebhookRoutes,
   mockLivenessProvider,
   selfieRoutes,
@@ -526,7 +523,19 @@ export async function buildApp({
 
   const repo = systemRepo ?? inMemorySystemRepository();
   await app.register(healthRoutes, { repo });
-  await app.register(v1SystemRoutes, { prefix: '/v1', repo });
+  // The selfie liveness check (FR-VER-04): only with a provider (no vendor is chosen; the mock
+  // stands in locally and on test environments, never in production). The apps ask /config.
+  const liveness: LivenessProvider | null =
+    livenessProvider !== undefined
+      ? livenessProvider
+      : (env.LIVENESS_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
+        ? mockLivenessProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
+        : null;
+  await app.register(v1SystemRoutes, {
+    prefix: '/v1',
+    repo,
+    selfieCheck: !!(meRepo && selfieRepo && liveness),
+  });
 
   // OTP guard (T2.3). Identifiers are HMAC'd with HASH_PEPPER (required outside local; a throwaway
   // pepper locally, so local bans by hash do not survive a restart).
@@ -566,23 +575,15 @@ export async function buildApp({
   // Photos processed in the background (T1.14): the runner lives as long as the app. Each kind
   // runs where its storage is configured (profile photos, listing photos).
   const listings = listingRepo ? listingRepo({ cipher }) : undefined;
-  // One Rekognition client for photo moderation and the selfie check (T16.3), made when used.
-  let rekognitionClient: ReturnType<typeof createRekognitionClient> | undefined;
-  const rekognition = () =>
-    (rekognitionClient ??= createRekognitionClient({
-      region: env.AWS_REGION,
-      accessKeyId: env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
-    }));
-  // The automatic photo check (FR-BIO-07): none until a vendor is chosen (Blocked); the mock
-  // stands in for tests (refused in production).
+  // The automatic photo check (FR-BIO-07): Google Cloud Vision when switched on; the mock stands in
+  // for tests (refused in production).
   const moderator =
     imageModerator !== undefined
       ? imageModerator
       : env.IMAGE_MODERATION_PROVIDER === 'mock'
         ? mockImageModerator()
-        : env.IMAGE_MODERATION_PROVIDER === 'aws'
-          ? awsImageModerator(rekognition())
+        : env.IMAGE_MODERATION_PROVIDER === 'google'
+          ? googleImageModerator(now ? { now } : {})
           : null;
   const mediaJobs: Partial<Record<MediaKind, MediaJob>> = {
     ...(meRepo && photoStorage
@@ -691,37 +692,11 @@ export async function buildApp({
       });
   }
 
-  // The selfie liveness check (FR-VER-04): only with a provider (the vendor is Blocked; the mock
-  // stands in locally and on test environments, never in production).
-  // AWS Rekognition Face Liveness (T16.3): the selfie is compared with the member's approved photos.
-  const awsLiveness = (): LivenessProvider => {
-    if (!photoStorage || !selfieRepo)
-      throw new Error('LIVENESS_PROVIDER=aws needs photo storage and the selfie repository');
-    return awsLivenessProvider({
-      client: rekognition(),
-      webAppUrl: env.WEB_APP_URL ?? 'http://localhost:3000',
-      minConfidence: env.LIVENESS_MIN_CONFIDENCE,
-      minSimilarity: env.FACE_MATCH_MIN_SIMILARITY,
-      loadPhotos: async (ref) => {
-        const paths = await selfieRepo.approvedPhotoPaths(AWS_LIVENESS_NAME, ref);
-        const files = await Promise.all(paths.map((path) => photoStorage.download(path)));
-        return files.filter((f): f is Buffer => f !== null);
-      },
-      ...(now ? { now } : {}),
-    });
-  };
-  const liveness: LivenessProvider | null =
-    livenessProvider !== undefined
-      ? livenessProvider
-      : (env.LIVENESS_PROVIDER ?? (env.APP_ENV === 'local' ? 'mock' : 'none')) === 'mock'
-        ? mockLivenessProvider({ publicApiUrl: env.PUBLIC_API_URL ?? 'http://localhost:8080' })
-        : env.LIVENESS_PROVIDER === 'aws'
-          ? awsLiveness()
-          : null;
+  // The selfie check's routes (FR-VER-04).
   if (meRepo && selfieRepo && liveness) {
     // A real provider signs its webhooks with a configured secret: without one every webhook
     // would be refused, so the API does not start. The mock signs with a throwaway key.
-    if (!env.LIVENESS_WEBHOOK_SECRETS && !isMockLiveness(liveness) && !liveness.clientCompletes)
+    if (!env.LIVENESS_WEBHOOK_SECRETS && !isMockLiveness(liveness))
       throw new Error('LIVENESS_WEBHOOK_SECRETS is required for a real liveness provider');
     const keys = env.LIVENESS_WEBHOOK_SECRETS
       ? parseWebhookSecrets(env.LIVENESS_WEBHOOK_SECRETS)
@@ -732,20 +707,12 @@ export async function buildApp({
       me: meRepo,
       provider: liveness,
     });
-    if (liveness.clientCompletes)
-      // No webhooks (AWS Rekognition): the check page reports it is done.
-      await app.register(livenessCompleteRoutes, {
-        prefix: '/v1',
-        repo: selfieRepo,
-        provider: liveness,
-      });
-    else
-      await app.register(livenessWebhookRoutes, {
-        repo: selfieRepo,
-        provider: liveness,
-        keys,
-        ...(now ? { now } : {}),
-      });
+    await app.register(livenessWebhookRoutes, {
+      repo: selfieRepo,
+      provider: liveness,
+      keys,
+      ...(now ? { now } : {}),
+    });
     if (isMockLiveness(liveness) && env.APP_ENV !== 'production')
       await app.register(devLivenessRoutes, {
         mock: liveness,
