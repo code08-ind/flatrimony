@@ -19,7 +19,7 @@
     "@flatrimony/error-reporting": "workspace:*",
     "@flatrimony/i18n": "workspace:*",
     "@flatrimony/shared": "workspace:*",
-    "next": "^16.5.1",
+    "next": "^16.5.3",
     "qrcode-generator": "2.0.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
