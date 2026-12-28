@@ -29,10 +29,10 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "eslint": "^10.17.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
-    "supabase": "^3.6.0",
-    "turbo": "^2.11.14",
+    "supabase": "^3.7.0",
+    "turbo": "^2.11.17",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "lint-staged": {
