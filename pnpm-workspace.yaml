@@ -59,5 +59,11 @@ overrides:
   # reached only through the Expo CLI's iOS config tooling (xcode > simple-plist). 5.0.1, published on
   # 2026-11-06, clears the 7-day minimumReleaseAge.
   'plist@<5.0.1': 5.0.1
+  # domutils GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr (high: excessive CPU use and memory growth
+  # on crafted documents), reached only through react-native-svg > css-select. 4.1.2, published on
+  # 2026-12-04, clears the 7-day minimumReleaseAge.
+  # 4.x drops helpers (isTag…) that css-select 5's default adapter needs; react-native-svg passes its
+  # own adapter, so it is unaffected. Do not use css-select 5 directly while this override stands.
+  'domutils@<4.1.0': 4.1.2
   react: 19.3.0
   react-dom: 19.3.0
